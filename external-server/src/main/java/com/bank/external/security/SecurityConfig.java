@@ -20,6 +20,7 @@ import org.springframework.security.oauth2.server.resource.web.authentication.Be
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.authentication.AuthenticationEntryPointFailureHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 
 @Configuration
@@ -27,7 +28,7 @@ public class SecurityConfig {
 
     // 경비원 규칙표 (요청이 컨트롤러에 가기전에 거치는 검사 줄)
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder) throws Exception{
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder, SecurityErrorHandler securityErrorHandler) throws Exception{
         http
                 // CSRF 방어 켜기 (직원 웹 REACT용)
                 // 단, Authorization 헤더로 토큰이 온 요청(고객 앱)은 쿠키를 안 쓰니까 검사에서 뺀다
@@ -53,13 +54,14 @@ public class SecurityConfig {
                         .requestMatchers("/api/staff/**").hasRole("STAFF")                  // 직원문
                         .anyRequest().denyAll())                                              // 위에 없는 주소는 전부 거절
 
-                // 로그인 안 한 사람이 잠긴 문에 오면 401 (기본값 403 대신)
+                // 401, 403을 {code, message} JSON으로 응답
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+                        .authenticationEntryPoint(securityErrorHandler) // 401 : 토큰 없음
+                        .accessDeniedHandler(securityErrorHandler))     // 403 : 권한 없음
 
                 // 경비원(토큰 검사 필터)을 문 규칙 검사(AuthorizationFilter)보다 앞에 세운다
                 // 토큰으로 "누구 + 권한"을 먼저 알아낸 다음에 문 규칙이 hasRole 로 확인할 수 있게
-                .addFilterBefore(jwtFilter(jwtDecoder), AuthorizationFilter.class);
+                .addFilterBefore(jwtFilter(jwtDecoder, securityErrorHandler), AuthorizationFilter.class);
 
         return http.build();
     }
@@ -115,7 +117,7 @@ public class SecurityConfig {
     }
 
     // 토큰 검사 필터(경비원) 조립 -> 지금까지 만든 부품을 하나로 합치기
-    private BearerTokenAuthenticationFilter jwtFilter(JwtDecoder jwtDecoder){
+    private BearerTokenAuthenticationFilter jwtFilter(JwtDecoder jwtDecoder, SecurityErrorHandler securityErrorHandler){
         // 1. 담당자 : 디코더로 도장 확인 + 변환기로 role -> ROLE_ 권한 만들기
         JwtAuthenticationProvider provider = new JwtAuthenticationProvider(jwtDecoder);
         provider.setJwtAuthenticationConverter(roleConvertor());
@@ -125,6 +127,9 @@ public class SecurityConfig {
         tokenConverter.setBearerTokenResolver(tokenResolver()); // 토큰은 헤더 -> 쿠키 순으로 찾기
 
         // 3. 경비원 완성 : 창구(ProviderManager)에 담당자 앉히고, 토큰 꺼내는 창구를 연결
-        return new BearerTokenAuthenticationFilter(new ProviderManager(provider), tokenConverter);
+        BearerTokenAuthenticationFilter filter = new BearerTokenAuthenticationFilter(new ProviderManager(provider), tokenConverter);
+        filter.setAuthenticationFailureHandler(
+                new AuthenticationEntryPointFailureHandler(securityErrorHandler));  // 토큰이 잘못됐을 때도 {code, message}
+        return filter;
     }
 }
