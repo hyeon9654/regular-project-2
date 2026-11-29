@@ -1,7 +1,7 @@
 package com.bank.internal.common.audit;
 
-import com.bank.internal.common.repository.AppendOnlyRepository;
 
+import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface AuditLogRepository extends AppendOnlyRepository<AuditLogEntity, Long> {
+public interface AuditLogRepository extends JpaRepository<AuditLogEntity, Long> {
 }
