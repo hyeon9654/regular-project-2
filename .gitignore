@@ -1,46 +1,82 @@
-# IDE files at the repository root
-/.idea/
-/.vscode/
-/*.iml
 
-# Local files under the infrastructure directory at the repository root
-/infra/private/
-/infra/vpn/local/
-/infra/iam/local/
-/infra/tests/output/
-/infra/**/.aws/
-/infra/**/.env
-/infra/**/.env.*
-!/infra/**/.env.example
-!/infra/**/.env.sample
-/infra/**/application-prod.yml
-/infra/**/application-secret.yml
-/infra/**/certs/
-/infra/**/data/
-/infra/**/*.ovpn
-/infra/**/*.key
-/infra/**/*.pem
-/infra/**/*.p12
-/infra/**/*.pfx
-/infra/**/*.ppk
-/infra/**/*.jks
-/infra/**/*.crt
-/infra/**/*.cer
-/infra/**/*.csr
-/infra/**/*.srl
-/infra/**/*.log
+# ===== 빌드 결과 =====
+**/build/
+**/.gradle/
+**/out/
+**/bin/
+*.class
+
+# ===== Python =====
+**/venv/
+**/.venv/
+**/__pycache__/
+*.pyc
+
+# ===== Node =====
+**/node_modules/
+**/dist/
+
+# ===== Flutter =====
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/android/.gradle/
+**/android/local.properties
+**/ios/Pods/
+*.keystore
+**/key.properties
+
+# ===== IDE / OS =====
+.idea/
+.vscode/
+*.iml
+.DS_Store
 
 # ===== AWS credentials =====
 **/.aws/
 
-# ===== Environment variables =====
+# ===== 환경변수 =====
 **/.env
 **/.env.*
 !**/.env.example
 !**/.env.sample
 
-# ===== Infrastructure local files =====
-/infra/build/
-/infra/.vscode/
-/infra/vpn/client.conf
+# ===== 애플리케이션 비밀 설정 =====
+**/application*.properties
+/infra/**/application-prod.yml
+/infra/**/application-secret.yml
 /infra/db/application-local.yml
+
+# ===== 인증서 / 보안 키 / VPN =====
+**/certs/
+*.p12
+*.jks
+*.key
+*.pem
+*.csr
+*.srl
+*.ovpn
+*.pfx
+*.ppk
+*.crt
+*.cer
+
+# ===== Infrastructure Private Files =====
+/infra/private/
+/infra/vpn/local/
+/infra/iam/local/
+/infra/tests/output/
+/infra/vpn/client.conf
+
+# ===== 모델 / 데이터 (S3 보관) =====
+*.pt
+*.pth
+*.h5
+*.onnx
+**/data/
+
+# ===== 로그 파일 =====
+*.log
+
+# ===== AI 로컬 설정 =====
+CLAUDE.local.md
