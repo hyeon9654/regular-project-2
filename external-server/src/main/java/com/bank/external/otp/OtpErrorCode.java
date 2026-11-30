@@ -1,0 +1,15 @@
+package com.bank.external.otp;
+
+import com.bank.external.common.exception.ErrorCode;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+
+@Getter
+@RequiredArgsConstructor
+public enum OtpErrorCode implements ErrorCode {
+    ALREADY_SIGNED_UP(HttpStatus.CONFLICT, "이미 가입된 휴대폰 번호입니다"); // 409
+
+    private final HttpStatus status;
+    private final String message;
+}
