@@ -43,4 +43,16 @@ public class OtpEntity extends BaseTime {
     private LocalDateTime expiresAt;// 만료 시각
 
     private LocalDateTime verifiedAt; // 인증 완료 시각, null이면 아직 인증 안 됨
+
+    // 회원가입 문자 인증 기록 만들기
+    public static OtpEntity createForSignup(String phone, String codeHash, LocalDateTime expiresAt){
+        OtpEntity otp = new OtpEntity();
+        otp.purpose = OtpPurpose.SIGNUP;
+        otp.channel = OtpChannel.SMS;
+        otp.destination = phone;
+        otp.codeHash = codeHash;
+        otp.expiresAt = expiresAt;
+        otp.attemptCount = 0;       // 틀린 횟수는 0부터
+        return otp;                 // member, verifiedAt은 비워 둠 (가입전, 인증전)
+    }
 }
