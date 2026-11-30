@@ -23,6 +23,9 @@ public class MemberEntity {
     private String name;
 
     @Column(nullable = false, length = 20)
-    private String phoneMasked;
+    private String phone;
+
+    @Column(nullable = false)
+    private boolean withdrawn;   // 탈퇴 여부, true면 탈퇴
 
 }
