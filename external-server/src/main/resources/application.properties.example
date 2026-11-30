@@ -17,3 +17,8 @@ spring.jpa.hibernate.ddl-auto=update
 jwt.secret=
 # access 토큰 유효 시간
 jwt.access-token-time=15m
+
+# 문자 발송 (솔라피). 키는 솔라피 콘솔에서 발급, 발신번호는 솔라피에 등록한 번호(하이픈 없이)
+sms.api-key=
+sms.api-secret=
+sms.from=
