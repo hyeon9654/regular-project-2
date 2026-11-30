@@ -8,6 +8,9 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
 @Entity
 @Table(name = "member")
 @Getter
@@ -27,5 +30,11 @@ public class MemberEntity {
 
     @Column(nullable = false)
     private boolean withdrawn;   // 탈퇴 여부, true면 탈퇴
+
+    @Column(length = 100)
+    private String email;
+
+    @Column(nullable = false)
+    private LocalDate birthDate;
 
 }
