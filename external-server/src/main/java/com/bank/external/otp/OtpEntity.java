@@ -55,4 +55,31 @@ public class OtpEntity extends BaseTime {
         otp.attemptCount = 0;       // 틀린 횟수는 0부터
         return otp;                 // member, verifiedAt은 비워 둠 (가입전, 인증전)
     }
+
+    private static final int MAX_FAIL = 5; // 기회 5번
+
+    // 만료되었는지 확인
+    public boolean isTimeOver(LocalDateTime now){
+        return now.isAfter(expiresAt); // 지금 시간이 만료 시간보다 뒤면 만료
+    }
+
+    // 이미 인증을 끝냈는지
+    public boolean isFinished(){
+        return verifiedAt != null; // 인증 완료시간 있으면 끝
+    }
+
+    // 5번 이상 틀렸는지
+    public boolean isTooManyFails(){
+        return attemptCount >= MAX_FAIL; // 5번 이상 틀리면 X
+    }
+
+    // 틀리면 카운트 +1
+    public void addFail(){
+        attemptCount++;
+    }
+
+    // 번호가 맞았을 때 인증 끝(완료시각 기록)
+    public void finish(LocalDateTime now){
+        verifiedAt = now;
+    }
 }
