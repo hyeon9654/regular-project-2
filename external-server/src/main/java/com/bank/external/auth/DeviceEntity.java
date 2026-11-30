@@ -1,5 +1,6 @@
 package com.bank.external.auth;
 
+import com.bank.external.common.entity.BaseTime;
 import com.bank.external.member.MemberEntity;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -12,7 +13,7 @@ import java.time.LocalDateTime;
 @Table(name = "device")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class DeviceEntity {
+public class DeviceEntity extends BaseTime {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -24,8 +25,5 @@ public class DeviceEntity {
 
     @Column(nullable = false, unique = true, length = 100)
     private String deviceUuid;                              // 앱이 만든 기기 식별값
-
-    @Column(nullable = false)
-    private LocalDateTime registeredAt;                     // 등록한 시간
 
 }
