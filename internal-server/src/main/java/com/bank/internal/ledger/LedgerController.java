@@ -57,11 +57,14 @@ public class LedgerController {
     }
 
     private Long requireTrustedMember(Authentication authentication) {
-        LedgerCallerVerifier verifier = callerVerifier
-                .orElseThrow(() -> new LedgerException(LedgerErrorCode.LEDGER_NOT_READY));
+        // 호출 검증기가 등록된 경우에만 인증 객체와 회원 ID를 검사한다.
+        if (callerVerifier.isEmpty()) {
+            throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
+        }
         if (authentication == null || !authentication.isAuthenticated()) {
             throw new LedgerException(LedgerErrorCode.UNTRUSTED_CALLER);
         }
+        LedgerCallerVerifier verifier = callerVerifier.get();
         Long memberId = verifier.findTrustedMemberId(authentication);
         if (memberId == null || memberId <= 0) {
             throw new LedgerException(LedgerErrorCode.UNTRUSTED_CALLER);
@@ -84,8 +87,9 @@ public class LedgerController {
         // PostgreSQL 충돌에서는 해당 트랜잭션이 이미 끝난 뒤 같은 요청번호로 새로 요청하도록 응답한다.
         Throwable cause = error;
         while (cause != null) {
-            if (cause instanceof SQLException sql) {
-                String state = sql.getSQLState();
+            if (cause instanceof SQLException) {
+                SQLException sqlError = (SQLException) cause;
+                String state = sqlError.getSQLState();
                 if ("40001".equals(state) || "40P01".equals(state) || "23505".equals(state)) {
                     return errorResponse(LedgerErrorCode.LEDGER_RETRY);
                 }

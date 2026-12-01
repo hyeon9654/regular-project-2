@@ -34,23 +34,28 @@ public class LedgerService {
         Long accountId = request.getAccountId();
         requireOwnedAccount(memberId, accountId);
         BigDecimal requestedAmount = request.getAmount().setScale(0);
-        boolean deposit = DEPOSIT.equals(request.getRequestType());
-        BigDecimal ledgerAmount = deposit ? requestedAmount : requestedAmount.negate();
+        boolean isDeposit = DEPOSIT.equals(request.getRequestType());
+        BigDecimal signedAmount = requestedAmount;
+        // 요청 금액은 양수로 받고, 원장에 출금을 기록할 때 음수로 바꾼다.
+        if (!isDeposit) {
+            signedAmount = requestedAmount.negate();
+        }
 
         // 원장 결과가 존재하는 동일 요청은 잔액이나 승인 상태를 다시 판단하지 않는다.
-        LedgerRequestStore.Link saved = store.findByRequestNo(request.getRequestNo());
-        if (saved != null) {
-            LedgerEntry entry = findLinkedEntry(saved, memberId, accountId);
-            if (!entry.getEntryType().equals(request.getRequestType())
-                    || entry.getAmount().compareTo(ledgerAmount) != 0
-                    || !Objects.equals(saved.getDepositReference(), request.getDepositReference())) {
+        LedgerRequestStore.Link existingLink = store.findByRequestNo(request.getRequestNo());
+        if (existingLink != null) {
+            LedgerEntry existingEntry = findLinkedEntry(existingLink, memberId, accountId);
+            boolean matchesOriginalRequest = existingEntry.getEntryType().equals(request.getRequestType())
+                    && existingEntry.getAmount().compareTo(signedAmount) == 0
+                    && Objects.equals(existingLink.getDepositReference(), request.getDepositReference());
+            if (!matchesOriginalRequest) {
                 throw new LedgerException(LedgerErrorCode.REQUEST_CONFLICT);
             }
-            return new LedgerEntryResponse(saved.getRequestNo(), entry);
+            return new LedgerEntryResponse(existingLink.getRequestNo(), existingEntry);
         }
 
         String channel = "회원 앱";
-        if (deposit) {
+        if (isDeposit) {
             channel = approvedDepositChannel(store, memberId, request, requestedAmount);
         } else if (repository.isWithdrawalRestricted(accountId)) {
             throw new LedgerException(LedgerErrorCode.WITHDRAWAL_RESTRICTED);
@@ -60,7 +65,7 @@ public class LedgerService {
         if (currentBalance == null || currentBalance.signum() < 0 || currentBalance.compareTo(MAX_AMOUNT) > 0) {
             throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
         }
-        BigDecimal nextBalance = currentBalance.add(ledgerAmount);
+        BigDecimal nextBalance = currentBalance.add(signedAmount);
         if (nextBalance.signum() < 0) {
             throw new LedgerException(LedgerErrorCode.INSUFFICIENT_FUNDS);
         }
@@ -69,11 +74,12 @@ public class LedgerService {
         }
 
         String txNo = "TX-" + UUID.randomUUID().toString().replace("-", "").substring(0, 27);
-        LedgerEntry entry = new LedgerEntry(txNo, accountId, request.getRequestType(), ledgerAmount, nextBalance, channel);
-        repository.insert(entry);
+        LedgerEntry newEntry = new LedgerEntry(txNo, accountId, request.getRequestType(), signedAmount, nextBalance,
+                channel);
+        repository.insert(newEntry);
         store.insert(new LedgerRequestStore.Link(request.getRequestNo(), memberId, accountId, txNo,
                 request.getDepositReference()));
-        return new LedgerEntryResponse(request.getRequestNo(), entry);
+        return new LedgerEntryResponse(request.getRequestNo(), newEntry);
     }
 
     @Transactional(readOnly = true)
@@ -104,15 +110,16 @@ public class LedgerService {
             throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
         }
         requireOwnedAccount(memberId, accountId);
-        LedgerRequestStore.Link saved = store.findByRequestNo(requestNo);
-        return new LedgerEntryResponse(requestNo, findLinkedEntry(saved, memberId, accountId));
+        LedgerRequestStore.Link existingLink = store.findByRequestNo(requestNo);
+        return new LedgerEntryResponse(requestNo, findLinkedEntry(existingLink, memberId, accountId));
     }
 
-    private LedgerEntry findLinkedEntry(LedgerRequestStore.Link saved, Long memberId, Long accountId) {
-        if (saved == null || !memberId.equals(saved.getMemberId()) || !accountId.equals(saved.getAccountId())) {
+    private LedgerEntry findLinkedEntry(LedgerRequestStore.Link existingLink, Long memberId, Long accountId) {
+        if (existingLink == null || !memberId.equals(existingLink.getMemberId())
+                || !accountId.equals(existingLink.getAccountId())) {
             throw new LedgerException(LedgerErrorCode.NOT_FOUND);
         }
-        LedgerEntry entry = repository.findEntry(saved.getTxNo(), accountId);
+        LedgerEntry entry = repository.findEntry(existingLink.getTxNo(), accountId);
         if (entry == null) {
             throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
         }
@@ -121,8 +128,10 @@ public class LedgerService {
 
     private String approvedDepositChannel(LedgerRequestStore store, Long memberId, LedgerTransferRequest request,
                                           BigDecimal amount) {
-        LedgerDepositVerifier verifier = depositVerifier
-                .orElseThrow(() -> new LedgerException(LedgerErrorCode.LEDGER_NOT_READY));
+        if (depositVerifier.isEmpty()) {
+            throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
+        }
+        LedgerDepositVerifier verifier = depositVerifier.get();
         String reference = request.getDepositReference();
         String channel = verifier.findApprovedChannel(reference, memberId, request.getAccountId(), amount);
         if (!validText(channel, 20)) {
@@ -156,21 +165,38 @@ public class LedgerService {
     }
 
     private LedgerRequestStore requireRequestStore() {
-        return requestStore.orElseThrow(() -> new LedgerException(LedgerErrorCode.LEDGER_NOT_READY));
+        // 운영 링크 저장소가 등록되어 있어야 원장 기능을 진행할 수 있다.
+        if (requestStore.isEmpty()) {
+            throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
+        }
+        return requestStore.get();
     }
 
     private void validateTransfer(LedgerTransferRequest request) {
-        if (request == null || !validText(request.getRequestNo(), 30)
-                || (!DEPOSIT.equals(request.getRequestType()) && !WITHDRAWAL.equals(request.getRequestType()))) {
+        if (request == null || !validText(request.getRequestNo(), 30)) {
             throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
         }
+        String requestType = request.getRequestType();
+        boolean isDeposit = DEPOSIT.equals(requestType);
+        if (!isDeposit && !WITHDRAWAL.equals(requestType)) {
+            throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
+        }
+
         BigDecimal amount = request.getAmount();
-        if (amount == null || amount.compareTo(BigDecimal.ONE) < 0 || amount.compareTo(MAX_AMOUNT) > 0
-                || amount.stripTrailingZeros().scale() > 0) {
+        if (amount == null || amount.compareTo(BigDecimal.ONE) < 0 || amount.compareTo(MAX_AMOUNT) > 0) {
             throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
         }
-        if (DEPOSIT.equals(request.getRequestType()) ? !validText(request.getDepositReference(), 100)
-                : request.getDepositReference() != null) {
+        // 뒤쪽 0을 지우면 10.00은 정수이고, 10.01은 소수 자리가 남는다.
+        if (amount.stripTrailingZeros().scale() > 0) {
+            throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
+        }
+
+        String depositReference = request.getDepositReference();
+        if (isDeposit) {
+            if (!validText(depositReference, 100)) {
+                throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
+            }
+        } else if (depositReference != null) {
             throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
         }
     }

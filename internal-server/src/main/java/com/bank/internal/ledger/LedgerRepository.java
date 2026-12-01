@@ -40,10 +40,14 @@ public class LedgerRepository {
 
     LedgerEntry findLatest(Long accountId) {
         List<LedgerEntry> rows = findHistory(accountId, null, 1);
-        return rows.isEmpty() ? null : rows.get(0);
+        if (rows.isEmpty()) {
+            return null;
+        }
+        return rows.get(0);
     }
 
     List<LedgerEntry> findHistory(Long accountId, Long beforeEntryId, int size) {
+        // 다음 페이지는 직전 페이지의 마지막 거래 ID보다 작은 행부터 읽는다.
         String query = "SELECT e FROM LedgerEntry e WHERE e.accountId = :accountId";
         if (beforeEntryId != null) {
             query += " AND e.entryId < :beforeEntryId";
@@ -61,7 +65,10 @@ public class LedgerRepository {
                 SELECT e FROM LedgerEntry e WHERE e.txNo = :txNo AND e.accountId = :accountId
                 """, LedgerEntry.class).setParameter("txNo", txNo)
                 .setParameter("accountId", accountId).getResultList();
-        return rows.isEmpty() ? null : rows.get(0);
+        if (rows.isEmpty()) {
+            return null;
+        }
+        return rows.get(0);
     }
 
     void insert(LedgerEntry entry) {
