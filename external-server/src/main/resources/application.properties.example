@@ -5,7 +5,10 @@ server.port=8080
 spring.application.name=external-server
 
 # Redis 를 실제로 쓰기 전까지 저장소 자동 설정을 꺼 둔다
-spring.data.redis.repositories.enabled=false
+spring.data.redis.repositories.enabled=true
+# Redis 연결 (인증번호 저장)
+spring.data.redis.host=localhost
+spring.data.redis.port=6379
 
 # DB2 (외부망 PostgreSQL)
 spring.datasource.url=jdbc:postgresql://localhost:5432/db2
