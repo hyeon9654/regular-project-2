@@ -2,10 +2,12 @@ package com.bank.external.otp;
 
 import com.bank.external.common.exception.BusinessException;
 import com.bank.external.member.MemberRepository;
+import com.bank.external.sms.SmsSender;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
 
 @Service
@@ -14,7 +16,11 @@ public class OtpService {
 
     private final MemberRepository memberRepository;
     private final OtpStore otpStore;
+    private final PasswordEncoder passwordEncoder;
+    private final SmsSender smsSender; // 솔라피 문자 보내기
+    private static final SecureRandom RANDOM = new SecureRandom(); // 맞히기 어려운 난수 만드는 라이브러리
 
+    // 회원가입 인증번호 문자 보내기
     public LocalDateTime sendSignupOtp(String phone){
         LocalDateTime now = LocalDateTime.now();
 
@@ -27,6 +33,25 @@ public class OtpService {
         if (!otpStore.startWait(phone)){
             throw new BusinessException(OtpErrorCode.RESEND_TOO_SOON);
         }
-        return null;
+
+        // 3. 6자리 번호 만들기
+        String code = makeCode();
+
+        // 4. 번호 해시로 바꾸기
+        String hash = passwordEncoder.encode(code); // BCrypt 해시
+
+        // 5. Redis에 저장
+        otpStore.saveCode(phone, hash);
+
+        // 6. 문자 보내기
+        smsSender.send(phone, "[FINK] 인증번호 " + code + " (3분 안에 입력해 주세요)");
+
+        return now.plus(OtpStore.CODE_TIME); // 지금+3분
+    }
+
+    // 000000 ~ 999999 중 하나의 6자리 만들기
+    private String makeCode(){
+        int number = RANDOM.nextInt(1_000_000);
+        return String.format("%06d", number); // 6자리 꽉차게 ex) f000234
     }
 }
