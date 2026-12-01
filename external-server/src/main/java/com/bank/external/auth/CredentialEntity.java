@@ -21,27 +21,33 @@ public class CredentialEntity {
     @JoinColumn(name = "member_id")   // FK 컬럼
     private MemberEntity member;      // 이 비밀번호의 주인
 
+    @Column(nullable = false, unique = true, length = 30)
+    private String loginId;        // 로그인 아이디 (기기 등록할 때 본인 확인용)
+
     @Column(nullable = false)
-    private String pinHash;         // PIN값 BCrypt 해시
+    private String pwHash;         // 로그인 비밀번호 BCrypt 해시
+
+    @Column(nullable = false)
+    private String pinHash;        // 간편비밀번호(PIN 6자리) BCrypt 해시
 
     @Column(nullable = false)
     private int failedCount;        // 연속으로 틀린 횟수
 
-    private LocalDateTime lockedAt; // 잠긴 시각
+    private LocalDateTime locked; // 잠긴 시각
 
     // static 필드라 컬럼으로 만들지 않는다
     private static final int MAX_FAILED = 5;
 
     // 잠겼는지 확인
     public boolean isLocked(){
-        return lockedAt != null; // 잠긴 시각이 있으면 잠긴 상태
+        return locked != null; // 잠긴 시각이 있으면 잠긴 상태
     }
 
     // PIN이 틀렸을때 failedCount += 1
     public void recordFailure(){
         failedCount++;
         if (failedCount >= MAX_FAILED){
-            lockedAt = LocalDateTime.now();
+            locked = LocalDateTime.now();
         }
     }
 
