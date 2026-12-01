@@ -59,6 +59,7 @@ class TransferEntityTest {
         }
     }
 
+    // 요청번호가 빈 값인 경우와 최대 길이 경계를 함께 확인한다. 30자는 허용되고 31자는 거절된다.
     @Test
     void recipientAccountNumberIsOnlyForInternalTransfer() {
         TransferEntity transfer = new TransferEntity("RQ-TEST-1", 1L, "이체", BigDecimal.TEN, "010-1234");

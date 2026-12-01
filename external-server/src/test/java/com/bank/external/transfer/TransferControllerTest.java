@@ -60,6 +60,7 @@ class TransferControllerTest {
         verifyNoInteractions(repository);
     }
 
+    // 필수 값 검증 실패와 JSON 변환 실패가 모두 공통 INVALID_INPUT 응답으로 바뀌는지 확인한다.
     @Test
     void validInternalTransferStaysBlockedAndInvalidAccountNumbersAreRejected() throws Exception {
         mvc.perform(post("/api/customer/transfers").principal(customer("7"))
