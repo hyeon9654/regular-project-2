@@ -5,6 +5,10 @@ import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.reflect.MethodSignature;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
 import java.lang.annotation.Annotation;
@@ -19,9 +23,22 @@ public class AuditAspect {
 
     @Around("@annotation(audit)") // @Audit 붙은 메서드를 앞뒤로 감싼다
     public Object record(ProceedingJoinPoint joinPoint, Audit audit) throws Throwable{ // joinpoint -> 감싼 원래 메소드
+        Long employeeId = null;     // 일을 한 직원 (직원 토큰일 때)
+        Long memberId = null;       // 관련된 고객 (고객 토큰일 때)
 
-        Long employeeId = null;     // 서버1 전달 방식 정해지면 채움
-        Long memberId = null;       // 서버1 전달 방식 정해지면 채움
+        Authentication login = SecurityContextHolder.getContext().getAuthentication(); // 지금 요청을 보낸 사람의 로그인 정보를 담아둔다
+
+        if (login instanceof JwtAuthenticationToken jwtLogin){ // 로그인한 요청일때만
+            Jwt jwt = jwtLogin.getToken();
+            Long id = Long.valueOf(jwt.getSubject()); // sub칸 : 고객번호 또는 직원번호
+            String role = jwt.getClaimAsString("role"); // role칸 : role타입
+
+            if ("STAFF".equals(role)){  // 직원이면 직원id
+                employeeId = id;
+            } else if ("CUSTOMER".equals(role)) { // 고객이면 고객id
+                memberId = id;
+            }
+        }
         String targetType = null;
         String targetKey = null;
 
