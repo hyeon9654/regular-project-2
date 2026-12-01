@@ -1,5 +1,7 @@
 package com.bank.external.security;
 
+import com.bank.external.common.log.RequestLogFilter;
+import com.bank.external.common.log.RequestLogService;
 import jakarta.servlet.http.Cookie;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,13 +24,15 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.AuthenticationEntryPointFailureHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 
 @Configuration
 public class SecurityConfig {
 
     // 경비원 규칙표 (요청이 컨트롤러에 가기전에 거치는 검사 줄)
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder, SecurityErrorHandler securityErrorHandler) throws Exception{
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder,
+                                                   SecurityErrorHandler securityErrorHandler, RequestLogService requestLogService) throws Exception{
         http
                 // CSRF 방어 켜기 (직원 웹 REACT용)
                 // 단, Authorization 헤더로 토큰이 온 요청(고객 앱)은 쿠키를 안 쓰니까 검사에서 뺀다
@@ -61,7 +65,12 @@ public class SecurityConfig {
 
                 // 경비원(토큰 검사 필터)을 문 규칙 검사(AuthorizationFilter)보다 앞에 세운다
                 // 토큰으로 "누구 + 권한"을 먼저 알아낸 다음에 문 규칙이 hasRole 로 확인할 수 있게
-                .addFilterBefore(jwtFilter(jwtDecoder, securityErrorHandler), AuthorizationFilter.class);
+                .addFilterBefore(jwtFilter(jwtDecoder, securityErrorHandler), AuthorizationFilter.class)
+
+                // SecurityContextHolderFilter: 요청 동안 로그인 정보를 보관했다가 끝나면 비우는 필터
+                // 요청 로그 필터를 로그인 정보 보관함(SecurityContextHolderFilter) 바로 뒤에 세운다
+                // -> 401·403으로 막힌 요청도 기록되고, 끝날 때 "누가"도 읽을 수 있다
+                .addFilterAfter(new RequestLogFilter(requestLogService), SecurityContextHolderFilter.class);
 
         return http.build();
     }
