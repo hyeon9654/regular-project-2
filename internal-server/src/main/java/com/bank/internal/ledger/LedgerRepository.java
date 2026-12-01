@@ -20,22 +20,42 @@ public class LedgerRepository {
     }
 
     boolean isWithdrawalRestricted(Long accountId) {
-        // 출금 동결은 같은 계좌·범위의 해제가 그 기록을 직접 가리켜야 해제된다.
-        // 명세에서 인코딩을 확인하지 못한 범위나 상태가 있으면 출금을 막는다.
+        return isDebitRestricted(accountId, "출금");
+    }
+
+    boolean isTransferRestricted(Long accountId) {
+        return isDebitRestricted(accountId, "이체");
+    }
+
+    private boolean isDebitRestricted(Long accountId, String operation) {
+        // 이체로 돈이 나갈 때는 출금 동결과 이체 동결을 모두 확인한다.
+        // 동결은 같은 계좌·범위의 해제가 해당 기록을 직접 가리켜야 풀린다.
         Number count = (Number) entityManager.createNativeQuery("""
                 SELECT COUNT(*) FROM restriction r
                 WHERE r.account_id = :accountId AND (
                     r.scope IS NULL OR r.scope NOT IN ('출금', '이체')
                     OR r.action IS NULL OR r.action NOT IN ('동결', '해제')
-                    OR (r.scope = '출금' AND r.action = '동결' AND NOT EXISTS (
+                    OR (r.scope IN ('출금', :operation) AND r.action = '동결' AND NOT EXISTS (
                         SELECT 1 FROM restriction x
                         WHERE x.account_id = r.account_id AND x.scope = r.scope
                           AND x.action = '해제' AND x.releases_id = r.restriction_id
                           AND x.restriction_id > r.restriction_id
                     ))
                 )
-                """).setParameter("accountId", accountId).getSingleResult();
+                """).setParameter("accountId", accountId).setParameter("operation", operation).getSingleResult();
         return count.longValue() > 0;
+    }
+
+    Long findAccountIdByNumber(String accountNo) {
+        // 받는 계좌는 Fink 계좌의 존재만 확인하므로 회원 ID 조건을 붙이지 않는다.
+        List<?> rows = entityManager.createNativeQuery("""
+                SELECT account_id FROM account WHERE account_no = :accountNo
+                """).setParameter("accountNo", accountNo).getResultList();
+        if (rows.size() != 1) {
+            return null;
+        }
+        Number accountId = (Number) rows.get(0);
+        return accountId.longValue();
     }
 
     LedgerEntry findLatest(Long accountId) {

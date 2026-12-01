@@ -32,10 +32,35 @@ class LedgerServiceTest {
         for (String amount : List.of("0", "-1", "1.01", "1000000000000000000")) {
             assertCode(LedgerErrorCode.INVALID_INPUT, () -> service.create(7L, request("출금", amount)));
         }
+        assertCode(LedgerErrorCode.INVALID_INPUT, () -> service.create(7L, request("타행이체", "10")));
         assertCode(LedgerErrorCode.INVALID_INPUT, () -> service.create(7L, request("이체", "10")));
         LedgerTransferRequest missingReference = request("입금", "10");
         missingReference.setDepositReference(null);
         assertCode(LedgerErrorCode.INVALID_INPUT, () -> service.create(7L, missingReference));
+        verifyNoInteractions(repository, store, verifier);
+    }
+
+    @Test
+    void transferStaysBlockedWithoutPairedRequestStorage() {
+        LedgerTransferRequest request = request("이체", "100");
+        request.setToAccountNo("110-2000");
+        assertCode(LedgerErrorCode.LEDGER_NOT_READY, () -> service.create(7L, request));
+        verifyNoInteractions(repository, verifier);
+    }
+
+    @Test
+    void transferDoesNotAcceptFractionDepositApprovalReferenceOrBank() {
+        LedgerTransferRequest fractional = request("이체", "10.01");
+        fractional.setToAccountNo("110-2000");
+        LedgerTransferRequest withApproval = request("이체", "10");
+        withApproval.setToAccountNo("110-2000");
+        withApproval.setDepositReference("APPROVAL-1");
+        LedgerTransferRequest withBank = request("이체", "10");
+        withBank.setToAccountNo("110-2000");
+        withBank.setToBank("타행");
+        assertCode(LedgerErrorCode.INVALID_INPUT, () -> service.create(7L, fractional));
+        assertCode(LedgerErrorCode.INVALID_INPUT, () -> service.create(7L, withApproval));
+        assertCode(LedgerErrorCode.INVALID_INPUT, () -> service.create(7L, withBank));
         verifyNoInteractions(repository, store, verifier);
     }
 

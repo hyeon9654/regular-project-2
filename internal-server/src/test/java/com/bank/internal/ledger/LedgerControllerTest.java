@@ -1,6 +1,9 @@
 package com.bank.internal.ledger;
 
+import com.bank.internal.ledger.dto.LedgerEntryResponse;
+import com.bank.internal.ledger.dto.LedgerTransferRequest;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -8,9 +11,11 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -53,6 +58,40 @@ class LedgerControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
         verifyNoInteractions(service);
+    }
+
+    @Test
+    void transferRequiresTrustedServerBeforeDispatchingToService() throws Exception {
+        mvc(Optional.of(verifier)).perform(post("/internal/ledger/transfers").principal(caller)
+                        .contentType(MediaType.APPLICATION_JSON).content(transferBody()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("UNTRUSTED_CALLER"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void trustedTransferUsesVerifiedMemberAndReturnsBothNumbers() throws Exception {
+        when(verifier.findTrustedMemberId(caller)).thenReturn(7L);
+        LedgerEntry outgoing = new LedgerEntry("TX-DEBIT", 1L, "이체출금", new BigDecimal("-300"),
+                new BigDecimal("700"), "회원 앱");
+        when(service.create(eq(7L), any(LedgerTransferRequest.class)))
+                .thenReturn(new LedgerEntryResponse("RQ-TRANSFER", outgoing, "TX-CREDIT"));
+
+        mvc(Optional.of(verifier)).perform(post("/internal/ledger/transfers").principal(caller)
+                        .contentType(MediaType.APPLICATION_JSON).content(transferBody()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.txNo").value("TX-DEBIT"))
+                .andExpect(jsonPath("$.recipientTxNo").value("TX-CREDIT"))
+                .andExpect(jsonPath("$.balanceAfter").value(700));
+        ArgumentCaptor<LedgerTransferRequest> request = ArgumentCaptor.forClass(LedgerTransferRequest.class);
+        verify(service).create(eq(7L), request.capture());
+        assertEquals("110-2000", request.getValue().getToAccountNo());
+    }
+
+    private String transferBody() {
+        return """
+                {"requestNo":"RQ-TRANSFER","accountId":1,"requestType":"이체","amount":300,"toAccountNo":"110-2000"}
+                """;
     }
 
     private MockMvc mvc(Optional<LedgerCallerVerifier> callerVerifier) {

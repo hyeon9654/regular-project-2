@@ -3,7 +3,8 @@ DROP TABLE IF EXISTS ledger_request_link, ledger, restriction, account;
 
 CREATE TABLE account (
     account_id bigint PRIMARY KEY,
-    member_id bigint NOT NULL
+    member_id bigint NOT NULL,
+    account_no varchar(20) NOT NULL UNIQUE
 );
 
 CREATE TABLE ledger (
@@ -30,13 +31,22 @@ CREATE TABLE ledger_request_link (
     member_id bigint NOT NULL,
     account_id bigint NOT NULL REFERENCES account(account_id),
     tx_no varchar(30) NOT NULL UNIQUE REFERENCES ledger(tx_no),
-    deposit_reference varchar(100) UNIQUE
+    deposit_reference varchar(100) UNIQUE,
+    recipient_account_id bigint REFERENCES account(account_id),
+    recipient_account_no varchar(20),
+    recipient_tx_no varchar(30) UNIQUE REFERENCES ledger(tx_no),
+    CHECK (
+        (recipient_account_id IS NULL AND recipient_account_no IS NULL AND recipient_tx_no IS NULL)
+        OR (recipient_account_id IS NOT NULL AND recipient_account_no IS NOT NULL AND recipient_tx_no IS NOT NULL
+            AND recipient_account_id <> account_id AND recipient_tx_no <> tx_no AND deposit_reference IS NULL)
+    )
 );
 
 GRANT SELECT ON account, restriction, ledger, ledger_request_link TO fink_ledger_app;
 GRANT INSERT ON ledger, ledger_request_link TO fink_ledger_app;
 GRANT USAGE ON SEQUENCE ledger_entry_id_seq TO fink_ledger_app;
 
-INSERT INTO account(account_id, member_id) VALUES (1, 7);
+INSERT INTO account(account_id, member_id, account_no)
+VALUES (1, 7, '110-1000'), (2, 8, '110-2000'), (3, 9, '110-3000');
 INSERT INTO ledger(tx_no, account_id, entry_type, amount, balance_after, channel, occurred_at)
 VALUES ('TX-opening', 1, '입금', 1000, 1000, '시스템', CURRENT_TIMESTAMP);

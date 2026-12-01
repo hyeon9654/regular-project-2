@@ -20,6 +20,10 @@ import java.util.UUID;
 public class LedgerService {
     private static final String DEPOSIT = "입금";
     private static final String WITHDRAWAL = "출금";
+    private static final String TRANSFER = "이체";
+    private static final String TRANSFER_OUT = "이체출금";
+    private static final String TRANSFER_IN = "이체입금";
+    private static final String CUSTOMER_CHANNEL = "회원 앱";
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999999999999");
 
     private final LedgerRepository repository;
@@ -31,6 +35,10 @@ public class LedgerService {
     public LedgerEntryResponse create(Long memberId, LedgerTransferRequest request) {
         LedgerRequestStore store = requireRequestStore();
         validateTransfer(request);
+        boolean isTransfer = TRANSFER.equals(request.getRequestType());
+        if (isTransfer && !store.supportsPairedTransfers()) {
+            throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
+        }
         Long accountId = request.getAccountId();
         requireOwnedAccount(memberId, accountId);
         BigDecimal requestedAmount = request.getAmount().setScale(0);
@@ -40,31 +48,37 @@ public class LedgerService {
         if (!isDeposit) {
             signedAmount = requestedAmount.negate();
         }
+        String entryType = request.getRequestType();
+        if (isTransfer) {
+            entryType = TRANSFER_OUT;
+        }
 
         // 원장 결과가 존재하는 동일 요청은 잔액이나 승인 상태를 다시 판단하지 않는다.
         LedgerRequestStore.Link existingLink = store.findByRequestNo(request.getRequestNo());
         if (existingLink != null) {
             LedgerEntry existingEntry = findLinkedEntry(existingLink, memberId, accountId);
-            boolean matchesOriginalRequest = existingEntry.getEntryType().equals(request.getRequestType())
+            boolean matchesOriginalRequest = existingEntry.getEntryType().equals(entryType)
                     && existingEntry.getAmount().compareTo(signedAmount) == 0
-                    && Objects.equals(existingLink.getDepositReference(), request.getDepositReference());
+                    && Objects.equals(existingLink.getDepositReference(), request.getDepositReference())
+                    && Objects.equals(existingLink.getRecipientAccountNo(), request.getToAccountNo());
             if (!matchesOriginalRequest) {
                 throw new LedgerException(LedgerErrorCode.REQUEST_CONFLICT);
             }
-            return new LedgerEntryResponse(existingLink.getRequestNo(), existingEntry);
+            return linkedResponse(existingLink, existingEntry);
         }
 
-        String channel = "회원 앱";
+        if (isTransfer) {
+            return createPairedTransfer(store, memberId, request, requestedAmount);
+        }
+
+        String channel = CUSTOMER_CHANNEL;
         if (isDeposit) {
             channel = approvedDepositChannel(store, memberId, request, requestedAmount);
         } else if (repository.isWithdrawalRestricted(accountId)) {
             throw new LedgerException(LedgerErrorCode.WITHDRAWAL_RESTRICTED);
         }
 
-        BigDecimal currentBalance = requireLatest(accountId).getBalanceAfter();
-        if (currentBalance == null || currentBalance.signum() < 0 || currentBalance.compareTo(MAX_AMOUNT) > 0) {
-            throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
-        }
+        BigDecimal currentBalance = requireUsableBalance(accountId);
         BigDecimal nextBalance = currentBalance.add(signedAmount);
         if (nextBalance.signum() < 0) {
             throw new LedgerException(LedgerErrorCode.INSUFFICIENT_FUNDS);
@@ -73,13 +87,47 @@ public class LedgerService {
             throw new LedgerException(LedgerErrorCode.INVALID_BALANCE);
         }
 
-        String txNo = "TX-" + UUID.randomUUID().toString().replace("-", "").substring(0, 27);
-        LedgerEntry newEntry = new LedgerEntry(txNo, accountId, request.getRequestType(), signedAmount, nextBalance,
-                channel);
+        String txNo = newTxNo();
+        LedgerEntry newEntry = new LedgerEntry(txNo, accountId, entryType, signedAmount, nextBalance, channel);
         repository.insert(newEntry);
         store.insert(new LedgerRequestStore.Link(request.getRequestNo(), memberId, accountId, txNo,
                 request.getDepositReference()));
         return new LedgerEntryResponse(request.getRequestNo(), newEntry);
+    }
+
+    private LedgerEntryResponse createPairedTransfer(LedgerRequestStore store, Long memberId,
+                                                      LedgerTransferRequest request, BigDecimal amount) {
+        Long senderAccountId = request.getAccountId();
+        Long recipientAccountId = repository.findAccountIdByNumber(request.getToAccountNo());
+        if (recipientAccountId == null) {
+            throw new LedgerException(LedgerErrorCode.NOT_FOUND);
+        }
+        if (senderAccountId.equals(recipientAccountId)) {
+            throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
+        }
+        if (repository.isTransferRestricted(senderAccountId)) {
+            throw new LedgerException(LedgerErrorCode.TRANSFER_RESTRICTED);
+        }
+
+        BigDecimal senderBalance = requireUsableBalance(senderAccountId).subtract(amount);
+        if (senderBalance.signum() < 0) {
+            throw new LedgerException(LedgerErrorCode.INSUFFICIENT_FUNDS);
+        }
+        BigDecimal recipientBalance = requireUsableBalance(recipientAccountId).add(amount);
+        if (recipientBalance.compareTo(MAX_AMOUNT) > 0) {
+            throw new LedgerException(LedgerErrorCode.INVALID_BALANCE);
+        }
+
+        // create()의 트랜잭션 안에서 양쪽 원장과 연결을 모두 추가한다.
+        LedgerEntry outgoing = new LedgerEntry(newTxNo(), senderAccountId, TRANSFER_OUT, amount.negate(),
+                senderBalance, CUSTOMER_CHANNEL);
+        LedgerEntry incoming = new LedgerEntry(newTxNo(), recipientAccountId, TRANSFER_IN, amount,
+                recipientBalance, CUSTOMER_CHANNEL);
+        repository.insert(outgoing);
+        repository.insert(incoming);
+        store.insert(new LedgerRequestStore.Link(request.getRequestNo(), memberId, senderAccountId,
+                outgoing.getTxNo(), null, recipientAccountId, request.getToAccountNo(), incoming.getTxNo()));
+        return new LedgerEntryResponse(request.getRequestNo(), outgoing, incoming.getTxNo());
     }
 
     @Transactional(readOnly = true)
@@ -111,7 +159,8 @@ public class LedgerService {
         }
         requireOwnedAccount(memberId, accountId);
         LedgerRequestStore.Link existingLink = store.findByRequestNo(requestNo);
-        return new LedgerEntryResponse(requestNo, findLinkedEntry(existingLink, memberId, accountId));
+        LedgerEntry entry = findLinkedEntry(existingLink, memberId, accountId);
+        return linkedResponse(existingLink, entry);
     }
 
     private LedgerEntry findLinkedEntry(LedgerRequestStore.Link existingLink, Long memberId, Long accountId) {
@@ -124,6 +173,25 @@ public class LedgerService {
             throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
         }
         return entry;
+    }
+
+    private LedgerEntryResponse linkedResponse(LedgerRequestStore.Link link, LedgerEntry entry) {
+        if (!TRANSFER_OUT.equals(entry.getEntryType())) {
+            return new LedgerEntryResponse(link.getRequestNo(), entry);
+        }
+        Long recipientAccountId = link.getRecipientAccountId();
+        String recipientTxNo = link.getRecipientTxNo();
+        if (recipientAccountId == null || recipientTxNo == null || link.getRecipientAccountNo() == null
+                || entry.getAccountId().equals(recipientAccountId) || entry.getTxNo().equals(recipientTxNo)) {
+            throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
+        }
+        // 응답 전에 연결된 입금 행을 확인한다. 상대 계좌 잔액은 응답에 포함하지 않는다.
+        LedgerEntry incoming = repository.findEntry(recipientTxNo, recipientAccountId);
+        if (incoming == null || !TRANSFER_IN.equals(incoming.getEntryType()) || entry.getAmount().signum() >= 0
+                || incoming.getAmount().compareTo(entry.getAmount().negate()) != 0) {
+            throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
+        }
+        return new LedgerEntryResponse(link.getRequestNo(), entry, recipientTxNo);
     }
 
     private String approvedDepositChannel(LedgerRequestStore store, Long memberId, LedgerTransferRequest request,
@@ -164,6 +232,18 @@ public class LedgerService {
         return entry;
     }
 
+    private BigDecimal requireUsableBalance(Long accountId) {
+        BigDecimal balance = requireLatest(accountId).getBalanceAfter();
+        if (balance == null || balance.signum() < 0 || balance.compareTo(MAX_AMOUNT) > 0) {
+            throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
+        }
+        return balance;
+    }
+
+    private String newTxNo() {
+        return "TX-" + UUID.randomUUID().toString().replace("-", "").substring(0, 27);
+    }
+
     private LedgerRequestStore requireRequestStore() {
         // 운영 링크 저장소가 등록되어 있어야 원장 기능을 진행할 수 있다.
         if (requestStore.isEmpty()) {
@@ -178,7 +258,8 @@ public class LedgerService {
         }
         String requestType = request.getRequestType();
         boolean isDeposit = DEPOSIT.equals(requestType);
-        if (!isDeposit && !WITHDRAWAL.equals(requestType)) {
+        boolean isTransfer = TRANSFER.equals(requestType);
+        if (!isDeposit && !WITHDRAWAL.equals(requestType) && !isTransfer) {
             throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
         }
 
@@ -197,6 +278,19 @@ public class LedgerService {
                 throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
             }
         } else if (depositReference != null) {
+            throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
+        }
+
+        String toAccountNo = request.getToAccountNo();
+        if (isTransfer) {
+            // 은행이 지정된 요청을 Fink 계좌 이체로 실행하지 않는다.
+            if (request.getToBank() != null) {
+                throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
+            }
+            if (toAccountNo == null || toAccountNo.length() > 20 || !toAccountNo.matches("[0-9]+(-[0-9]+)*")) {
+                throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
+            }
+        } else if (toAccountNo != null) {
             throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
         }
     }

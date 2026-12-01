@@ -16,4 +16,7 @@ public class LedgerTransferRequest {
     private BigDecimal amount;
     // 입금에 필요한 승인 원본 참조번호. 회원 ID와 원장 채널은 요청 본문에서 받지 않는다.
     private String depositReference;
+    // 계좌 간 이체에서만 사용하는 받는 Fink 계좌번호.
+    private String toAccountNo;
+    private String toBank;
 }

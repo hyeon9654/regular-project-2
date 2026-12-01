@@ -50,13 +50,27 @@ class TransferEntityTest {
     }
 
     @Test
-    void rejectsTransfersAndUnknownTypes() {
-        String[] types = {"이체", "DEPOSIT", "", null};
+    void rejectsInterbankTransfersAndUnknownTypes() {
+        String[] types = {"타행이체", "DEPOSIT", "", null};
         for (String type : types) {
             BusinessException error = assertThrows(BusinessException.class,
                     () -> new TransferEntity("RQ-TEST-4", 1L, type, BigDecimal.ONE));
             assertEquals(TransferErrorCode.INVALID_REQUEST_TYPE, error.getErrorCode());
         }
+    }
+
+    @Test
+    void recipientAccountNumberIsOnlyForInternalTransfer() {
+        TransferEntity transfer = new TransferEntity("RQ-TEST-1", 1L, "이체", BigDecimal.TEN, "010-1234");
+        assertEquals("010-1234", transfer.getToAccountNo());
+        for (String accountNo : new String[]{null, "", "010-AB", "123456789012345678901"}) {
+            BusinessException error = assertThrows(BusinessException.class,
+                    () -> new TransferEntity("RQ-TEST-1", 1L, "이체", BigDecimal.TEN, accountNo));
+            assertEquals(TransferErrorCode.INVALID_TO_ACCOUNT_NO, error.getErrorCode());
+        }
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> new TransferEntity("RQ-TEST-1", 1L, "입금", BigDecimal.TEN, "010-1234"));
+        assertEquals(TransferErrorCode.INVALID_TO_ACCOUNT_NO, error.getErrorCode());
     }
 
     // 요청번호가 빈 값인 경우와 최대 길이 경계를 함께 확인한다. 30자는 허용되고 31자는 거절된다.

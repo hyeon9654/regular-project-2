@@ -27,5 +27,9 @@ public class TransferCreateRequest {
 
     @NotNull
     private BigDecimal amount;
-    // 회원 ID, 받는 계좌, 상태, 결과 거래번호는 입력 항목으로 받지 않는다.
+
+    // 이체에만 받는 Fink 계좌번호를 사용한다. 회원 ID는 기존 인증 객체에서 읽는다.
+    private String toAccountNo;
+    // 은행 지정이 포함된 이체 요청을 명시적으로 거절하기 위해 읽는다.
+    private String toBank;
 }

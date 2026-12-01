@@ -32,6 +32,9 @@ import static org.junit.jupiter.api.Assertions.*;
         classes = {com.bank.internal.InternalApplication.class, LedgerPostgresTest.TestBeans.class},
         properties = {"spring.jpa.hibernate.ddl-auto=none", "spring.sql.init.mode=never"})
 class LedgerPostgresTest {
+    private static final String SENDER_ACCOUNT_NO = "110-1000";
+    private static final String RECIPIENT_ACCOUNT_NO = "110-2000";
+
     @Autowired
     private LedgerService service;
     @Autowired
@@ -125,12 +128,166 @@ class LedgerPostgresTest {
         assertEquals(service.readBalance(7L, 1L).getTxNo(), service.create(7L, request).getTxNo());
     }
 
+    @Test
+    void transferToAnotherMembersAccountPostsBothSidesAndCanBeReadBySender() {
+        fundRecipient("500");
+        LedgerTransferRequest request = transfer("RQ-TRANSFER", 1L, RECIPIENT_ACCOUNT_NO, "300");
+
+        LedgerEntryResponse outgoing = service.create(7L, request);
+        LedgerEntryResponse incoming = service.readBalance(8L, 2L);
+        assertEquals("이체출금", outgoing.getEntryType());
+        assertEquals(new BigDecimal("-300"), outgoing.getAmount());
+        assertEquals(new BigDecimal("700"), outgoing.getBalanceAfter());
+        assertEquals("이체입금", incoming.getEntryType());
+        assertEquals(new BigDecimal("300"), incoming.getAmount());
+        assertEquals(new BigDecimal("800"), incoming.getBalanceAfter());
+        assertEquals(outgoing.getRecipientTxNo(), incoming.getTxNo());
+        assertNotEquals(outgoing.getTxNo(), incoming.getTxNo());
+        assertEquals(incoming.getTxNo(), service.readRequest(7L, 1L, "RQ-TRANSFER").getRecipientTxNo());
+        assertLedgerError(LedgerErrorCode.NOT_FOUND, () -> service.readRequest(8L, 2L, "RQ-TRANSFER"));
+    }
+
+    @Test
+    void rejectsSameAccountUnownedSenderAndMissingAccounts() {
+        fundRecipient("500");
+        assertLedgerError(LedgerErrorCode.INVALID_INPUT,
+                () -> service.create(7L, transfer("RQ-SAME", 1L, SENDER_ACCOUNT_NO, "100")));
+        assertLedgerError(LedgerErrorCode.NOT_FOUND,
+                () -> service.create(7L, transfer("RQ-NOT-MINE", 2L, SENDER_ACCOUNT_NO, "100")));
+        assertLedgerError(LedgerErrorCode.NOT_FOUND,
+                () -> service.create(7L, transfer("RQ-MISSING-SENDER", 90L, RECIPIENT_ACCOUNT_NO, "100")));
+        assertLedgerError(LedgerErrorCode.NOT_FOUND,
+                () -> service.create(7L, transfer("RQ-MISSING-RECIPIENT", 1L, "110-9999", "100")));
+        assertEquals(2, admin.queryForObject("SELECT COUNT(*) FROM ledger", Integer.class));
+    }
+
+    @Test
+    void rejectsInsufficientFundsAndRecipientOverflow() {
+        fundRecipient("999999999999999999");
+        assertLedgerError(LedgerErrorCode.INSUFFICIENT_FUNDS,
+                () -> service.create(7L, transfer("RQ-INSUFFICIENT", 1L, RECIPIENT_ACCOUNT_NO, "1001")));
+        assertLedgerError(LedgerErrorCode.INVALID_BALANCE,
+                () -> service.create(7L, transfer("RQ-OVERFLOW", 1L, RECIPIENT_ACCOUNT_NO, "1")));
+        assertEquals(2, admin.queryForObject("SELECT COUNT(*) FROM ledger", Integer.class));
+    }
+
+    @Test
+    void bothDebitFreezesPreventTransferAndLinkedReleasesAllowIt() {
+        fundRecipient("500");
+        LedgerTransferRequest request = transfer("RQ-FROZEN", 1L, RECIPIENT_ACCOUNT_NO, "100");
+        for (String scope : List.of("이체", "출금")) {
+            Long freezeId = admin.queryForObject("""
+                    INSERT INTO restriction(account_id, scope, action) VALUES (1, ?, '동결')
+                    RETURNING restriction_id
+                    """, Long.class, scope);
+            assertLedgerError(LedgerErrorCode.TRANSFER_RESTRICTED, () -> service.create(7L, request));
+            admin.update("INSERT INTO restriction(account_id, scope, action, releases_id) VALUES (1, ?, '해제', ?)",
+                    scope, freezeId);
+        }
+        // 받는 계좌 자체의 출금 제한이 있어도 이체 입금의 소유권이나 제한으로 해석하지 않는다.
+        admin.update("INSERT INTO restriction(account_id, scope, action) VALUES (2, '출금', '동결')");
+        assertEquals(new BigDecimal("900"), service.create(7L, request).getBalanceAfter());
+    }
+
+    @Test
+    void secondLedgerInsertFailureRollsBackSenderAndLink() {
+        fundRecipient("500");
+        admin.execute("ALTER TABLE ledger ADD CHECK (entry_type <> '이체입금')");
+        LedgerTransferRequest request = transfer("RQ-FAIL-CREDIT", 1L, RECIPIENT_ACCOUNT_NO, "300");
+
+        assertEquals("23514", attempt(7L, request));
+        assertEquals(2, admin.queryForObject("SELECT COUNT(*) FROM ledger", Integer.class));
+        assertEquals(0, admin.queryForObject("SELECT COUNT(*) FROM ledger_request_link", Integer.class));
+        assertEquals(new BigDecimal("1000"), service.readBalance(7L, 1L).getBalanceAfter());
+        assertEquals(new BigDecimal("500"), service.readBalance(8L, 2L).getBalanceAfter());
+    }
+
+    @Test
+    void transferReplayReturnsBothNumbersAndRejectsDifferentAccountOrAmount() {
+        fundRecipient("500");
+        LedgerTransferRequest request = transfer("RQ-REPLAY", 1L, RECIPIENT_ACCOUNT_NO, "300");
+        LedgerEntryResponse first = service.create(7L, request);
+        LedgerEntryResponse repeated = service.create(7L, transfer("RQ-REPLAY", 1L, RECIPIENT_ACCOUNT_NO, "300.00"));
+        assertEquals(first.getTxNo(), repeated.getTxNo());
+        assertEquals(first.getRecipientTxNo(), repeated.getRecipientTxNo());
+        assertLedgerError(LedgerErrorCode.REQUEST_CONFLICT,
+                () -> service.create(7L, transfer("RQ-REPLAY", 1L, "110-3000", "300")));
+        assertLedgerError(LedgerErrorCode.REQUEST_CONFLICT,
+                () -> service.create(7L, transfer("RQ-REPLAY", 1L, RECIPIENT_ACCOUNT_NO, "301")));
+        assertLedgerError(LedgerErrorCode.REQUEST_CONFLICT,
+                () -> service.create(7L, request("RQ-REPLAY", "출금", "300")));
+        assertEquals(4, admin.queryForObject("SELECT COUNT(*) FROM ledger", Integer.class));
+    }
+
+    @Test
+    void simultaneousDuplicateTransfersPostOnlyOnePair() throws Exception {
+        fundRecipient("500");
+        LedgerTransferRequest request = transfer("RQ-PAIR", 1L, RECIPIENT_ACCOUNT_NO, "700");
+        List<String> states = runTogether(request, request);
+        assertTrue(states.contains("committed"));
+        assertTrue(states.contains("40001") || states.contains("23505"), states.toString());
+        assertEquals(4, admin.queryForObject("SELECT COUNT(*) FROM ledger", Integer.class));
+        assertEquals(1, admin.queryForObject("SELECT COUNT(*) FROM ledger_request_link", Integer.class));
+        LedgerEntryResponse replayed = service.create(7L, request);
+        assertEquals(new BigDecimal("300"), replayed.getBalanceAfter());
+        assertEquals(replayed.getRecipientTxNo(), service.readBalance(8L, 2L).getTxNo());
+    }
+
+    @Test
+    void simultaneousTransfersCannotSpendTheSameBalance() throws Exception {
+        fundRecipient("500");
+        LedgerTransferRequest first = transfer("RQ-FIRST", 1L, RECIPIENT_ACCOUNT_NO, "700");
+        LedgerTransferRequest second = transfer("RQ-SECOND", 1L, RECIPIENT_ACCOUNT_NO, "700");
+        List<String> states = runTogether(first, second);
+        assertTrue(states.contains("committed") && states.contains("40001"), states.toString());
+        LedgerTransferRequest failed = "committed".equals(states.get(0)) ? second : first;
+        assertLedgerError(LedgerErrorCode.INSUFFICIENT_FUNDS, () -> service.create(7L, failed));
+        assertEquals(new BigDecimal("300"), service.readBalance(7L, 1L).getBalanceAfter());
+        assertEquals(new BigDecimal("1200"), service.readBalance(8L, 2L).getBalanceAfter());
+    }
+
+    @Test
+    void transferAndWithdrawalCannotSpendTheSameBalance() throws Exception {
+        fundRecipient("500");
+        LedgerTransferRequest transfer = transfer("RQ-TRANSFER", 1L, RECIPIENT_ACCOUNT_NO, "700");
+        LedgerTransferRequest withdrawal = request("RQ-WITHDRAWAL", "출금", "700");
+        List<String> states = runTogether(transfer, withdrawal);
+        assertTrue(states.contains("committed") && states.contains("40001"), states.toString());
+        boolean transferCommitted = "committed".equals(states.get(0));
+        LedgerTransferRequest failed = transferCommitted ? withdrawal : transfer;
+        assertLedgerError(LedgerErrorCode.INSUFFICIENT_FUNDS, () -> service.create(7L, failed));
+        assertEquals(new BigDecimal("300"), service.readBalance(7L, 1L).getBalanceAfter());
+        BigDecimal expectedRecipientBalance = new BigDecimal(transferCommitted ? "1200" : "500");
+        assertEquals(expectedRecipientBalance, service.readBalance(8L, 2L).getBalanceAfter());
+    }
+
+    @Test
+    void transferCreditAndDepositUseFreshRecipientBalanceAfterRetry() throws Exception {
+        fundRecipient("500");
+        LedgerTransferRequest transfer = transfer("RQ-TRANSFER", 2L, SENDER_ACCOUNT_NO, "200");
+        LedgerTransferRequest deposit = request("RQ-DEPOSIT", "입금", "300");
+        List<String> states = runTogether(8L, transfer, 7L, deposit);
+        assertTrue(states.contains("committed") && states.contains("40001"), states.toString());
+        if ("committed".equals(states.get(0))) {
+            service.create(7L, deposit);
+        } else {
+            service.create(8L, transfer);
+        }
+        assertEquals(new BigDecimal("1500"), service.readBalance(7L, 1L).getBalanceAfter());
+        assertEquals(new BigDecimal("300"), service.readBalance(8L, 2L).getBalanceAfter());
+    }
+
     private List<String> runTogether(LedgerTransferRequest first, LedgerTransferRequest second) throws Exception {
+        return runTogether(7L, first, 7L, second);
+    }
+
+    private List<String> runTogether(Long firstMemberId, LedgerTransferRequest first,
+                                     Long secondMemberId, LedgerTransferRequest second) throws Exception {
         store.race = new CountDownLatch(2);
         ExecutorService threads = Executors.newFixedThreadPool(2);
         try {
-            Future<String> one = threads.submit(() -> attempt(first));
-            Future<String> two = threads.submit(() -> attempt(second));
+            Future<String> one = threads.submit(() -> attempt(firstMemberId, first));
+            Future<String> two = threads.submit(() -> attempt(secondMemberId, second));
             return List.of(one.get(15, TimeUnit.SECONDS), two.get(15, TimeUnit.SECONDS));
         } finally {
             threads.shutdownNow();
@@ -138,9 +295,9 @@ class LedgerPostgresTest {
         }
     }
 
-    private String attempt(LedgerTransferRequest request) {
+    private String attempt(Long memberId, LedgerTransferRequest request) {
         try {
-            service.create(7L, request);
+            service.create(memberId, request);
             return "committed";
         } catch (RuntimeException exception) {
             for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
@@ -150,6 +307,25 @@ class LedgerPostgresTest {
             }
             throw exception;
         }
+    }
+
+    private void fundRecipient(String balance) {
+        BigDecimal startingBalance = new BigDecimal(balance);
+        admin.update("""
+                INSERT INTO ledger(tx_no, account_id, entry_type, amount, balance_after, channel, occurred_at)
+                VALUES ('TX-opening-2', 2, '입금', ?, ?, '시스템', CURRENT_TIMESTAMP)
+                """, startingBalance, startingBalance);
+    }
+
+    private LedgerTransferRequest transfer(String number, Long accountId, String toAccountNo, String amount) {
+        LedgerTransferRequest transfer = request(number, "이체", amount);
+        transfer.setAccountId(accountId);
+        transfer.setToAccountNo(toAccountNo);
+        return transfer;
+    }
+
+    private void assertLedgerError(LedgerErrorCode expected, Runnable action) {
+        assertEquals(expected, assertThrows(LedgerException.class, action::run).getErrorCode());
     }
 
     private LedgerTransferRequest request(String number, String type, String amount) {
@@ -192,10 +368,13 @@ class LedgerPostgresTest {
         @Override
         public Link findByRequestNo(String requestNo) {
             List<Link> links = jdbc.query("""
-                    SELECT member_id, account_id, tx_no, deposit_reference
+                    SELECT member_id, account_id, tx_no, deposit_reference,
+                           recipient_account_id, recipient_account_no, recipient_tx_no
                     FROM ledger_request_link WHERE request_no = ?
                     """, (row, index) -> new Link(requestNo, row.getLong("member_id"), row.getLong("account_id"),
-                    row.getString("tx_no"), row.getString("deposit_reference")), requestNo);
+                    row.getString("tx_no"), row.getString("deposit_reference"),
+                    row.getObject("recipient_account_id", Long.class), row.getString("recipient_account_no"),
+                    row.getString("recipient_tx_no")), requestNo);
             CountDownLatch gate = race;
             if (gate != null) {
                 gate.countDown();
@@ -219,15 +398,22 @@ class LedgerPostgresTest {
         }
 
         @Override
+        public boolean supportsPairedTransfers() {
+            return true;
+        }
+
+        @Override
         public void insert(Link link) {
             if (rejectInsert) {
                 throw new IllegalStateException("Test request-link failure");
             }
             jdbc.update("""
-                    INSERT INTO ledger_request_link(request_no, member_id, account_id, tx_no, deposit_reference)
-                    VALUES (?, ?, ?, ?, ?)
+                    INSERT INTO ledger_request_link(request_no, member_id, account_id, tx_no, deposit_reference,
+                                                    recipient_account_id, recipient_account_no, recipient_tx_no)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """, link.getRequestNo(), link.getMemberId(), link.getAccountId(), link.getTxNo(),
-                    link.getDepositReference());
+                    link.getDepositReference(), link.getRecipientAccountId(), link.getRecipientAccountNo(),
+                    link.getRecipientTxNo());
         }
     }
 }

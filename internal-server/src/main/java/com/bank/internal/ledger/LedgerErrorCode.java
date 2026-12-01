@@ -12,6 +12,7 @@ enum LedgerErrorCode {
     NOT_FOUND(HttpStatus.NOT_FOUND, "조회할 계좌 또는 거래를 찾을 수 없습니다"),
     DEPOSIT_NOT_APPROVED(HttpStatus.FORBIDDEN, "입금 출처 또는 승인 정보를 확인할 수 없습니다"),
     WITHDRAWAL_RESTRICTED(HttpStatus.CONFLICT, "출금이 제한된 계좌입니다"),
+    TRANSFER_RESTRICTED(HttpStatus.CONFLICT, "이 계좌에서 이체할 수 없습니다"),
     INSUFFICIENT_FUNDS(HttpStatus.CONFLICT, "출금에 필요한 잔액이 부족합니다"),
     INVALID_BALANCE(HttpStatus.CONFLICT, "거래 후 잔액이 원장 허용 범위를 벗어납니다"),
     REQUEST_CONFLICT(HttpStatus.CONFLICT, "이미 사용된 요청번호 또는 입금 승인 참조번호입니다"),

@@ -32,7 +32,7 @@ class TransferServiceTest {
     @Test
     void invalidCreateIsRejectedBefore503() {
         TransferCreateRequest request = request();
-        request.setRequestType("이체");
+        request.setRequestType("타행이체");
         BusinessException error = assertThrows(BusinessException.class, () -> service.create(7L, request));
         assertEquals(TransferErrorCode.INVALID_REQUEST_TYPE, error.getErrorCode());
         verifyNoInteractions(repository);

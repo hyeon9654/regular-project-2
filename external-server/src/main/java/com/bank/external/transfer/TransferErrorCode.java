@@ -12,7 +12,8 @@ import org.springframework.http.HttpStatus;
 public enum TransferErrorCode implements ErrorCode {
     INVALID_REQUEST_NO(HttpStatus.BAD_REQUEST, "요청번호는 공백이 아닌 30자 이하 문자열이어야 합니다"),
     INVALID_ACCOUNT_ID(HttpStatus.BAD_REQUEST, "계좌 식별자는 양수여야 합니다"),
-    INVALID_REQUEST_TYPE(HttpStatus.BAD_REQUEST, "입금과 출금만 요청할 수 있습니다"),
+    INVALID_REQUEST_TYPE(HttpStatus.BAD_REQUEST, "입금, 출금, Fink 계좌 간 이체만 요청할 수 있습니다"),
+    INVALID_TO_ACCOUNT_NO(HttpStatus.BAD_REQUEST, "받는 Fink 계좌번호는 이체에만 입력할 수 있습니다"),
     INVALID_AMOUNT(HttpStatus.BAD_REQUEST, "금액은 1원 이상 18자리 이하의 정수여야 합니다"),
     INVALID_PAGE(HttpStatus.BAD_REQUEST, "페이지는 0 이상, 조회 개수는 1부터 100까지여야 합니다"),
     // 타인의 계좌/요청과 없는 계좌/요청을 같은 오류로 처리해 존재 여부를 숨긴다.
