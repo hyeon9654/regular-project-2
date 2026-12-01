@@ -25,12 +25,15 @@ class TransferControllerTest {
 
     @BeforeEach
     void setUp() {
+        // Controller·Service는 실제 객체로 만들고, Repository만 테스트용 객체로 연결한다.
+        // 공통 예외 처리기도 연결해 HTTP 상태와 에러 JSON을 함께 확인할 수 있게 한다.
         repository = mock(TransferRepository.class);
         TransferController controller = new TransferController(new TransferService(repository));
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
+    // 정상 입력은 원장 연동 전이므로 503이다. verifyNoInteractions로 Repository 호출도 없었는지 확인한다.
     @Test
     void validDepositAndWithdrawalAre503WithoutDatabaseAccess() throws Exception {
         for (String type : new String[]{"입금", "출금"}) {
@@ -43,9 +46,9 @@ class TransferControllerTest {
     }
 
     @Test
-    void transferAndInvalidAmountsAre400() throws Exception {
+    void unsupportedTypesAndInvalidAmountsAre400() throws Exception {
         mvc.perform(post("/api/customer/transfers").principal(customer("7"))
-                        .contentType(MediaType.APPLICATION_JSON).content(body("이체", "1000")))
+                        .contentType(MediaType.APPLICATION_JSON).content(body("타행이체", "1000")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST_TYPE"));
         for (String amount : new String[]{"0", "-1", "1.01", "1000000000000000000"}) {
@@ -57,6 +60,29 @@ class TransferControllerTest {
         verifyNoInteractions(repository);
     }
 
+    @Test
+    void validInternalTransferStaysBlockedAndInvalidAccountNumbersAreRejected() throws Exception {
+        mvc.perform(post("/api/customer/transfers").principal(customer("7"))
+                        .contentType(MediaType.APPLICATION_JSON).content(transferBody("110-234-567890")))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("CORE_NOT_CONNECTED"));
+        for (String json : List.of(body("이체", "1000"), transferBody("110--234"), transferBody(" 110-234"))) {
+            mvc.perform(post("/api/customer/transfers").principal(customer("7"))
+                            .contentType(MediaType.APPLICATION_JSON).content(json))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_TO_ACCOUNT_NO"));
+        }
+        mvc.perform(post("/api/customer/transfers").principal(customer("7"))
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"requestNo":"RQ-TEST-1","accountId":1,"requestType":"이체",
+                                 "amount":1000,"toAccountNo":"110-234-567890","toBank":"타행"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_TYPE"));
+        verifyNoInteractions(repository);
+    }
+
+    // 필수 값 검증 실패와 JSON 변환 실패가 모두 공통 INVALID_INPUT 응답으로 바뀌는지 확인한다.
     @Test
     void missingBodyFieldsAndBrokenJsonAre400() throws Exception {
         for (String json : new String[]{"{}", "{", body("입금", "null")}) {
@@ -83,6 +109,7 @@ class TransferControllerTest {
         verifyNoInteractions(repository);
     }
 
+    // 요청 쿼리에 회원 번호 999를 넣어도 Repository에는 인증된 회원 번호 7이 전달되어야 한다.
     @Test
     void readUsesAuthenticatedMemberInsteadOfSuppliedMemberParameter() throws Exception {
         when(repository.findOwnedRequest("RQ-TEST-1", 7L)).thenReturn(
@@ -91,8 +118,25 @@ class TransferControllerTest {
                         .param("memberId", "999"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.requestNo").value("RQ-TEST-1"))
-                .andExpect(jsonPath("$.status").value("처리중"));
+                .andExpect(jsonPath("$.status").value("처리중"))
+                .andExpect(jsonPath("$.toAccountNo").doesNotHaveJsonPath());
         verify(repository).findOwnedRequest("RQ-TEST-1", 7L);
+    }
+
+    @Test
+    void ownedTransferShowsRecipientAccountNumberInDetailAndList() throws Exception {
+        TransferEntity transfer = new TransferEntity("RQ-TEST-1", 1L, "이체", BigDecimal.TEN, "110-234-567890");
+        when(repository.findOwnedRequest("RQ-TEST-1", 7L)).thenReturn(transfer);
+        when(repository.countOwnedAccount(1L, 7L)).thenReturn(1L);
+        when(repository.findOwnedRequests(1L, 7L, 20, 0L)).thenReturn(List.of(transfer));
+
+        mvc.perform(get("/api/customer/transfers/RQ-TEST-1").principal(customer("7")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requestType").value("이체"))
+                .andExpect(jsonPath("$.toAccountNo").value("110-234-567890"));
+        mvc.perform(get("/api/customer/transfers").principal(customer("7")).param("accountId", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].toAccountNo").value("110-234-567890"));
     }
 
     @Test
@@ -119,6 +163,7 @@ class TransferControllerTest {
         verifyNoInteractions(repository);
     }
 
+    // 본인 계좌를 찾았고 요청 내역만 없는 경우, 정상 응답과 빈 배열을 기대한다.
     @Test
     void ownedEmptyAccountReturnsEmptyList() throws Exception {
         when(repository.countOwnedAccount(1L, 7L)).thenReturn(1L);
@@ -135,5 +180,11 @@ class TransferControllerTest {
     private String body(String type, String amount) {
         return "{\"requestNo\":\"RQ-TEST-1\",\"accountId\":1,\"requestType\":\"" + type
                 + "\",\"amount\":" + amount + "}";
+    }
+
+    private String transferBody(String toAccountNo) {
+        return """
+                {"requestNo":"RQ-TEST-1","accountId":1,"requestType":"이체","amount":1000,"toAccountNo":"%s"}
+                """.formatted(toAccountNo);
     }
 }
