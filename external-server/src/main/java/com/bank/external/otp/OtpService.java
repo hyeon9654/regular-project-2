@@ -34,7 +34,6 @@ public class OtpService {
         if (!otpStore.startWait(phone)){
             throw new BusinessException(OtpErrorCode.RESEND_TOO_SOON);
         }
-
         // 3. 6자리 번호 만들기
         String code = makeCode();
 
@@ -53,12 +52,28 @@ public class OtpService {
     // 회원가입 인증번호 확인
     public void verifySignupOtp(String phone, String code){
         String hash = otpStore.findCode(phone);
+        // 1. 저장된 해시 꺼내기
         if (hash == null){
             throw new BusinessException(OtpErrorCode.CODE_NOT_FOUND);
         }
+        // 2. 인증 실패 5번 이상인지 확인
         if (otpStore.getFails(phone) >= MAX_FAILS){
             throw new BusinessException(OtpErrorCode.TOO_MANY_FAILS);
         }
+
+        // 3. 번호 틀리면 틀린 횟수 1+
+        if (!passwordEncoder.matches(code, hash)){
+            long fails = otpStore.addFail(phone);
+            if (fails >= MAX_FAILS){ // +1 하고 5번 이상인지 확인
+                throw new BusinessException(OtpErrorCode.TOO_MANY_FAILS);
+            }
+            throw new BusinessException(OtpErrorCode.CODE_WRONG);
+        }
+        // 4. 맞으면 번호 지우기
+        otpStore.deleteCode(phone);
+
+        // 5. 인증완료 표시 남기기(10분짜리), 10분안에 회원가입완료하기
+        otpStore.markDone(phone);
     }
 
 
