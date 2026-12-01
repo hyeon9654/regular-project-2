@@ -32,4 +32,16 @@ public class OtpStore {
         ));
         redis.expire(key, CODE_TIME); // 3분뒤 삭제
     }
+
+    // 저장된 인증번호 해시 꺼내기, 없으면 null
+    public String findCode(String phone){
+        Object hash = redis.opsForHash().get(CODE_KEY + phone, "hash");
+        return (String) hash;
+    }
+
+    // 틀린 횟수 확인
+    public int getFails(String phone){
+        Object fails = redis.opsForHash().get(CODE_KEY + phone, "fails");
+        return fails == null ? 0 : Integer.parseInt((String) fails);
+    }
 }

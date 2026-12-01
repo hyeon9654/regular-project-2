@@ -19,6 +19,7 @@ public class OtpService {
     private final PasswordEncoder passwordEncoder;
     private final SmsSender smsSender; // 솔라피 문자 보내기
     private static final SecureRandom RANDOM = new SecureRandom(); // 맞히기 어려운 난수 만드는 라이브러리
+    private static final int MAX_FAILS = 5; // 최대 틀린 횟수
 
     // 회원가입 인증번호 문자 보내기
     public LocalDateTime sendSignupOtp(String phone){
@@ -48,6 +49,19 @@ public class OtpService {
 
         return now.plus(OtpStore.CODE_TIME); // 지금+3분
     }
+
+    // 회원가입 인증번호 확인
+    public void verifySignupOtp(String phone, String code){
+        String hash = otpStore.findCode(phone);
+        if (hash == null){
+            throw new BusinessException(OtpErrorCode.CODE_NOT_FOUND);
+        }
+        if (otpStore.getFails(phone) >= MAX_FAILS){
+            throw new BusinessException(OtpErrorCode.TOO_MANY_FAILS);
+        }
+    }
+
+
 
     // 000000 ~ 999999 중 하나의 6자리 만들기
     private String makeCode(){
