@@ -17,7 +17,7 @@
 -- ledger: 총 60,000행  - 초기 입금 10,000행
 -- 일반 입출금 30,000행
 -- 이체 10,000건의 출금·입금 행 20,000행
--- restriction: 5,000행 입니다.
+-- restriction: 10,000행 입니다. (동결 6,000건 + 해제 4,000건)
 -- 이름, 주소, 전화번호 등 은 랜덤으로 조합되어 들어갑니다.
 ---------------------------------------------------------------
 BEGIN;
@@ -393,7 +393,7 @@ FROM (
 ) AS numbered_ledger
 ORDER BY created_at, account_id, entry_type;
 
--- 3,000 freezes. The first 2,000 are later released; the remaining 1,000
+-- 6,000 freezes. The first 4,000 are later released; the remaining 2,000
 -- stay frozen at the end of the sample period.
 WITH freeze_source AS (
     SELECT g::INTEGER AS seq,
@@ -403,7 +403,7 @@ WITH freeze_source AS (
                PARTITION BY DATE '2026-11-01' + ((g::INTEGER - 1) % 10)
                ORDER BY g
            )::INTEGER AS day_seq
-      FROM GENERATE_SERIES(1, 3000) AS s(g)
+      FROM GENERATE_SERIES(1, 6000) AS s(g)
 )
 INSERT INTO public.restriction
     (record_no, account_id, action, case_no, releases_id,
@@ -434,12 +434,12 @@ SELECT
     '해제',
     f.case_no,
     f.restriction_id,
-    '19' || LPAD((f.restriction_id + 3000)::TEXT, 6, '0'),
-    '20' || LPAD((f.restriction_id + 3000)::TEXT, 6, '0'),
+    '19' || LPAD((f.restriction_id + 6000)::TEXT, 6, '0'),
+    '20' || LPAD((f.restriction_id + 6000)::TEXT, 6, '0'),
     f.created_at + (1 + (f.restriction_id % 20))::INTEGER * INTERVAL '1 day'
 FROM public.restriction AS f
 WHERE f.action = '동결'
-  AND f.restriction_id <= 2000
+  AND f.restriction_id <= 4000
 ORDER BY f.restriction_id;
 
 -- The application role must be created beforehand on each developer's local
