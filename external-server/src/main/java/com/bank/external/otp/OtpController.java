@@ -1,5 +1,6 @@
 package com.bank.external.otp;
 
+import com.bank.external.otp.dto.OtpCheckRequest;
 import com.bank.external.otp.dto.OtpSendRequest;
 import com.bank.external.otp.dto.OtpSendResponse;
 import jakarta.validation.Valid;
@@ -22,5 +23,10 @@ public class OtpController {
     public OtpSendResponse sendOtp(@Valid @RequestBody OtpSendRequest request){
         LocalDateTime expiresAt = otpService.sendSignupOtp(request.phone());
         return new OtpSendResponse(expiresAt);
+    }
+
+    @PostMapping("/otp/check")
+    public void checkOtp(@Valid @RequestBody OtpCheckRequest request){
+        otpService.checkSignupOtp(request.phone(), request.code());
     }
 }

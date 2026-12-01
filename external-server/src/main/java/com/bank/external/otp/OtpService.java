@@ -50,7 +50,7 @@ public class OtpService {
     }
 
     // 회원가입 인증번호 확인
-    public void verifySignupOtp(String phone, String code){
+    public void checkSignupOtp(String phone, String code){
         String hash = otpStore.findCode(phone);
         // 1. 저장된 해시 꺼내기
         if (hash == null){
