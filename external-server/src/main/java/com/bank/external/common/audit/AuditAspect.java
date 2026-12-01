@@ -2,6 +2,7 @@ package com.bank.external.common.audit;
 
 import com.bank.external.common.exception.BusinessException;
 import com.bank.external.common.exception.CommonErrorCode;
+import com.bank.external.common.log.LoginPerson;
 import lombok.RequiredArgsConstructor;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
@@ -25,22 +26,10 @@ public class AuditAspect {
 
     @Around("@annotation(audit)") // @Audit 붙은 메서드를 앞뒤로 감싼다
     public Object record(ProceedingJoinPoint joinPoint, Audit audit) throws Throwable{ // joinpoint -> 감싼 원래 메소드
-        Long employeeId = null;     // 일을 한 직원 (직원 토큰일 때)
-        Long memberId = null;       // 관련된 고객 (고객 토큰일 때)
+        LoginPerson person = LoginPerson.findNow(); // 지금 로그인한 사람
+        Long employeeId = person.employeeId();      // 직원번호
+        Long memberId = person.memberId();          // 고객번호
 
-        Authentication login = SecurityContextHolder.getContext().getAuthentication(); // 지금 요청을 보낸 사람의 로그인 정보를 담아둔다
-
-        if (login instanceof JwtAuthenticationToken jwtLogin){ // 로그인한 요청일때만
-            Jwt jwt = jwtLogin.getToken();
-            Long id = Long.valueOf(jwt.getSubject()); // sub칸 : 고객번호 또는 직원번호
-            String role = jwt.getClaimAsString("role"); // role칸 : role타입
-
-            if ("STAFF".equals(role)){  // 직원이면 직원id
-                employeeId = id;
-            } else if ("CUSTOMER".equals(role)) { // 고객이면 고객id
-                memberId = id;
-            }
-        }
         String targetType = null;
         String targetKey = null;
 
