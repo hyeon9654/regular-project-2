@@ -36,11 +36,13 @@ public class TransferEntity {
     public static final String PROCESSING = "처리중";
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999999999999");
 
+    // requestId는 DB가 행을 저장할 때 부여하는 내부 기본 키다.
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "request_id")
     private Long requestId;
 
+    // requestNo는 API 요청을 구분하는 문자열이다. 매핑에서는 최대 30자와 유일성을 지정한다.
     @Column(name = "request_no", nullable = false, unique = true, length = 30)
     private String requestNo;
 
@@ -85,6 +87,7 @@ public class TransferEntity {
         // toAccountNo와 resultTxNo는 null. 원장 처리 전 완료로 만드는 메서드는 제공하지 않는다.
     }
 
+    // 생성자와 Service가 같은 규칙을 쓴다. Service에서는 객체를 생성하기 전에 입력만 검사한다.
     public static void validateRequest(String requestNo, Long accountId,
                                        String requestType, BigDecimal amount) {
         if (requestNo == null || requestNo.isBlank() || requestNo.length() > 30) {
@@ -96,8 +99,8 @@ public class TransferEntity {
         if (!DEPOSIT.equals(requestType) && !WITHDRAWAL.equals(requestType)) {
             throw new BusinessException(TransferErrorCode.INVALID_REQUEST_TYPE);
         }
-        // 새로운 개념: compareTo는 BigDecimal의 숫자 값을 비교한다.
-        // stripTrailingZeros().scale()로 1.00 같은 정수와 1.01 같은 소수를 구분한다.
+        // compareTo 결과가 음수면 기준보다 작고, 양수면 기준보다 크다.
+        // 뒤쪽 0을 지운 뒤 scale이 0보다 크면 소수 자리가 남는다. 1.00은 통과하고 1.01은 거절한다.
         if (amount == null || amount.compareTo(BigDecimal.ONE) < 0
                 || amount.compareTo(MAX_AMOUNT) > 0 || amount.stripTrailingZeros().scale() > 0) {
             throw new BusinessException(TransferErrorCode.INVALID_AMOUNT);

@@ -6,21 +6,27 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 
+// JpaRepository의 두 타입은 매핑할 엔티티와 기본 키 타입이다. 여기서는 TransferEntity와 Long이다.
+// nativeQuery=true는 실제 테이블과 컬럼 이름을 쓰는 SQL이다. @Param이 메서드 인자를 SQL의 :이름에 연결한다.
 public interface TransferRepository extends JpaRepository<TransferEntity, Long> {
 
     // 수업 day07 TodoRepository의 nativeQuery 방식. DB2 account 사본만 조회한다.
     // AccountEntity를 대신 생성하지 않고 PDF 4쪽의 account_id/member_id를 사용한다.
+    // 계좌 ID와 회원 ID가 모두 일치하는 행을 센다. 0이면 이 고객이 조회할 수 있는 계좌가 없다.
     @Query(value = "SELECT COUNT(*) FROM account "
             + "WHERE account_id = :accountId AND member_id = :memberId", nativeQuery = true)
     long countOwnedAccount(@Param("accountId") Long accountId, @Param("memberId") Long memberId);
 
     // 요청번호만으로 조회하지 않는다. SQL에서 회원 소유권과 입출금 유형을 함께 제한한다.
+    // JOIN으로 계좌의 회원 ID를 확인하고, SELECT t.*로 요청 테이블의 컬럼을 엔티티에 매핑한다.
     @Query(value = "SELECT t.* FROM transfer t JOIN account a ON a.account_id = t.account_id "
             + "WHERE t.request_no = :requestNo AND a.member_id = :memberId "
             + "AND t.request_type IN ('입금', '출금')", nativeQuery = true)
     TransferEntity findOwnedRequest(@Param("requestNo") String requestNo, @Param("memberId") Long memberId);
 
     // 모든 행을 가져온 뒤 Java에서 거르지 않고, DB 조회 단계에서 소유권과 최대 개수를 제한한다.
+    // 최신 요청부터 정렬하고, 생성 시각이 같으면 기본 키가 큰 요청을 앞에 둔다.
+    // OFFSET만큼 건너뛴 뒤 LIMIT만큼 가져온다. 건너뛴 뒤 남은 행이 적으면 그만큼만 반환한다.
     @Query(value = "SELECT t.* FROM transfer t JOIN account a ON a.account_id = t.account_id "
             + "WHERE t.account_id = :accountId AND a.member_id = :memberId "
             + "AND t.request_type IN ('입금', '출금') "

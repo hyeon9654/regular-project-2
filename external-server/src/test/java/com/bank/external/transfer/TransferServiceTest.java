@@ -49,6 +49,7 @@ class TransferServiceTest {
         verifyNoInteractions(repository);
     }
 
+    // when으로 조회할 때 돌려줄 엔티티를 정하고, verify로 실제 조회에 쓰인 인자를 확인한다.
     @Test
     void detailLookupAlwaysIncludesLoggedInMember() {
         TransferEntity entity = new TransferEntity("RQ-TEST-1", 1L, "입금", BigDecimal.TEN);
@@ -68,6 +69,7 @@ class TransferServiceTest {
         verify(repository).findOwnedRequest("RQ-OTHER", 7L);
     }
 
+    // 소유 계좌 조회가 0건이면 404를 반환하며, never()로 목록 조회를 건너뛰었는지 확인한다.
     @Test
     void anotherMembersOrMissingAccountCannotReachListLookup() {
         when(repository.countOwnedAccount(2L, 7L)).thenReturn(0L);
@@ -76,6 +78,7 @@ class TransferServiceTest {
         verify(repository, never()).findOwnedRequests(anyLong(), anyLong(), anyInt(), anyLong());
     }
 
+    // page=1, size=20에서 두 번째 페이지의 offset 20이 전달되고, 조회 결과가 DTO로 변환되는지 확인한다.
     @Test
     void ownedListUsesBoundedPaginationAndConvertsDtos() {
         when(repository.countOwnedAccount(1L, 7L)).thenReturn(1L);
@@ -89,6 +92,7 @@ class TransferServiceTest {
         verify(repository).findOwnedRequests(1L, 7L, 20, 20L);
     }
 
+    // 페이지 번호가 int 최댓값이어도 계산 결과 214748364700을 long 인자로 전달해야 한다.
     @Test
     void largePageDoesNotOverflowIntOffsetAndEmptyOwnedListIsAllowed() {
         when(repository.countOwnedAccount(1L, 7L)).thenReturn(1L);
