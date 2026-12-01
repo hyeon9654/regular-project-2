@@ -1,3 +1,4 @@
+
 # ===== 빌드 결과 =====
 **/build/
 **/.gradle/
@@ -25,17 +26,28 @@
 *.keystore
 **/key.properties
 
-# ===== IDE =====
+# ===== IDE / OS =====
 .idea/
-*.iml
 .vscode/
+*.iml
 .DS_Store
 
-# ===== 비밀값 (절대 올리지 않는다) =====
-**/.env
-**/application*.properties
+# ===== AWS credentials =====
+**/.aws/
 
-# ===== 인증서·키 =====
+# ===== 환경변수 =====
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.sample
+
+# ===== 애플리케이션 비밀 설정 =====
+**/application*.properties
+/infra/**/application-prod.yml
+/infra/**/application-secret.yml
+/infra/db/application-local.yml
+
+# ===== 인증서 / 보안 키 / VPN =====
 **/certs/
 *.p12
 *.jks
@@ -43,13 +55,28 @@
 *.pem
 *.csr
 *.srl
+*.ovpn
+*.pfx
+*.ppk
+*.crt
+*.cer
 
-# ===== 모델·데이터 (용량이 커서 S3에 보관) =====
+# ===== Infrastructure Private Files =====
+/infra/private/
+/infra/vpn/local/
+/infra/iam/local/
+/infra/tests/output/
+/infra/vpn/client.conf
+
+# ===== 모델 / 데이터 (S3 보관) =====
 *.pt
 *.pth
 *.h5
 *.onnx
 **/data/
+
+# ===== 로그 파일 =====
+*.log
+
+# ===== AI 로컬 설정 =====
 CLAUDE.local.md
-
-

@@ -1,0 +1,106 @@
+package com.bank.external.transfer;
+
+import com.bank.external.common.exception.BusinessException;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+/*
+ * 사용자 제공 transfer 시트 기준의 임시 매핑.
+ * 최종 DDL 검증 전이며, account_id의 실제 FK는 추후 대조한다.
+ * Fink-테이블-정의서.pdf 6~7쪽과 시트의 차이:
+ * - PDF는 requested_at, 시트는 created_at을 사용한다. 현재는 승인된 시트를 따른다.
+ * - PDF에만 있는 to_bank는 현재 시트 매핑에 추가하지 않는다.
+ * - result_tx_no는 PDF에서 DB1, 시트에서 DB2 거래번호로 설명하므로 의미를 확정하지 않는다.
+ * 담당 기능은 입금·출금이며, 이체 요청은 validateRequest에서 거절한다.
+ */
+@Entity
+@Table(name = "transfer")
+@Getter
+// 새로운 개념: JPA용 기본 생성자를 protected로 생성한다. 기존 DeviceEntity와 같은 방식이다.
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class TransferEntity {
+
+    // static 상수는 JPA 컬럼이 아니다. 시트와 PDF에서 확인한 문자열만 사용한다.
+    public static final String DEPOSIT = "입금";
+    public static final String WITHDRAWAL = "출금";
+    public static final String PROCESSING = "처리중";
+    private static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999999999999");
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "request_id")
+    private Long requestId;
+
+    @Column(name = "request_no", nullable = false, unique = true, length = 30)
+    private String requestNo;
+
+    // 계좌 Entity 없이 식별자만 보관한다. 이 매핑 자체가 FK나 소유권을 검증하지는 않는다.
+    @Column(name = "account_id", nullable = false)
+    private Long accountId;
+
+    // PDF와 시트에 입금·출금·이체가 있지만, 이 기능에서 허용할 요청은 입금·출금뿐이다.
+    @Column(name = "request_type", nullable = false, length = 10)
+    private String requestType;
+
+    // 새로운 개념: BigDecimal은 십진수 금액을 정확하게 표현한다.
+    // precision은 전체 18자리, scale은 소수 0자리다. 양수·정수 입력 검증은 별도로 구현한다.
+    @Column(name = "amount", nullable = false, precision = 18, scale = 0)
+    private BigDecimal amount;
+
+    // 기존 컬럼을 유지한다. PDF 기준으로 입금·출금에서는 비워 두는 수신 계좌번호다.
+    @Column(name = "to_account_no", length = 30)
+    private String toAccountNo;
+
+    // PDF와 시트에서 확인한 상태는 처리중·완료·거절이다. 원장 처리 전 완료로 기록하지 않는다.
+    @Column(name = "status", nullable = false, length = 10)
+    private String status;
+
+    @Column(name = "result_tx_no", length = 30)
+    private String resultTxNo;
+
+    // LocalDateTime은 시간대 없는 날짜·시간이며, 생성자에서 요청 생성 시각을 설정한다.
+    @Column(name = "created_at", nullable = false)
+    private LocalDateTime createdAt;
+
+    // DB에 저장할 수 있는 요청 객체만 만든다. 실제 원장 거래나 DB INSERT는 실행하지 않는다.
+    public TransferEntity(String requestNo, Long accountId, String requestType, BigDecimal amount) {
+        validateRequest(requestNo, accountId, requestType, amount);
+        this.requestNo = requestNo;
+        this.accountId = accountId;
+        this.requestType = requestType;
+        // 소수 부분이 0인 금액(예: 1000.00)은 검증 후 정수 단위로 정규화한다.
+        this.amount = amount.setScale(0);
+        this.status = PROCESSING;
+        this.createdAt = LocalDateTime.now();
+        // toAccountNo와 resultTxNo는 null. 원장 처리 전 완료로 만드는 메서드는 제공하지 않는다.
+    }
+
+    public static void validateRequest(String requestNo, Long accountId,
+                                       String requestType, BigDecimal amount) {
+        if (requestNo == null || requestNo.isBlank() || requestNo.length() > 30) {
+            throw new BusinessException(TransferErrorCode.INVALID_REQUEST_NO);
+        }
+        if (accountId == null || accountId <= 0) {
+            throw new BusinessException(TransferErrorCode.INVALID_ACCOUNT_ID);
+        }
+        if (!DEPOSIT.equals(requestType) && !WITHDRAWAL.equals(requestType)) {
+            throw new BusinessException(TransferErrorCode.INVALID_REQUEST_TYPE);
+        }
+        // 새로운 개념: compareTo는 BigDecimal의 숫자 값을 비교한다.
+        // stripTrailingZeros().scale()로 1.00 같은 정수와 1.01 같은 소수를 구분한다.
+        if (amount == null || amount.compareTo(BigDecimal.ONE) < 0
+                || amount.compareTo(MAX_AMOUNT) > 0 || amount.stripTrailingZeros().scale() > 0) {
+            throw new BusinessException(TransferErrorCode.INVALID_AMOUNT);
+        }
+    }
+}
