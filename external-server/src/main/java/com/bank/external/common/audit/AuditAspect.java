@@ -1,5 +1,7 @@
 package com.bank.external.common.audit;
 
+import com.bank.external.common.exception.BusinessException;
+import com.bank.external.common.exception.CommonErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
@@ -61,9 +63,13 @@ public class AuditAspect {
                     employeeId,memberId,audit.value(), targetType, targetKey // 성공 기록
             ));
             return result;
-        } catch (Throwable e){
+        } catch (Throwable e) {
+            String errorCode = CommonErrorCode.INTERNAL_ERROR.name(); // 기본값 : 예상 못 한 에러
+            if (e instanceof BusinessException business) {            // 우리가 정해 둔 업무 에러면
+                errorCode = business.getErrorCode().name();           // 그 에러 코드 이름 (예: PIN_LOCKED)
+            }
             auditLogService.saveLog(AuditLogEntity.failed(
-                    employeeId,memberId, audit.value(), targetType, targetKey, null
+                    employeeId, memberId, audit.value(), targetType, targetKey, errorCode // 실패 기록 + 이유
             ));
             throw e;
         }

@@ -13,8 +13,8 @@ import java.time.LocalDateTime;
 public class OtpService {
 
     private final MemberRepository memberRepository;
+    private final OtpStore otpStore;
 
-    @Transactional
     public LocalDateTime sendSignupOtp(String phone){
         LocalDateTime now = LocalDateTime.now();
 
@@ -23,6 +23,10 @@ public class OtpService {
             throw new BusinessException(OtpErrorCode.ALREADY_SIGNED_UP);
         }
 
+        // 2. 30초 안에 다시 요청하면 거절
+        if (!otpStore.startWait(phone)){
+            throw new BusinessException(OtpErrorCode.RESEND_TOO_SOON);
+        }
         return null;
     }
 }

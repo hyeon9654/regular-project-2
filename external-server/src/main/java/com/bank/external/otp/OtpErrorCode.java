@@ -8,7 +8,8 @@ import org.springframework.http.HttpStatus;
 @Getter
 @RequiredArgsConstructor
 public enum OtpErrorCode implements ErrorCode {
-    ALREADY_SIGNED_UP(HttpStatus.CONFLICT, "이미 가입된 휴대폰 번호입니다"); // 409
+    ALREADY_SIGNED_UP(HttpStatus.CONFLICT, "이미 가입된 휴대폰 번호입니다"), // 409
+    RESEND_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "30초 뒤에 다시 요청해 주세요"); // 429
 
     private final HttpStatus status;
     private final String message;
