@@ -6,6 +6,7 @@ import lombok.Getter;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+// 단건 조회에서는 이 객체 한 개를, 목록 조회에서는 이 객체의 리스트를 JSON으로 반환한다.
 @Getter
 public class TransferReadResponse {
     private final Long requestId;
@@ -18,6 +19,7 @@ public class TransferReadResponse {
     private final String resultTxNo;
     private final LocalDateTime createdAt;
 
+    // 조회한 행에서 API에 공개할 필드만 복사한다. resultTxNo가 비어 있으면 그대로 전달한다.
     public TransferReadResponse(TransferEntity entity) {
         this.requestId = entity.getRequestId();
         this.requestNo = entity.getRequestNo();

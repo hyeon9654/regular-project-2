@@ -9,11 +9,13 @@ import lombok.Setter;
 import java.math.BigDecimal;
 
 // 수업 MovieDto처럼 일반 클래스와 Lombok을 사용한다. record는 사용하지 않는다.
+// Controller의 @Valid는 @NotBlank로 빈 문자열·공백을, @NotNull로 빠진 값을 검사한다.
+// 계좌 ID가 양수인지, 금액이 정수 범위에 있는지 같은 세부 규칙은 Service가 Entity의 검증 메서드로 확인한다.
 @Getter
 @Setter
 @NoArgsConstructor
 public class TransferCreateRequest {
-    // 임시 API 계약: 호출자가 같은 요청 재제출에 사용할 요청번호. 현재는 저장하지 않고 503을 반환한다.
+    // 임시 API 계약에서 요청번호는 호출자가 재제출할 때 같은 값을 보낼 수 있도록 받는다.
     @NotBlank
     private String requestNo;
 

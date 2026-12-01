@@ -25,12 +25,15 @@ class TransferControllerTest {
 
     @BeforeEach
     void setUp() {
+        // Controller·Service는 실제 객체로 만들고, Repository만 테스트용 객체로 연결한다.
+        // 공통 예외 처리기도 연결해 HTTP 상태와 에러 JSON을 함께 확인할 수 있게 한다.
         repository = mock(TransferRepository.class);
         TransferController controller = new TransferController(new TransferService(repository));
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
+    // 정상 입력은 원장 연동 전이므로 503이다. verifyNoInteractions로 Repository 호출도 없었는지 확인한다.
     @Test
     void validDepositAndWithdrawalAre503WithoutDatabaseAccess() throws Exception {
         for (String type : new String[]{"입금", "출금"}) {
@@ -57,6 +60,7 @@ class TransferControllerTest {
         verifyNoInteractions(repository);
     }
 
+    // 필수 값 검증 실패와 JSON 변환 실패가 모두 공통 INVALID_INPUT 응답으로 바뀌는지 확인한다.
     @Test
     void missingBodyFieldsAndBrokenJsonAre400() throws Exception {
         for (String json : new String[]{"{}", "{", body("입금", "null")}) {
@@ -83,6 +87,7 @@ class TransferControllerTest {
         verifyNoInteractions(repository);
     }
 
+    // 요청 쿼리에 회원 번호 999를 넣어도 Repository에는 인증된 회원 번호 7이 전달되어야 한다.
     @Test
     void readUsesAuthenticatedMemberInsteadOfSuppliedMemberParameter() throws Exception {
         when(repository.findOwnedRequest("RQ-TEST-1", 7L)).thenReturn(
@@ -119,6 +124,7 @@ class TransferControllerTest {
         verifyNoInteractions(repository);
     }
 
+    // 본인 계좌를 찾았고 요청 내역만 없는 경우, 정상 응답과 빈 배열을 기대한다.
     @Test
     void ownedEmptyAccountReturnsEmptyList() throws Exception {
         when(repository.countOwnedAccount(1L, 7L)).thenReturn(1L);
