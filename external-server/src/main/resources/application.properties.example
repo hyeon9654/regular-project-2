@@ -25,3 +25,10 @@ jwt.access-token-time=15m
 sms.api-key=
 sms.api-secret=
 sms.from=
+
+# 배포 때 ALB(프록시) 뒤에서도 진짜 고객 IP를 받게 함
+# Tomcat이 사설 IP 프록시가 보낸 X-Forwarded-For만 믿고 getRemoteAddr()를 고객 IP로 바꿔 줌
+server.forward-headers-strategy=native
+
+# 콘솔 로그 줄마다 요청 번호를 찍음 (없으면 빈칸)
+logging.pattern.level=%5p [%X{requestId:-}]
