@@ -76,8 +76,6 @@ public class OtpService {
         otpStore.markDone(phone);
     }
 
-
-
     // 000000 ~ 999999 중 하나의 6자리 만들기
     private String makeCode(){
         int number = RANDOM.nextInt(1_000_000);
