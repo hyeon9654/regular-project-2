@@ -6,7 +6,10 @@ server.port=8080
 spring.application.name=external-server
 
 # Redis 를 실제로 쓰기 전까지 저장소 자동 설정을 꺼 둔다
-spring.data.redis.repositories.enabled=false
+spring.data.redis.repositories.enabled=true
+# Redis 연결 (인증번호 저장)
+spring.data.redis.host=localhost
+spring.data.redis.port=6379
 
 # DB2 (외부망 PostgreSQL)
 spring.datasource.url=jdbc:postgresql://localhost:5432/db2
@@ -18,3 +21,15 @@ spring.jpa.hibernate.ddl-auto=update
 jwt.secret=
 # access 토큰 유효 시간
 jwt.access-token-time=15m
+
+# 문자 발송 (솔라피). 키는 솔라피 콘솔에서 발급, 발신번호는 솔라피에 등록한 번호(하이픈 없이)
+sms.api-key=
+sms.api-secret=
+sms.from=
+
+# 배포 때 ALB(프록시) 뒤에서도 진짜 고객 IP를 받게 함
+# Tomcat이 사설 IP 프록시가 보낸 X-Forwarded-For만 믿고 getRemoteAddr()를 고객 IP로 바꿔 줌
+server.forward-headers-strategy=native
+
+# 콘솔 로그 줄마다 요청 번호를 찍음 (없으면 빈칸)
+logging.pattern.level=%5p [%X{requestId:-}]

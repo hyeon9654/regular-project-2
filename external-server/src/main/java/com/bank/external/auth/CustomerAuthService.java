@@ -24,7 +24,6 @@ public class CustomerAuthService {
     public String login(CustomerLoginRequest request){
         // 1. 기기 찾기 -> 없으면 에러
         DeviceEntity device = deviceRepository.findByDeviceUuid(request.deviceUuid())
-                .filter(deviceEntity -> deviceEntity.isActive()) // 해제된 기기인지 확인
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.DEVICE_NOT_REGISTERED));
 
         // 기기 주인의 회원 번호

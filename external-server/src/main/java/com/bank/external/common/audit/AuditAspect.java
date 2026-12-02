@@ -1,10 +1,17 @@
-package com.bank.internal.common.audit;
+package com.bank.external.common.audit;
 
+import com.bank.external.common.exception.BusinessException;
+import com.bank.external.common.exception.CommonErrorCode;
+import com.bank.external.common.log.LoginPerson;
 import lombok.RequiredArgsConstructor;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.reflect.MethodSignature;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
 import java.lang.annotation.Annotation;
@@ -19,9 +26,10 @@ public class AuditAspect {
 
     @Around("@annotation(audit)") // @Audit 붙은 메서드를 앞뒤로 감싼다
     public Object record(ProceedingJoinPoint joinPoint, Audit audit) throws Throwable{ // joinpoint -> 감싼 원래 메소드
+        LoginPerson person = LoginPerson.findNow(); // 지금 로그인한 사람
+        Long employeeId = person.employeeId();      // 직원번호
+        Long memberId = person.memberId();          // 고객번호
 
-        Long employeeId = null;     // 서버1 전달 방식 정해지면 채움
-        Long memberId = null;       // 서버1 전달 방식 정해지면 채움
         String targetType = null;
         String targetKey = null;
 
@@ -44,9 +52,13 @@ public class AuditAspect {
                     employeeId,memberId,audit.value(), targetType, targetKey // 성공 기록
             ));
             return result;
-        } catch (Throwable e){
+        } catch (Throwable e) {
+            String errorCode = CommonErrorCode.INTERNAL_ERROR.name(); // 기본값 : 예상 못 한 에러
+            if (e instanceof BusinessException business) {            // 우리가 정해 둔 업무 에러면
+                errorCode = business.getErrorCode().name();           // 그 에러 코드 이름 (예: PIN_LOCKED)
+            }
             auditLogService.saveLog(AuditLogEntity.failed(
-                    employeeId,memberId, audit.value(), targetType, targetKey, null
+                    employeeId, memberId, audit.value(), targetType, targetKey, errorCode // 실패 기록 + 이유
             ));
             throw e;
         }

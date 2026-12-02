@@ -1,4 +1,4 @@
-package com.bank.internal.common.audit;
+package com.bank.external.common.audit;
 
 
 import org.springframework.data.jpa.repository.JpaRepository;
