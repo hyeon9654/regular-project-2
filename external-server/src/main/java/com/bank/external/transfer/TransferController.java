@@ -32,18 +32,23 @@ import java.util.List;
 public class TransferController {
     private final TransferService transferService;
 
+    // POST /api/customer/transfers의 JSON 본문을 DTO로 바꾼 뒤 @Valid로 필수 항목을 검사한다.
+    // Service에는 본문에서 읽은 계좌 정보와 인증 객체에서 읽은 회원 ID를 따로 전달한다.
     @PostMapping
     public TransferCreateResponse create(Authentication authentication,
                                           @Valid @RequestBody TransferCreateRequest request) {
         return transferService.create(getMemberId(authentication), request);
     }
 
+    // 주소에서 요청번호를 읽고, 로그인한 고객의 입금·출금·이체 요청 한 건을 조회한다.
     @GetMapping("/{requestNo}")
     public TransferReadResponse read(Authentication authentication,
                                      @PathVariable("requestNo") String requestNo) {
         return transferService.read(getMemberId(authentication), requestNo);
     }
 
+    // 예시 요청은 /api/customer/transfers?accountId=1&page=0&size=20이다.
+    // accountId는 필수이고, page와 size를 생략하면 첫 페이지에서 최대 20건을 조회한다.
     @GetMapping
     public List<TransferReadResponse> readList(Authentication authentication,
                                                @RequestParam("accountId") Long accountId,
@@ -52,8 +57,9 @@ public class TransferController {
         return transferService.readList(getMemberId(authentication), accountId, page, size);
     }
 
-    // 새로운 개념: Authentication은 기존 JWT 필터가 검증한 로그인 정보다.
-    // 기존 JWT 인증에서 getName()은 sub다. 숫자 회원 ID를 본문/쿼리로 받지 않는다.
+    // Authentication에는 Spring Security가 JWT를 확인한 뒤 만든 인증 정보가 들어 있다.
+    // 인증 정보가 없으면 401, 인증은 됐지만 ROLE_CUSTOMER가 없으면 403을 반환한다.
+    // getName()으로 읽는 JWT의 sub는 문자열이므로 서비스에 넘기기 전에 양수 Long으로 변환한다.
     private Long getMemberId(Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()) {
             throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
@@ -78,7 +84,8 @@ public class TransferController {
         }
     }
 
-    // 기존 공통 처리기를 수정하지 않고 이 Controller의 쿼리 형식 오류만 400으로 변환한다.
+    // accountId가 빠지거나 page=abc처럼 숫자로 바꿀 수 없으면 목록 메서드에 들어오기 전에 예외가 발생한다.
+    // 이 두 예외를 이 Controller에서 공통 형식의 400 응답으로 바꾼다.
     @ExceptionHandler({MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class})
     public ResponseEntity<ErrorResponse> handleQueryInput(Exception e) {
         return ErrorResponse.of(CommonErrorCode.INVALID_INPUT);

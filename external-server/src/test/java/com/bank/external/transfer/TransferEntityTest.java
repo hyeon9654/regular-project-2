@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 // Spring 서버나 DB를 띄우지 않고 금액/유형과 객체 초기 상태만 검사한다.
 class TransferEntityTest {
+    // 생성 직후에는 초기 상태와 시각만 설정되고, DB가 부여할 ID와 원장 결과 번호는 비어 있다.
     @Test
     void depositAndWithdrawalRemainProcessingWithoutLedgerResult() {
         String[] types = {"입금", "출금"};
@@ -24,6 +25,7 @@ class TransferEntityTest {
         }
     }
 
+    // 1원과 18자리 최댓값을 모두 허용한다. 1E+3도 숫자 값이 1000이므로 허용한다.
     @Test
     void acceptsBothAmountBoundariesAndScientificInteger() {
         String[] amounts = {"1", "999999999999999999", "1E+3"};
@@ -33,6 +35,7 @@ class TransferEntityTest {
         }
     }
 
+    // assertThrows는 던져진 예외를 돌려준다. 예외 안의 오류 코드까지 비교해 거절 사유를 확인한다.
     @Test
     void rejectsZeroNegativeFractionAndOverflowWithoutRounding() {
         String[] amounts = {"0", "-1", "0.1", "1.01", "999999999999999999.1", "1000000000000000000"};
@@ -47,8 +50,8 @@ class TransferEntityTest {
     }
 
     @Test
-    void rejectsTransfersAndUnknownTypes() {
-        String[] types = {"이체", "DEPOSIT", "", null};
+    void rejectsInterbankTransfersAndUnknownTypes() {
+        String[] types = {"타행이체", "DEPOSIT", "", null};
         for (String type : types) {
             BusinessException error = assertThrows(BusinessException.class,
                     () -> new TransferEntity("RQ-TEST-4", 1L, type, BigDecimal.ONE));
@@ -56,6 +59,22 @@ class TransferEntityTest {
         }
     }
 
+    // 요청번호가 빈 값인 경우와 최대 길이 경계를 함께 확인한다. 30자는 허용되고 31자는 거절된다.
+    @Test
+    void recipientAccountNumberIsOnlyForInternalTransfer() {
+        TransferEntity transfer = new TransferEntity("RQ-TEST-1", 1L, "이체", BigDecimal.TEN, "010-1234");
+        assertEquals("010-1234", transfer.getToAccountNo());
+        for (String accountNo : new String[]{null, "", "010-AB", "123456789012345678901"}) {
+            BusinessException error = assertThrows(BusinessException.class,
+                    () -> new TransferEntity("RQ-TEST-1", 1L, "이체", BigDecimal.TEN, accountNo));
+            assertEquals(TransferErrorCode.INVALID_TO_ACCOUNT_NO, error.getErrorCode());
+        }
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> new TransferEntity("RQ-TEST-1", 1L, "입금", BigDecimal.TEN, "010-1234"));
+        assertEquals(TransferErrorCode.INVALID_TO_ACCOUNT_NO, error.getErrorCode());
+    }
+
+    // 요청번호가 빈 값인 경우와 최대 길이 경계를 함께 확인한다. 30자는 허용되고 31자는 거절된다.
     @Test
     void rejectsInvalidRequestNumbers() {
         String[] numbers = {null, "", "   ", "1234567890123456789012345678901"};
