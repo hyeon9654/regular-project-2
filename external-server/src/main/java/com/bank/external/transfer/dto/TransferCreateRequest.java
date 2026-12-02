@@ -32,4 +32,5 @@ public class TransferCreateRequest {
     private String toAccountNo;
     // 은행 지정이 포함된 이체 요청을 명시적으로 거절하기 위해 읽는다.
     private String toBank;
+    private String depositReference;
 }

@@ -102,7 +102,7 @@ public class TransferEntity {
     // 생성자와 Service가 같은 규칙을 쓴다. Service에서는 객체를 생성하기 전에 입력만 검사한다.
     public static void validateRequest(String requestNo, Long accountId,
                                        String requestType, BigDecimal amount, String toAccountNo) {
-        if (requestNo == null || requestNo.isBlank() || requestNo.length() > 30) {
+        if (requestNo == null || requestNo.isBlank() || !requestNo.equals(requestNo.strip()) || requestNo.length() > 30) {
             throw new BusinessException(TransferErrorCode.INVALID_REQUEST_NO);
         }
         if (accountId == null || accountId <= 0) {

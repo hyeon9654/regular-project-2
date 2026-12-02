@@ -72,8 +72,8 @@ class LedgerControllerTest {
     @Test
     void trustedTransferUsesVerifiedMemberAndReturnsBothNumbers() throws Exception {
         when(verifier.findTrustedMemberId(caller)).thenReturn(7L);
-        LedgerEntry outgoing = new LedgerEntry("TX-DEBIT", 1L, "이체출금", new BigDecimal("-300"),
-                new BigDecimal("700"), "회원 앱");
+        LedgerEntry outgoing = new LedgerEntry("TX-DEBIT", 1L, "이체출금", new BigDecimal("300"),
+                new BigDecimal("700"), "110-2000");
         when(service.create(eq(7L), any(LedgerTransferRequest.class)))
                 .thenReturn(new LedgerEntryResponse("RQ-TRANSFER", outgoing, "TX-CREDIT"));
 

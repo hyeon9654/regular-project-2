@@ -6,19 +6,23 @@ import com.bank.external.transfer.dto.TransferCreateRequest;
 import com.bank.external.transfer.dto.TransferCreateResponse;
 import com.bank.external.transfer.dto.TransferReadResponse;
 import lombok.RequiredArgsConstructor;
+import com.bank.external.transfer.dto.LedgerResult;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
 public class TransferService {
     private final TransferRepository transferRepository;
 
+    private final Optional<TransferExecution> execution;
+
     // 생성 경로는 회원 ID, 본문 존재 여부, 거래 유형별 규칙 순서로 검사한다.
-    // 입력 오류는 각 오류 코드로 응답하고, 유효한 요청은 원장 연동 전까지 503으로 응답한다.
+    // 입력 오류는 각 오류 코드로 응답하고, 실행 어댑터가 등록된 환경에서만 원장에 전달한다.
     public TransferCreateResponse create(Long memberId, TransferCreateRequest request) {
         validateMemberId(memberId);
         if (request == null) {
@@ -26,12 +30,21 @@ public class TransferService {
         }
         TransferEntity.validateRequest(request.getRequestNo(), request.getAccountId(),
                 request.getRequestType(), request.getAmount(), request.getToAccountNo());
-        if (TransferEntity.TRANSFER.equals(request.getRequestType()) && request.getToBank() != null) {
+        if (request.getToBank() != null) {
             throw new BusinessException(TransferErrorCode.INVALID_REQUEST_TYPE);
         }
-        // 사용자 결정: 서버2 연동 전에는 503. DB 조회/저장, HTTP 호출, 원장 실행 모두 하지 않는다.
-        // 계좌 권한 확인, 서버2 멱등성, 요청번호 UNIQUE 충돌 처리가 갖춰진 뒤에만 접수를 연결한다.
-        throw new BusinessException(TransferErrorCode.CORE_NOT_CONNECTED);
+        if (execution.isEmpty()) {
+            throw new BusinessException(TransferErrorCode.CORE_NOT_CONNECTED);
+        }
+        String reference = request.getDepositReference();
+        if (TransferEntity.DEPOSIT.equals(request.getRequestType())) {
+            if (reference == null || reference.isBlank() || reference.length() > 100 || !reference.equals(reference.strip())) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+            }
+        } else if (reference != null) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        }
+        return execution.get().submit(memberId, request);
     }
 
     // 읽기 전용 트랜잭션에서 요청번호와 회원 ID를 함께 전달해 조회 범위를 정한다.
@@ -72,6 +85,27 @@ public class TransferService {
             responses.add(new TransferReadResponse(entity));
         }
         return responses;
+    }
+
+    public LedgerResult balance(Long member, Long accountId) {
+        return ownedExecution(member, accountId).balance(member, accountId);
+    }
+
+    public List<LedgerResult> history(Long member, Long accountId, Long before, int size) {
+        if ((before != null && before <= 0) || size < 1 || size > 100) {
+            throw new BusinessException(TransferErrorCode.INVALID_PAGE);
+        }
+        return ownedExecution(member, accountId).history(member, accountId, before, size);
+    }
+
+    private TransferExecution ownedExecution(Long member, Long accountId) {
+        validateMemberId(member);
+        if (accountId == null || accountId <= 0) throw new BusinessException(TransferErrorCode.INVALID_ACCOUNT_ID);
+        if (execution.isEmpty()) throw new BusinessException(TransferErrorCode.CORE_NOT_CONNECTED);
+        if (transferRepository.countOwnedAccount(accountId, member) != 1) {
+            throw new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
+        }
+        return execution.get();
     }
 
     // Controller를 거치지 않고 Service를 호출하는 경우에도 회원 ID 조건을 확인한다.

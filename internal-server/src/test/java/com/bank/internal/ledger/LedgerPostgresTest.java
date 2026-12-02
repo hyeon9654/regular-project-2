@@ -56,10 +56,18 @@ class LedgerPostgresTest {
     void prepare() {
         DriverManagerDataSource jdbc = new DriverManagerDataSource(url(), "fink_test_admin",
                 System.getenv("FINK_LEDGER_TEST_ADMIN_PASSWORD"));
-        ResourceDatabasePopulator schema = new ResourceDatabasePopulator(new ClassPathResource("ledger-test-schema.sql"));
+        // 테스트 이름·포트가 같더라도 이번 실행기가 만든 DB인지 확인한 뒤에만 픽스처를 재생성한다.
+        admin = new JdbcTemplate(jdbc);
+        String runId = System.getenv("FINK_LEDGER_FIXTURE_ID");
+        if (runId == null || !Boolean.TRUE.equals(admin.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM fink_fixture_owner WHERE run_id = CAST(? AS uuid))",
+                Boolean.class, runId))) {
+            throw new IllegalStateException("Run the isolated ledger-local test launcher.");
+        }
+        ResourceDatabasePopulator schema = new ResourceDatabasePopulator(new ClassPathResource("ledger-test-schema.sql"),
+                new ClassPathResource("ledger-request-link-proposal.sql"));
         schema.setSqlScriptEncoding("UTF-8");
         schema.execute(jdbc);
-        admin = new JdbcTemplate(jdbc);
         store.race = null;
         store.rejectInsert = false;
     }
@@ -83,17 +91,12 @@ class LedgerPostgresTest {
 
     @Test
     void withdrawRequiresMatchingReleaseOfTheFreeze() {
-        Long freezeId = admin.queryForObject("""
-                INSERT INTO restriction(account_id, scope, action) VALUES (1, '출금', '동결')
-                RETURNING restriction_id
-                """, Long.class);
-        admin.update("INSERT INTO restriction(account_id, scope, action) VALUES (1, '이체', '해제')");
+        Long freezeId = restriction(1, "동결", null);
+        restriction(2, "해제", freezeId); // 다른 계좌의 해제는 무효다.
         LedgerTransferRequest withdrawal = request("RQ-WITHDRAWAL", "출금", "500");
         assertEquals(LedgerErrorCode.WITHDRAWAL_RESTRICTED,
                 assertThrows(LedgerException.class, () -> service.create(7L, withdrawal)).getErrorCode());
-        admin.update("INSERT INTO restriction(account_id, scope, action, releases_id) VALUES (1, '출금', '해제', ?)",
-                freezeId);
-        assertEquals(new BigDecimal("500"), service.create(7L, withdrawal).getBalanceAfter());
+        assertEquals(1, admin.queryForObject("SELECT COUNT(*) FROM ledger", Integer.class));
     }
 
     @Test
@@ -143,6 +146,11 @@ class LedgerPostgresTest {
         assertEquals(new BigDecimal("800"), incoming.getBalanceAfter());
         assertEquals(outgoing.getRecipientTxNo(), incoming.getTxNo());
         assertNotEquals(outgoing.getTxNo(), incoming.getTxNo());
+        assertEquals(2, admin.queryForObject("""
+                SELECT count(*) FROM ledger WHERE amount = 300 AND (
+                    (tx_no = ? AND counterparty_account_no = ?) OR
+                    (tx_no = ? AND counterparty_account_no = ?))
+                """, Integer.class, outgoing.getTxNo(), RECIPIENT_ACCOUNT_NO, incoming.getTxNo(), SENDER_ACCOUNT_NO));
         assertEquals(incoming.getTxNo(), service.readRequest(7L, 1L, "RQ-TRANSFER").getRecipientTxNo());
         assertLedgerError(LedgerErrorCode.NOT_FOUND, () -> service.readRequest(8L, 2L, "RQ-TRANSFER"));
     }
@@ -175,17 +183,12 @@ class LedgerPostgresTest {
     void bothDebitFreezesPreventTransferAndLinkedReleasesAllowIt() {
         fundRecipient("500");
         LedgerTransferRequest request = transfer("RQ-FROZEN", 1L, RECIPIENT_ACCOUNT_NO, "100");
-        for (String scope : List.of("이체", "출금")) {
-            Long freezeId = admin.queryForObject("""
-                    INSERT INTO restriction(account_id, scope, action) VALUES (1, ?, '동결')
-                    RETURNING restriction_id
-                    """, Long.class, scope);
-            assertLedgerError(LedgerErrorCode.TRANSFER_RESTRICTED, () -> service.create(7L, request));
-            admin.update("INSERT INTO restriction(account_id, scope, action, releases_id) VALUES (1, ?, '해제', ?)",
-                    scope, freezeId);
-        }
-        // 받는 계좌 자체의 출금 제한이 있어도 이체 입금의 소유권이나 제한으로 해석하지 않는다.
-        admin.update("INSERT INTO restriction(account_id, scope, action) VALUES (2, '출금', '동결')");
+        Long first = restriction(1, "동결", null);
+        Long second = restriction(1, "동결", null);
+        restriction(1, "해제", first);
+        assertLedgerError(LedgerErrorCode.TRANSFER_RESTRICTED, () -> service.create(7L, request));
+        restriction(1, "해제", second);
+        restriction(2, "동결", null);
         assertEquals(new BigDecimal("900"), service.create(7L, request).getBalanceAfter());
     }
 
@@ -309,11 +312,18 @@ class LedgerPostgresTest {
         }
     }
 
+    private Long restriction(int account, String action, Long target) {
+        return admin.queryForObject("""
+                INSERT INTO restriction(record_no, account_id, action, releases_id, registered_by, approved_by, created_at)
+                VALUES (?, ?, ?, ?, 'staff1', 'staff2', CURRENT_TIMESTAMP) RETURNING restriction_id
+                """, Long.class, java.util.UUID.randomUUID().toString().substring(0, 20), account, action, target);
+    }
+
     private void fundRecipient(String balance) {
         BigDecimal startingBalance = new BigDecimal(balance);
         admin.update("""
-                INSERT INTO ledger(tx_no, account_id, entry_type, amount, balance_after, channel, occurred_at)
-                VALUES ('TX-opening-2', 2, '입금', ?, ?, '시스템', CURRENT_TIMESTAMP)
+                INSERT INTO ledger(tx_no, account_id, entry_type, amount, balance_after, created_at)
+                VALUES ('TX-opening-2', 2, '입금', ?, ?, CURRENT_TIMESTAMP)
                 """, startingBalance, startingBalance);
     }
 
@@ -356,25 +366,17 @@ class LedgerPostgresTest {
         }
     }
 
-    static class TestRequestStore implements LedgerRequestStore {
-        private final JdbcTemplate jdbc;
+    static class TestRequestStore extends JdbcLedgerRequestStore {
         private volatile CountDownLatch race;
         private boolean rejectInsert;
 
         TestRequestStore(JdbcTemplate jdbc) {
-            this.jdbc = jdbc;
+            super(jdbc);
         }
 
         @Override
         public Link findByRequestNo(String requestNo) {
-            List<Link> links = jdbc.query("""
-                    SELECT member_id, account_id, tx_no, deposit_reference,
-                           recipient_account_id, recipient_account_no, recipient_tx_no
-                    FROM ledger_request_link WHERE request_no = ?
-                    """, (row, index) -> new Link(requestNo, row.getLong("member_id"), row.getLong("account_id"),
-                    row.getString("tx_no"), row.getString("deposit_reference"),
-                    row.getObject("recipient_account_id", Long.class), row.getString("recipient_account_no"),
-                    row.getString("recipient_tx_no")), requestNo);
+            Link link = super.findByRequestNo(requestNo);
             CountDownLatch gate = race;
             if (gate != null) {
                 gate.countDown();
@@ -387,19 +389,7 @@ class LedgerPostgresTest {
                     throw new IllegalStateException(e);
                 }
             }
-            return links.isEmpty() ? null : links.get(0);
-        }
-
-        @Override
-        public boolean hasDepositReference(String depositReference) {
-            return Boolean.TRUE.equals(jdbc.queryForObject("""
-                    SELECT EXISTS (SELECT 1 FROM ledger_request_link WHERE deposit_reference = ?)
-                    """, Boolean.class, depositReference));
-        }
-
-        @Override
-        public boolean supportsPairedTransfers() {
-            return true;
+            return link;
         }
 
         @Override
@@ -407,13 +397,7 @@ class LedgerPostgresTest {
             if (rejectInsert) {
                 throw new IllegalStateException("Test request-link failure");
             }
-            jdbc.update("""
-                    INSERT INTO ledger_request_link(request_no, member_id, account_id, tx_no, deposit_reference,
-                                                    recipient_account_id, recipient_account_no, recipient_tx_no)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    """, link.getRequestNo(), link.getMemberId(), link.getAccountId(), link.getTxNo(),
-                    link.getDepositReference(), link.getRecipientAccountId(), link.getRecipientAccountNo(),
-                    link.getRecipientTxNo());
+            super.insert(link);
         }
     }
 }

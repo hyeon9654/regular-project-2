@@ -16,7 +16,7 @@ import static org.mockito.Mockito.*;
 // mock은 DB 대신 사용하는 테스트용 객체다. 실제 DB 접속이나 Spring 서버 실행은 없다.
 class TransferServiceTest {
     private final TransferRepository repository = mock(TransferRepository.class);
-    private final TransferService service = new TransferService(repository);
+    private final TransferService service = new TransferService(repository, java.util.Optional.empty());
 
     @Test
     void validAndRepeatedCreatesReturn503WithoutAnyDatabaseWork() {

@@ -74,7 +74,7 @@ class LedgerServiceTest {
 
         assertEquals(new BigDecimal("1500"), response.getBalanceAfter());
         assertEquals(new BigDecimal("500"), response.getAmount());
-        assertEquals("ATM", response.getChannel());
+        assertNull(response.getChannel());
         assertTrue(response.getTxNo().startsWith("TX-"));
         assertEquals(30, response.getTxNo().length());
         ArgumentCaptor<LedgerRequestStore.Link> link = ArgumentCaptor.forClass(LedgerRequestStore.Link.class);
@@ -99,7 +99,7 @@ class LedgerServiceTest {
     @Test
     void refusesWithdrawalsForRestrictedAccountsOrInsufficientFunds() {
         when(repository.ownsAccount(1L, 7L)).thenReturn(true);
-        when(repository.isWithdrawalRestricted(1L)).thenReturn(true, false);
+        when(repository.hasUnreleasedFreeze(1L)).thenReturn(true, false);
         when(repository.findLatest(1L)).thenReturn(entry("499"));
         LedgerTransferRequest request = request("출금", "500");
         assertCode(LedgerErrorCode.WITHDRAWAL_RESTRICTED, () -> service.create(7L, request));
@@ -109,8 +109,8 @@ class LedgerServiceTest {
 
     @Test
     void repeatsOriginalResultWithoutReapplyingWithdrawalAndRejectsChangedPayload() {
-        LedgerEntry posted = new LedgerEntry("TX-1", 1L, "출금", new BigDecimal("-500"),
-                new BigDecimal("500"), "회원 앱");
+        LedgerEntry posted = new LedgerEntry("TX-1", 1L, "출금", new BigDecimal("500"),
+                new BigDecimal("500"), null);
         when(repository.ownsAccount(1L, 7L)).thenReturn(true);
         when(store.findByRequestNo("RQ-1")).thenReturn(new LedgerRequestStore.Link("RQ-1", 7L, 1L, "TX-1", null));
         when(repository.findEntry("TX-1", 1L)).thenReturn(posted);
@@ -144,7 +144,7 @@ class LedgerServiceTest {
     }
 
     private LedgerEntry entry(String balance) {
-        return new LedgerEntry("TX-opening", 1L, "입금", new BigDecimal(balance), new BigDecimal(balance), "시스템");
+        return new LedgerEntry("TX-opening", 1L, "입금", new BigDecimal(balance), new BigDecimal(balance), null);
     }
 
     static LedgerTransferRequest request(String type, String amount) {

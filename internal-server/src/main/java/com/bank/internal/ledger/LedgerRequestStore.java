@@ -29,9 +29,10 @@ public interface LedgerRequestStore {
         private final Long recipientAccountId;
         private final String recipientAccountNo;
         private final String recipientTxNo;
+        private final String senderAccountNo;
 
         public Link(String requestNo, Long memberId, Long accountId, String txNo, String depositReference) {
-            this(requestNo, memberId, accountId, txNo, depositReference, null, null, null);
+            this(requestNo, memberId, accountId, txNo, depositReference, null, null, null, null);
         }
     }
 }

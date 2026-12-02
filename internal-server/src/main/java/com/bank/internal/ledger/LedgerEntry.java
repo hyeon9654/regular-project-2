@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-// Fink 테이블 정의서 (1) 2~3쪽 DB1 ledger의 입출금 및 조회에 사용하는 컬럼.
+// DB1 init.sql의 ledger 매핑. 모든 거래의 저장 금액은 양수다.
 @Entity
 @Table(name = "ledger")
 @Getter
@@ -33,27 +33,29 @@ public class LedgerEntry {
     @Column(name = "entry_type", nullable = false, length = 20)
     private String entryType;
 
-    // 원장에는 입금은 양수, 출금은 음수로 기록한다.
     @Column(name = "amount", nullable = false, precision = 18, scale = 0)
     private BigDecimal amount;
 
     @Column(name = "balance_after", nullable = false, precision = 18, scale = 0)
     private BigDecimal balanceAfter;
 
-    @Column(name = "channel", nullable = false, length = 20)
-    private String channel;
+    @Column(name = "counterparty_account_no", length = 20)
+    private String counterpartyAccountNo;
 
-    @Column(name = "occurred_at", nullable = false)
-    private LocalDateTime occurredAt;
+    @Column(name = "memo", length = 50)
+    private String memo;
+
+    @Column(name = "created_at", nullable = false)
+    private LocalDateTime createdAt;
 
     LedgerEntry(String txNo, Long accountId, String entryType, BigDecimal amount,
-                BigDecimal balanceAfter, String channel) {
+                BigDecimal balanceAfter, String counterpartyAccountNo) {
         this.txNo = txNo;
         this.accountId = accountId;
         this.entryType = entryType;
         this.amount = amount;
         this.balanceAfter = balanceAfter;
-        this.channel = channel;
-        this.occurredAt = LocalDateTime.now();
+        this.counterpartyAccountNo = counterpartyAccountNo;
+        this.createdAt = LocalDateTime.now();
     }
 }
