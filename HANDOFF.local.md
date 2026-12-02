@@ -21,15 +21,24 @@
 ## 2. 지금 하던 것: 서버1 로그 체계 (12-01 planner) — 다음은 B1
 
 목적별 테이블, 공통 칸(`request_id`, `source_ip`, `member_id`, `employee_id`, `created_at`), `request_id`로 연결.
-- B `audit`(중요 업무, 지금 AOP): + request_id, source_ip, method_name · @AuditTarget 하나만, 값은 테이블 영어 이름
-- C `member_event`(고객 행동, FDS용): 서비스에서 직접 호출 · 허유현 님과 칸 정한 뒤 시작
-- 안 함: 해시 체인, 조회·열람 로깅, @Async
+- **B `audit` = 직원 감사로그 (12-02 다시 짬)**: 직원이 한 일(누가·언제·어디서·무엇을·누구 것을·성공 여부), **고객 정보 조회·열람 포함**. 한 번 쓴 줄은 고치거나 지우지 않음(setter·UPDATE·DELETE 없음, 배포 때 RDS 권한도 회수).
+  칸: 기존 + request_id, source_ip, method_name. "누구 것을"은 target_type(테이블 영어 이름)·target_key. **`member_id` = 대상 고객**(일한 사람 아님, 12-02): 대상이 계좌여도 그 주인을 남겨 "고객 X를 누가 봤나"를 한 번에 찾음. workstation 칸은 직원 추가 인증 정해진 뒤.
+- C `member_event`(고객 행동, FDS용): 문자 인증·고객 로그인 실패 등은 여기로 · 서비스에서 직접 호출 · 허유현 님과 칸 정한 뒤 시작
+- 안 함: @Async · 해시 체인은 후반에 시간 남으면 선택 과제
+- ⚠️ 직원 로그인은 아직 어디에도 없음(employee 엔티티·`/api/staff/**` 없음) → B5~B7 전에 "직원 로그인 서버1에 만들기"를 기능 하나로 planner 따로
 
 - [x] A1~A7. 요청 로그 (위 "끝난 것")
-- [ ] B1. `AuditLogEntity` 칸 3개(requestId, sourceIp, methodName) + `succeeded`·`failed` 매개변수 · 확인: `\d audit`
-- [ ] B2. `AuditAspect` 칸 3개 채우기(`RequestInfo`, `MethodSignature`), @AuditTarget 첫 값에서 멈춤 · 확인: compileJava
-- [ ] B3. `AuditAspect` 버그: 성공 저장을 try 밖으로, `@Order(1)` · 확인: 실패 1번에 audit 1줄
-- [ ] B4. `OtpService` 발송·확인에 `@Audit` (@AuditTarget은 번호 결정 전이라 뺌) · 확인: audit true·false 줄, request_id가 응답 헤더·request_log와 같음
+
+지금 할 것
+- [ ] B1. `AuditLogEntity` 칸 3개(requestId, sourceIp, methodName) + `succeeded`·`failed` 매개변수, memberId 주석을 "대상 고객"으로 · 확인: `\d audit`
+- [ ] B2. `AuditAspect` 칸 3개 채우기(`RequestInfo`, `MethodSignature`), @AuditTarget 첫 값에서 멈춤, memberId는 로그인한 사람에서 꺼내지 않고 새 `@AuditMember`(대상 고객) 매개변수에서 · 확인: compileJava
+- [ ] B3. `AuditAspect` 버그: 성공 저장을 try 밖으로, `@Order(1)` · 확인: compileJava
+- [ ] B4. `AuditAspectTest`(테스트 전용 @Audit 빈: 성공 1개, BusinessException 1개) · 확인: 성공 true 1줄, 실패 false 1줄 + error_code, 새 칸 3개 채워짐
+
+직원 로그인 뒤
+- [ ] B5. 첫 직원 업무 API(예: 고객 상세)에 `@Audit("VIEW_MEMBER")` + `@AuditTarget("member")` · 확인: 직원 토큰 200 → 1줄(employee_id 채워짐), 고객 토큰 403 → 줄 안 늘어남
+- [ ] B6. 직원 로그인 성공·실패 기록 · 확인: 비밀번호 틀리면 false 1줄
+- [ ] B7. 목록 조회(검색) 기록 · 확인: 목록 1번에 1줄(target_key 비움)
 - C1~C4는 합의 후 (`MemberEventType` → Entity → Service.add → 로그인 분기)
 
 ## 3. 정한 것
@@ -46,20 +55,22 @@
 
 ## 4. 남은 결정
 
-- 감사로그 targetKey에 휴대폰 번호: 그대로 / 가림(010****5678) / 안 넣음
+- 직원 로그인 실패 때 입력한 사번을 target_key에 넣을지 — B6 전에
 - 5회 틀린 뒤 재발송하면 fails=0으로 새로 시작(지금 동작) · 번호당 하루 발송 제한은 나중에
 - 로그 보기: Grafana(DB 바로 연결, 로컬 Docker) / CloudWatch — A·B 뒤에, 배포는 박현민 님과
 
 팀과
-- 시트: `request_log` 추가, `audit` 칸 3개 추가, 공통 칸 이름 통일. 6번 `otp` 쓸지 지울지.
+- 시트: `request_log` 추가, `audit` 칸 3개 추가·member_id, 공통 칸 이름 통일. 6번 `otp` 쓸지 지울지.
 - 허유현 님(FDS): `member_event` 칸·event_type·읽는 방식·해외 IP 판정 위치
-- 배포 때 Redis 위치, ALB 쓰는지, 로그 보관 기간, audit action 이름 규칙
+- audit: action 이름 규칙(`VIEW_MEMBER`, `FREEZE_ACCOUNT`…), 목록 조회 때 검색 조건 남길지, 보관 기간, RDS 권한 회수(박현민 님)
+- 배포 때 Redis 위치, ALB 쓰는지
 
 ## 5. 다음 순서
 
-1. 노트북 준비(아래 6번 "노트북에서 처음 할 것") → B1부터
+1. 노트북 준비(아래 6번 "노트북에서 처음 할 것") → B1~B4
 2. 회원가입 API 본체 (`done` 키 확인 후 회원 만들기)
-3. refresh 토큰(Redis) · `GlobalExceptionHandler`에 405 추가 (지금은 500)
+3. 직원 로그인 서버1에 만들기 (planner) → B5~B7
+4. refresh 토큰(Redis) · `GlobalExceptionHandler`에 405 추가 (지금은 500)
 
 ## 6. 로컬 환경
 
