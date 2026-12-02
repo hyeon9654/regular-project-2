@@ -9,6 +9,7 @@ import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.reflect.MethodSignature;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -19,6 +20,7 @@ import java.lang.annotation.Annotation;
 import java.util.Objects;
 
 @Aspect // 메서드에 끼어드는 일을 담은 AOP 클래스
+@Order(1)   // 여러 AOP 순서 정할때. 숫자 작을수록 바깥에서 감싼다 -> 거래(@트랜잭셔널) 보다 바깥 , @트랜잭셔널도 일종의 AOP
 @Component
 @RequiredArgsConstructor
 public class AuditAspect {
@@ -54,23 +56,26 @@ public class AuditAspect {
             }
         }
 
+        Object result;
         try {
-            Object result = joinPoint.proceed();    // 원래 메소드 실행
-            auditLogService.saveLog(AuditLogEntity.succeeded(
-                    employeeId,memberId,audit.value(), targetType, targetKey // 누가 누구것을 무엇을
-                    ,requestId, sourceIp, methodName                         // 요청 번호 , ip, 메서드
-            ));
-            return result;
+            result = joinPoint.proceed();  // 원래 메서드 실행
         } catch (Throwable e) {
-            String errorCode = CommonErrorCode.INTERNAL_ERROR.name(); // 기본값 : 예상 못 한 에러
-            if (e instanceof BusinessException business) {            // 우리가 정해 둔 업무 에러면
-                errorCode = business.getErrorCode().name();           // 그 에러 코드 이름 (예: PIN_LOCKED)
+            String errorCode = CommonErrorCode.INTERNAL_ERROR.name();   // 기본값 : 예상 못 한 에러
+            if (e instanceof BusinessException businessException){      // 우리가 정한 에러면
+                errorCode = businessException.getErrorCode().name();    // 그 에러 코드 이름
             }
             auditLogService.saveLog(AuditLogEntity.failed(
-                    employeeId, memberId, audit.value(), targetType, targetKey, errorCode // 실패 기록 + 이유
-                    ,  requestId, sourceIp, methodName
+                    // 실패 기록 + 이유 + 요청 번호 + IP + 메서드
+                    employeeId, memberId, audit.value(), targetType, targetKey, errorCode, requestId, sourceIp, methodName
             ));
             throw e;
         }
+
+        auditLogService.saveLog(AuditLogEntity.succeeded(   // 요까지 오면 메서드 성공
+                // 누가 누구것을 무엇을 + 요청번호, IP, 메서드
+                employeeId,memberId, audit.value(), targetType, targetKey, requestId, sourceIp, methodName
+        ));
+
+        return result;
     }
 }
