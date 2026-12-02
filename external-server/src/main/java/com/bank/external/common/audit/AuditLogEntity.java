@@ -1,17 +1,16 @@
-package com.bank.internal.common.audit;
+package com.bank.external.common.audit;
 
+import com.bank.external.common.entity.BaseTime;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
-
 @Entity
 @Table(name = "audit")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class AuditLogEntity {
+public class AuditLogEntity extends BaseTime { // created_at(기록 시각)은 BaseTime이 저장할 때 자동으로 채운다
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long logId;
@@ -34,9 +33,6 @@ public class AuditLogEntity {
     @Column(length = 50)
     private String errorCode;       // 실패 이유 (에러 코드)
 
-    @Column(nullable = false)
-    private LocalDateTime occurredAt; // 일어난 시각
-
     // 모든 값 받아 기록 만드는 생성자, 아래 두 메서드를 통해 만든다 -> private
     private AuditLogEntity(Long employeeId, Long memberId, String action, String targetType, String targetKey, boolean success, String errorCode ){
         this.employeeId = employeeId;           // 일을 한 직원 번호
@@ -46,7 +42,6 @@ public class AuditLogEntity {
         this.targetKey = targetKey;             // 대상 번호
         this.success = success;                 // 성공 여부
         this.errorCode = errorCode;             // 실패 이유
-        this.occurredAt = LocalDateTime.now();  // 지금 시각을 기록 시각으로
     }
 
     // 성공 기록
