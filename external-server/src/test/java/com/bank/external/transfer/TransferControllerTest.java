@@ -46,9 +46,9 @@ class TransferControllerTest {
     }
 
     @Test
-    void transferAndInvalidAmountsAre400() throws Exception {
+    void unsupportedTypesAndInvalidAmountsAre400() throws Exception {
         mvc.perform(post("/api/customer/transfers").principal(customer("7"))
-                        .contentType(MediaType.APPLICATION_JSON).content(body("이체", "1000")))
+                        .contentType(MediaType.APPLICATION_JSON).content(body("타행이체", "1000")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST_TYPE"));
         for (String amount : new String[]{"0", "-1", "1.01", "1000000000000000000"}) {
@@ -57,6 +57,29 @@ class TransferControllerTest {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("INVALID_AMOUNT"));
         }
+        verifyNoInteractions(repository);
+    }
+
+    // 필수 값 검증 실패와 JSON 변환 실패가 모두 공통 INVALID_INPUT 응답으로 바뀌는지 확인한다.
+    @Test
+    void validInternalTransferStaysBlockedAndInvalidAccountNumbersAreRejected() throws Exception {
+        mvc.perform(post("/api/customer/transfers").principal(customer("7"))
+                        .contentType(MediaType.APPLICATION_JSON).content(transferBody("110-234-567890")))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("CORE_NOT_CONNECTED"));
+        for (String json : List.of(body("이체", "1000"), transferBody("110--234"), transferBody(" 110-234"))) {
+            mvc.perform(post("/api/customer/transfers").principal(customer("7"))
+                            .contentType(MediaType.APPLICATION_JSON).content(json))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_TO_ACCOUNT_NO"));
+        }
+        mvc.perform(post("/api/customer/transfers").principal(customer("7"))
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"requestNo":"RQ-TEST-1","accountId":1,"requestType":"이체",
+                                 "amount":1000,"toAccountNo":"110-234-567890","toBank":"타행"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_TYPE"));
         verifyNoInteractions(repository);
     }
 
@@ -96,8 +119,25 @@ class TransferControllerTest {
                         .param("memberId", "999"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.requestNo").value("RQ-TEST-1"))
-                .andExpect(jsonPath("$.status").value("처리중"));
+                .andExpect(jsonPath("$.status").value("처리중"))
+                .andExpect(jsonPath("$.toAccountNo").doesNotHaveJsonPath());
         verify(repository).findOwnedRequest("RQ-TEST-1", 7L);
+    }
+
+    @Test
+    void ownedTransferShowsRecipientAccountNumberInDetailAndList() throws Exception {
+        TransferEntity transfer = new TransferEntity("RQ-TEST-1", 1L, "이체", BigDecimal.TEN, "110-234-567890");
+        when(repository.findOwnedRequest("RQ-TEST-1", 7L)).thenReturn(transfer);
+        when(repository.countOwnedAccount(1L, 7L)).thenReturn(1L);
+        when(repository.findOwnedRequests(1L, 7L, 20, 0L)).thenReturn(List.of(transfer));
+
+        mvc.perform(get("/api/customer/transfers/RQ-TEST-1").principal(customer("7")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requestType").value("이체"))
+                .andExpect(jsonPath("$.toAccountNo").value("110-234-567890"));
+        mvc.perform(get("/api/customer/transfers").principal(customer("7")).param("accountId", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].toAccountNo").value("110-234-567890"));
     }
 
     @Test
@@ -141,5 +181,11 @@ class TransferControllerTest {
     private String body(String type, String amount) {
         return "{\"requestNo\":\"RQ-TEST-1\",\"accountId\":1,\"requestType\":\"" + type
                 + "\",\"amount\":" + amount + "}";
+    }
+
+    private String transferBody(String toAccountNo) {
+        return """
+                {"requestNo":"RQ-TEST-1","accountId":1,"requestType":"이체","amount":1000,"toAccountNo":"%s"}
+                """.formatted(toAccountNo);
     }
 }

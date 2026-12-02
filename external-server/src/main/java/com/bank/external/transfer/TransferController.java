@@ -40,7 +40,7 @@ public class TransferController {
         return transferService.create(getMemberId(authentication), request);
     }
 
-    // 주소의 마지막 부분을 요청번호로 읽고, 로그인한 고객의 입출금 요청 한 건을 조회한다.
+    // 주소에서 요청번호를 읽고, 로그인한 고객의 입금·출금·이체 요청 한 건을 조회한다.
     @GetMapping("/{requestNo}")
     public TransferReadResponse read(Authentication authentication,
                                      @PathVariable("requestNo") String requestNo) {

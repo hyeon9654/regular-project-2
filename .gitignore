@@ -1,5 +1,5 @@
 
-# ===== ë¹Œë“œ ê²°ê³¼ =====
+# ===== ºôµå °á°ú =====
 **/build/
 **/.gradle/
 **/out/
@@ -35,19 +35,19 @@
 # ===== AWS credentials =====
 **/.aws/
 
-# ===== í™˜ê²½ë³€ìˆ˜ =====
+# ===== È¯°æº¯¼ö =====
 **/.env
 **/.env.*
 !**/.env.example
 !**/.env.sample
 
-# ===== ì• í”Œë¦¬ì¼€ì´ì…˜ ë¹„ë°€ ì„¤ì • =====
+# ===== ¾ÖÇÃ¸®ÄÉÀÌ¼Ç ºñ¹Ğ ¼³Á¤ =====
 **/application*.properties
 /infra/**/application-prod.yml
 /infra/**/application-secret.yml
 /infra/db/application-local.yml
 
-# ===== ì¸ì¦ì„œ / ë³´ì•ˆ í‚¤ / VPN =====
+# ===== ÀÎÁõ¼­ / º¸¾È Å° / VPN =====
 **/certs/
 *.p12
 *.jks
@@ -68,15 +68,15 @@
 /infra/tests/output/
 /infra/vpn/client.conf
 
-# ===== ëª¨ë¸ / ë°ì´í„° (S3 ë³´ê´€) =====
+# ===== ¸ğµ¨ / µ¥ÀÌÅÍ (S3 º¸°ü) =====
 *.pt
 *.pth
 *.h5
 *.onnx
 **/data/
 
-# ===== ë¡œê·¸ íŒŒì¼ =====
+# ===== ·Î±× ÆÄÀÏ =====
 *.log
 
-# ===== AI ë¡œì»¬ ì„¤ì • =====
+# ===== AI ·ÎÄÃ ¼³Á¤ =====
 CLAUDE.local.md

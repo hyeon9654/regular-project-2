@@ -17,11 +17,11 @@ public interface TransferRepository extends JpaRepository<TransferEntity, Long> 
             + "WHERE account_id = :accountId AND member_id = :memberId", nativeQuery = true)
     long countOwnedAccount(@Param("accountId") Long accountId, @Param("memberId") Long memberId);
 
-    // 요청번호만으로 조회하지 않는다. SQL에서 회원 소유권과 입출금 유형을 함께 제한한다.
+    // 요청번호와 함께 보내는 계좌 소유권 및 지원하는 거래 유형을 확인한다.
     // JOIN으로 계좌의 회원 ID를 확인하고, SELECT t.*로 요청 테이블의 컬럼을 엔티티에 매핑한다.
     @Query(value = "SELECT t.* FROM transfer t JOIN account a ON a.account_id = t.account_id "
             + "WHERE t.request_no = :requestNo AND a.member_id = :memberId "
-            + "AND t.request_type IN ('입금', '출금')", nativeQuery = true)
+            + "AND t.request_type IN ('입금', '출금', '이체')", nativeQuery = true)
     TransferEntity findOwnedRequest(@Param("requestNo") String requestNo, @Param("memberId") Long memberId);
 
     // 모든 행을 가져온 뒤 Java에서 거르지 않고, DB 조회 단계에서 소유권과 최대 개수를 제한한다.
@@ -29,7 +29,7 @@ public interface TransferRepository extends JpaRepository<TransferEntity, Long> 
     // OFFSET만큼 건너뛴 뒤 LIMIT만큼 가져온다. 건너뛴 뒤 남은 행이 적으면 그만큼만 반환한다.
     @Query(value = "SELECT t.* FROM transfer t JOIN account a ON a.account_id = t.account_id "
             + "WHERE t.account_id = :accountId AND a.member_id = :memberId "
-            + "AND t.request_type IN ('입금', '출금') "
+            + "AND t.request_type IN ('입금', '출금', '이체') "
             + "ORDER BY t.created_at DESC, t.request_id DESC LIMIT :limit OFFSET :offset", nativeQuery = true)
     List<TransferEntity> findOwnedRequests(@Param("accountId") Long accountId,
                                           @Param("memberId") Long memberId,

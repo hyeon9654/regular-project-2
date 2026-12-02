@@ -17,7 +17,7 @@ import java.util.List;
 public class TransferService {
     private final TransferRepository transferRepository;
 
-    // 생성 경로는 회원 ID, 본문 존재 여부, 입출금 세부 규칙 순서로 검사한다.
+    // 생성 경로는 회원 ID, 본문 존재 여부, 거래 유형별 규칙 순서로 검사한다.
     // 입력 오류는 각 오류 코드로 응답하고, 유효한 요청은 원장 연동 전까지 503으로 응답한다.
     public TransferCreateResponse create(Long memberId, TransferCreateRequest request) {
         validateMemberId(memberId);
@@ -25,7 +25,10 @@ public class TransferService {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT);
         }
         TransferEntity.validateRequest(request.getRequestNo(), request.getAccountId(),
-                request.getRequestType(), request.getAmount());
+                request.getRequestType(), request.getAmount(), request.getToAccountNo());
+        if (TransferEntity.TRANSFER.equals(request.getRequestType()) && request.getToBank() != null) {
+            throw new BusinessException(TransferErrorCode.INVALID_REQUEST_TYPE);
+        }
         // 사용자 결정: 서버2 연동 전에는 503. DB 조회/저장, HTTP 호출, 원장 실행 모두 하지 않는다.
         // 계좌 권한 확인, 서버2 멱등성, 요청번호 UNIQUE 충돌 처리가 갖춰진 뒤에만 접수를 연결한다.
         throw new BusinessException(TransferErrorCode.CORE_NOT_CONNECTED);
