@@ -13,33 +13,32 @@
 - **JWT·Security 설정**, **고객 로그인 API** `POST /api/auth/customer/login` (기기 확인, PIN, 5회 잠금).
 - **전역 예외 처리**: 모든 에러 `{code, message}`. 401·403은 `security/SecurityErrorHandler`.
 - **엔티티를 새 시트에 맞춤**: Member, Credential, Device(1인 1기기), `common/entity/BaseTime`.
-- **회원가입 문자 인증** 발송 `POST /api/auth/customer/signup/otp`, 확인 `.../otp/check`(200만). Redis `OtpStore`: `otp:signup:{phone}` Hash(hash, fails) 3분 · `wait:` 30초 · `done:` 10분(회원가입 API가 확인하고 지울 것). 솔라피 `sms/SmsSender`(502). `@Audit`는 B4에서.
+- **회원가입 문자 인증** 발송 `POST /api/auth/customer/signup/otp`, 확인 `.../otp/check`(200만). Redis `OtpStore`: `otp:signup:{phone}` Hash(hash, fails) 3분 · `wait:` 30초 · `done:` 10분(회원가입 API가 확인하고 지울 것). 솔라피 `sms/SmsSender`(502). 기록은 `@Audit` 말고 C `member_event`로.
 - **감사로그 AOP 서버1로 이동** (`common/audit/`). 로그인한 사람은 `common/log/LoginPerson.findNow()`로 읽음.
 - **요청 로그(A)** (`common/log/`): `RequestLogFilter`가 모든 요청에 `X-Request-Id`(UUID)를 붙이고 MDC에 requestId·sourceIp, 끝나면 `request_log`에 한 줄. SecurityConfig에서 `SecurityContextHolderFilter` 뒤에 등록(@Component 없음). 400·401·403(CSRF 포함)·X-Forwarded-For·쿼리 제거·고객 member_id 확인.
-- ⚠️ 테스트 `OtpStoreTest`·`AuditAspectTest`가 git에 없음 → 노트북에 커밋 안 된 채 있는지 확인.
+- ⚠️ 테스트 `OtpStoreTest`가 git에 없음 → 노트북에 커밋 안 된 채 있는지 확인. (`AuditAspectTest`는 12-02 새로 씀, 노트북의 옛 파일은 지울 것)
 
-## 2. 지금 하던 것: 서버1 로그 체계 (12-01 planner) — 다음은 B1
+## 2. 지금 하던 것: 고객 회원가입 API `POST /api/auth/customer/signup` (12-02 planner)
 
-목적별 테이블, 공통 칸(`request_id`, `source_ip`, `member_id`, `employee_id`, `created_at`), `request_id`로 연결.
-- **B `audit` = 직원 감사로그 (12-02 다시 짬)**: 직원이 한 일(누가·언제·어디서·무엇을·누구 것을·성공 여부), **고객 정보 조회·열람 포함**. 한 번 쓴 줄은 고치거나 지우지 않음(setter·UPDATE·DELETE 없음, 배포 때 RDS 권한도 회수).
-  칸: 기존 + request_id, source_ip, method_name. "누구 것을"은 target_type(테이블 영어 이름)·target_key. **`member_id` = 대상 고객**(일한 사람 아님, 12-02): 대상이 계좌여도 그 주인을 남겨 "고객 X를 누가 봤나"를 한 번에 찾음. workstation 칸은 직원 추가 인증 정해진 뒤.
-- C `member_event`(고객 행동, FDS용): 문자 인증·고객 로그인 실패 등은 여기로 · 서비스에서 직접 호출 · 허유현 님과 칸 정한 뒤 시작
-- 안 함: @Async · 해시 체인은 후반에 시간 남으면 선택 과제
-- ⚠️ 직원 로그인은 아직 어디에도 없음(employee 엔티티·`/api/staff/**` 없음) → B5~B7 전에 "직원 로그인 서버1에 만들기"를 기능 하나로 planner 따로
+done 키 있는 번호로 member·credential·device를 한 번에 만들고 done 키 삭제. `@Audit` 안 붙임.
+- ⚠️ member 번호는 원장(서버2)에서 받아야 함(DB1 member는 사본, `@GeneratedValue` 없음). **서버2에 회원 등록 API 없음**, 서버1→서버2 통신도 없음 → S6~S9는 팀 결정 뒤.
+  A: 서버2 `POST /internal/members`(member+profile) → 번호 받아 DB1 사본 저장(규칙에 맞음) / B: 가입은 DB1만, 원장 등록은 통장 개설 때(시트 1번 뜻 바꿈)
+- 완료 조건: 201·세 테이블 1줄씩·done 삭제 / done 없음·재요청 400 / 가입한 번호 409 / login_id·기기 중복 409(done 남김) / PIN 형식 400 / 가입 직후 로그인 200
 
-- [x] A1~A7. 요청 로그 (위 "끝난 것")
+서버2 없이 지금
+- [ ] S1. 가입 에러 코드: `OTP_NOT_DONE`(400), `LOGIN_ID_TAKEN`(409), `DEVICE_TAKEN`(409) · compileJava
+- [ ] S2. `OtpStore.isDone`·`deleteDone` · OtpStoreTest 또는 redis-cli
+- [ ] S3. `CredentialRepository.existsByLoginId`, `DeviceRepository.existsByDeviceUuid` · compileJava
+- [ ] S4. 생성자 `CredentialEntity(member, loginId, pwHash, pinHash)`, `DeviceEntity(member, deviceUuid)` · compileJava
+- [ ] S5. `SignupRequest`(phone, name, birthDate, email, loginId, password, pin, deviceUuid + 검사), `SignupResponse` · compileJava
+결정·서버2 뒤
+- [ ] S6. `MemberEntity` 생성자(원장에서 받은 memberId·memberNo) → S7. `LedgerMemberClient.addMember`(통신 방식 정한 뒤) → S8. `SignupService.signup`(@Transactional, 원장 등록 뒤 실패 대비 요청 번호) → S9. `SignupController` 201 (Security는 이미 permitAll)
 
-지금 할 것
-- [ ] B1. `AuditLogEntity` 칸 3개(requestId, sourceIp, methodName) + `succeeded`·`failed` 매개변수, memberId 주석을 "대상 고객"으로 · 확인: `\d audit`
-- [ ] B2. `AuditAspect` 칸 3개 채우기(`RequestInfo`, `MethodSignature`), @AuditTarget 첫 값에서 멈춤, memberId는 로그인한 사람에서 꺼내지 않고 새 `@AuditMember`(대상 고객) 매개변수에서 · 확인: compileJava
-- [ ] B3. `AuditAspect` 버그: 성공 저장을 try 밖으로, `@Order(1)` · 확인: compileJava
-- [ ] B4. `AuditAspectTest`(테스트 전용 @Audit 빈: 성공 1개, BusinessException 1개) · 확인: 성공 true 1줄, 실패 false 1줄 + error_code, 새 칸 3개 채워짐
-
-직원 로그인 뒤
-- [ ] B5. 첫 직원 업무 API(예: 고객 상세)에 `@Audit("VIEW_MEMBER")` + `@AuditTarget("member")` · 확인: 직원 토큰 200 → 1줄(employee_id 채워짐), 고객 토큰 403 → 줄 안 늘어남
-- [ ] B6. 직원 로그인 성공·실패 기록 · 확인: 비밀번호 틀리면 false 1줄
-- [ ] B7. 목록 조회(검색) 기록 · 확인: 목록 1번에 1줄(target_key 비움)
-- C1~C4는 합의 후 (`MemberEventType` → Entity → Service.add → 로그인 분기)
+## 2-1. 멈춘 것: 서버1 로그 체계 — B1~B4 끝, B5~B7은 직원 로그인 뒤
+- B `audit` = **직원 감사로그**(조회·열람 포함, 고치거나 지우지 않음). `member_id` = 대상 고객. 사용법은 Notion "[서버1] 직원 감사로그(@Audit) 사용법". 해시 체인은 후반 선택 과제.
+- 직원 로그인이 어디에도 없음 → "직원 로그인 서버1에 만들기" planner 따로 → B5 고객 상세 `@Audit("VIEW_MEMBER")`(계좌 대상이면 주인 넘기는 법 정하기) · B6 직원 로그인 성공·실패 · B7 목록 조회
+- C `member_event`(고객 행동, FDS용)는 허유현 님과 칸 정한 뒤 (`MemberEventType` → Entity → Service.add → 로그인 분기)
+- 감사로그 저장 위치 재논의 거리: DB1(지금, 팀 확정) / 서버2 경유 DB2 / AWS 로그 저장소. 바꿔도 `AuditLogService.saveLog`만 바뀜.
 
 ## 3. 정한 것
 
@@ -64,13 +63,24 @@
 - 허유현 님(FDS): `member_event` 칸·event_type·읽는 방식·해외 IP 판정 위치
 - audit: action 이름 규칙(`VIEW_MEMBER`, `FREEZE_ACCOUNT`…), 목록 조회 때 검색 조건 남길지, 보관 기간, RDS 권한 회수(박현민 님)
 - 배포 때 Redis 위치, ALB 쓰는지
+- 회원가입: **내 제안 = A안 + 사본 최소 칸**(원본은 DB2, DB1 `member` 사본은 번호·이름·전화·탈퇴 여부만, email·birth_date는 쓰는 곳 생기면. 주소 등은 서버2 조회 API로 + `@Audit`), DB2 `member.password_hash` 빼기(로그인은 서버1 `credential`이 맡음, 원장에 비밀번호 둘 이유 없음), `profile.address`·`email` NOT NULL을 가입 때 어떻게 채우나, 전화번호 하이픈 통일
 
 ## 5. 다음 순서
 
-1. 노트북 준비(아래 6번 "노트북에서 처음 할 것") → B1~B4
-2. 회원가입 API 본체 (`done` 키 확인 후 회원 만들기)
+1. 노트북 준비(아래 6번 "노트북에서 처음 할 것") → (B1~B4 끝)
+2. (지금) 회원가입 S1~S5 → 팀과 A/B 결정 → S6~S9
+2-1. **서버1→서버2 통신 방식: 팀과 다시 정하기** — 회원가입 S6~·이체 503 해제의 선행 조건
+   - 확정: 메시지 큐 안 씀. 미정: mTLS(내 제안) / Redis 일회용 토큰(팀원 제안). 네트워크는 B안(VPC 두 개 + 피어링)
+   - 설득 자료: Notion 팀 회의 "서버1 → 서버2 통신: mTLS와 PKI (Redis 토큰과 비교)". 정해지면 planner 다시
+   - 현황: 서버2 SecurityConfig·actuator 없음, `LedgerCallerVerifier`·`LedgerRequestStore` 구현 없음 → ledger API 전부 503
 3. 직원 로그인 서버1에 만들기 (planner) → B5~B7
 4. refresh 토큰(Redis) · `GlobalExceptionHandler`에 405 추가 (지금은 500)
+5. **나중: 이상탐지(detection)용 거래 맥락 (12-02 planner, 허유현 님과 합의 후)**
+   - 새 거래 로그 테이블은 안 만듦. detection.transaction_id → DB1 `transfer` PK (ledger 사본은 3개월 뒤 지워지고 이체 1건이 2줄이라 안 맞음). AML용으로 nullable.
+   - `transfer`에 맥락 칸 3개: `log_request_id`(요청 번호, PK `request_id`와 이름 겹쳐서), `source_ip`, `device_id`. 반대하면 1:1 `transfer_context`. 로그인 직후·새 기기·PIN 실패는 C `member_event`에서 찾음.
+   - [ ] T1 `TransferEntity` 필드 3개 · `\d transfer` → [ ] T2 생성자 + `RequestInfo`·`LoginPerson` · compileJava → [ ] T3 `TransferService.create` 접수 때 채우기(503 풀리고 서버2 연동 뒤) · 이체 1번 → 1줄, IP가 request_log와 같음 → [ ] T4 = C1~C4 → [ ] T5 서버3 탐지 연결 · detection 1줄 → [ ] T6 `GET /api/staff/detections` + `@Audit`(직원 로그인 뒤)
+   - 팀과: transaction_id 기준, transfer 칸 추가 동의(transfer 담당), 원장 기록 전(차단)/후(사후) 탐지, 서버3이 DB1 직접 읽기/서버1이 호출, 해외 IP·새 기기 판정 위치, 동결 결재(restriction `registered_by ≠ approved_by`라 직원 2명, 자동 동결 불가), action_status 영어/한글, detection 시트 번호·`incident`와 겹침
+   - ⚠️ 팀에 알릴 것: `LedgerEntry` 칸(channel, occurred_at)과 init.sql ledger 칸(counterparty_account_no, memo, created_at)이 다름
 
 ## 6. 로컬 환경
 
