@@ -29,8 +29,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 // 격리 DB 실행기가 지정한 PostgreSQL에서 실제 제약, 권한, 동시성 및 롤백을 검증한다.
 @EnabledIfEnvironmentVariable(named = "FINK_LEDGER_TEST_PG_PORT", matches = "[0-9]{4,5}")
+// ===== 기존 코드 =====
+// 운영 InternalApplication을 시작점으로 사용해 서버2의 설정을 모두 읽었다.
+// @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
+//         classes = {com.bank.internal.InternalApplication.class, LedgerPostgresTest.TestBeans.class},
+//         properties = {"spring.jpa.hibernate.ddl-auto=none", "spring.sql.init.mode=never"})
+// ===== 변경 이유 =====
+// 비웹 테스트에서는 HttpSecurity가 없다. 운영 mTLS 설정까지 로딩하면 원장 검증 전에 실패한다.
+// ===== 변경된 코드 =====
+// 원장 테스트 구성과 기존 승인·요청 저장소 픽스처로 실제 PostgreSQL 트랜잭션을 검증한다.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        classes = {com.bank.internal.InternalApplication.class, LedgerPostgresTest.TestBeans.class},
+        classes = {LedgerTestConfiguration.class, LedgerPostgresTest.TestBeans.class},
         properties = {"spring.jpa.hibernate.ddl-auto=none", "spring.sql.init.mode=never"})
 class LedgerPostgresTest {
     private static final String SENDER_ACCOUNT_NO = "110-1000";
