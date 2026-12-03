@@ -1,4 +1,5 @@
--- 새 격리 DB2 전용. transfer의 9개 컬럼과 테스트용 요청 소유자·승인 참조.
+-- 새 격리 DB1 전용. transfer의 9개 컬럼과 테스트용 요청 소유자·승인 참조.
+-- 계좌 사본과 transfer_intent는 이 픽스처가 제공한다. 실제 DB1에 있다고 가정하지 않는다.
 CREATE TABLE account(account_id bigint PRIMARY KEY, member_id bigint NOT NULL);
 INSERT INTO account VALUES (1,7),(2,8),(3,9);
 CREATE TABLE transfer(

@@ -12,6 +12,7 @@ public class LedgerRepository {
     @PersistenceContext
     private EntityManager entityManager;
 
+    // 계좌와 회원이 같은 행에 있어야 본인 계좌다. 서버1이 보낸 계좌번호만으로 허용하지 않는다.
     boolean ownsAccount(Long accountId, Long memberId) {
         Number count = (Number) entityManager.createNativeQuery("""
                 SELECT COUNT(*) FROM account WHERE account_id = :accountId AND member_id = :memberId

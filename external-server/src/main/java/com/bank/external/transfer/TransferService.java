@@ -20,6 +20,7 @@ public class TransferService {
     private final TransferRepository transferRepository;
 
     private final Optional<TransferExecution> execution;
+    private final Optional<LedgerClient> ledgerClient;
 
     // 생성 경로는 회원 ID, 본문 존재 여부, 거래 유형별 규칙 순서로 검사한다.
     // 입력 오류는 각 오류 코드로 응답하고, 실행 어댑터가 등록된 환경에서만 원장에 전달한다.
@@ -34,7 +35,8 @@ public class TransferService {
             throw new BusinessException(TransferErrorCode.INVALID_REQUEST_TYPE);
         }
         if (execution.isEmpty()) {
-            throw new BusinessException(TransferErrorCode.CORE_NOT_CONNECTED);
+            throw new BusinessException(ledgerClient.isPresent()
+                    ? TransferErrorCode.TRANSFER_STORE_NOT_READY : TransferErrorCode.CORE_NOT_CONNECTED);
         }
         String reference = request.getDepositReference();
         if (TransferEntity.DEPOSIT.equals(request.getRequestType())) {
@@ -54,6 +56,7 @@ public class TransferService {
         if (requestNo == null || requestNo.isBlank() || requestNo.length() > 30) {
             throw new BusinessException(TransferErrorCode.INVALID_REQUEST_NO);
         }
+        requireRequestOwnershipSource();
         TransferEntity entity = transferRepository.findOwnedRequest(requestNo, memberId);
         // 요청이 없거나 조회 조건에 맞는 본인 요청이 없으면 동일하게 404를 반환한다.
         if (entity == null) {
@@ -72,6 +75,7 @@ public class TransferService {
         if (page < 0 || size < 1 || size > 100) {
             throw new BusinessException(TransferErrorCode.INVALID_PAGE);
         }
+        requireRequestOwnershipSource();
         if (transferRepository.countOwnedAccount(accountId, memberId) == 0) {
             throw new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
         }
@@ -88,24 +92,28 @@ public class TransferService {
     }
 
     public LedgerResult balance(Long member, Long accountId) {
-        return ownedExecution(member, accountId).balance(member, accountId);
+        return ledgerForCustomer(member, accountId).balance(member, accountId);
     }
 
     public List<LedgerResult> history(Long member, Long accountId, Long before, int size) {
         if ((before != null && before <= 0) || size < 1 || size > 100) {
             throw new BusinessException(TransferErrorCode.INVALID_PAGE);
         }
-        return ownedExecution(member, accountId).history(member, accountId, before, size);
+        return ledgerForCustomer(member, accountId).history(member, accountId, before, size);
     }
 
-    private TransferExecution ownedExecution(Long member, Long accountId) {
+    // 잔액과 거래내역의 소유권은 서버2가 DB2.account에서 확인한다. DB1 사본 지연에 의존하지 않는다.
+    private LedgerClient ledgerForCustomer(Long member, Long accountId) {
         validateMemberId(member);
         if (accountId == null || accountId <= 0) throw new BusinessException(TransferErrorCode.INVALID_ACCOUNT_ID);
-        if (execution.isEmpty()) throw new BusinessException(TransferErrorCode.CORE_NOT_CONNECTED);
-        if (transferRepository.countOwnedAccount(accountId, member) != 1) {
-            throw new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
+        return ledgerClient.orElseThrow(() -> new BusinessException(TransferErrorCode.CORE_NOT_CONNECTED));
+    }
+
+    // DB1 요청 이력에는 회원 번호가 없다. 소유 관계를 읽을 수 없는 환경에서는 이력을 공개하지 않는다.
+    private void requireRequestOwnershipSource() {
+        if (transferRepository.missingAccountProjection()) {
+            throw new BusinessException(TransferErrorCode.TRANSFER_STORE_NOT_READY);
         }
-        return execution.get();
     }
 
     // Controller를 거치지 않고 Service를 호출하는 경우에도 회원 ID 조건을 확인한다.

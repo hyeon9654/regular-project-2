@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+// DB 대신 모의 저장소를 연결해 각 거래 조건과 서비스의 거절 사유를 확인한다.
 class LedgerServiceTest {
     private final LedgerRepository repository = mock(LedgerRepository.class);
     private final LedgerRequestStore store = mock(LedgerRequestStore.class);

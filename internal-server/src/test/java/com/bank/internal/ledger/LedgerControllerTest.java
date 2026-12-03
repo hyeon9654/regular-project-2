@@ -20,6 +20,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+// 컨트롤러에서 호출자 검증에 실패하면 서비스 호출 전에 요청이 거절되는지 확인한다.
 class LedgerControllerTest {
     private final LedgerService service = mock(LedgerService.class);
     private final LedgerCallerVerifier verifier = mock(LedgerCallerVerifier.class);

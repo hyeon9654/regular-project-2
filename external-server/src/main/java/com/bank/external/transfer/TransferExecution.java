@@ -4,8 +4,6 @@ import com.bank.external.transfer.dto.TransferCreateRequest;
 import com.bank.external.transfer.dto.TransferCreateResponse;
 import lombok.RequiredArgsConstructor;
 import com.bank.external.common.exception.BusinessException;
-import com.bank.external.transfer.dto.LedgerResult;
-import java.util.List;
 
 // 실제 테이블 계약과 인증이 준비된 환경에서만 Bean으로 등록한다.
 @RequiredArgsConstructor
@@ -13,6 +11,7 @@ public class TransferExecution {
     private final TransferJournal journal;
     private final LedgerClient client;
 
+    // DB1 접수 커밋 → 서버2 HTTP 요청 → DB1 결과 커밋 순서다. 응답 유실 시 접수 번호를 재사용한다.
     public TransferCreateResponse submit(Long member, TransferCreateRequest request) {
         TransferCreateResponse saved = journal.reserve(member, request);
         if (saved != null) return saved;
@@ -27,12 +26,5 @@ public class TransferExecution {
             throw error;
         }
         return journal.complete(member, request.getRequestNo(), txNo);
-    }
-    public LedgerResult balance(Long member, Long accountId) {
-        return client.balance(member, accountId);
-    }
-
-    public List<LedgerResult> history(Long member, Long accountId, Long before, int size) {
-        return client.history(member, accountId, before, size);
     }
 }

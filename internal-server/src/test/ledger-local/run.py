@@ -1,5 +1,5 @@
 """Windows: python internal-server/src/test/ledger-local/run.py [--postman]
-Create a new disposable loopback PostgreSQL cluster and run both real Spring apps."""
+격리 PostgreSQL과 테스트 전용 Spring 진입점 두 개를 실행한다. 일반 JAR 검증과 구분한다."""
 import argparse
 import base64
 import hashlib
@@ -241,6 +241,7 @@ def run(postman):
 
 
 def exercise(edge, core, key, credential, sql, proxy):
+    # 서버1의 HTTP 응답과 두 DB의 저장 결과를 별도로 확인해 응답 유실·중복을 검증한다.
     checks = 0
     token = jwt(key, 7)
     customer = {"Authorization": "Bearer " + token}
@@ -272,7 +273,7 @@ def exercise(edge, core, key, credential, sql, proxy):
     status, retry = post("RQ-LOST", "이체", 200, toAccountNo="110-2000")
     expect((status, retry["resultTxNo"]), (200, saved["txNo"]), "reconcile same transaction")
     expect(post("RQ-LOST", "이체", 201, toAccountNo="110-2000")[0], 409, "changed amount")
-    expect(http(edge, "GET", lookup, headers=customer)[1]["resultTxNo"], saved["txNo"], "DB2 result")
+    expect(http(edge, "GET", lookup, headers=customer)[1]["resultTxNo"], saved["txNo"], "DB1 receipt result")
     expect(http(edge, "GET", lookup, headers={"Authorization":"Bearer " + jwt(key, 8)})[0], 404, "foreign request")
     expect(http(core, "GET", internal + "balance", headers=service)[1]["balanceAfter"], 1000, "source balance")
     expect(len(http(core, "GET", internal + "entries", headers=service)[1]), 4, "source history")

@@ -3,7 +3,7 @@ package com.bank.internal.ledger;
 import org.springframework.jdbc.core.JdbcTemplate;
 import java.util.List;
 
-// 승인 전에는 로컬 전용 구성에서만 등록한다. JPA와 같은 DataSource 트랜잭션에 참여한다.
+// 원장과 같은 DataSource 트랜잭션에 참여한다. 테이블과 권한이 준비된 환경에서 등록한다.
 public class JdbcLedgerRequestStore implements LedgerRequestStore {
     private final JdbcTemplate jdbc;
 
@@ -36,6 +36,7 @@ public class JdbcLedgerRequestStore implements LedgerRequestStore {
         return true;
     }
 
+    // 이체라면 송신·수신 거래번호 모두 같은 요청번호에 묶는다. UNIQUE 충돌도 원장과 함께 롤백된다.
     @Override
     public void insert(Link link) {
         jdbc.update("""

@@ -1,4 +1,4 @@
--- DB1 제안 DDL. 승인 전에는 격리 테스트 DB에만 적용한다.
+-- DB2 제안 DDL. 승인 전에는 격리 테스트 DB에만 적용한다.
 CREATE TABLE ledger_request_link (
     request_no varchar(30) PRIMARY KEY,
     member_id bigint NOT NULL,

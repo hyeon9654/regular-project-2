@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+// 격리 DB 실행기가 지정한 PostgreSQL에서 실제 제약, 권한, 동시성 및 롤백을 검증한다.
 @EnabledIfEnvironmentVariable(named = "FINK_LEDGER_TEST_PG_PORT", matches = "[0-9]{4,5}")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
         classes = {com.bank.internal.InternalApplication.class, LedgerPostgresTest.TestBeans.class},

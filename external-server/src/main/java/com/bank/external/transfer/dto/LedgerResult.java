@@ -17,6 +17,7 @@ public class LedgerResult {
     private BigDecimal amount;
     private BigDecimal balanceAfter;
     private String txNo;
+    // 이체의 두 원장 행이 모두 생성되었는지 서버1이 응답을 대조할 때 사용한다.
     private String recipientTxNo;
     private LocalDateTime occurredAt;
 }

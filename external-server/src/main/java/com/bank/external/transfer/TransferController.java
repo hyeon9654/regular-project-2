@@ -58,6 +58,7 @@ public class TransferController {
         return transferService.readList(getMemberId(authentication), accountId, page, size);
     }
 
+    // 두 원장 조회 API 모두 JWT에서 회원을 읽어 서버2에 전달한다.
     @GetMapping("/accounts/{accountId}/balance")
     public LedgerResult balance(Authentication authentication, @PathVariable("accountId") Long accountId) {
         return transferService.balance(getMemberId(authentication), accountId);

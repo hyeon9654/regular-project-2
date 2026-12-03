@@ -71,6 +71,7 @@ public class LedgerService {
             throw new LedgerException(LedgerErrorCode.WITHDRAWAL_RESTRICTED);
         }
 
+        // DB2의 마지막 원장 행에서 시작한다. 과거 행의 잔액 대신 다음 행에 쓸 잔액을 계산한다.
         BigDecimal currentBalance = requireUsableBalance(accountId);
         BigDecimal nextBalance;
         if (isDeposit) {

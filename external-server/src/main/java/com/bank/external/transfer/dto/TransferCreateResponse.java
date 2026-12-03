@@ -5,7 +5,7 @@ import lombok.Getter;
 
 import java.time.LocalDateTime;
 
-// 접수 이력을 확인할 때 필요한 요청번호, 접수 상태, 생성 시각만 담는다.
+// 접수 이력을 확인할 때 필요한 요청번호, 처리 상태, 확정된 결과 거래번호와 접수 시각을 담는다.
 @Getter
 public class TransferCreateResponse {
     private final String requestNo;

@@ -1,4 +1,4 @@
--- 새 로컬 테스트 클러스터 전용. 팀 init.sql의 테이블 제약과 인덱스를 그대로 사용한다.
+-- DB2 원장을 재현하는 새 로컬 테스트 클러스터 전용. 팀 init.sql의 테이블 제약과 인덱스를 그대로 사용한다.
 DROP TABLE IF EXISTS ledger_request_link, ledger, restriction, account, profile, member;
 
 CREATE TABLE public.member (

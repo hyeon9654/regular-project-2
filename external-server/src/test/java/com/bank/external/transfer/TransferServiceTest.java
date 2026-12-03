@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
+import com.bank.external.transfer.dto.LedgerResult;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -16,7 +18,7 @@ import static org.mockito.Mockito.*;
 // mock은 DB 대신 사용하는 테스트용 객체다. 실제 DB 접속이나 Spring 서버 실행은 없다.
 class TransferServiceTest {
     private final TransferRepository repository = mock(TransferRepository.class);
-    private final TransferService service = new TransferService(repository, java.util.Optional.empty());
+    private final TransferService service = new TransferService(repository, Optional.empty(), Optional.empty());
 
     @Test
     void validAndRepeatedCreatesReturn503WithoutAnyDatabaseWork() {
@@ -109,6 +111,39 @@ class TransferServiceTest {
         assertThrows(BusinessException.class, () -> service.readList(7L, -1L, 0, 20));
         assertThrows(BusinessException.class, () -> service.read(7L, " "));
         verifyNoInteractions(repository);
+    }
+
+    @Test
+    void ledgerReadsUseAuthenticatedMemberWithoutAServiceAccountCopyOrJournal() {
+        LedgerClient client = mock(LedgerClient.class);
+        TransferService reads = new TransferService(repository, Optional.empty(), Optional.of(client));
+        LedgerResult entry = new LedgerResult();
+        when(client.balance(7L, 1L)).thenReturn(entry);
+        when(client.history(7L, 1L, null, 20)).thenReturn(List.of(entry));
+
+        assertSame(entry, reads.balance(7L, 1L));
+        assertEquals(List.of(entry), reads.history(7L, 1L, null, 20));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void receiptReadsFailClosedWhenTheOwnershipColumnsAreUnavailable() {
+        when(repository.missingAccountProjection()).thenReturn(true);
+        assertEquals(TransferErrorCode.TRANSFER_STORE_NOT_READY,
+                assertThrows(BusinessException.class, () -> service.read(7L, "RQ-1")).getErrorCode());
+        assertEquals(TransferErrorCode.TRANSFER_STORE_NOT_READY,
+                assertThrows(BusinessException.class, () -> service.readList(7L, 1L, 0, 20)).getErrorCode());
+        verify(repository, never()).findOwnedRequest(anyString(), anyLong());
+        verify(repository, never()).findOwnedRequests(anyLong(), anyLong(), anyInt(), anyLong());
+    }
+
+    @Test
+    void enablingOnlyTheHttpClientCannotSubmitATransaction() {
+        LedgerClient client = mock(LedgerClient.class);
+        TransferService reads = new TransferService(repository, Optional.empty(), Optional.of(client));
+        assertEquals(TransferErrorCode.TRANSFER_STORE_NOT_READY,
+                assertThrows(BusinessException.class, () -> reads.create(7L, request())).getErrorCode());
+        verifyNoInteractions(repository, client);
     }
 
     private TransferCreateRequest request() {

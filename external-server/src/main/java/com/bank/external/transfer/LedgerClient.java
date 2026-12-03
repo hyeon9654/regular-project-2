@@ -13,26 +13,46 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 
-// 로컬 전용 연결. 포트만 받아 다른 호스트나 리다이렉트 대상으로 자격 증명을 보내지 않는다.
+// 설정에 지정한 서버만 호출하고 리다이렉트를 따라가지 않는다.
 public class LedgerClient {
     private final RestClient http;
 
-    public LedgerClient(int port, String credential) {
-        if (port <= 0 || port > 65535 || credential == null || credential.length() < 32) {
-            throw new IllegalArgumentException("로컬 원장 포트와 전용 서비스 인증 정보를 확인하세요");
+    public LedgerClient(String baseUrl, String credential) {
+        URI endpoint = ledgerEndpoint(baseUrl);
+        if (credential == null || credential.isBlank() || credential.length() < 32) {
+            throw new IllegalArgumentException("원장 전용 서비스 인증 정보를 확인하세요");
         }
         HttpClient transport = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
                 .followRedirects(HttpClient.Redirect.NEVER).build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(transport);
         factory.setReadTimeout(Duration.ofSeconds(5));
-        http = RestClient.builder().baseUrl("http://127.0.0.1:" + port)
+        http = RestClient.builder().baseUrl(endpoint.getScheme() + "://" + endpoint.getRawAuthority())
                 .requestFactory(factory)
                 .defaultHeaders(headers -> headers.setBasicAuth("fink-external", credential)).build();
+    }
+
+    private static URI ledgerEndpoint(String baseUrl) {
+        URI uri;
+        try {
+            uri = URI.create(baseUrl == null ? "" : baseUrl);
+        } catch (IllegalArgumentException invalid) {
+            throw new IllegalArgumentException("원장 서버 주소 형식을 확인하세요");
+        }
+        boolean https = "https".equalsIgnoreCase(uri.getScheme());
+        boolean loopbackHttp = "http".equalsIgnoreCase(uri.getScheme()) && "127.0.0.1".equals(uri.getHost());
+        String path = uri.getRawPath();
+        if ((!https && !loopbackHttp) || uri.getHost() == null || uri.getPort() == 0 || uri.getPort() > 65535
+                || uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null
+                || (path != null && !path.isEmpty() && !"/".equals(path))) {
+            throw new IllegalArgumentException("원장 서버 주소에는 HTTPS 또는 로컬 루프백 HTTP의 호스트와 포트만 지정하세요");
+        }
+        return uri;
     }
 
     public String post(Long member, TransferCreateRequest request) {
@@ -50,6 +70,7 @@ public class LedgerClient {
         } catch (RestClientException error) {
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
+        // 서버2의 처리 결과가 방금 보낸 거래와 일치하는지 검사한다. expected는 비교용 표시 금액이다.
         boolean transfer = TransferEntity.TRANSFER.equals(request.getRequestType());
         String type = transfer ? "이체출금" : request.getRequestType();
         BigDecimal expected = request.getAmount();

@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 
-// 접수와 결과 반영은 각각 독립적으로 커밋한다. 서버2 응답을 기다리는 동안 DB2 트랜잭션을 열어 두지 않는다.
+// 접수와 결과 반영은 각각 독립적으로 커밋한다. 서버2 응답을 기다리는 동안 DB1 트랜잭션을 열어 두지 않는다.
 @RequiredArgsConstructor
 public class TransferJournal {
     private final JdbcTemplate jdbc;
@@ -22,6 +22,7 @@ public class TransferJournal {
         if (repository.countOwnedAccount(request.getAccountId(), member) != 1) {
             throw new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
         }
+        // 요청번호의 UNIQUE 제약으로 첫 접수 한 건만 삽입된다. 이미 있으면 아래에서 원본을 비교한다.
         int inserted = jdbc.update("""
                 INSERT INTO transfer(request_no, account_id, request_type, amount, to_account_no, status, created_at)
                 VALUES (?, ?, ?, ?, ?, '처리중', CURRENT_TIMESTAMP) ON CONFLICT (request_no) DO NOTHING

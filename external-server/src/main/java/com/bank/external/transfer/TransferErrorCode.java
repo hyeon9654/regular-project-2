@@ -18,7 +18,7 @@ public enum TransferErrorCode implements ErrorCode {
     INVALID_PAGE(HttpStatus.BAD_REQUEST, "페이지는 0 이상, 조회 개수는 1부터 100까지여야 합니다"),
     // 타인의 계좌/요청과 없는 계좌/요청을 같은 오류로 처리해 존재 여부를 숨긴다.
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "조회할 입출금 요청 또는 계좌를 찾을 수 없습니다"),
-    // 입력 검사를 통과했지만 원장 서버 연동 전이라 접수할 수 없는 경우에 사용한다.
+    // 같은 요청번호에 다른 원본을 보내거나 승인 참조를 재사용한 경우다.
     REQUEST_CONFLICT(HttpStatus.CONFLICT, "요청번호와 원래 거래 내용을 확인하세요"),
     LEDGER_INVALID_INPUT(HttpStatus.BAD_REQUEST, "원장 거래 요청을 확인하세요"),
     INSUFFICIENT_FUNDS(HttpStatus.CONFLICT, "잔액이 부족합니다"),
@@ -27,6 +27,7 @@ public enum TransferErrorCode implements ErrorCode {
     INVALID_BALANCE(HttpStatus.CONFLICT, "거래 후 잔액이 원장 범위를 초과합니다"),
     DEPOSIT_NOT_APPROVED(HttpStatus.FORBIDDEN, "입금 승인 정보를 확인하세요"),
     RESULT_UNCONFIRMED(HttpStatus.SERVICE_UNAVAILABLE, "거래 결과를 확인하려면 같은 요청번호와 내용으로 다시 요청하세요"),
+    TRANSFER_STORE_NOT_READY(HttpStatus.SERVICE_UNAVAILABLE, "거래 요청 저장소의 준비 상태를 확인하세요"),
     CORE_NOT_CONNECTED(HttpStatus.SERVICE_UNAVAILABLE, "원장 서버 연동 전이므로 입출금 요청을 접수할 수 없습니다");
 
     private final HttpStatus status;
