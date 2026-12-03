@@ -29,4 +29,16 @@ public class MemberEntity extends BaseTime {
     @Column(nullable = false)
     private LocalDate birthDate;                         // 생년월일
 
+    // 가입할 때 새 회원 줄 만들기
+    MemberEntity(String memberNo, String name, LocalDate birthDate) {
+        this.memberNo = memberNo;
+        this.name = name;
+        this.birthDate = birthDate;
+    }
+
+    // 같은 사람인지 (이름과 생년월일이 둘 다 같으면 true) -> 같은 가입을 두 번 보내도 회원이 두 명 생기거나 고객이 막히지 않게
+    public boolean isSamePerson(String name, LocalDate birthDate) {
+        return this.name.equals(name)                // 이름 비교
+                && this.birthDate.equals(birthDate); // 생년월일 비교
+    }
 }
