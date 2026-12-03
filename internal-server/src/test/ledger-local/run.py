@@ -234,6 +234,8 @@ def run(postman):
                    JWT_ACCESS_TOKEN_TIME="15m", SMS_API_KEY="fixture", SMS_API_SECRET="fixture", SMS_FROM="000"))
         checks = exercise(edge, core, key, credential, sql, proxy)
         print(f"HTTP/PostgreSQL assertions passed: {checks}", flush=True)
+        repair_checks = exercise_completion_failure(edge, key, sql)
+        print(f"DB1 completion failure assertions passed: {repair_checks}", flush=True)
         if postman:
             subprocess.run(["clip.exe"], input=jwt(key, 7), text=True, check=True)
             print(f"Postman: http://127.0.0.1:{edge}/api/customer/transfers (customer 7 test JWT on clipboard).")
@@ -308,6 +310,77 @@ def exercise(edge, core, key, credential, sql, proxy):
     expect(sql(INTERNAL, "SELECT count(*) FROM ledger WHERE entry_type='출금' AND amount=10"), "1", "parallel debit once")
     expect(sql(EXTERNAL, "SELECT count(*) FROM transfer WHERE request_no='RQ-PARALLEL' AND status='완료'"),
            "1", "parallel receipt once")
+    return checks
+
+
+def exercise_completion_failure(edge, key, sql):
+    customer = {"Authorization": "Bearer " + jwt(key, 7)}
+    path = "/api/customer/transfers"
+    checks = 0
+
+    def expect(actual, expected, label):
+        nonlocal checks
+        if actual != expected:
+            raise AssertionError(f"{label}: expected {expected!r}, got {actual!r}")
+        checks += 1
+
+    def latest_balance():
+        return int(sql(INTERNAL, "SELECT balance_after FROM ledger WHERE account_id=1 ORDER BY entry_id DESC LIMIT 1"))
+
+    def counts():
+        return sql(INTERNAL, "SELECT (SELECT count(*) FROM ledger), (SELECT count(*) FROM ledger_request_link)")
+
+    sql(EXTERNAL, """
+        CREATE FUNCTION test_fail_completion() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'test-only completion failure';
+        END
+        $$;
+        """)
+    # 일반 트리거는 UPDATE에서, 지연된 제약 트리거는 UPDATE를 통과한 뒤 COMMIT에서 실패시킨다.
+    for stage, trigger, amount in (
+        ("UPDATE", "CREATE TRIGGER test_fail_completion BEFORE UPDATE ON transfer", 40),
+        ("COMMIT", "CREATE CONSTRAINT TRIGGER test_fail_completion AFTER UPDATE ON transfer "
+                   "DEFERRABLE INITIALLY DEFERRED", 50),
+    ):
+        number = "RQ-LOCAL-" + stage
+        request = dict(requestNo=number, accountId=1, requestType="출금", amount=amount)
+        before = latest_balance()
+        before_entries, before_links = map(int, counts().split("|"))
+        expected_counts = f"{before_entries + 1}|{before_links + 1}"
+        sql(EXTERNAL, f"""
+            {trigger} FOR EACH ROW WHEN (NEW.request_no = '{number}' AND NEW.status = '완료')
+            EXECUTE FUNCTION test_fail_completion();
+            """)
+        try:
+            status, body = http(edge, "POST", path, request, customer)
+            print(f"DB1 {stage} failure: HTTP {status} {body.get('code')}", flush=True)
+            expect((status, body.get("code"), body.get("message")),
+                   (503, "RESULT_UNCONFIRMED", "거래 결과를 확인하려면 같은 요청번호와 내용으로 다시 요청하세요"),
+                   f"{stage} initial response")
+            posted = sql(INTERNAL, f"""
+                SELECT l.tx_no, l.amount, l.balance_after
+                FROM ledger_request_link r JOIN ledger l ON l.tx_no = r.tx_no
+                WHERE r.request_no = '{number}' AND l.account_id = 1 AND l.entry_type = '출금'
+                """).split("|")
+            tx_no = posted[0]
+            expect(posted[1:], [str(amount), str(before - amount)], f"{stage} committed withdrawal")
+            expect(counts(), expected_counts, f"{stage} one ledger entry and one link")
+            expect(sql(EXTERNAL, f"""
+                SELECT t.status, t.result_tx_no IS NULL, i.rejection IS NULL
+                FROM transfer t JOIN transfer_intent i USING (request_no) WHERE request_no = '{number}'
+                """), "처리중|t|t", f"{stage} DB1 remains pending")
+        finally:
+            sql(EXTERNAL, "DROP TRIGGER test_fail_completion ON transfer")
+
+        status, retry = http(edge, "POST", path, request, customer)
+        expect((status, retry.get("status"), retry.get("resultTxNo")), (200, "완료", tx_no),
+               f"{stage} retry returns original transaction")
+        expect(sql(EXTERNAL, f"SELECT status, result_tx_no FROM transfer WHERE request_no = '{number}'"),
+               f"완료|{tx_no}", f"{stage} DB1 completion")
+        expect(counts(), expected_counts, f"{stage} retry adds no ledger entry or link")
+        expect(latest_balance(), before - amount, f"{stage} deducted only once")
+    sql(EXTERNAL, "DROP FUNCTION test_fail_completion()")
     return checks
 
 

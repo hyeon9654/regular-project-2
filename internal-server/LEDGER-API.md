@@ -101,6 +101,8 @@ py -3.12 -u internal-server/src/test/ledger-local/run.py --postman
 
 ### 결과 유실과 거절
 
+DB2 원장에 거래가 커밋된 뒤 DB1 완료 UPDATE 또는 커밋에서 DB 오류가 발생하면 `503 RESULT_UNCONFIRMED`를 반환한다. 같은 요청번호와 내용으로 재전송하면 서버2가 기존 거래번호를 반환하고 서버1이 DB1 완료 기록을 다시 시도한다. 로컬 실행기의 API-08-FIX 검사는 UPDATE 실패와 커밋 실패를 각각 주입해 이 복구 과정과 출금 1건을 확인한다.
+
 DB1의 `transfer`에는 9개 컬럼을 유지하고 테스트 후보 테이블 `transfer_intent`에 원 회원, 승인 참조, 전송 횟수와 확인된 거절 사유를 보관한다. `처리중`은 서버1에 접수 기록이 있다는 의미다. 첫 단독 전송에서 서버2가 알려준 잔액 부족·동결·입금 미승인 등은 `거절`로 기록하며, 같은 요청에는 같은 오류를 반환한다. DB 충돌·통신 장애·알 수 없는 응답은 `503 RESULT_UNCONFIRMED`로 반환한다. 동시 전송이나 앞선 응답 유실 때문에 하나의 거절로 최종 상태를 증명할 수 없으면 `처리중`으로 남긴다. 요청 하나의 **최종 거절까지 DB2에서 영속화하는 운영 계약**이나 미결 건 대사 절차는 팀과 정해야 한다. 자동 무한 재시도는 하지 않는다.
 
 서버2의 내부 API는 `POST /internal/ledger/transfers`, `GET /internal/ledger/accounts/{id}/balance`, `GET /internal/ledger/accounts/{id}/entries`, `GET /internal/ledger/accounts/{id}/requests/{requestNo}`다. 마지막 GET은 원 요청의 송신 거래번호 및 이체의 `recipientTxNo`를 반환한다. 서버1의 일반 단건 GET은 DB1에 반영된 상태를 조회한다.
