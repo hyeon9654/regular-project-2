@@ -36,10 +36,10 @@ logging.pattern.level=%5p [%X{requestId:-}]
 
 # ===== mTLS: 서버1이 서버2(원장)를 부를 때 내미는 인증서 =====
 # 서버1의 신분증 (서버2가 CN=external-server 인지 확인함)
-spring.ssl.bundle.pem.ledger.keystore.certificate=file:/path/to/certs/server1.crt
+spring.ssl.bundle.pem.internal.keystore.certificate=file:/path/to/certs/server1.crt
 # 서버1의 비밀키
-spring.ssl.bundle.pem.ledger.keystore.private-key=file:/path/to/certs/server1.key
+spring.ssl.bundle.pem.internal.keystore.private-key=file:/path/to/certs/server1.key
 # 믿는 CA: 서버2 인증서에 fink-ca 도장이 있는지 확인
-spring.ssl.bundle.pem.ledger.truststore.certificate=file:/path/to/certs/ca.crt
+spring.ssl.bundle.pem.internal.truststore.certificate=file:/path/to/certs/ca.crt
 # 서버2(원장) 주소
-ledger.url=https://localhost:8081
+internal.url=https://localhost:8081
