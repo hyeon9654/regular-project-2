@@ -19,11 +19,15 @@ public class DeviceEntity extends BaseTime {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long deviceId;
 
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "member_id", nullable = false, unique = true)
-    private MemberEntity member;                            // 이 기기의 주인
+    @Column(nullable = false, unique = true)
+    private Long memberId;
 
     @Column(nullable = false, unique = true, length = 100)
     private String deviceUuid;                              // 앱이 만든 기기 식별값
 
+    // 가입할 때 새 기기 줄 만들기
+    public DeviceEntity(Long memberId, String deviceUuid) {
+        this.memberId = memberId;        // 서버2가 돌려준 회원 번호
+        this.deviceUuid = deviceUuid;    // 앱이 만들어 보낸 기기 UUID
+    }
 }
