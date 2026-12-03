@@ -1,13 +1,11 @@
 package com.bank.external.auth;
 
 import com.bank.external.common.entity.BaseTime;
-import com.bank.external.member.MemberEntity;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "device")
