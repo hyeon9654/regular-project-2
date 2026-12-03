@@ -6,6 +6,7 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 
+// 서버1의 JSON 본문을 받는다. 회원 번호는 별도의 인증 경로에서 검증한다.
 @Getter
 @Setter
 @NoArgsConstructor

@@ -1,0 +1,9 @@
+// 두 프로젝트의 기존 빌드 파일을 수정하지 않고 테스트 실행 경로만 출력한다.
+allprojects {
+    tasks.register('ledgerLocalClasspath') {
+        dependsOn 'testClasses'
+        doLast {
+            new File(System.getenv('FINK_LOCAL_CLASSPATH')).text = sourceSets.test.runtimeClasspath.asPath
+        }
+    }
+}

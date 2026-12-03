@@ -1,6 +1,5 @@
 package com.bank.external.auth;
 
-import com.bank.external.member.MemberEntity;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -13,19 +12,8 @@ import java.time.LocalDateTime;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class CredentialEntity {
-    @Id
-    private Long memberId;          // PK. 값은 아래 member에서 가져온다
-
-    @MapsId                           // PK 값 = 연결된 회원의 PK로 맞춘다
-    @OneToOne(fetch = FetchType.LAZY) // 회원 1명 비밀번호 1줄
-    @JoinColumn(name = "member_id")   // FK 컬럼
-    private MemberEntity member;      // 이 비밀번호의 주인
-
-    @Column(nullable = false, unique = true, length = 30)
-    private String loginId;        // 로그인 아이디 (기기 등록할 때 본인 확인용)
-
-    @Column(nullable = false)
-    private String pwHash;         // 로그인 비밀번호 BCrypt 해시
+    @Id                              // PK : 직접 값을 넣는다 (자동 번호 아님)
+    private Long memberId;           // 회원 번호 : 서버2(DB2 원장)가 만들어 준 값
 
     @Column(nullable = false)
     private String pinHash;        // 간편비밀번호(PIN 6자리) BCrypt 해시
@@ -49,6 +37,13 @@ public class CredentialEntity {
         if (failedCount >= MAX_FAILED){
             locked = LocalDateTime.now();
         }
+    }
+
+    // 가입할 때 새 간편비밀번호 줄 만들기
+    public CredentialEntity(Long memberId, String pinHash) {
+        this.memberId = memberId;        // 서버2가 돌려준 회원 번호
+        this.pinHash = pinHash;          // 서비스가 BCrypt로 만든 PIN 해시
+        this.failedCount = 0;            // 처음엔 틀린 횟수 0
     }
 
     // PIN이 맞았을 때 failedCount = 0으로 초기화

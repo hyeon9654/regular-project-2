@@ -13,3 +13,16 @@ spring.datasource.password=
 # 로컬 연습용. 운영에서는 validate 로 바꾼다.
 spring.jpa.hibernate.ddl-auto=create-drop
 spring.jpa.open-in-view=false
+
+# ===== mTLS: 서버2를 HTTPS로 켜고 서버1 인증서를 요구한다 =====
+# 아래에서 만드는 'server2' 묶음을 이 서버의 SSL로 쓴다
+server.ssl.bundle=server2
+# 상대(서버1)가 인증서를 안 내밀면 연결을 끊는다 (need = 필수, want = 있으면 받음)
+server.ssl.client-auth=need
+
+# 서버2의 신분증 (CA 도장이 찍힌 인증서)
+spring.ssl.bundle.pem.server2.keystore.certificate=file:/path/to/certs/server2.crt
+# 서버2의 비밀키 (신분증 주인임을 증명할 때 씀)
+spring.ssl.bundle.pem.server2.keystore.private-key=file:/path/to/certs/server2.key
+# 믿는 CA 목록: fink-ca가 도장 찍은 인증서만 받는다
+spring.ssl.bundle.pem.server2.truststore.certificate=file:/path/to/certs/ca.crt

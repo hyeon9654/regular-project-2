@@ -20,11 +20,13 @@ import java.time.LocalDateTime;
  * Fink-테이블-정의서.pdf 6~7쪽과 시트의 차이:
  * - PDF는 requested_at, 시트는 created_at을 사용한다. 현재는 승인된 시트를 따른다.
  * - PDF에만 있는 to_bank는 현재 시트 매핑에 추가하지 않는다.
- * - result_tx_no는 PDF에서 DB1, 시트에서 DB2 거래번호로 설명하므로 의미를 확정하지 않는다.
+ * - result_tx_no는 서버2에서 반환한 DB2 원장 거래번호다. 이체의 대표 번호 계약은 팀과 확인한다.
  * 입금·출금과 Fink 내부 계좌 간 이체를 처리하는 요청 매핑이다.
  */
+// @Entity는 JPA 관리 대상, @Table은 DB1의 실제 테이블 이름을 지정한다.
 @Entity
 @Table(name = "transfer")
+// @Getter는 각 필드를 읽는 메서드를 생성한다.
 @Getter
 // 새로운 개념: JPA용 기본 생성자를 protected로 생성한다. 기존 DeviceEntity와 같은 방식이다.
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -38,6 +40,7 @@ public class TransferEntity {
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999999999999");
 
     // requestId는 DB가 행을 저장할 때 부여하는 내부 기본 키다.
+    // @Id는 기본 키, IDENTITY는 INSERT 때 DB가 번호를 발급한다는 뜻이다. @Column은 필드와 열을 연결한다.
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "request_id")
@@ -51,7 +54,7 @@ public class TransferEntity {
     @Column(name = "account_id", nullable = false)
     private Long accountId;
 
-    // DB2에는 고객이 요청한 유형을 기록한다. 이체는 서버2에서 두 원장 행으로 처리한다.
+    // 서비스·시황 DB1에는 고객이 요청한 유형을 기록한다. 이체는 서버2에서 두 원장 행으로 처리한다.
     @Column(name = "request_type", nullable = false, length = 10)
     private String requestType;
 
@@ -68,6 +71,7 @@ public class TransferEntity {
     @Column(name = "status", nullable = false, length = 10)
     private String status;
 
+    // 서버2가 확정한 원장 거래번호다. 처리 중에는 NULL을 허용한다.
     @Column(name = "result_tx_no", length = 30)
     private String resultTxNo;
 
@@ -102,7 +106,7 @@ public class TransferEntity {
     // 생성자와 Service가 같은 규칙을 쓴다. Service에서는 객체를 생성하기 전에 입력만 검사한다.
     public static void validateRequest(String requestNo, Long accountId,
                                        String requestType, BigDecimal amount, String toAccountNo) {
-        if (requestNo == null || requestNo.isBlank() || requestNo.length() > 30) {
+        if (requestNo == null || requestNo.isBlank() || !requestNo.equals(requestNo.strip()) || requestNo.length() > 30) {
             throw new BusinessException(TransferErrorCode.INVALID_REQUEST_NO);
         }
         if (accountId == null || accountId <= 0) {

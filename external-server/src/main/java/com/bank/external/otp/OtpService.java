@@ -1,8 +1,6 @@
 package com.bank.external.otp;
 
-import com.bank.external.common.exception.BusinessException;
-import com.bank.external.member.MemberRepository;
-import com.bank.external.sms.SmsSender;
+import com.bank.external.common.exception.BusinessException;import com.bank.external.sms.SmsSender;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -14,7 +12,6 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 public class OtpService {
 
-    private final MemberRepository memberRepository;
     private final OtpStore otpStore;
     private final PasswordEncoder passwordEncoder;
     private final SmsSender smsSender; // 솔라피 문자 보내기
@@ -25,25 +22,20 @@ public class OtpService {
     public LocalDateTime sendSignupOtp(String phone){
         LocalDateTime now = LocalDateTime.now();
 
-        // 1. 이미 가입된 번호면 거절
-        if (memberRepository.existsByPhone(phone)){
-            throw new BusinessException(OtpErrorCode.ALREADY_SIGNED_UP);
-        }
-
-        // 2. 30초 안에 다시 요청하면 거절
+        // 1. 30초 안에 다시 요청하면 거절
         if (!otpStore.startWait(phone)){
             throw new BusinessException(OtpErrorCode.RESEND_TOO_SOON);
         }
-        // 3. 6자리 번호 만들기
+        // 2. 6자리 번호 만들기
         String code = makeCode();
 
-        // 4. 번호 해시로 바꾸기
+        // 3. 번호 해시로 바꾸기
         String hash = passwordEncoder.encode(code); // BCrypt 해시
 
-        // 5. Redis에 저장
+        // 4. Redis에 저장
         otpStore.saveCode(phone, hash);
 
-        // 6. 문자 보내기
+        // 5. 문자 보내기
         smsSender.send(phone, "[FINK] 인증번호 " + code + " (3분 안에 입력해 주세요)");
 
         return now.plus(OtpStore.CODE_TIME); // 지금+3분

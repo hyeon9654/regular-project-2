@@ -7,6 +7,7 @@ import com.bank.external.transfer.dto.TransferCreateRequest;
 import com.bank.external.transfer.dto.TransferCreateResponse;
 import com.bank.external.transfer.dto.TransferReadResponse;
 import jakarta.validation.Valid;
+import com.bank.external.transfer.dto.LedgerResult;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -55,6 +56,19 @@ public class TransferController {
                                                @RequestParam(value = "page", defaultValue = "0") int page,
                                                @RequestParam(value = "size", defaultValue = "20") int size) {
         return transferService.readList(getMemberId(authentication), accountId, page, size);
+    }
+
+    // 두 원장 조회 API 모두 JWT에서 회원을 읽어 서버2에 전달한다.
+    @GetMapping("/accounts/{accountId}/balance")
+    public LedgerResult balance(Authentication authentication, @PathVariable("accountId") Long accountId) {
+        return transferService.balance(getMemberId(authentication), accountId);
+    }
+
+    @GetMapping("/accounts/{accountId}/entries")
+    public List<LedgerResult> history(Authentication authentication, @PathVariable("accountId") Long accountId,
+            @RequestParam(value = "beforeEntryId", required = false) Long before,
+            @RequestParam(value = "size", defaultValue = "20") int size) {
+        return transferService.history(getMemberId(authentication), accountId, before, size);
     }
 
     // Authentication에는 Spring Security가 JWT를 확인한 뒤 만든 인증 정보가 들어 있다.
