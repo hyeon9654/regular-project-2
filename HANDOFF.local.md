@@ -18,21 +18,26 @@
 - **요청 로그(A)** (`common/log/`): `RequestLogFilter`가 모든 요청에 `X-Request-Id`(UUID)를 붙이고 MDC에 requestId·sourceIp, 끝나면 `request_log`에 한 줄. SecurityConfig에서 `SecurityContextHolderFilter` 뒤에 등록(@Component 없음). 400·401·403(CSRF 포함)·X-Forwarded-For·쿼리 제거·고객 member_id 확인.
 - ⚠️ 테스트 `OtpStoreTest`가 git에 없음 → 노트북에 커밋 안 된 채 있는지 확인. (`AuditAspectTest`는 12-02 새로 씀, 노트북의 옛 파일은 지울 것)
 
-## 2. 지금 하던 것: 고객 회원가입 API `POST /api/auth/customer/signup` (12-02 planner)
+## 2. 지금 하던 것: 고객 회원가입 (12-03 planner 다시, **A안 확정**)
 
-done 키 있는 번호로 member·credential·device를 한 번에 만들고 done 키 삭제. `@Audit` 안 붙임.
-- ⚠️ member 번호는 원장(서버2)에서 받아야 함(DB1 member는 사본, `@GeneratedValue` 없음). **서버2에 회원 등록 API 없음**, 서버1→서버2 통신도 없음 → S6~S9는 팀 결정 뒤.
-  A: 서버2 `POST /internal/members`(member+profile) → 번호 받아 DB1 사본 저장(규칙에 맞음) / B: 가입은 DB1만, 원장 등록은 통장 개설 때(시트 1번 뜻 바꿈)
-- 완료 조건: 201·세 테이블 1줄씩·done 삭제 / done 없음·재요청 400 / 가입한 번호 409 / login_id·기기 중복 409(done 남김) / PIN 형식 400 / 가입 직후 로그인 200
+흐름: 서버1 `POST /api/auth/customer/signup` → (mTLS `internalClient`) 서버2 `POST /internal/members`가 DB2 member+profile 저장, `{memberId, memberNo}` 돌려줌 → 서버1이 **같은 요청 안에서** DB1 member 사본·credential·device 저장(credential·device가 사본을 FK로 가리켜서) → done 삭제. 일마감 사본 맞추기는 나중. `@Audit` 안 씀. 이 기능이 M5 확인.
+- 서버1: 1~4 확인(done·`existsByPhone`·loginId·기기, 실패 시 done 남김) → 해시 → `InternalMemberClient.addMember` → `SignupSaver.save`(@Transactional, 원격 호출은 트랜잭션 **밖**) → done 삭제. DB1 MemberEntity는 id 직접 넣어 save가 merge → **save가 돌려준 member**를 credential·device에 넘길 것.
+- 서버2: 같은 번호를 지금 쓰는 회원이 있으면 같은 사람(이름+생일)은 200 기존 값(재시도 대비, 원장 안 지움), 다른 사람은 409 `PHONE_TAKEN`. 회원 번호 = `M-`+16진수 6자리 무작위, 겹치면 다시(5번 넘으면 503 `TRY_AGAIN`). 예외는 `MemberController` 안 `@ExceptionHandler`(`/error`가 denyAll이라).
+- 서버1 에러 바꾸기: 서버2 409 → `ALREADY_SIGNED_UP` 409 / 그 밖 4xx·5xx → `LEDGER_BAD_ANSWER` 502 / 연결 실패 → `LEDGER_DOWN` 503
+- 완료 조건: 201·DB2 2줄·DB1 3줄·done 삭제 / 가입 직후 로그인 200 / done 없음 400 / 번호·loginId·기기 중복 409(DB2 그대로, done 남김) / 형식 400 / 서버2 꺼짐 503(DB1 그대로) / DB1만 지우고 재가입 → 201, DB2 안 늘어남 / 인증서 없음 거부·명단 밖 403
 
-서버2 없이 지금
-- [ ] S1. 가입 에러 코드: `OTP_NOT_DONE`(400), `LOGIN_ID_TAKEN`(409), `DEVICE_TAKEN`(409) · compileJava
+서버1 지금
+- [ ] S1. `AuthErrorCode`에 `OTP_NOT_DONE`(400)·`LOGIN_ID_TAKEN`(409)·`DEVICE_TAKEN`(409) · compileJava
 - [ ] S2. `OtpStore.isDone`·`deleteDone` · OtpStoreTest 또는 redis-cli
 - [ ] S3. `CredentialRepository.existsByLoginId`, `DeviceRepository.existsByDeviceUuid` · compileJava
 - [ ] S4. 생성자 `CredentialEntity(member, loginId, pwHash, pinHash)`, `DeviceEntity(member, deviceUuid)` · compileJava
-- [ ] S5. `SignupRequest`(phone, name, birthDate, email, loginId, password, pin, deviceUuid + 검사), `SignupResponse` · compileJava
-결정·서버2 뒤
-- [ ] S6. `MemberEntity` 생성자(원장에서 받은 memberId·memberNo) → S7. `LedgerMemberClient.addMember`(통신 방식 정한 뒤) → S8. `SignupService.signup`(@Transactional, 원장 등록 뒤 실패 대비 요청 번호) → S9. `SignupController` 201 (Security는 이미 permitAll)
+- [ ] S5. `auth/dto` `SignupRequest`(+검사)·`SignupResponse(memberNo)` · compileJava (D2가 (가)면 address 추가)
+- [ ] S6. `common/exception/InternalErrorCode`: `LEDGER_DOWN`(503)·`LEDGER_BAD_ANSWER`(502) · compileJava
+- [ ] S7. DB1 `MemberEntity` 생성자(memberId, memberNo, name, phone, email, birthDate) · compileJava
+서버2 (S8 지금, S9~ D1·D2·D4 뒤), 패키지 `internal/member`
+- [ ] S8. `MemberErrorCode`(INVALID_INPUT, PHONE_TAKEN, TRY_AGAIN)·`MemberException` → S9. `MemberEntity` 필드 → S10. `ProfileEntity` 필드 → S11. 생성자·`isSamePerson`, `ProfileEntity.first`·`isNowUsing` → S12. Repository(`existsByMemberNo`, `findFirstByPhoneOrderByProfileIdDesc`, `findFirstByMemberOrderByVersionDesc`) → S13. `MemberAddRequest`·`MemberAddResponse` → S14. `MemberService.addMember`+`makeMemberNo` → S15. `MemberController` 201/200 · openssl로 201, 재전송 200 같은 id
+서버1 (S15 뒤)
+- [ ] S16. `InternalMemberRequest`·`Response` → S17. `InternalMemberClient.addMember`(에러 바꾸기·시간 제한 3s/5s) → S18. `SignupSaver.save` → S19. `SignupService.signup` → S20. `CustomerAuthController` `/signup` 201 → S21. 끝까지 확인 + M5 `[x]`
 
 ## 2-1. 멈춘 것: 서버1 로그 체계 — B1~B4 끝, B5~B7은 직원 로그인 뒤
 - B `audit` = **직원 감사로그**(조회·열람 포함, 고치거나 지우지 않음). `member_id` = 대상 고객. 사용법은 Notion "[서버1] 직원 감사로그(@Audit) 사용법". 해시 체인은 후반 선택 과제.
@@ -63,16 +68,23 @@ done 키 있는 번호로 member·credential·device를 한 번에 만들고 don
 - 허유현 님(FDS): `member_event` 칸·event_type·읽는 방식·해외 IP 판정 위치
 - audit: action 이름 규칙(`VIEW_MEMBER`, `FREEZE_ACCOUNT`…), 목록 조회 때 검색 조건 남길지, 보관 기간, RDS 권한 회수(박현민 님)
 - 배포 때 Redis 위치, ALB 쓰는지
-- 회원가입: **내 제안 = A안 + 사본 최소 칸**(원본은 DB2, DB1 `member` 사본은 번호·이름·전화·탈퇴 여부만, email·birth_date는 쓰는 곳 생기면. 주소 등은 서버2 조회 API로 + `@Audit`), DB2 `member.password_hash` 빼기(로그인은 서버1 `credential`이 맡음, 원장에 비밀번호 둘 이유 없음), `profile.address`·`email` NOT NULL을 가입 때 어떻게 채우나, 전화번호 하이픈 통일
+- 회원가입(서버2 S9~ 막음): **D1** DB2 `member.password_hash` 빼기(제안) · **D2** `profile.address`·`email` NOT NULL — 제안: email 필수, address는 NULL 허용 후 통장 개설 때 새 판 · **D4** 서버2 엔티티 init.sql/시트 기준, 로컬 H2→PostgreSQL(제안, H2는 member_no CHECK 없음) + `LedgerEntry` 칸 차이 · **D5** 전화번호 숫자만(init.sql 시드는 하이픈)
+- 나와: D3 DB1 사본 칸 줄이기(나중) · D9 loginId·비밀번호 규칙(login_id 30자) · D10 탈퇴 회원 재가입(지금은 409)
 
 ## 5. 다음 순서
 
 1. 노트북 준비(아래 6번 "노트북에서 처음 할 것") → (B1~B4 끝)
-2. (지금) 회원가입 S1~S5 → 팀과 A/B 결정 → S6~S9
-2-1. **서버1→서버2 통신 방식: 팀과 다시 정하기** — 회원가입 S6~·이체 503 해제의 선행 조건
-   - 확정: 메시지 큐 안 씀. 미정: mTLS(내 제안) / Redis 일회용 토큰(팀원 제안). 네트워크는 B안(VPC 두 개 + 피어링)
-   - 설득 자료: Notion 팀 회의 "서버1 → 서버2 통신: mTLS와 PKI (Redis 토큰과 비교)". 정해지면 planner 다시
-   - 현황: 서버2 SecurityConfig·actuator 없음, `LedgerCallerVerifier`·`LedgerRequestStore` 구현 없음 → ledger API 전부 503
+2. (지금) 회원가입 S1~S8 → 팀과 D1·D2·D4·D5 → S9~S21. 팀원에게 인증서 스크립트 공지(`scripts/make-dev-certs.ps1`, 서버1·2 모두 인증서 없으면 안 켜짐)
+2-1. **서버1→서버2 통신 = mTLS (12-03 팀 확정)** — 회원가입 S6~·이체 503 해제의 선행 조건. 네트워크는 B안(VPC 두 개 + 피어링)
+   - 인증서: 사설 CA `fink-ca`(루트 1단계, 폐기 없음, 365일), 로컬 `C:\fink-certs` (저장소 밖, 한글 경로 피함). CN: 서버1 `external-server`, 서버2 `internal-server`(SAN localhost)
+   - 로컬 확인은 curl 말고 `openssl s_client` (이 PC curl은 Schannel 빌드라 PEM 클라이언트 인증서 못 씀)
+   - [x] M1. openssl로 CA·서버1·서버2 인증서 발급 · `openssl verify` OK
+   - [x] M2. 서버2 SSL bundle `server2` + `client-auth=need` · 인증서 없으면 `certificate required`, 서버1 인증서면 HTTP 401
+   - [x] M3. 서버2 `security/SecurityConfig`: 명단 `serverList`(external-server, ROLE_SERVER) + `x509()`, `/internal/**`만 SERVER, 나머지 denyAll, STATELESS · 서버1 인증서 → 503 LEDGER_NOT_READY, `/` 403, 명단 밖 CN 403, 인증서 없음 TLS 거부
+   - [ ] M3-다음. 고객 번호 넘기기: `LedgerController`가 `LedgerCallerVerifier.findTrustedMemberId`로 회원 ID도 요구함 → 서버1이 헤더로 넘길지 등 방식 정하기 (이게 없으면 계속 503)
+   - [x] M4. 서버1: `spring-boot-starter-restclient`(Boot 4에서 분리됨), SSL bundle `internal` + `internal.url`, `config/InternalClientConfig`의 빈 `internalClient`(`RestClientSsl.fromBundle("internal")`) · 서버1 새 코드로 정상 기동. 동기 RestClient 선택(MVC·MDC·트랜잭션 유지)
+   - [ ] M5. 끝까지 확인: 서버1 API → 서버2 200
+   - 현황: 서버2 actuator 없음, `LedgerCallerVerifier`·`LedgerRequestStore` 구현 없음 → ledger API 전부 503
 3. 직원 로그인 서버1에 만들기 (planner) → B5~B7
 4. refresh 토큰(Redis) · `GlobalExceptionHandler`에 405 추가 (지금은 500)
 5. **나중: 이상탐지(detection)용 거래 맥락 (12-02 planner, 허유현 님과 합의 후)**
