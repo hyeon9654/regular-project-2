@@ -1,5 +1,6 @@
 package com.bank.internal.member;
 
+import com.bank.internal.common.entity.BaseTime;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -13,7 +14,7 @@ import java.time.LocalDateTime;
 @Table(name = "member")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class MemberEntity {
+public class MemberEntity extends BaseTime {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -28,6 +29,4 @@ public class MemberEntity {
     @Column(nullable = false)
     private LocalDate birthDate;                         // 생년월일
 
-    @Column(nullable = false)
-    private LocalDateTime createdAt;                     // 가입 일시
 }
