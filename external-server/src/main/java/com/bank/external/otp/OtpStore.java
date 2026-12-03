@@ -64,4 +64,15 @@ public class OtpStore {
         // opsForValue().set: 값 하나를 저장하고 만료 시간을 함께 정함
         redis.opsForValue().set(DONE_KEY+phone, "1", DONE_TIME);
     }
+
+    // 인증 완료 표시가 있는지 확인 (회원가입 API가 맨 처음에 물어봄)
+    public boolean isDone(String phone){
+        Boolean has = redis.hasKey(DONE_KEY + phone);   // hasKey: 키가 Redis에 있으면 true
+        return Boolean.TRUE.equals(has);                // null이 올 수도 있어서 TRUE일 때만 true
+    }
+
+    // 인증 완료 표시 지우기 (가입이 끝나면 같은 인증으로 또 가입 못 하게)
+    public void deleteDone(String phone){
+        redis.delete(DONE_KEY + phone);                 // 키를 통째로 지움
+    }
 }
