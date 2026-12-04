@@ -1,0 +1,7 @@
+# flutter analyze 가 확인할 규칙 ( 기본 규칙만 쓴다 )
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    - web/**

@@ -1,0 +1,74 @@
+import "../../api/transfer_api.dart";
+import "../../common/buttons.dart";
+import "../../common/font.dart";
+import "../../common/format.dart";
+import "../../common/frame.dart";
+import "../../common/go.dart";
+import "../../common/parts.dart";
+import "../../common/ui.dart";
+import "../../data/models.dart";
+import "../money/password_check.dart";
+import "../status/pending.dart";
+import "transfer_result.dart";
+
+// M33 이체 4/4 최종 확인
+class TransferCheckScreen extends StatefulWidget {
+  final Account from;       // 보내는 통장
+  final Receiver to;        // 받는 사람
+  final int amount;
+
+  const TransferCheckScreen( { super.key, required this.from, required this.to, required this.amount } );
+
+  @override
+  State<TransferCheckScreen> createState() { return _TransferCheckScreenState(); }
+}
+
+class _TransferCheckScreenState extends State<TransferCheckScreen> {
+
+  bool sending = false;       // 보내는 중이면 다시 누를 수 없게
+
+  // 이체하기 : 계좌 비밀번호 ( M33-1 ) 를 넣고 맞으면 send
+  void onSend() {
+    Go.to( context, PasswordCheckScreen( title: "이체", account: widget.from, onDone: send ) );
+  }
+
+  // 이체 요청 보내기
+  Future<void> send() async {
+    setState( () { sending = true; } );
+    final Deal deal = await transferApi.send( account: widget.from, type: "이체", amount: widget.amount, to: widget.to );
+    if( !mounted ){ return; }
+    // 결과에 맞는 화면 ( 완료 M34 , 거절 M35 , 처리중 M40 )
+    if( deal.status == "완료" ){ Go.only( context, TransferDoneScreen( deal: deal ) ); }
+    else if( deal.status == "거절" ){ Go.only( context, TransferFailScreen( deal: deal ) ); }
+    else { Go.only( context, PendingScreen( deal: deal ) ); }
+  }
+
+  @override
+  Widget build( BuildContext context ) {
+    return AppScreen(
+      header: const AppHeader( "이체", step: "4 / 4" ),
+      body: AppBody(
+        children: [
+          question( "${widget.to.name}님에게\n${won( widget.amount )}을 보낼까요?", digit: true ),
+          InfoList( [
+            InfoRow( "받는 분", widget.to.name ),
+            InfoRow( "받는 계좌", "Fink! ${widget.to.no}" ),
+            InfoRow( "보내는 계좌", "${widget.from.name} ${widget.from.no}" ),
+            InfoRow( "이체 금액", won( widget.amount ) ),
+            InfoRow( "이체 후 예상 잔액", won( widget.from.balance - widget.amount ) ),
+          ] ),
+          const WarnBox( "이체한 뒤에는 취소할 수 없어요. 받는 분 이름과 계좌번호를 한 번 더 확인해 주세요." ),
+        ],
+      ),
+      footer: AppFooter(
+        children: [
+          TwoButtons(
+            wide: true,
+            left: AppButton( "취소", kind: "soft", onTap: () { Navigator.pop( context ); } ),
+            right: AppButton( "이체하기", onTap: sending ? null : onSend ),
+          ),
+        ],
+      ),
+    );
+  }
+}

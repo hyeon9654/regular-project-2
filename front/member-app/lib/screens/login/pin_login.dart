@@ -1,0 +1,127 @@
+import "../../api/auth_api.dart";
+import "../../api/client.dart";
+import "../../common/buttons.dart";
+import "../../common/colors.dart";
+import "../../common/font.dart";
+import "../../common/frame.dart";
+import "../../common/go.dart";
+import "../../common/inputs.dart";
+import "../../common/ui.dart";
+import "../../common/wave.dart";
+import "id_login.dart";
+import "reset_pin.dart";
+import "verify.dart";
+
+// M1 간편비밀번호 로그인
+class PinLoginScreen extends StatefulWidget {
+  const PinLoginScreen( { super.key } );
+
+  @override
+  State<PinLoginScreen> createState() { return _PinLoginScreenState(); }
+}
+
+class _PinLoginScreenState extends State<PinLoginScreen> {
+
+  String pin = "";         // 지금까지 누른 숫자
+  String error = "";       // 서버가 보낸 오류 글
+
+  // 1. 숫자를 누르면 뒤에 붙이고 , 여섯 자리가 되면 로그인
+  void onNumber( String number ) {
+    if( pin.length == 6 ){ return; }
+    setState( () {
+      pin += number;
+      error = "";
+    } );
+    if( pin.length == 6 ){ login(); }
+  }
+
+  // 2. 지우기
+  void onDelete() {
+    if( pin.isEmpty ){ return; }
+    setState( () { pin = pin.substring( 0, pin.length - 1 ); } );
+  }
+
+  // 3. 서버1 에 로그인 ( 틀렸거나 잠겼으면 서버가 보낸 글을 보여 준다 )
+  Future<void> login() async {
+    try {
+      await authApi.login( pin );
+      if( !mounted ){ return; }              // 기다리는 동안 화면이 닫혔으면 그만둔다
+      Go.home( context );
+    } on ApiError catch( e ) {
+      if( !mounted ){ return; }
+      setState( () {
+        pin = "";
+        error = e.message;
+      } );
+    }
+  }
+
+  // 4. 간편비밀번호 재설정 : 본인인증을 마치면 새 번호를 정한다
+  Future<void> onReset() async {
+    try {
+      final String sentTo = await authApi.sendOtp( "간편비밀번호 재설정" );
+      if( !mounted ){ return; }
+      Go.to( context, VerifyScreen(
+        purpose: "간편비밀번호 재설정",
+        sentTo: sentTo,
+        onDone: ( context ) { Go.change( context, const ResetPinScreen() ); },
+      ) );
+    } on ApiError catch( e ) {
+      if( !mounted ){ return; }
+      setState( () { error = e.message; } );
+    }
+  }
+
+  @override
+  Widget build( BuildContext context ) {
+    return AppScreen(
+      body: Stack(
+        children: [
+          // 위 물결 무늬
+          const Positioned( left: 0, right: 0, top: 0, height: 250, child: Wave( color: Color( 0x1FD6006F ) ) ),
+          SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB( 24, 88, 24, 0 ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center( child: Image.asset( "assets/images/fink-logo.png", height: 54, semanticLabel: "Fink!" ) ),
+                const SizedBox( height: 26 ),
+                question( "간편비밀번호를 입력해 주세요", align: TextAlign.center ),
+                const SizedBox( height: 42 ),
+                PinDots( total: 6, count: pin.length ),
+                const SizedBox( height: 32 ),
+                // 오류가 있으면 안내 대신 보여 준다
+                error.isEmpty
+                    ? noteText( "5번 틀리면 잠겨요. 잠기면 본인인증으로 풀 수 있어요.", align: TextAlign.center )
+                    : errorText( error, align: TextAlign.center ),
+                const SizedBox( height: 22 ),
+                // Wrap : Row 와 같지만 자리가 모자라면 다음 줄로 넘어간다
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  children: [
+                    link( "간편비밀번호 재설정", onReset ),
+                    link( "아이디로 로그인", () { Go.to( context, const IdLoginScreen() ); } ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      footer: Keypad( big: true, onNumber: onNumber, onDelete: onDelete ),
+    );
+  }
+
+  // 글자 버튼
+  Widget link( String text, VoidCallback onTap ) {
+    return Tap(
+      onTap: onTap,
+      child: Container(
+        height: 44,
+        padding: const EdgeInsets.symmetric( horizontal: 12 ),
+        child: Center( widthFactor: 1, child: Text( text, style: font( 14, color: AppColors.sub ) ) ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,39 @@
+name: fink_app
+description: "Fink! 회원 앱"
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # 화면 부품 ( Flutter 3.47 부터 flutter/material.dart 대신 쓰는 패키지 , lib/common/ui.dart 에서 고른다 )
+  material_ui: ^1.0.0
+  # 서버1 에 요청 보내기
+  http: ^1.2.0
+  # 신분증과 얼굴 촬영 ( Flutter 팀이 만든 카메라 패키지 , 안드로이드에서는 CameraX 를 쓴다 )
+  camera: ^0.12.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  assets:
+    - assets/images/
+
+  # 글꼴 : IBM Plex Sans KR 파일 4개를 assets/fonts 에 넣은 뒤 아래 줄의 # 을 지운다
+  # ( 파일이 없는데 # 을 지우면 빌드가 멈춘다. 지우지 않으면 휴대폰 기본 글꼴로 보인다 )
+  # fonts:
+  #   - family: IBM Plex Sans KR
+  #     fonts:
+  #       - asset: assets/fonts/IBMPlexSansKR-Regular.ttf
+  #         weight: 400
+  #       - asset: assets/fonts/IBMPlexSansKR-Medium.ttf
+  #         weight: 500
+  #       - asset: assets/fonts/IBMPlexSansKR-SemiBold.ttf
+  #         weight: 600
+  #       - asset: assets/fonts/IBMPlexSansKR-Bold.ttf
+  #         weight: 700
