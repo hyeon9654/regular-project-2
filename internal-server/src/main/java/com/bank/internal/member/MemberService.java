@@ -24,7 +24,7 @@ class MemberService {
         for (int i = 0; i < MAX_TRY; i++) {
             String memberNo = memberNoMaker.make();
             if (!memberRepository.existsByMemberNo(memberNo)) {   // 아무도 안 쓰면 이 코드로 결정
-                return memberNo;`
+                return memberNo;
             }
         }
         throw new MemberException(MemberErrorCode.TRY_AGAIN);
