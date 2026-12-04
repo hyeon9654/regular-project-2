@@ -1,5 +1,6 @@
 package com.bank.internal.member;
 
+import com.bank.internal.common.exception.BusinessException;
 import com.bank.internal.member.dto.MemberAddRequest;
 import com.bank.internal.member.dto.MemberAddResponse;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +28,7 @@ class MemberService {
                 return memberNo;
             }
         }
-        throw new MemberException(MemberErrorCode.TRY_AGAIN);
+        throw new BusinessException(MemberErrorCode.TRY_AGAIN);
     }
 
     // 회원 추가 (같은 사람이 다시 보내면 기존 회원을 돌려줌)
@@ -41,7 +42,7 @@ class MemberService {
                 if (owner.isSamePerson(request.name(), request.birthDate())) {
                     return new MemberAddResponse(owner.getMemberId(), owner.getMemberNo(), false); // 같은 사람이 다시 보냄 -> 기존 회원 (200)
                 }
-                throw new MemberException(MemberErrorCode.PHONE_TAKEN);       // 다른 사람이 쓰는 번호 (409)
+                throw new BusinessException(MemberErrorCode.PHONE_TAKEN);       // 다른 사람이 쓰는 번호 (409)
             }
         }
 
