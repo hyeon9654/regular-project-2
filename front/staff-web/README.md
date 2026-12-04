@@ -1,0 +1,93 @@
+# Fink! 직원 웹
+
+직원 업무 12화면(S1-S12)과 시황 8화면(T1-T8)을 React로 만든 것입니다.
+원본 화면은 `C:\BANK\design\final\screens`의 HTML입니다.
+
+## 켜는 법
+
+```powershell
+npm run dev
+```
+
+`http://localhost:5173`을 엽니다. 다른 PC에서는 먼저 `npm install`을 한 번 합니다.
+Node.js 22.13 이상이 필요합니다.
+
+## 예시 로그인
+
+지금은 서버에 요청하지 않고 `src/data`의 예시 값을 보여 줍니다.
+
+| 사번 | 직원 | 볼 수 있는 화면 |
+|---|---|---|
+| 20190412 | 사원 김하늘 | S3-S7, S10, S11, 시황 |
+| 20120301 | 팀장 박지훈 | S4-S6, S8, S9, S11, S12, 시황 |
+
+비밀번호는 아무 글자, 인증번호는 아무 숫자 6자리입니다.
+
+## 화면과 파일
+
+직원 업무 (`src/pages/staff`)
+
+| 화면 | 주소 | 파일 |
+|---|---|---|
+| S1 직원 로그인 | /login | Login.jsx |
+| S2 본인인증 | /login/otp | LoginOtp.jsx |
+| S3 내 업무 대시보드 (사원) | / | Dashboard.jsx |
+| S4 이상거래 탐지 알림 로그 | /alerts | AlertList.jsx |
+| S5 이상거래 상세 보고 | /alerts/사건번호 | AlertDetail.jsx |
+| S6 소명서류 확인 · 판정 · 상신 | /evidence/사건번호 | EvidenceReview.jsx |
+| S7 보고서 작성 · 결재 상신 (사원) | /reports/보고서번호 | ReportWrite.jsx |
+| S8 상신된 서류 알림 로그 (팀장) | /approvals | SubmitList.jsx |
+| S9 최종 결재 (팀장) | /approvals/보고서번호 | Approval.jsx |
+| S10 계좌 동결 · 해제 요청 (사원) | /freeze | FreezeRequest.jsx |
+| S11 거래내역 조회 | /ledger | LedgerList.jsx |
+| S12 등록 PC · 접속 기록 (팀장) | /pcs | PcAndAccess.jsx |
+
+시황 (`src/pages/market`)
+
+| 화면 | 주소 | 파일 |
+|---|---|---|
+| T1 오늘, T7 휴대폰 | /market | Today.jsx, TodayMobile.jsx |
+| T2 이슈 Top 20 | /market/issues | IssueTop.jsx |
+| T3 예측 작성, T8 휴대폰 | /market/predict | Prediction.jsx, PredictionDesk.jsx, PredictionMobile.jsx |
+| T4 장중시황 작성 · AI 비교 | /market/mid | MidReport.jsx |
+| T5 채점 · 리뷰 | /market/review | Review.jsx |
+| T6 관리 | /market/admin | Admin.jsx |
+
+## 폴더
+
+| 폴더 | 하는 일 |
+|---|---|
+| src/api | 서버1에 부탁하는 일 (client.js, staffApi.js, marketApi.js) |
+| src/data | 예시 값 |
+| src/pages | 화면 |
+| src/components | 화면에서 함께 쓰는 조각 |
+| src/css | 모양 (common, staff, market) |
+
+## 서버1에 붙일 때
+
+1. `src/api/staffApi.js`와 `src/api/marketApi.js`의 `[경로 미정]`을 정해진 주소로 바꿉니다.
+2. 서버가 보낸 값의 이름이 `src/data`의 예시와 다르면 화면에서 쓰는 이름을 맞춥니다.
+3. `src/api/client.js`의 `EXAMPLE`을 `false`로 바꿉니다.
+
+`/api`와 `/csrf`로 시작하는 요청은 `vite.config.js`가 서버1(8080)로 넘깁니다.
+쿠키(accessToken)와 CSRF 머리글(X-XSRF-TOKEN) 설정은 `client.js`에 있습니다.
+
+팀이 정해야 하는 것: 로그인과 인증번호, 로그아웃, 화면별 조회, 상신 · 결재 · 동결 요청 · PC 등록, 시황 조회와 저장.
+
+## 원본에 화면이 없어 글자만 둔 곳
+
+- 팀장 메뉴의 보고서 조회, 동결 승인
+- 업무 화면과 시황 화면을 오가는 단추 (주소 `/market`으로 엽니다)
+
+원본과 다른 곳은 하나입니다. T4는 저장하면 저장 버튼이 눌리지 않게 바뀝니다.
+
+## 공부한 코드에 없던 것
+
+| 쓴 것 | 있는 곳 | 하는 일 |
+|---|---|---|
+| axios.create | api/client.js | 모든 요청에 같은 설정(쿠키, CSRF)을 붙인다 |
+| sessionStorage | api/staffApi.js | 새로고침해도 로그인한 직원을 기억한다. 탭을 닫으면 사라진다 |
+| setInterval, clearInterval | LoginOtp, Prediction, MidReport | 1초마다 남은 시간을 줄이고, 화면이 사라지면 멈춘다 |
+| 사용자 정의 훅, matchMedia | hooks/useMobile.js | 화면 폭이 휴대폰 크기인지 알려 준다 |
+| canvas | components/staff/SignBox.jsx | 마우스로 서명을 그린다 |
+| find, padStart | api, utils | 조건에 맞는 첫 값을 찾는다, 앞에 0을 채운다 |

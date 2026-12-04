@@ -1,0 +1,52 @@
+/* 직원 웹과 시황 터미널이 함께 쓰는 모양 ( 둥근 모서리 없음 ) */
+*{ box-sizing: border-box; }
+
+body{
+    margin: 0;
+    font-family: 'IBM Plex Sans KR', sans-serif;
+    background: #FFFFFF;
+    color: #111827;
+    word-break: keep-all;
+}
+
+h1, h2, h3, p, dl, dd, ol, ul, figure{ margin: 0; padding: 0; }
+ol, ul{ list-style: none; }
+a{ color: inherit; text-decoration: none; }
+svg{ display: block; }
+
+button, input, textarea, select{
+    font: inherit;
+    color: inherit;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 0;
+    margin: 0;
+}
+button{ cursor: pointer; }
+button:disabled{ cursor: default; }
+input:focus, textarea:focus, select:focus{ outline: none; }
+/* 키보드로 옮겨 다닐 때만 테두리를 보여 준다 */
+a:focus-visible, button:focus-visible{ outline: 2px solid #0C6B5E; outline-offset: 2px; }
+
+/* 숫자 폭을 맞춰서 자릿수가 흔들리지 않게 */
+.num{ font-variant-numeric: tabular-nums; }
+/* 양쪽 끝으로 벌리기 */
+.row{ display: flex; align-items: center; justify-content: space-between; }
+.fill{ flex: 1; }
+.right{ text-align: right; }
+.gray{ color: #4B5563; }
+.green{ color: #0C6B5E; }
+.red{ color: #991B1B; }
+
+/* 상태 표시 */
+.tag{ font-size: 12px; font-weight: 600; padding: 3px 8px; white-space: nowrap; }
+.tag.gr{ color: #0C6B5E; background: #E6F2EF; }
+.tag.or{ color: #9A3412; background: #FFEDD5; }
+.tag.bl{ color: #1E40AF; background: #DBEAFE; }
+.tag.rd{ color: #991B1B; background: #FEE2E2; }
+.tag.gy{ color: #374151; background: #F3F4F6; }
+.tag.line{ color: #374151; background: #FFFFFF; border: 1px solid #D1D5DB; }
+
+/* 지폐 무늬 물결 */
+.wave{ position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
