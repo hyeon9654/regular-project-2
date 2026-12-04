@@ -32,9 +32,14 @@ public class LedgerEntryResponse {
         this.recipientTxNo = recipientTxNo;
         this.accountId = entry.getAccountId();
         this.entryType = entry.getEntryType();
-        this.amount = entry.getAmount();
+        // DB2에는 양수를 저장하고, 고객이 보는 출금 응답에서만 부호를 바꾼다.
+        if ("출금".equals(entryType) || "이체출금".equals(entryType)) {
+            this.amount = entry.getAmount().negate();
+        } else {
+            this.amount = entry.getAmount();
+        }
         this.balanceAfter = entry.getBalanceAfter();
-        this.channel = entry.getChannel();
-        this.occurredAt = entry.getOccurredAt();
+        this.channel = null;
+        this.occurredAt = entry.getCreatedAt();
     }
 }

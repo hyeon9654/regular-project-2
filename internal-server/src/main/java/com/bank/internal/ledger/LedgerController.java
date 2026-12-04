@@ -32,6 +32,7 @@ public class LedgerController {
     private final LedgerService service;
     private final Optional<LedgerCallerVerifier> callerVerifier;
 
+    // 서버1 신원과 전달된 회원을 확인한 뒤에만 원장 서비스에 쓰기 요청을 넘긴다.
     @PostMapping("/transfers")
     public LedgerEntryResponse create(Authentication authentication, @RequestBody LedgerTransferRequest request) {
         return service.create(requireTrustedMember(authentication), request);

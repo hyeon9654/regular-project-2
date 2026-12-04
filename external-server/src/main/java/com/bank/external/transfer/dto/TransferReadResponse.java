@@ -18,7 +18,7 @@ public class TransferReadResponse {
     private final String toAccountNo;
     private final BigDecimal amount;
     private final String status;
-    // DB2에 저장된 값만 반환한다. 실시간 원장 조회 결과나 잔액을 뜻하지 않는다.
+    // DB1에 저장된 값만 반환한다. 실시간 원장 조회 결과나 잔액을 뜻하지 않는다.
     private final String resultTxNo;
     private final LocalDateTime createdAt;
 
