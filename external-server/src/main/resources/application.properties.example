@@ -47,3 +47,6 @@ internal.url=https://localhost:8081
 # 서버2 등 바깥 서버를 부를 때 시간 제한 (연결 3초, 응답 5초)
 spring.http.clients.connect-timeout=3s
 spring.http.clients.read-timeout=5s
+
+# 구글 Vision (신분증 읽기)
+google.vision.api-key=여기에_키
