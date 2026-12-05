@@ -4,6 +4,7 @@ import com.bank.external.auth.dto.CustomerLoginRequest;
 import com.bank.external.common.exception.BusinessException;
 import com.bank.external.security.TokenService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.parameters.P;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,39 +17,18 @@ import java.util.Optional;
 
 public class CustomerAuthService {
     private final DeviceRepository deviceRepository;
-    private final CredentialRepository credentialRepository ;
-    private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
+    private final PinCheckService pinCheckService;
 
-    @Transactional(noRollbackFor = BusinessException.class) // BusinessException이 나면 롤백하지 말고 저장
-    public String login(CustomerLoginRequest request){
-        // 1. 기기 찾기 -> 없으면 에러
+    // 고객 로그인 (기기 확인 → PIN 확인 → 토큰)
+    public String login(CustomerLoginRequest request) {
         DeviceEntity device = deviceRepository.findByDeviceUuid(request.deviceUuid())
-                .orElseThrow(() -> new BusinessException(AuthErrorCode.DEVICE_NOT_REGISTERED));
+                .orElseThrow(() -> new BusinessException(AuthErrorCode.DEVICE_NOT_REGISTERED)); // 1. 등록 안 된 기기면 401
 
-        // 기기 주인의 회원 번호
-        Long memberId = device.getMemberId();
+        Long memberId = device.getMemberId();                     // 기기 주인의 회원 번호
 
-        // 2. 간편비밀번호 찾기 -> 없으면 에러
-        CredentialEntity credential = credentialRepository.findById(memberId)
-                .orElseThrow(() -> new BusinessException(AuthErrorCode.DEVICE_NOT_REGISTERED));
+        pinCheckService.checkPin(memberId, request.pin());        // 2. PIN 확인 (틀림 401, 잠김 423, 틀린 횟수 저장까지)
 
-        // 3. 잠겼는지
-        if (credential.isLocked()){
-            throw new BusinessException(AuthErrorCode.PIN_LOCKED);
-        }
-
-        // 4. PIN 비교
-        if (!passwordEncoder.matches(request.pin(), credential.getPinHash())){
-            credential.recordFailure(); // PIN 비교해서 다르면 틀린 횟수 +1
-            if (credential.isLocked()){ // +1 이라 바로 5회 체크
-                throw new BusinessException(AuthErrorCode.PIN_LOCKED);
-            }
-            throw new BusinessException(AuthErrorCode.PIN_MISMATCH);
-        }
-
-        // 5. 성공 -> 토큰 발급
-        credential.resetFailures(); // 성공 했으니 기회 0으로 초기화
-        return tokenService.createAccessToken(memberId, "CUSTOMER");
+        return tokenService.createAccessToken(memberId, "CUSTOMER"); // 3. 통과하면 토큰 발급
     }
 }
