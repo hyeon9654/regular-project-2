@@ -27,4 +27,11 @@ public class AccountEntity extends BaseTime {
 
     @Column(nullable = false)
     private String passwordHash;
+
+    // 새 계좌 만들기 (만든 뒤에는 바꾸지 않는다)
+    public AccountEntity(String accountNo, MemberEntity member, String passwordHash) {
+        this.accountNo = accountNo;          // 계좌번호
+        this.member = member;                // 계좌 주인
+        this.passwordHash = passwordHash;    // 계좌 비밀번호 해시
+    }
 }
