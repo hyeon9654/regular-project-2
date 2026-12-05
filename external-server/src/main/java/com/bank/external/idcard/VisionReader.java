@@ -30,7 +30,7 @@ class VisionReader {
         if (response == null || response.responses() == null || response.responses().isEmpty()) {
             throw new BusinessException(IdCardErrorCode.READ_FAILED);  // 답이 비었음 → 502
         }
-        VisionResponse.Item item = response.responses().get(0);        // 사진 1장을 보냈으니 첫 결과
+        VisionResponse.Item item = response.responses().get(0);        // 사진 1장을 보냈으니 첫 결과, responses()는 구글 JSON의 칸 이름 (바꿀수 없음)
         if (item.error() != null) {                                    // 이 사진만 실패 (깨진 파일 등)
             throw new BusinessException(IdCardErrorCode.READ_FAILED);  // 502
         }
