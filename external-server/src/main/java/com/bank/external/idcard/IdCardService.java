@@ -1,5 +1,7 @@
 package com.bank.external.idcard;
 
+import com.bank.external.common.audit.Audit;
+import com.bank.external.common.audit.AuditMember;
 import com.bank.external.common.exception.BusinessException;
 import com.bank.external.idcard.dto.IdCardReadResponse;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +21,7 @@ class IdCardService {
     private final VisionReader visionReader;                       // 구글에 글자 읽기 부탁
     private final IdCardParser idCardParser;                       // 글자 → 이름·생년월일
     private final IdCardStore idCardStore;                         // Redis 10분 보관
+    private final SamePersonSendService samePersonSendService;     // 서버2에 같은 사람인지 묻기
 
     // 신분증 읽기 (사진 → 읽은 값 보관 → 화면용 응답)
     IdCardReadResponse readCard(Long memberId, IdType idType, MultipartFile image) {
@@ -43,5 +46,19 @@ class IdCardService {
         } catch (IOException error) {                              // 파일을 읽다 실패
             throw new BusinessException(IdCardErrorCode.IMAGE_WRONG);
         }
+    }
+
+    // 신분증 확인 ("맞아요": 읽은 값이 이 회원 본인인지 서버2에 묻고 통과 표시)
+    @Audit("신분증 확인")                                            // 성공·실패를 audit 테이블에 남김 (실패면 에러 코드까지)
+    public void confirmCard(@AuditMember Long memberId) {             // @AuditMember: 이 값이 대상 고객 번호라고 표시
+        IdCardInfo info = idCardStore.findRead(memberId);             // 1. 10분 안에 읽어 둔 값
+        if (info == null) {                                           // 안 찍었거나 10분 지남
+            throw new BusinessException(IdCardErrorCode.READ_NOT_FOUND);   // 400
+        }
+        if (!samePersonSendService.check(memberId, info)) {           // 2. 서버2에 물어봄 (연결 문제면 503·502)
+            throw new BusinessException(IdCardErrorCode.NOT_SAME_PERSON);  // 400 가입 정보와 다름
+        }
+        idCardStore.markDone(memberId);                               // 3. 통과 표시 10분 (계좌 개설이 확인함)
+        idCardStore.deleteRead(memberId);                             // 4. 읽은 값은 다 썼으니 지움
     }
 }
