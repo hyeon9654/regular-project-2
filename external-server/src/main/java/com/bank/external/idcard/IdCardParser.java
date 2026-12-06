@@ -25,6 +25,9 @@ class IdCardParser {
         if (text == null || text.isBlank()) {                       // 글자가 하나도 없음 (흰 종이 등)
             return Optional.empty();
         }
+        if (!text.replace(" ", "").contains(idType.getTitle())) {  // 빈칸을 지운 글자에 고른 종류의 제목이 없으면 ("자동차 운전면허증"도 잡게)
+            return Optional.empty();                               // 탭과 다른 신분증 → 서비스가 422
+        }
         List<String> lines = List.of(text.split("\n"));       // 한 덩어리 → 줄마다 한 칸
         int birthLine = findBirthLine(lines);                       // 1. 주민번호 줄 찾기
         if (birthLine < 0) {
