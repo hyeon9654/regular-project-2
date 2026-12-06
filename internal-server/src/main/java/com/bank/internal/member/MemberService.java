@@ -3,6 +3,8 @@ package com.bank.internal.member;
 import com.bank.internal.common.exception.BusinessException;
 import com.bank.internal.member.dto.MemberAddRequest;
 import com.bank.internal.member.dto.MemberAddResponse;
+import com.bank.internal.member.dto.SamePersonRequest;
+import com.bank.internal.member.dto.SamePersonResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,5 +51,14 @@ class MemberService {
         MemberEntity member = memberRepository.save(new MemberEntity(makeNewMemberNo(), request.name(), request.birthDate())); // 회원 줄 저장
         profileRepository.save(ProfileEntity.first(member, request.phone(), request.email(), request.address()));              // 회원 정보 1판 저장
         return new MemberAddResponse(member.getMemberId(), member.getMemberNo(), true); // 새로 만듦 (201)
+    }
+
+    // 같은 사람인지 묻기 (신분증 이름·생년월일 vs 원장 회원)
+    @Transactional(readOnly = true)                                    // 읽기만 하는 일 (원장에 아무것도 안 씀)
+    public SamePersonResponse checkSamePerson(Long memberId, SamePersonRequest request) {
+        MemberEntity member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND));  // 없으면 404
+        boolean same = member.isSamePerson(request.name(), request.birthDate());
+        return new SamePersonResponse(same);
     }
 }
