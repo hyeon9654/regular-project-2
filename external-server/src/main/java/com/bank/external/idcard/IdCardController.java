@@ -2,6 +2,7 @@ package com.bank.external.idcard;
 
 import com.bank.external.idcard.dto.IdCardReadResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -24,5 +25,13 @@ class IdCardController {
             @RequestPart MultipartFile image) {                        // @RequestPart: 업로드 요청에서 "image" 칸의 파일을 꺼내 줌
         Long memberId = Long.valueOf(jwt.getSubject());                // 토큰 sub = 회원 번호
         return idCardService.readCard(memberId, idType, image);
+    }
+
+    // 신분증 확인 ("맞아요" 누름 → 204, 돌려줄 본문 없음)
+    @PostMapping("/confirm")                                           // POST /api/customer/id-cards/confirm
+    @ResponseStatus(HttpStatus.NO_CONTENT)                             // 성공하면 204 (성공만 알리고 내용은 없음)
+    public void confirmCard(@AuthenticationPrincipal Jwt jwt) {        // 본문 없음 (값은 Redis에 이미 있음)
+        Long memberId = Long.valueOf(jwt.getSubject());                // 토큰 sub = 회원 번호
+        idCardService.confirmCard(memberId);
     }
 }
