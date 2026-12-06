@@ -46,6 +46,9 @@ dependencies {
 
     // 문자 발송 (CoolSMS/솔라피 SDK)
     implementation 'com.solapi:sdk:1.1.0'
+
+    // 다른 서버 부르기 (RestClient, Boot 4부터 따로 분리됨)
+    implementation 'org.springframework.boot:spring-boot-starter-restclient'
 }
 
 tasks.named('test') {

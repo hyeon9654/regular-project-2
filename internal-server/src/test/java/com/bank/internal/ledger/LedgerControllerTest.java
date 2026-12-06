@@ -20,6 +20,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+// 컨트롤러에서 호출자 검증에 실패하면 서비스 호출 전에 요청이 거절되는지 확인한다.
 class LedgerControllerTest {
     private final LedgerService service = mock(LedgerService.class);
     private final LedgerCallerVerifier verifier = mock(LedgerCallerVerifier.class);
@@ -72,8 +73,8 @@ class LedgerControllerTest {
     @Test
     void trustedTransferUsesVerifiedMemberAndReturnsBothNumbers() throws Exception {
         when(verifier.findTrustedMemberId(caller)).thenReturn(7L);
-        LedgerEntry outgoing = new LedgerEntry("TX-DEBIT", 1L, "이체출금", new BigDecimal("-300"),
-                new BigDecimal("700"), "회원 앱");
+        LedgerEntry outgoing = new LedgerEntry("TX-DEBIT", 1L, "이체출금", new BigDecimal("300"),
+                new BigDecimal("700"), "110-2000");
         when(service.create(eq(7L), any(LedgerTransferRequest.class)))
                 .thenReturn(new LedgerEntryResponse("RQ-TRANSFER", outgoing, "TX-CREDIT"));
 

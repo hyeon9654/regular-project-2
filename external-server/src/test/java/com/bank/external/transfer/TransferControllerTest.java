@@ -28,7 +28,7 @@ class TransferControllerTest {
         // Controller·Service는 실제 객체로 만들고, Repository만 테스트용 객체로 연결한다.
         // 공통 예외 처리기도 연결해 HTTP 상태와 에러 JSON을 함께 확인할 수 있게 한다.
         repository = mock(TransferRepository.class);
-        TransferController controller = new TransferController(new TransferService(repository));
+        TransferController controller = new TransferController(new TransferService(repository, java.util.Optional.empty(), java.util.Optional.empty()));
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }

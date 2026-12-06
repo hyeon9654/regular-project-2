@@ -27,7 +27,7 @@ public class CustomerAuthService {
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.DEVICE_NOT_REGISTERED));
 
         // 기기 주인의 회원 번호
-        Long memberId = device.getMember().getMemberId();
+        Long memberId = device.getMemberId();
 
         // 2. 간편비밀번호 찾기 -> 없으면 에러
         CredentialEntity credential = credentialRepository.findById(memberId)

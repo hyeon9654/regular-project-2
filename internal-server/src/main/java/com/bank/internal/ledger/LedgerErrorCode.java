@@ -4,6 +4,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 
+// Controller가 업무 거절과 결과 미확정을 HTTP 상태 및 코드로 구분할 때 사용한다.
 @Getter
 @RequiredArgsConstructor
 enum LedgerErrorCode {

@@ -12,6 +12,7 @@ public class LedgerRepository {
     @PersistenceContext
     private EntityManager entityManager;
 
+    // 계좌와 회원이 같은 행에 있어야 본인 계좌다. 서버1이 보낸 계좌번호만으로 허용하지 않는다.
     boolean ownsAccount(Long accountId, Long memberId) {
         Number count = (Number) entityManager.createNativeQuery("""
                 SELECT COUNT(*) FROM account WHERE account_id = :accountId AND member_id = :memberId
@@ -19,31 +20,23 @@ public class LedgerRepository {
         return count.longValue() > 0;
     }
 
-    boolean isWithdrawalRestricted(Long accountId) {
-        return isDebitRestricted(accountId, "출금");
-    }
-
-    boolean isTransferRestricted(Long accountId) {
-        return isDebitRestricted(accountId, "이체");
-    }
-
-    private boolean isDebitRestricted(Long accountId, String operation) {
-        // 이체로 돈이 나갈 때는 출금 동결과 이체 동결을 모두 확인한다.
-        // 동결은 같은 계좌·범위의 해제가 해당 기록을 직접 가리켜야 풀린다.
+    boolean hasUnreleasedFreeze(Long accountId) {
         Number count = (Number) entityManager.createNativeQuery("""
-                SELECT COUNT(*) FROM restriction r
-                WHERE r.account_id = :accountId AND (
-                    r.scope IS NULL OR r.scope NOT IN ('출금', '이체')
-                    OR r.action IS NULL OR r.action NOT IN ('동결', '해제')
-                    OR (r.scope IN ('출금', :operation) AND r.action = '동결' AND NOT EXISTS (
-                        SELECT 1 FROM restriction x
-                        WHERE x.account_id = r.account_id AND x.scope = r.scope
-                          AND x.action = '해제' AND x.releases_id = r.restriction_id
-                          AND x.restriction_id > r.restriction_id
-                    ))
-                )
-                """).setParameter("accountId", accountId).setParameter("operation", operation).getSingleResult();
+                SELECT COUNT(*) FROM restriction f
+                WHERE f.account_id = :accountId AND f.action = '동결'
+                  AND NOT EXISTS (
+                    SELECT 1 FROM restriction r
+                    WHERE r.releases_id = f.restriction_id AND r.action = '해제'
+                      AND r.account_id = f.account_id AND r.restriction_id > f.restriction_id
+                      AND r.created_at >= f.created_at
+                  )
+                """).setParameter("accountId", accountId).getSingleResult();
         return count.longValue() > 0;
+    }
+
+    String findAccountNumber(Long accountId) {
+        return (String) entityManager.createNativeQuery("SELECT account_no FROM account WHERE account_id = :id")
+                .setParameter("id", accountId).getSingleResult();
     }
 
     Long findAccountIdByNumber(String accountNo) {

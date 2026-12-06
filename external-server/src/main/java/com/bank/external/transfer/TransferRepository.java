@@ -10,7 +10,16 @@ import java.util.List;
 // nativeQuery=true는 실제 테이블과 컬럼 이름을 쓰는 SQL이다. @Param이 메서드 인자를 SQL의 :이름에 연결한다.
 public interface TransferRepository extends JpaRepository<TransferEntity, Long> {
 
-    // 수업 day07 TodoRepository의 nativeQuery 방식. DB2 account 사본만 조회한다.
+    // PostgreSQL에서 현재 연결로 두 소유권 컬럼을 모두 읽을 수 있는지 확인한다.
+    // to_regclass는 테이블이 없으면 NULL이므로 업무 데이터를 읽기 전에 준비 상태를 판단할 수 있다.
+    @Query(value = """
+            SELECT COUNT(*) < 2 FROM pg_attribute
+            WHERE attrelid = to_regclass('account') AND attname IN ('account_id', 'member_id')
+              AND NOT attisdropped AND has_column_privilege(attrelid, attnum, 'SELECT')
+            """, nativeQuery = true)
+    boolean missingAccountProjection();
+
+    // DB1에 계좌 사본이 제공되는 환경의 요청 이력용 조회다. 원장 거래는 서버2가 다시 검증한다.
     // AccountEntity를 대신 생성하지 않고 PDF 4쪽의 account_id/member_id를 사용한다.
     // 계좌 ID와 회원 ID가 모두 일치하는 행을 센다. 0이면 이 고객이 조회할 수 있는 계좌가 없다.
     @Query(value = "SELECT COUNT(*) FROM account "
