@@ -8,9 +8,10 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
-// 신분증 결과 보관 (Redis, 이름·생년월일·발급일자만, 주민번호·사진은 없음)
+// 신분증 결과 보관 (Redis 10분, 읽은 값·통과 표시·뒷자리 가린 사진, 주민번호와 원본 사진은 없음)
 @Component
 @RequiredArgsConstructor
 public class IdCardStore {
@@ -80,8 +81,11 @@ public class IdCardStore {
         return doneId != null && doneId.equals(photoId);                            // 통과한 적이 있고, 두 번호가 같으면 true
     }
 
-    // 통과 표시 지우기 (계좌 개설에 성공하면, 다음 계좌는 다시 찍게)
-    public void deleteDone(Long memberId) {
-        redis.delete(DONE_KEY + memberId);
+    // 신분증에 대해 보관한 것 모두 지우기 (계좌 개설에 성공하면, 다음 계좌는 다시 찍게)
+    public void deleteAll(Long memberId) {
+        redis.delete(List.of(                  // 여러 개를 한 번에 지우기
+                READ_KEY + memberId,           // 읽은 값
+                DONE_KEY + memberId,           // 통과 표시
+                PHOTO_KEY + memberId));        // 가린 사진
     }
 }

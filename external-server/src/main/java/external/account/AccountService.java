@@ -34,7 +34,7 @@ class AccountService {
         InternalAccountResponse account = accountSendService.addAccount(
                 new InternalAccountRequest(memberId, passwordHash));  // 3. 서버2에 계좌 추가
 
-        idCardStore.deleteDone(memberId);                             // 4. 계좌가 생겼으니 통과 표시 지움 (다음 계좌는 다시 찍음)
+        idCardStore.deleteAll(memberId);                              // 4. 계좌가 생겼으니 신분증 보관분 모두 지움
 
         return new AccountOpenResponse(account.accountNo(), 0L);      // 5. 새 계좌라 잔액 0
     }
