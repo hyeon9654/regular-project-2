@@ -21,9 +21,11 @@ public class IdCardStore {
     private final StringRedisTemplate redis;                          // StringRedisTemplate: 문자열로 Redis에 읽고 쓰기
 
     // 읽은 값 저장 (다시 찍으면 덮어씀)
-    void saveRead(Long memberId, IdCardInfo info) {
-        String key = READ_KEY + memberId;
+    void saveRead(Long memberId, ReadCard card) {
+        IdCardInfo info = card.info();
         Map<String, String> fields = new HashMap<>();                 // 해시 칸 (칸 이름 → 값)
+        String key = READ_KEY + memberId;
+        fields.put("cardId", card.cardId());                          // 추가: 사진 번호도 저장
         fields.put("idType", info.idType().name());                   // RESIDENT / DRIVER
         fields.put("name", info.name());
         fields.put("birthDate", info.birthDate().toString());         // 날짜는 "1995-01-01" 글자로
