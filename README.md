@@ -680,14 +680,14 @@ py -3.12 -u internal-server/src/test/ledger-local/run.py
 ```
 regular-project-2/
 ├─ external-server/      서버1 관문 (Spring Boot)
-│  └─ src/main/java/com/bank/external/
+│  └─ src/main/java/external/
 │     ├─ auth/  otp/  sms/     로그인, 문자 인증
 │     ├─ security/             JWT, Spring Security
 │     ├─ transfer/             입출금과 이체, 원장 호출
 │     ├─ config/               서버2로 가는 mTLS 클라이언트
 │     └─ common/               감사 로그, 요청 기록, 오류 코드
 ├─ internal-server/      서버2 원장 (Spring Boot)
-│  ├─ src/main/java/com/bank/internal/{ledger,member,security}
+│  ├─ src/main/java/internal/{ledger,member,security}
 │  ├─ src/main/resources/db/init.sql    원장 DB 표와 샘플 데이터
 │  └─ LEDGER-API.md                      원장 API 설계와 실행 안내
 ├─ ai-server/            서버3 분석 (FastAPI)

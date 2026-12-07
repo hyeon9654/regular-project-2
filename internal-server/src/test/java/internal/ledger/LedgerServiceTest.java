@@ -1,0 +1,166 @@
+package internal.ledger;
+
+import internal.ledger.dto.LedgerEntryResponse;
+import internal.ledger.dto.LedgerTransferRequest;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+// DB 대신 모의 저장소를 연결해 각 거래 조건과 서비스의 거절 사유를 확인한다.
+class LedgerServiceTest {
+    private final LedgerRepository repository = mock(LedgerRepository.class);
+    private final LedgerRequestStore store = mock(LedgerRequestStore.class);
+    private final LedgerDepositVerifier verifier = mock(LedgerDepositVerifier.class);
+    private final LedgerService service = new LedgerService(repository, Optional.of(store), Optional.of(verifier));
+
+    @Test
+    void missingStoreBlocksWritesAndReadsBeforeAccessingTheRepository() {
+        LedgerService disabled = new LedgerService(repository, Optional.empty(), Optional.empty());
+        assertCode(LedgerErrorCode.LEDGER_NOT_READY, () -> disabled.create(7L, request("입금", "1")));
+        assertCode(LedgerErrorCode.LEDGER_NOT_READY, () -> disabled.readBalance(7L, 1L));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void validatesAmountsAndOperationBeforeRepositoryAccess() {
+        for (String amount : List.of("0", "-1", "1.01", "1000000000000000000")) {
+            assertCode(LedgerErrorCode.INVALID_INPUT, () -> service.create(7L, request("출금", amount)));
+        }
+        assertCode(LedgerErrorCode.INVALID_INPUT, () -> service.create(7L, request("타행이체", "10")));
+        assertCode(LedgerErrorCode.INVALID_INPUT, () -> service.create(7L, request("이체", "10")));
+        LedgerTransferRequest missingReference = request("입금", "10");
+        missingReference.setDepositReference(null);
+        assertCode(LedgerErrorCode.INVALID_INPUT, () -> service.create(7L, missingReference));
+        verifyNoInteractions(repository, store, verifier);
+    }
+
+    @Test
+    void transferStaysBlockedWithoutPairedRequestStorage() {
+        LedgerTransferRequest request = request("이체", "100");
+        request.setToAccountNo("110-2000");
+        assertCode(LedgerErrorCode.LEDGER_NOT_READY, () -> service.create(7L, request));
+        verifyNoInteractions(repository, verifier);
+    }
+
+    @Test
+    void transferDoesNotAcceptFractionDepositApprovalReferenceOrBank() {
+        LedgerTransferRequest fractional = request("이체", "10.01");
+        fractional.setToAccountNo("110-2000");
+        LedgerTransferRequest withApproval = request("이체", "10");
+        withApproval.setToAccountNo("110-2000");
+        withApproval.setDepositReference("APPROVAL-1");
+        LedgerTransferRequest withBank = request("이체", "10");
+        withBank.setToAccountNo("110-2000");
+        withBank.setToBank("타행");
+        assertCode(LedgerErrorCode.INVALID_INPUT, () -> service.create(7L, fractional));
+        assertCode(LedgerErrorCode.INVALID_INPUT, () -> service.create(7L, withApproval));
+        assertCode(LedgerErrorCode.INVALID_INPUT, () -> service.create(7L, withBank));
+        verifyNoInteractions(repository, store, verifier);
+    }
+
+    @Test
+    void depositsApprovedFundsAndPersistsTheLink() {
+        when(repository.ownsAccount(1L, 7L)).thenReturn(true);
+        when(repository.findLatest(1L)).thenReturn(entry("1000"));
+        when(verifier.findApprovedChannel("APPROVAL-1", 7L, 1L, new BigDecimal("500"))).thenReturn("ATM");
+
+        LedgerEntryResponse response = service.create(7L, request("입금", "500.00"));
+
+        assertEquals(new BigDecimal("1500"), response.getBalanceAfter());
+        assertEquals(new BigDecimal("500"), response.getAmount());
+        assertNull(response.getChannel());
+        assertTrue(response.getTxNo().startsWith("TX-"));
+        assertEquals(30, response.getTxNo().length());
+        ArgumentCaptor<LedgerRequestStore.Link> link = ArgumentCaptor.forClass(LedgerRequestStore.Link.class);
+        verify(repository).insert(any(LedgerEntry.class));
+        verify(store).insert(link.capture());
+        assertEquals(response.getTxNo(), link.getValue().getTxNo());
+        assertEquals("RQ-1", link.getValue().getRequestNo());
+        assertEquals("APPROVAL-1", link.getValue().getDepositReference());
+    }
+
+    @Test
+    void rejectsUnapprovedAndPreviouslyUsedDepositReferences() {
+        when(repository.ownsAccount(1L, 7L)).thenReturn(true);
+        LedgerTransferRequest request = request("입금", "500");
+        assertCode(LedgerErrorCode.DEPOSIT_NOT_APPROVED, () -> service.create(7L, request));
+        when(verifier.findApprovedChannel("APPROVAL-1", 7L, 1L, new BigDecimal("500"))).thenReturn("ATM");
+        when(store.hasDepositReference("APPROVAL-1")).thenReturn(true);
+        assertCode(LedgerErrorCode.REQUEST_CONFLICT, () -> service.create(7L, request));
+        verify(repository, never()).insert(any());
+    }
+
+    @Test
+    void refusesWithdrawalsForRestrictedAccountsOrInsufficientFunds() {
+        when(repository.ownsAccount(1L, 7L)).thenReturn(true);
+        when(repository.hasUnreleasedFreeze(1L)).thenReturn(true, false);
+        when(repository.findLatest(1L)).thenReturn(entry("499"));
+        LedgerTransferRequest request = request("출금", "500");
+        assertCode(LedgerErrorCode.WITHDRAWAL_RESTRICTED, () -> service.create(7L, request));
+        assertCode(LedgerErrorCode.INSUFFICIENT_FUNDS, () -> service.create(7L, request));
+        verify(repository, never()).insert(any());
+    }
+
+    @Test
+    void repeatsOriginalResultWithoutReapplyingWithdrawalAndRejectsChangedPayload() {
+        LedgerEntry posted = new LedgerEntry("TX-1", 1L, "출금", new BigDecimal("500"),
+                new BigDecimal("500"), null);
+        when(repository.ownsAccount(1L, 7L)).thenReturn(true);
+        when(store.findByRequestNo("RQ-1")).thenReturn(new LedgerRequestStore.Link("RQ-1", 7L, 1L, "TX-1", null));
+        when(repository.findEntry("TX-1", 1L)).thenReturn(posted);
+
+        assertEquals("TX-1", service.create(7L, request("출금", "500.00")).getTxNo());
+        assertEquals("TX-1", service.readRequest(7L, 1L, "RQ-1").getTxNo());
+        assertCode(LedgerErrorCode.REQUEST_CONFLICT, () -> service.create(7L, request("출금", "501")));
+        verify(repository, never()).insert(any());
+        verify(repository, never()).findLatest(anyLong());
+        verifyNoInteractions(verifier);
+    }
+
+    @Test
+    void ownershipIsCheckedBeforeLookingUpHistoryOrRequests() {
+        assertCode(LedgerErrorCode.NOT_FOUND, () -> service.readHistory(7L, 1L, null, 20));
+        assertCode(LedgerErrorCode.NOT_FOUND, () -> service.readRequest(7L, 1L, "RQ-1"));
+        verify(repository, never()).findHistory(any(), any(), anyInt());
+        verifyNoInteractions(store);
+    }
+
+    @Test
+    void missingOpeningLedgerAndOutOfRangeBalancePreventDeposit() {
+        when(repository.ownsAccount(1L, 7L)).thenReturn(true);
+        when(verifier.findApprovedChannel("APPROVAL-1", 7L, 1L, BigDecimal.ONE)).thenReturn("ATM");
+        LedgerTransferRequest request = request("입금", "1");
+        assertCode(LedgerErrorCode.LEDGER_NOT_READY, () -> service.create(7L, request));
+        when(repository.findLatest(1L)).thenReturn(entry("999999999999999999"));
+        assertCode(LedgerErrorCode.INVALID_BALANCE, () -> service.create(7L, request));
+        verify(repository, never()).insert(any());
+        verify(store, never()).insert(any());
+    }
+
+    private LedgerEntry entry(String balance) {
+        return new LedgerEntry("TX-opening", 1L, "입금", new BigDecimal(balance), new BigDecimal(balance), null);
+    }
+
+    static LedgerTransferRequest request(String type, String amount) {
+        LedgerTransferRequest request = new LedgerTransferRequest();
+        request.setRequestNo("RQ-1");
+        request.setAccountId(1L);
+        request.setRequestType(type);
+        request.setAmount(new BigDecimal(amount));
+        if ("입금".equals(type)) {
+            request.setDepositReference("APPROVAL-1");
+        }
+        return request;
+    }
+
+    private void assertCode(LedgerErrorCode expected, Runnable action) {
+        assertEquals(expected, assertThrows(LedgerException.class, action::run).getErrorCode());
+    }
+}

@@ -180,8 +180,8 @@ def run(postman):
                 raise RuntimeError("Incomplete test suite")
             return cp.read_text().strip()
 
-        internal_cp = build("internal-server", "com.bank.internal.ledger")
-        external_cp = build("external-server", "com.bank.external.transfer")
+        internal_cp = build("internal-server", "internal.ledger")
+        external_cp = build("external-server", "external.transfer")
         sql(INTERNAL, (ROOT / "internal-server/src/test/resources/ledger-test-schema.sql").read_text("utf8"))
         sql(INTERNAL, (ROOT / "internal-server/src/test/resources/ledger-request-link-proposal.sql").read_text("utf8"))
         sql(INTERNAL, """INSERT INTO ledger(tx_no,account_id,entry_type,amount,balance_after,created_at)
@@ -228,8 +228,8 @@ def run(postman):
                     time.sleep(.25)
             raise RuntimeError(main + " startup timeout")
 
-        start(internal_cp, "com.bank.internal.ledger.LocalLedgerServer", core, INTERNAL, "fink_ledger_app", app1, {})
-        start(external_cp, "com.bank.external.transfer.LocalTransferServer", edge, EXTERNAL, "fink_transfer_app", app2,
+        start(internal_cp, "internal.ledger.LocalLedgerServer", core, INTERNAL, "fink_ledger_app", app1, {})
+        start(external_cp, "external.transfer.LocalTransferServer", edge, EXTERNAL, "fink_transfer_app", app2,
               dict(FINK_LOCAL_CORE_PORT=str(proxy.server_port), JWT_SECRET=base64.b64encode(key).decode(),
                    JWT_ACCESS_TOKEN_TIME="15m", SMS_API_KEY="fixture", SMS_API_SECRET="fixture", SMS_FROM="000"))
         checks = exercise(edge, core, key, credential, sql, proxy)

@@ -1,0 +1,101 @@
+package external.market;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import external.market.dto.IndicatorDto;
+
+/*
+    시장 값 저장 시험 ( DB 대신 mock 저장소 )
+    ArgumentCaptor : mock 에 넘어간 값을 붙잡아서 확인한다
+*/
+
+class IndicatorServiceTest {
+
+    private static final LocalDateTime TIME = LocalDateTime.of( 2026 , 12 , 7 , 8 , 0 );
+
+    private final RunRepository runRepository = mock( RunRepository.class );
+    private final IndicatorRepository indicatorRepository = mock( IndicatorRepository.class );
+    private final IndicatorService indicatorService = new IndicatorService( runRepository , indicatorRepository );
+
+    @BeforeEach
+    void setUp(){
+    //  run 을 저장하면 DB 처럼 회차 번호 7 을 붙여 준다
+        when( runRepository.save( any( RunEntity.class ) ) ).thenAnswer( invocation -> {
+            RunEntity run = invocation.getArgument( 0 );
+            ReflectionTestUtils.setField( run , "runId" , 7L );
+            return run;
+        } );
+    }
+
+//  12월 day 일 KOSPI 값 하나
+    private IndicatorDto kospi( int day , String value ){
+        return IndicatorDto.builder()
+                .code( "KOSPI" )
+                .tradeDate( LocalDate.of( 2026 , 12 , day ) )
+                .value( new BigDecimal( value ) )
+                .source( "ECOS" )
+                .build();
+    }
+
+    @Test
+    @DisplayName ("이미 있는 값은 빼고 , 새 값만 회차 번호와 함께 저장한다")
+    void saveNewOnly(){
+        when( indicatorRepository.existsByCodeAndTradeDate( "KOSPI" , LocalDate.of( 2026 , 12 , 3 ) ) ).thenReturn( true );
+
+        Map<String,Object> result = indicatorService.save( "ECOS" , TIME , false , List.of( kospi( 3 , "2610.5" ) , kospi( 4 , "2617.85" ) ) );
+
+        assertEquals( "성공" , result.get( "status" ) );
+        assertEquals( 2 , result.get( "received" ) );
+        assertEquals( 1 , result.get( "saved" ) );
+
+    //  회차 한 줄
+        ArgumentCaptor<RunEntity> runCaptor = ArgumentCaptor.forClass( RunEntity.class );
+        verify( runRepository ).save( runCaptor.capture() );
+        assertEquals( "ECOS" , runCaptor.getValue().getJob() );
+        assertEquals( TIME , runCaptor.getValue().getScheduledFor() );
+        assertEquals( "성공" , runCaptor.getValue().getStatus() );
+
+    //  새 값 한 줄 ( 12월 4일 , 회차 번호 7 )
+        ArgumentCaptor<IndicatorEntity> captor = ArgumentCaptor.forClass( IndicatorEntity.class );
+        verify( indicatorRepository , times( 1 ) ).save( captor.capture() );
+        assertEquals( 7L , captor.getValue().getRunId() );
+        assertEquals( LocalDate.of( 2026 , 12 , 4 ) , captor.getValue().getTradeDate() );
+        assertEquals( new BigDecimal( "2617.85" ) , captor.getValue().getValue() );
+    }
+
+    @Test
+    @DisplayName ("받다가 오류가 났으면 실패 , 받은 것까지는 저장한다")
+    void failedKeepsRows(){
+        Map<String,Object> result = indicatorService.save( "ECOS" , TIME , true , List.of( kospi( 4 , "2617.85" ) ) );
+
+        assertEquals( "실패" , result.get( "status" ) );
+        assertEquals( 1 , result.get( "saved" ) );
+        verify( indicatorRepository , times( 1 ) ).save( any( IndicatorEntity.class ) );
+    }
+
+    @Test
+    @DisplayName ("새 값이 없으면 자료 없음 , 회차 한 줄만 남긴다")
+    void nothingNew(){
+        Map<String,Object> result = indicatorService.save( "KRX" , TIME , false , List.of() );
+
+        assertEquals( "자료 없음" , result.get( "status" ) );
+        assertEquals( 0 , result.get( "saved" ) );
+        verify( runRepository ).save( any( RunEntity.class ) );
+        verify( indicatorRepository , never() ).save( any( IndicatorEntity.class ) );
+    }
+
+}
