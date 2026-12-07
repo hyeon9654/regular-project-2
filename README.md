@@ -26,20 +26,21 @@
 <br />
 
 1. [한눈에 보기](#-한눈에-보기)
-2. [서비스 구성](#-서비스-구성)
-3. [아키텍처](#-아키텍처)
-4. [아키텍처 결정 기록](#-아키텍처-결정-기록)
-5. [이체는 이렇게 원장에 남습니다](#-이체는-이렇게-원장에-남습니다)
-6. [이상거래 대응 흐름](#-이상거래-대응-흐름)
-7. [시황 분석과 예측 트레이닝](#-시황-분석과-예측-트레이닝)
-8. [트러블슈팅](#-트러블슈팅)
-9. [데이터베이스](#-데이터베이스)
-10. [기술 스택](#-기술-스택)
-11. [진행 상황](#-진행-상황)
-12. [실행 방법](#%EF%B8%8F-실행-방법)
-13. [폴더 구조](#-폴더-구조)
-14. [협업 규칙](#-협업-규칙)
-15. [팀](#-팀)
+2. [화면](#-화면)
+3. [서비스 구성](#-서비스-구성)
+4. [아키텍처](#-아키텍처)
+5. [아키텍처 결정 기록](#-아키텍처-결정-기록)
+6. [이체는 이렇게 원장에 남습니다](#-이체는-이렇게-원장에-남습니다)
+7. [이상거래 대응 흐름](#-이상거래-대응-흐름)
+8. [시황 분석과 예측 트레이닝](#-시황-분석과-예측-트레이닝)
+9. [트러블슈팅](#-트러블슈팅)
+10. [데이터베이스](#-데이터베이스)
+11. [기술 스택](#-기술-스택)
+12. [진행 상황](#-진행-상황)
+13. [실행 방법](#%EF%B8%8F-실행-방법)
+14. [폴더 구조](#-폴더-구조)
+15. [협업 규칙](#-협업-규칙)
+16. [팀](#-팀)
 
 </details>
 
@@ -62,6 +63,90 @@
 | 🧑‍💼 직원 (등록된 PC의 웹) | 이상거래 사건 확인, 소명 서류와 거래 대조, 보고서 작성과 결재 상신, 계좌 동결과 해제 요청 |
 | 👔 팀장 | 보고서 결재 (마우스 서명), 동결과 해제 최종 승인 |
 | 📈 초대받은 직원 (시황 터미널) | 장 시작 전 시황 예측 제출, 자동 채점과 복기, AI 장중시황과 비교 |
+
+<p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
+
+## 📸 화면
+
+> [!NOTE]
+> 직원 웹은 `front/staff-web`의 React 코드를 예시 데이터로 띄워 찍은 화면입니다(서버 API 연결 전). 회원 앱은 Flutter 앱의 바탕이 된 화면 시안(HTML)입니다.
+
+### 👤 회원 앱
+
+<table>
+<tr>
+<td width="25%" valign="top" align="center">
+<img src="front/screenshots/app-home.png" width="100%" alt="홈 화면" />
+<br /><b>홈</b><br />
+<sub>잔액과 최근 거래, 입금, 출금, 이체</sub>
+</td>
+<td width="25%" valign="top" align="center">
+<img src="front/screenshots/app-transfer.png" width="100%" alt="이체 최종 확인 화면" />
+<br /><b>이체 최종 확인</b><br />
+<sub>받는 분과 금액, 이체 후 잔액을 한 번 더 확인</sub>
+</td>
+<td width="25%" valign="top" align="center">
+<img src="front/screenshots/app-frozen.png" width="100%" alt="이용 제한 안내 화면" />
+<br /><b>이용 제한 안내</b><br />
+<sub>이상거래로 동결되면 홈에서 바로 안내</sub>
+</td>
+<td width="25%" valign="top" align="center">
+<img src="front/screenshots/app-evidence.png" width="100%" alt="소명서류 제출 화면" />
+<br /><b>소명서류 제출</b><br />
+<sub>기한 안에 거래 경위와 증빙 서류 제출</sub>
+</td>
+</tr>
+</table>
+
+### 🧑‍💼 직원 웹
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center">
+<img src="front/screenshots/web-dashboard.png" width="100%" alt="내 업무 화면" />
+<br /><b>내 업무</b><br />
+<sub>처리할 사건과 자동화 작업 상태</sub>
+</td>
+<td width="50%" valign="top" align="center">
+<img src="front/screenshots/web-alert-detail.png" width="100%" alt="이상거래 상세 보고 화면" />
+<br /><b>이상거래 상세 보고</b><br />
+<sub>탐지 근거, 관련 거래, 처리 단계</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top" align="center">
+<img src="front/screenshots/web-freeze.png" width="100%" alt="계좌 동결, 해제 요청 화면" />
+<br /><b>계좌 동결, 해제 요청</b><br />
+<sub>사원이 요청하고 팀장이 승인하면 원장(DB2)에 동결 기록 추가</sub>
+</td>
+<td width="50%" valign="top" align="center">
+<img src="front/screenshots/web-approval.png" width="100%" alt="팀장 최종 결재 화면" />
+<br /><b>팀장 최종 결재</b><br />
+<sub>보고서와 첨부를 확인하고 서명으로 결재</sub>
+</td>
+</tr>
+</table>
+
+<details>
+<summary><b>직원 웹 화면 더 보기</b></summary>
+<br />
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center">
+<img src="front/screenshots/web-ledger.png" width="100%" alt="거래내역 조회 화면" />
+<br /><b>거래내역 조회</b><br />
+<sub>원장의 DB1 사본을 기간과 계좌로 조회</sub>
+</td>
+<td width="50%" valign="top" align="center">
+<img src="front/screenshots/web-evidence.png" width="100%" alt="소명서류 확인 화면" />
+<br /><b>소명서류 확인</b><br />
+<sub>회원이 낸 서류와 거래를 항목별로 대조</sub>
+</td>
+</tr>
+</table>
+
+</details>
 
 <p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
 
