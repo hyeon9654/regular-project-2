@@ -1,7 +1,6 @@
 package external.idcard;
 
 import external.idcard.dto.VisionResponse;
-import org.springframework.security.core.parameters.P;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -15,6 +14,21 @@ public class NumberFinder {
     // 주민번호 모양: 숫자 6개 - 숫자 7개 (뒤 7개만 괄호로 묶음, 면허번호는 뺌)
     private static final Pattern NUMBER = Pattern.compile(
             "(?<!\\d)(?<!-)(?<!- )\\d{6} ?- ?([0-9*](?: ?[0-9*]){6})(?!\\d)");
+
+    // 뒷자리 글자들의 네모 찾기 (못 찾으면 빈 목록)
+    List<VisionResponse.Box> find(VisionResponse.FullText fullText) {
+        StringBuilder text = new StringBuilder();                    // StringBuilder : 글자를 뒤에 계속 붙일 수 있는 통
+        List<VisionResponse.Box> boxes = new ArrayList<>();          // 네모를 담을 목록
+        for (VisionResponse.Word word : findWords(fullText)) {       // 단어를 하나씩 (950101)
+            for (VisionResponse.Symbol symbol : word.symbols()) {    // 그 단어의 글자를 하나씩 (9, 5, 0...)
+                text.append(symbol.text().length() == 1 ? symbol.text() : "?");  // 글자 붙이기 (한 칸짜리가 아니면 ?로)
+                boxes.add(symbol.boundingBox());                     // 그 글자의 네모 담기
+            }
+            text.append(' ');                                        // 단어가 끝나면 빈칸 붙이기
+            boxes.add(null);                                         // 빈칸은 네모가 없으니 null
+        }
+        return pickBoxes(text.toString(), boxes);                    // 다 모았으면 뒷자리 네모만 골라서 돌려주기
+    }
 
     // 글자에서 뒷자리를 찾아 그 네모만 고르기 (없으면 빈 목록)
     private List<VisionResponse.Box> pickBoxes(String text, List<VisionResponse.Box> boxes){
@@ -40,3 +54,5 @@ public class NumberFinder {
                 .toList();
     }
 }
+
+
