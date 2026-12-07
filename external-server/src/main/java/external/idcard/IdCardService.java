@@ -22,16 +22,19 @@ class IdCardService {
     private final IdCardParser idCardParser;                       // 글자 → 이름·생년월일
     private final IdCardStore idCardStore;                         // Redis 10분 보관
     private final SamePersonSendService samePersonSendService;     // 서버2에 같은 사람인지 묻기
+    private final PhotoFixer photoFixer;                           // 사진 세우고 줄이기
 
     // 신분증 읽기 (사진 → 읽은 값 보관 → 화면용 응답)
     IdCardReadResponse readCard(Long memberId, IdType idType, MultipartFile image) {
-        // MultipartFile : 파일 업로드 요청(multipart/form-data)으로 온 파일을 담고, 이름표(getContentType)와 내용(getBytes)을 꺼낼 수 있다.
+        // MultipartFile : 파일 업로드 요청(multipart/form-data)으로 온 파일을 담고, 이름표(getContentType)와 내용(getBytes)을 꺼낼 수 있다
+
         byte[] imageBytes = getBytes(image);                       // 1. 사진 확인하고 바이트로
-        String text = visionReader.readText(imageBytes);           // 2. 구글이 읽은 전체 글자
-        IdCardInfo info = idCardParser.read(text, idType)          // 3. 이름·생년월일 뽑기
+        byte[] photo = photoFixer.fix(imageBytes);                 // 2. 똑바로 세우고 줄인 새 jpg
+        String text = visionReader.readText(photo);                // 3. 구글이 읽은 전체 글자
+        IdCardInfo info = idCardParser.read(text, idType)          // 4. 이름·생년월일 뽑기
                 .orElseThrow(() -> new BusinessException(IdCardErrorCode.TEXT_NOT_FOUND));  // 못 찾으면 422
-        idCardStore.saveRead(memberId, info);                      // 4. 10분 보관 ("맞아요" 때 꺼냄)
-        return IdCardReadResponse.from(info);                      // 5. 이름·생년월일·발급일자만 응답
+        idCardStore.saveRead(memberId, info);                      // 5. 10분 보관 ("맞아요" 때 꺼냄)
+        return IdCardReadResponse.from(info);                      // 6. 이름·생년월일·발급일자만 응답
     }
 
     // 사진 확인 → 바이트 (비었거나 jpg·png가 아니면 400)
