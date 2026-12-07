@@ -4,6 +4,7 @@ import external.common.audit.Audit;
 import external.common.audit.AuditMember;
 import external.common.exception.BusinessException;
 import external.idcard.dto.IdCardReadResponse;
+import external.idcard.dto.VisionResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -30,8 +31,8 @@ class IdCardService {
 
         byte[] imageBytes = getBytes(image);                       // 1. 사진 확인하고 바이트로
         byte[] photo = photoFixer.fix(imageBytes);                 // 2. 똑바로 세우고 줄인 새 jpg
-        String text = visionReader.readText(photo);                // 3. 구글이 읽은 전체 글자
-        IdCardInfo info = idCardParser.read(text, idType)          // 4. 이름·생년월일 뽑기
+        VisionResponse.FullText fullText = visionReader.read(photo);   // 3. 구글이 읽은 글자와 위치
+        IdCardInfo info = idCardParser.read(fullText.text(), idType)   // 4. 이름·생년월일 뽑기 (글자만 씀)
                 .orElseThrow(() -> new BusinessException(IdCardErrorCode.TEXT_NOT_FOUND));  // 못 찾으면 422
         idCardStore.saveRead(memberId, info);                      // 5. 10분 보관 ("맞아요" 때 꺼냄)
         return IdCardReadResponse.from(info);                      // 6. 이름·생년월일·발급일자만 응답
