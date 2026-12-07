@@ -3,6 +3,10 @@ package external.market;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import external.market.service.EcosService;
+import external.market.service.KrxService;
+import external.market.service.TradeDayService;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 

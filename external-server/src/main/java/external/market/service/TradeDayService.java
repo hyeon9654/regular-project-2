@@ -1,4 +1,4 @@
-package external.market;
+package external.market.service;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -7,6 +7,8 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 
 import org.springframework.stereotype.Service;
+
+import external.market.model.repository.HolidayRepository;
 
 import lombok.RequiredArgsConstructor;
 

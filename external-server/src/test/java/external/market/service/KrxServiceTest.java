@@ -1,4 +1,4 @@
-package external.market;
+package external.market.service;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.eq;
@@ -21,7 +21,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-import external.market.dto.IndicatorDto;
+import external.market.model.dto.IndicatorDto;
 
 /*
     KRX 수집 시험 ( 실제 KRX 에 보내지 않는다 , 가짜 서버는 EcosServiceTest 설명 참고 )

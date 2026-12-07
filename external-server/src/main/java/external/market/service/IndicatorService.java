@@ -1,4 +1,4 @@
-package external.market;
+package external.market.service;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -9,7 +9,10 @@ import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import external.market.dto.IndicatorDto;
+import external.market.model.dto.IndicatorDto;
+import external.market.model.entity.RunEntity;
+import external.market.model.repository.IndicatorRepository;
+import external.market.model.repository.RunRepository;
 
 import lombok.RequiredArgsConstructor;
 

@@ -11,6 +11,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
 
+import external.market.service.EcosService;
+import external.market.service.KrxService;
+import external.market.service.TradeDayService;
+
 /*
     시황 예약 작업 시험 ( 서비스는 모두 mock )
 */

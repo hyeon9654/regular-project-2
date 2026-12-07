@@ -1,9 +1,9 @@
-package external.market.dto;
+package external.market.model.dto;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-import external.market.IndicatorEntity;
+import external.market.model.entity.IndicatorEntity;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
