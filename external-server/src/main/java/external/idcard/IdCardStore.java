@@ -70,11 +70,14 @@ public class IdCardStore {
     // 통과 표시 남기기 (10분)
     void markDone(Long memberId, String cardId) {
         redis.opsForValue().set(DONE_KEY + memberId, cardId, KEEP_TIME);
+        redis.expire(PHOTO_KEY + memberId, KEEP_TIME);                          // 사진도 지금부터 다시 10분 보관
     }
 
     // 통과 표시가 있는지 (계좌 개설이 맨 처음에 물어봄)
     public boolean isDone(Long memberId) {
-        return Boolean.TRUE.equals(redis.hasKey(DONE_KEY + memberId)); // hasKey가 null일 수도 있어서 이렇게 비교
+        String doneId = redis.opsForValue().get(DONE_KEY + memberId);               // "맞아요"로 통과한 사진 번호 (없으면 null)
+        Object photoId = redis.opsForHash().get(PHOTO_KEY + memberId, "cardId");    // 지금 보관된 사진 번호 (없으면 null)
+        return doneId != null && doneId.equals(photoId);                            // 통과한 적이 있고, 두 번호가 같으면 true
     }
 
     // 통과 표시 지우기 (계좌 개설에 성공하면, 다음 계좌는 다시 찍게)
