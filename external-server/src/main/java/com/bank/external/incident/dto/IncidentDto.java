@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 
 @Getter
 @AllArgsConstructor
-public class IncidentReadResponse {
+public class IncidentDto {
     private final String caseNo;
     private final LocalDateTime createdAt;
     private final LocalDateTime deadline;

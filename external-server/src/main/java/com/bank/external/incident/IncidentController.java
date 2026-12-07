@@ -3,10 +3,10 @@ package com.bank.external.incident;
 import com.bank.external.common.exception.BusinessException;
 import com.bank.external.common.exception.CommonErrorCode;
 import com.bank.external.common.exception.ErrorResponse;
-import com.bank.external.incident.dto.IncidentReadResponse;
+import com.bank.external.common.log.LoginPerson;
+import com.bank.external.incident.dto.IncidentDto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,31 +22,21 @@ import java.util.List;
 public class IncidentController {
     private final IncidentService incidentService;
 
+    // 로그인 고객 사건 목록 조회 
     @GetMapping
-    public List<IncidentReadResponse> readList(
-            Authentication authentication,
+    public List<IncidentDto> readList(
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
-        return incidentService.readList(getMemberId(authentication), page, size);
-    }
-
-    private Long getMemberId(Authentication authentication) {
-        if (authentication == null || !authentication.isAuthenticated()) {
-            throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
-        }
-        if (authentication.getAuthorities().stream()
-                .noneMatch(authority -> "ROLE_CUSTOMER".equals(authority.getAuthority()))) {
-            throw new BusinessException(CommonErrorCode.FORBIDDEN);
-        }
+        Long memberId;
         try {
-            long memberId = Long.parseLong(authentication.getName());
-            if (memberId <= 0) {
-                throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
-            }
-            return memberId;
+            memberId = LoginPerson.findNow().memberId();
         } catch (NumberFormatException e) {
             throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
         }
+        if (memberId == null || memberId <= 0) {
+            throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+        }
+        return incidentService.readList(memberId, page, size);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
