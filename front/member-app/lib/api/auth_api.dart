@@ -66,6 +66,12 @@ class AuthApi {
     if( isExample ){ return; }
     await client.post( "[경로 미정]", { } );
   }
+
+  // 9. 로그아웃 : 서버1 에 로그아웃 API 가 아직 없어서 앱이 기억한 토큰과 회원 정보만 지운다
+  //    토큰은 휴대폰 메모리에만 있어서 지우면 앱에서 더 쓸 수 없다 ( 서버에서도 바로 막으려면 팀이 API 를 정한다 )
+  void logout() {
+    Session.clear();
+  }
 }
 
 final AuthApi authApi = AuthApi();

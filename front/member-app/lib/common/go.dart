@@ -1,7 +1,9 @@
+import "../api/auth_api.dart";
 import "../data/session.dart";
 import "../screens/home/deal_list.dart";
 import "../screens/home/frozen_home.dart";
 import "../screens/home/home.dart";
+import "../screens/login/pin_login.dart";
 import "../screens/money/withdraw_amount.dart";
 import "../screens/status/account_status.dart";
 import "../screens/status/blocked.dart";
@@ -79,5 +81,11 @@ class Go {
   static void papers( BuildContext context ) {
     if( Session.submitted ){ to( context, const ExplainProgressScreen() ); return; }
     to( context, const AccountStatusScreen() );
+  }
+
+  // 11. 로그아웃 : 기억한 값을 지우고 , 열린 화면을 모두 닫은 뒤 첫 화면( M1 )으로 ( 뒤로 가기로 돌아올 수 없다 )
+  static void logout( BuildContext context ) {
+    authApi.logout();
+    only( context, const PinLoginScreen() );
   }
 }

@@ -13,4 +13,12 @@ class Session {
   static DateTime now() {
     return isExample ? Sample.now : DateTime.now();
   }
+
+  // 로그아웃 : 로그인한 동안 기억한 값을 지운다 ( 기기 번호는 남겨서 다음에도 간편비밀번호로 로그인한다 )
+  static void clear() {
+    accessToken = "";
+    memberName = "";
+    frozen = false;
+    submitted = false;
+  }
 }
