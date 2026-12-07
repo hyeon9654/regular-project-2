@@ -114,7 +114,23 @@ class IssueService :
                 prompt += "- " + m['text'][0:300].replace( "\n" , " " ) + "\n"
             prompt += "\n"
 
-        answer = gemini_service.ask_json( prompt )
+        # 답의 모양 정해 주기 ( OBJECT = 딕셔너리 , ARRAY = 리스트 , STRING = 글자 , INTEGER = 정수 , BOOLEAN = true / false )
+        text_list = { "type" : "ARRAY" , "items" : { "type" : "STRING" } }
+        issue_schema = {
+            "type" : "OBJECT" ,
+            "required" : [ "no" , "title" , "summary" , "sectors" , "stocks" , "market" ] ,
+            "properties" : {
+                "no"      : { "type" : "INTEGER" } ,
+                "title"   : { "type" : "STRING" } ,
+                "summary" : { "type" : "STRING" } ,
+                "sectors" : text_list ,
+                "stocks"  : text_list ,
+                "market"  : { "type" : "BOOLEAN" }
+            }
+        }
+        schema = { "type" : "OBJECT" , "required" : [ "issues" ] , "properties" : { "issues" : { "type" : "ARRAY" , "items" : issue_schema } } }
+
+        answer = gemini_service.ask_json( prompt , schema )
         # { 이슈번호 : 답 } 으로 바꿔 두기
         answer_map = { }
         for a in answer.get( "issues" , [ ] ) :

@@ -73,21 +73,31 @@ class GeminiService :
         return vector_list
 
     # 질문 ( prompt ) 을 보내고 JSON 답을 딕셔너리로 받기
-    def ask_json( self , prompt ) :
+    # schema : 답의 모양 ( 어떤 이름에 어떤 타입이 들어갈지 ) , 정해 주면 JSON 이 깨지지 않는다
+    def ask_json( self , prompt , schema ) :
         url = f"{self.base_url}/{self.model}:generateContent"
         body = {
             "contents" : [ { "parts" : [ { "text" : prompt } ] } ] ,
             # responseMimeType = JSON 으로만 답하기 , temperature = 낮을수록 매번 비슷하게 답함
-            "generationConfig" : { "responseMimeType" : "application/json" , "temperature" : 0.2 }
+            "generationConfig" : { "responseMimeType" : "application/json" , "responseSchema" : schema , "temperature" : 0.2 }
         }
-        response = httpx.post( url , headers = self.headers , json = body , timeout = 120 )
-        if response.status_code != 200 :
-            raise Exception( f"Gemini 응답 오류 {response.status_code}" )
 
-        # 답은 candidates[0] > content > parts[0] > text 안에 "문자로 된 JSON" 으로 들어 있다
-        text = response.json()['candidates'][0]['content']['parts'][0]['text']
-        # json.loads( 문자 ) : JSON 문자 ==>> 파이썬 딕셔너리
-        return json.loads( text )
+        # 그래도 JSON 모양이 깨져서 오면 다시 묻기 , 최대 3번까지
+        for attempt in range( 3 ) :
+            response = httpx.post( url , headers = self.headers , json = body , timeout = 120 )
+            if response.status_code != 200 :
+                raise Exception( f"Gemini 응답 오류 {response.status_code}" )
+
+            # 답은 candidates[0] > content > parts[0] > text 안에 "문자로 된 JSON" 으로 들어 있다
+            text = response.json()['candidates'][0]['content']['parts'][0]['text']
+            try :
+                # json.loads( 문자 ) : JSON 문자 ==>> 파이썬 딕셔너리
+                return json.loads( text )
+            except json.JSONDecodeError :
+                print( "Gemini 답의 JSON 이 깨짐 , 다시 물어봄 ..." )
+                time.sleep( 5 )
+
+        raise Exception( "Gemini 답의 JSON 이 3번 다 깨짐" )
 
 
 #----------------------------------------------------------------
