@@ -43,3 +43,14 @@ spring.ssl.bundle.pem.internal.keystore.private-key=file:/path/to/certs/server1.
 spring.ssl.bundle.pem.internal.truststore.certificate=file:/path/to/certs/ca.crt
 # 서버2(원장) 주소
 internal.url=https://localhost:8081
+
+# 서버2 등 바깥 서버를 부를 때 시간 제한 (연결 3초, 응답 5초)
+spring.http.clients.connect-timeout=3s
+spring.http.clients.read-timeout=5s
+
+# 구글 Vision (신분증 읽기)
+google.vision.api-key=여기에_키
+
+# 업로드 파일 크기 제한 (신분증 사진 1장 5MB, 요청 전체 6MB)
+spring.servlet.multipart.max-file-size=5MB
+spring.servlet.multipart.max-request-size=6MB

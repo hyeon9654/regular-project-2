@@ -58,4 +58,9 @@ public class ProfileEntity extends BaseTime {
     public boolean isNowUsing() {
         return !withdrawn;               // 탈퇴 안 했으면 아직 쓰는 중
     }
+
+    // 이 줄의 연락처가 이 번호인지 (같으면 true)
+    public boolean hasPhone(String phone) {
+        return this.phone.equals(phone);  // 저장된 번호와 비교
+    }
 }

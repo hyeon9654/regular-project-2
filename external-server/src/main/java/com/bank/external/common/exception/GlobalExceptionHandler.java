@@ -4,8 +4,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @Slf4j
@@ -41,5 +45,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)   // 요청 본문을 읽지 못했을 때 던지는 예외
     public ResponseEntity<ErrorResponse> handleNotReadable(HttpMessageNotReadableException e) {
         return ErrorResponse.of(CommonErrorCode.INVALID_INPUT);
+    }
+
+    // [B-3] 요청 칸이 빠졌거나 모양이 틀림 -> 400
+    @ExceptionHandler({                                          // 중괄호로 묶으면 예외 여러 개를 한 메서드가 받음
+            MissingServletRequestPartException.class,            // 파일 칸(@RequestPart)이 없음
+            MissingServletRequestParameterException.class,       // 글자 칸(@RequestParam)이 없음
+            MethodArgumentTypeMismatchException.class})          // 글자 → enum·숫자로 못 바꿈 (오타)
+    public ResponseEntity<ErrorResponse> handleBadRequest(Exception e) {
+        return ErrorResponse.of(CommonErrorCode.INVALID_INPUT);
+    }
+
+    // [413] 올린 파일이 너무 큼 -> 413
+    @ExceptionHandler(MaxUploadSizeExceededException.class)     // 설정한 업로드 크기(5MB/6MB)를 넘음
+    public ResponseEntity<ErrorResponse> handleTooBig(MaxUploadSizeExceededException e) {
+        return ErrorResponse.of(CommonErrorCode.FILE_TOO_BIG);
     }
 }
