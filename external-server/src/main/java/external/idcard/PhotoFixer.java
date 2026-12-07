@@ -25,12 +25,12 @@ class PhotoFixer {
         try {
             double ratio = findRatio(photo);                          // 줄일 비율 (1.0이면 그대로)
             ByteArrayOutputStream result = new ByteArrayOutputStream();   // 새 사진을 담을 메모리 (파일로 안 남김)
-            Thumbnails.of(new ByteArrayInputStream(photo))            // Thumbnailator 제공: 회전 표시대로 사진을 세워 줌
-                    .scale(ratio)                                     // 비율만큼 줄이기
-                    .imageType(BufferedImage.TYPE_INT_RGB)            // 투명 없는 색으로 (jpg는 투명을 못 담음)
-                    .outputFormat("jpg")                           // png로 와도 jpg로
-                    .outputQuality(0.85)                           // 화질 85%
-                    .toOutputStream(result);
+            Thumbnails.of(new ByteArrayInputStream(photo))   // 이 사진으로 할게요       (재료 넣기)
+                    .scale(ratio)                            // 크기는 이만큼 줄여 주세요  (주문)
+                    .imageType(BufferedImage.TYPE_INT_RGB)   // 투명한 부분 없이요        (주문)
+                    .outputFormat("jpg")                     // jpg로 주세요             (주문)
+                    .outputQuality(0.85)                     // 화질은 85%로요           (주문)
+                    .toOutputStream(result);                 // 이제 만들어서 result에 담아 주세요 (완성)
             return result.toByteArray();
         } catch (IOException | IllegalArgumentException error) {      // 깨진 사진이거나 사진이 아님
             throw new BusinessException(IdCardErrorCode.IMAGE_WRONG);
