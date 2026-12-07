@@ -1,5 +1,5 @@
 // 시황 터미널 화면이 서버1 에 부탁하는 일 모음
-// 시황 API 주소는 팀이 정하기 전이라 비워 두었다. 정해지면 [경로 미정] 자리만 바꾼다
+// T6 관리 조회 4개는 서버1 주소가 정해졌다. 나머지는 정해지면 [경로 미정] 자리만 바꾼다
 import client , { EXAMPLE } from "./client";
 import * as data from "../data/marketData";
 
@@ -10,7 +10,10 @@ const paths = {
     prediction : "[경로 미정]" ,     // T3 · T8 예측
     mid : "[경로 미정]" ,            // T4 장중시황
     review : "[경로 미정]" ,         // T5 채점 · 리뷰
-    admin : "[경로 미정]"            // T6 관리
+    runs : "/api/staff/market/runs" ,           // T6 작업 기록 ( 최근 10회 )
+    channels : "/api/staff/market/channels" ,   // T6 텔레그램 채널
+    keys : "/api/staff/market/keys" ,           // T6 키 등록 여부
+    holidays : "/api/staff/market/holidays"     // T6 앞으로 올 휴장일
 };
 
 // 1. 조회

@@ -1,12 +1,66 @@
 import { useEffect , useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { read , send } from "../../api/marketApi";
 import { EXAMPLE , EXAMPLE_TEXT } from "../../api/client";
 import JobState from "../../components/market/JobState";
 
+// 작업 이름 : 화면에 보일 이름 , 도는 서버
+// 서버1 은 DB 의 작업 이름 ( ECOS , 이슈 묶기 ... ) 을 그대로 보낸다
+// 바깥에서 값을 받아 오는 작업은 서버1 , 표에 없는 작업 ( AI 작업 ) 은 받은 이름 그대로 서버4 로 보여 준다
+const jobs = {
+    "ECOS" : { name : "ECOS 전날 값" , server : "서버1" } ,
+    "KRX" : { name : "KRX 업종 전날 값" , server : "서버1" } ,
+    "텔레그램" : { name : "텔레그램 수집" , server : "서버1" } ,
+    "이슈 묶기" : { name : "이슈 묶기와 AI 요약" , server : "서버4" }
+};
+
+// 키 이름 : 화면에 보일 이름 , 등록됐을 때 글
+const keyNames = {
+    "ECOS" : { name : "ECOS 키" , on : "등록됨 · 서버1" } ,
+    "KRX" : { name : "KRX 키 (팀 키)" , on : "등록됨 · 하루 1만 회" } ,
+    "LLM" : { name : "LLM API 키" , on : "등록됨 · 서버1" }
+};
+
+// 요일 ( Date 의 getDay( ) 가 0 일요일 ~ 6 토요일 )
+const days = [ "일" , "월" , "화" , "수" , "목" , "금" , "토" ];
+
+// 채널은 처음에 10곳까지 보여 준다
+const FIRST = 10;
+
+// 서버가 보낸 시각 "2026-12-01T12:00:08" ==>> 예정 "12.01 12:00"
+const toPlan = ( time ) => {
+    return time.substring( 5 , 7 ) + "." + time.substring( 8 , 10 ) + " " + time.substring( 11 , 16 );
+}
+
+// 서버가 보낸 시각 "2026-12-01T12:00:08" ==>> 끝난 시각 "12:00:08"
+const toEnd = ( time ) => {
+    return time.substring( 11 , 19 );
+}
+
+// 휴장일 "2026-12-25" ==>> "12.25 (금)"
+const toHoliday = ( day ) => {
+    // 연 , 월 , 일로 나눠 그 날의 Date 를 만든다 ( 월은 0 부터 세서 1 을 뺀다 )
+    const parts = day.split( "-" );
+    const date = new Date( Number( parts[0] ) , Number( parts[1] ) - 1 , Number( parts[2] ) );
+    return parts[1] + "." + parts[2] + " (" + days[ date.getDay( ) ] + ")";
+}
+
+// 자료 4개를 차례로 받아 한 묶음으로 ( 처음 열 때와 등록한 뒤에 쓴다 )
+const readAll = async ( ) => {
+    const runs = await read( "runs" );
+    const channels = await read( "channels" );
+    const keys = await read( "keys" );
+    const holidays = await read( "holidays" );
+    return { runs , channels , keys , holidays };
+}
+
 // T6 관리
 export default function Admin( ){
 
-    const [ data , setData ] = useState( null );
+    // 채널 더 보기는 주소에 담는다 ( /market/admin?all=1 )
+    const [ searchParams , setSearchParams ] = useSearchParams( );
+    const all = searchParams.get( "all" ) === "1";
+    const [ data , setData ] = useState( null );      // { runs , channels , keys , holidays }
     const [ handle , setHandle ] = useState( "" );     // 더할 채널 주소
     const [ date , setDate ] = useState( "" );         // 더할 휴장일
     const [ name , setName ] = useState( "" );         // 휴장 사유
@@ -14,7 +68,7 @@ export default function Admin( ){
 
     useEffect( ( ) => {
         const 조회 = async ( ) => {
-            const response = await read( "admin" );
+            const response = await readAll( );
             setData( response );
         };
         조회( );
@@ -27,7 +81,7 @@ export default function Admin( ){
     const onSend = async ( what , body ) => {
         await send( what , body );
         if( EXAMPLE ){ setMessage( EXAMPLE_TEXT ); return; }
-        const response = await read( "admin" );
+        const response = await readAll( );
         setData( response );
         setHandle( "" );
         setDate( "" );
@@ -35,18 +89,28 @@ export default function Admin( ){
     }
     // 채널 켜고 끄기
     const onChannel = async ( channel ) => {
-        await send( "채널 수집 바꾸기" , { name : channel.name , active : !channel.active } );
+        await send( "채널 수집 바꾸기" , { channelId : channel.channelId , active : !channel.active } );
         // 누른 채널만 바꿔서 새 배열로 저장
-        const channels = data.channels.map( ( row ) => { return row.name === channel.name ? { ...row , active : !row.active } : row; } );
+        const channels = data.channels.map( ( row ) => { return row.channelId === channel.channelId ? { ...row , active : !row.active } : row; } );
         setData( { ...data , channels } );
     }
+    // 나머지 채널 더 보기 : 주소만 바꾼다 ( 화면 안에서 더 보는 것이라 뒤로 가기 기록은 늘리지 않는다 )
+    const onMore = ( ) => {
+        setSearchParams( { all : "1" } , { replace : true } );
+    }
 
-    const rest = data.channelCount - data.channels.length;
+    // 경고 줄 : 최근 작업 중 자료 없음 건수와 가장 최근 한 건
+    const empty = data.runs.filter( ( row ) => { return row.status === "자료 없음"; } );
+    const warn = empty.length > 0 ? empty[0].job + " " + toPlan( empty[0].scheduledFor ) + " · 값이 아직 올라오지 않음" : "";
+
+    // 보여 줄 채널 ( 더 보기 전에는 앞의 10곳 )
+    const shown = all ? data.channels : data.channels.slice( 0 , FIRST );
+    const rest = data.channels.length - shown.length;
 
     return (
         <main className="market-main">
             <h1>관리</h1>
-            <div className="warn-line"><b>{data.warn.title}</b><span>{ message || data.warn.text }</span></div>
+            { empty.length > 0 || message ? <div className="warn-line">{ empty.length > 0 ? <b>자료 없음 {empty.length}건</b> : null }<span>{ message || warn }</span></div> : null }
             <div className="two a same">
                 {/* 1. 작업 기록 */}
                 <section className="card">
@@ -55,11 +119,12 @@ export default function Admin( ){
                         <thead><tr><th>작업</th><th>서버</th><th>예정</th><th>끝난 시각</th><th>결과</th><th></th></tr></thead>
                         <tbody>
                             { data.runs.map( ( row ) => {
+                                const job = jobs[ row.job ] || { name : row.job , server : "서버4" };
                                 return (
-                                    <tr key={row.id}>
-                                        <td>{row.job}</td><td>{row.server}</td><td>{row.plan}</td><td>{row.end}</td>
-                                        <td><JobState>{row.state}</JobState></td>
-                                        <td className="right">{ row.state === "자료 없음" ? <button type="button" className="small-btn" onClick={ ( ) => { onSend( "다시 실행" , { id : row.id } ); } }>다시 실행</button> : null }</td>
+                                    <tr key={row.runId}>
+                                        <td>{job.name}</td><td>{job.server}</td><td>{ toPlan( row.scheduledFor ) }</td><td>{ toEnd( row.createdAt ) }</td>
+                                        <td><JobState>{row.status}</JobState></td>
+                                        <td className="right">{ row.status === "자료 없음" ? <button type="button" className="small-btn" onClick={ ( ) => { onSend( "다시 실행" , { runId : row.runId } ); } }>다시 실행</button> : null }</td>
                                     </tr>
                                 );
                             } ) }
@@ -68,17 +133,17 @@ export default function Admin( ){
                 </section>
                 {/* 2. 텔레그램 채널 */}
                 <section className="card pad">
-                    <h2>텔레그램 공개 채널 · {data.channelCount}곳</h2>
+                    <h2>텔레그램 공개 채널 · {data.channels.length}곳</h2>
                     <div className="channels">
-                        { data.channels.map( ( row ) => {
+                        { shown.map( ( row ) => {
                             return (
-                                <button type="button" key={row.name} role="checkbox" aria-checked={row.active} className={ row.active ? "on" : "" } onClick={ ( ) => { onChannel( row ); } }>
-                                    <span className="check">{ row.active ? <i></i> : null }</span><b>{row.name}</b><small>{ row.active ? "수집" : "수집 안 함" }</small>
+                                <button type="button" key={row.channelId} role="checkbox" aria-checked={row.active} className={ row.active ? "on" : "" } onClick={ ( ) => { onChannel( row ); } }>
+                                    <span className="check">{ row.active ? <i></i> : null }</span><b>{row.handle}</b><small>{ row.active ? "수집" : "수집 안 함" }</small>
                                 </button>
                             );
                         } ) }
                     </div>
-                    { rest > 0 ? <button type="button" className="go" onClick={ ( ) => { setMessage( "예시 채널은 10곳까지입니다." ); } }>나머지 {rest}곳 더 보기</button> : null }
+                    { rest > 0 ? <button type="button" className="go" onClick={ onMore }>나머지 {rest}곳 더 보기</button> : null }
                     <form className="add-line bottom" onSubmit={ ( e ) => { e.preventDefault( ); onSend( "채널 추가" , { handle } ); } }>
                         <input className="fill" placeholder="공개 채널 주소" value={handle} onChange={ ( e ) => { setHandle( e.target.value ); } } />
                         <button type="submit">채널 추가</button>
@@ -86,19 +151,20 @@ export default function Admin( ){
                 </section>
             </div>
             <div className="two a same">
-                {/* 3. 키 등록 ( 키 값은 화면에 보여 주지 않는다 ) */}
+                {/* 3. 키 등록 ( 서버는 등록 여부만 보내고 , 키 값은 화면에 오지 않는다 ) */}
                 <section className="card pad">
                     <h2>키 등록</h2>
                     { data.keys.map( ( row ) => {
-                        return <div className="key-row" key={row.name}><span>{row.name}</span><span><small>{row.state}</small><button type="button" className="small-btn" onClick={ ( ) => { onSend( "키 교체" , { name : row.name } ); } }>교체</button></span></div>;
+                        const key = keyNames[ row.name ] || { name : row.name , on : "등록됨" };
+                        return <div className="key-row" key={row.name}><span>{key.name}</span><span><small>{ row.registered ? key.on : "등록 안 됨" }</small><button type="button" className="small-btn" onClick={ ( ) => { onSend( "키 교체" , { name : row.name } ); } }>교체</button></span></div>;
                     } ) }
                     <p className="key-note">키는 서버1에만 두고 화면에 보여 주지 않습니다. KRX 값은 직원 화면에만 쓰고 "한국거래소 통계정보"로 출처를 표시합니다.</p>
                 </section>
                 {/* 4. 휴장일 */}
                 <section className="card pad">
                     <h2>휴장일</h2>
-                    <div>{ data.holidays.map( ( row ) => { return <div className="holiday" key={row.date}><span>{row.date}</span><span>{row.name}</span></div>; } ) }</div>
-                    <form className="add-line" onSubmit={ ( e ) => { e.preventDefault( ); onSend( "휴장일 추가" , { date , name } ); } }>
+                    <div>{ data.holidays.map( ( row ) => { return <div className="holiday" key={row.tradeDate}><span>{ toHoliday( row.tradeDate ) }</span><span>{row.name}</span></div>; } ) }</div>
+                    <form className="add-line" onSubmit={ ( e ) => { e.preventDefault( ); onSend( "휴장일 추가" , { tradeDate : date , name } ); } }>
                         <input className="w110" placeholder="날짜" value={date} onChange={ ( e ) => { setDate( e.target.value ); } } />
                         <input className="fill" placeholder="사유" value={name} onChange={ ( e ) => { setName( e.target.value ); } } />
                         <button type="submit">추가</button>
