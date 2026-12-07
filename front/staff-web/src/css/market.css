@@ -2,7 +2,8 @@
 .market{ min-width: 1200px; min-height: 100vh; background: #F3F5F7; }
 
 /* ----- 머리글과 메뉴 ----- */
-.market-head{ display: flex; align-items: center; gap: 14px; padding: 12px 24px; background: #FFFFFF; }
+/* 창이 1200px 보다 좁으면 본문은 옆으로 밀어서 보고 , 머리글은 창 폭만큼만 차지해 왼쪽에 붙어 있다 ( 로그아웃이 늘 보이게 ) */
+.market-head{ position: sticky; left: 0; width: min( 100% , 100vw ); display: flex; align-items: center; gap: 14px; padding: 12px 24px; background: #FFFFFF; }
 .market-head .logo{ display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; }
 .market-head .logo img{ height: 22px; width: auto; display: block; }
 .market-head .logo span{ padding-left: 8px; border-left: 1px solid #D1D5DB; }
@@ -274,7 +275,8 @@
 .phone-nav a, .phone-nav button{ display: flex; align-items: center; justify-content: center; font-size: 13px; color: #374151; border-top: 2px solid transparent; }
 .phone-nav .on{ font-weight: 700; color: #0C6B5E; border-top-color: #0C6B5E; }
 .phone-more{ position: sticky; bottom: 64px; background: #FFFFFF; border-top: 1px solid #E5E7EB; display: flex; justify-content: flex-end; gap: 20px; padding: 0 16px; }
-.phone-more a{ min-height: 44px; display: flex; align-items: center; font-size: 13px; color: #374151; }
+.phone-more a, .phone-more button{ min-height: 44px; display: flex; align-items: center; font-size: 13px; color: #374151; }
+.phone-more .logout{ color: #0C6B5E; }
 .phone .card.box12{ padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .phone .box12 .name{ font-size: 14px; font-weight: 600; }
 .phone .box12 .range{ display: flex; align-items: center; gap: 6px; font-size: 13px; color: #4B5563; }

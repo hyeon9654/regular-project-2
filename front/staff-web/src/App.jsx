@@ -88,7 +88,7 @@ export default function App( ){
             </Route>
             {/* 시황 터미널 */}
             <Route path="/market" element={ <MarketLayout user={user} onLogout={onLogout}></MarketLayout> }>
-                <Route index element={ <Today></Today> }></Route>
+                <Route index element={ <Today onLogout={onLogout}></Today> }></Route>
                 <Route path="issues" element={ <IssueTop></IssueTop> }></Route>
                 <Route path="predict" element={ <Prediction></Prediction> }></Route>
                 <Route path="mid" element={ <MidReport user={user}></MidReport> }></Route>

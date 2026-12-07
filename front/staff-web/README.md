@@ -94,7 +94,11 @@ Node.js 22.13 이상이 필요합니다.
 - 팀장 메뉴의 보고서 조회, 동결 승인
 - 업무 화면과 시황 화면을 오가는 단추 (주소 `/market`으로 엽니다)
 
-원본과 다른 곳은 하나입니다. T4는 저장하면 저장 버튼이 눌리지 않게 바뀝니다.
+원본과 다른 곳
+
+- T4는 저장하면 저장 버튼이 눌리지 않게 바뀝니다.
+- 로그아웃: PC 화면은 원본처럼 머리글 오른쪽 위에 있습니다. T7(휴대폰 오늘)은 머리글에 자리가 없어서 아래 메뉴의 더보기 안에 더했습니다.
+- 창이 1200px보다 좁으면 본문은 옆으로 밀어서 보고, 머리글은 창 폭에 맞춰 왼쪽에 붙어 있어 로그아웃이 늘 보입니다.
 
 ## 공부한 코드에 없던 것
 
@@ -107,4 +111,5 @@ Node.js 22.13 이상이 필요합니다.
 | canvas | components/staff/SignBox.jsx | 마우스로 서명을 그린다 |
 | useSearchParams | AlertList, SubmitList, EvidenceReview, FreezeRequest, LedgerList, IssueTop, Prediction | 주소의 ? 뒤 값을 읽고(get) 바꾼다. 바꿀 때 `{ replace : true }`면 뒤로 가기 기록을 늘리지 않는다 |
 | location.state | App, Login, LedgerList | 주소에 보이지 않게 화면 사이에 값을 넘긴다. 새로고침해도 남는다 |
+| position: sticky, min( ) | css/staff.css, css/market.css | 옆으로 밀어도 머리글이 창 왼쪽에 붙어 있게 한다. `min( 100% , 100vw )`는 본문 폭과 창 폭 중 작은 값 |
 | find, padStart | api, utils | 조건에 맞는 첫 값을 찾는다, 앞에 0을 채운다 |

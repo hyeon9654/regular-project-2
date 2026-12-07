@@ -12,8 +12,8 @@ const getColor = ( direction ) => {
     return "";
 }
 
-// T1 오늘 ( 휴대폰이면 T7 )
-export default function Today( ){
+// T1 오늘 ( 휴대폰이면 T7 , 휴대폰 화면은 머리글이 없어서 로그아웃을 넘겨 준다 )
+export default function Today( props ){
 
     const mobile = useMobile( );
     const [ data , setData ] = useState( null );
@@ -27,7 +27,7 @@ export default function Today( ){
     } , [ ] );
 
     if( data === null ){ return null; }
-    if( mobile ){ return <TodayMobile data={data}></TodayMobile>; }
+    if( mobile ){ return <TodayMobile data={data} onLogout={props.onLogout}></TodayMobile>; }
 
     const mine = data.mine;
 
