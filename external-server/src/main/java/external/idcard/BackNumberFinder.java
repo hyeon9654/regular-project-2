@@ -9,7 +9,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Component
-public class NumberFinder {
+public class BackNumberFinder {
 
     // 주민번호 모양: 숫자 6개 - 숫자 7개 (뒤 7개만 괄호로 묶음, 면허번호는 뺌)
     private static final Pattern NUMBER = Pattern.compile(
@@ -53,6 +53,9 @@ public class NumberFinder {
                 .flatMap(paragraph -> paragraph.words().stream())   // 문단 안의 단어들 꺼내기
                 .toList();
     }
+    // 구글 응답에서 꺼낸 FullText를 둘로 나눠 씀
+    // - fullText.text()  : 글자만      → 이름·생년월일 찾기 (IdCardParser)
+    // - fullText.pages() : 글자 + 위치 → 뒷자리 위치 찾기 (NumberFinder)
 }
 
 
