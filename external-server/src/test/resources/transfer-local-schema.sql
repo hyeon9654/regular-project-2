@@ -1,4 +1,4 @@
--- 새 격리 DB1 전용. transfer의 9개 컬럼과 테스트용 요청 소유자·승인 참조.
+-- 새 격리 DB1 전용. 팀 transfer의 확정 시각 제약을 재현한다.
 -- 계좌 사본과 transfer_intent는 이 픽스처가 제공한다. 실제 DB1에 있다고 가정하지 않는다.
 CREATE TABLE account(account_id bigint PRIMARY KEY, member_id bigint NOT NULL);
 INSERT INTO account VALUES (1,7),(2,8),(3,9);
@@ -8,7 +8,13 @@ CREATE TABLE transfer(
     account_id bigint NOT NULL REFERENCES account,
     request_type varchar(10) NOT NULL CHECK (request_type IN ('입금','출금','이체')),
     amount numeric(18,0) NOT NULL CHECK (amount > 0),
-    to_account_no varchar(30), status varchar(10) NOT NULL, result_tx_no varchar(30), created_at timestamp NOT NULL
+    to_account_no varchar(30),
+    status varchar(10) NOT NULL CHECK (status IN ('완료','거절','처리중')),
+    result_tx_no varchar(30), created_at timestamp NOT NULL, processed_at timestamp,
+    CHECK ((status IN ('완료','거절')) = (processed_at IS NOT NULL)),
+    CHECK (processed_at IS NULL OR processed_at >= created_at),
+    CHECK ((request_type = '이체') = (to_account_no IS NOT NULL)),
+    CHECK ((status = '완료') = (result_tx_no IS NOT NULL))
 );
 CREATE TABLE transfer_intent(
     request_no varchar(30) PRIMARY KEY REFERENCES transfer(request_no),
@@ -25,5 +31,5 @@ GRANT SELECT ON account, transfer, transfer_intent TO fink_transfer_app;
 GRANT INSERT ON transfer, transfer_intent, request_log TO fink_transfer_app;
 GRANT SELECT (log_id) ON request_log TO fink_transfer_app;
 GRANT UPDATE (attempts, rejection) ON transfer_intent TO fink_transfer_app;
-GRANT UPDATE (status, result_tx_no) ON transfer TO fink_transfer_app;
+GRANT UPDATE (status, result_tx_no, processed_at) ON transfer TO fink_transfer_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO fink_transfer_app;

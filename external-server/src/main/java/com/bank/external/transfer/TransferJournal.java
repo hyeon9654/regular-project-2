@@ -37,7 +37,7 @@ public class TransferJournal {
         if (row == null) {
             throw new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
         }
-        // 승인 참조도 원 요청의 일부다. 기존 9개 컬럼을 보존하는 별도 로컬 계약이다.
+        // 승인 참조도 원 요청의 일부다. transfer와 별도로 승인 참조를 보관하는 로컬 계약이다.
         Long sameIntent = jdbc.queryForObject("""
                 SELECT count(*) FROM transfer_intent WHERE request_no = ? AND member_id = ?
                     AND deposit_reference IS NOT DISTINCT FROM CAST(? AS varchar)
@@ -73,26 +73,33 @@ public class TransferJournal {
         if (confirmed == 0) {
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
+        // DB1에서 거절을 확정하는 시각을 상태와 같은 SQL로 기록한다.
         int updated = jdbc.update("""
-                UPDATE transfer SET status = '거절' WHERE request_no = ? AND status = '처리중' AND result_tx_no IS NULL
+                UPDATE transfer SET status = '거절',
+                    processed_at = GREATEST(statement_timestamp()::timestamp, created_at)
+                WHERE request_no = ? AND status = '처리중' AND result_tx_no IS NULL
                 """, requestNo);
         if (updated != 1) throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
     }
 
     @Transactional
     public TransferCreateResponse complete(Long member, String requestNo, String txNo) {
+        // DB1 결과 확정 시각이다. 재시도는 처리중 행만 갱신하므로 최초 확정 시각을 보존한다.
         jdbc.update("""
-                UPDATE transfer SET status = '완료', result_tx_no = ?
+                UPDATE transfer SET status = '완료', result_tx_no = ?,
+                    processed_at = GREATEST(statement_timestamp()::timestamp, created_at)
                 WHERE request_no = ? AND status = '처리중' AND result_tx_no IS NULL
                 """, txNo, requestNo);
         // 네이티브 UPDATE 직후의 결과는 DB에서 읽는다. JPA 캐시에 남은 '처리중' 값을 반환하지 않는다.
-        List<LocalDateTime> created = jdbc.queryForList("""
-                SELECT t.created_at FROM transfer t JOIN account a ON a.account_id = t.account_id
+        List<TransferCreateResponse> results = jdbc.query("""
+                SELECT t.created_at, t.processed_at FROM transfer t JOIN account a ON a.account_id = t.account_id
                 WHERE t.request_no = ? AND a.member_id = ? AND t.status = '완료' AND t.result_tx_no = ?
-                """, LocalDateTime.class, requestNo, member, txNo);
-        if (created.size() != 1) {
+                """, (row, index) -> new TransferCreateResponse(requestNo, txNo,
+                row.getObject("created_at", LocalDateTime.class), row.getObject("processed_at", LocalDateTime.class)),
+                requestNo, member, txNo);
+        if (results.size() != 1) {
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
-        return new TransferCreateResponse(requestNo, txNo, created.get(0));
+        return results.get(0);
     }
 }
