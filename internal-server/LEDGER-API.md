@@ -25,7 +25,7 @@
 | 서버 | 설정 | 동작 |
 | --- | --- | --- |
 | 서버1 | `fink.ledger.client.enabled=true` | 서버2 내부 API를 호출하는 `LedgerClient`를 등록한다. 잔액·내역의 회원–계좌 관계는 서버2가 DB2에서 검증한다. |
-| 서버1 | 추가로 `fink.ledger.client.journal-enabled=true` | 요청 저장 계약을 사용할 환경에서만 켠다. `TransferJournal`과 `TransferExecution` 등록 전 DB1 계좌 사본의 두 컬럼과 상태 갱신에 필요한 네 컬럼의 권한을 확인한다. |
+| 서버1 | 추가로 `fink.ledger.client.journal-enabled=true` | 요청 저장 계약을 사용할 환경에서만 켠다. `TransferJournal`과 `TransferExecution` 등록 전 DB1 계좌 사본의 두 컬럼과 거래 완료·거절에 필요한 `transfer(status, result_tx_no, processed_at)`와 `transfer_intent(attempts, rejection)`의 UPDATE 권한을 확인한다. |
 | 서버1 | `fink.ledger.client.base-url`, `fink.ledger.client.service-secret` | 서버2 기본 주소와 별도 서비스 인증 정보를 외부에서 받는다. 원격 주소는 HTTPS를 사용하며 평문 HTTP는 `127.0.0.1`에 한해 허용한다. 서비스 인증 방식은 기존 로컬 HTTP Basic 계약이므로 실제 배포 전 팀 합의가 필요하다. |
 | 서버2 | `fink.ledger.store.enabled=true` | 기존 JDBC 요청 저장소를 등록한다. DB2에 승인된 `ledger_request_link`와 전용 계정 권한이 필요하다. |
 
@@ -33,7 +33,7 @@ DB1의 `transfer`는 회원 번호 없이 `account_id`를 저장한다. 현재 D
 
 서버1→서버2 호출에는 일반 고객 JWT를 전달하지 않는다. 서버2 인증 담당자가 `/internal/ledger/**`에서 서비스 신원과 회원 컨텍스트를 검증하고 그 결과를 `LedgerCallerVerifier`로 제공해야 한다. `X-Fink-Member` 헤더는 인증된 서버1이 전달한 경우에만 신뢰한다. 기존 보안 필터나 `LedgerDepositVerifier`는 자동으로 등록되지 않는다. 입금 승인 어댑터는 승인 원본에서 참조번호, 회원, 계좌, 금액, 유효·소비 상태를 확인해야 한다.
 
-`ledger_request_link`는 요청번호, 입금 승인 참조, 원장 거래번호의 유일성과 이체 양쪽 번호의 연결을 보장한다. 원장 INSERT와 같은 트랜잭션으로 처리하며 `ledger`에는 `UPDATE`·`DELETE` 권한이 필요 없다. DB1의 `transfer_intent`는 원 회원, 승인 참조, 전송 횟수와 확정 거절을 보관한다. 현재 구현에서 상태 변경은 `transfer(status, result_tx_no)`와 `transfer_intent(attempts, rejection)`에 한정한다. 대체 스키마가 같은 정보를 제공한다면 해당 매핑과 권한부터 팀과 합의한다.
+`ledger_request_link`는 요청번호, 입금 승인 참조, 원장 거래번호의 유일성과 이체 양쪽 번호의 연결을 보장한다. 원장 INSERT와 같은 트랜잭션으로 처리하며 `ledger`에는 `UPDATE`·`DELETE` 권한이 필요 없다. DB1의 `transfer_intent`는 원 회원, 승인 참조, 전송 횟수와 확정 거절을 보관한다. 현재 구현에서 상태 변경은 `transfer(status, result_tx_no, processed_at)`와 `transfer_intent(attempts, rejection)`에 한정한다. 대체 스키마가 같은 정보를 제공한다면 해당 매핑과 권한부터 팀과 합의한다.
 
 ## Windows 로컬 실행
 
@@ -75,7 +75,7 @@ py -3.12 -u internal-server/src/test/ledger-local/run.py --postman
 {"requestNo":"PM-T-1","accountId":1,"requestType":"이체","amount":200,"toAccountNo":"110-2000"}
 ```
 
-각 POST는 200 응답의 `requestNo`, `status`, `resultTxNo`, `createdAt`을 확인한다. 첫 입금 예제의 승인 원본은 한 번만 사용할 수 있다. **재시도할 때는 원 요청번호와 본문을 그대로 사용한다.** 승인 참조·계좌·금액을 바꿔 같은 번호를 쓰면 거절된다.
+각 POST는 200 응답의 `requestNo`, `status`, `resultTxNo`, `createdAt`, `processedAt`을 확인한다. 첫 입금 예제의 승인 원본은 한 번만 사용할 수 있다. **재시도할 때는 원 요청번호와 본문을 그대로 사용한다.** 승인 참조·계좌·금액을 바꿔 같은 번호를 쓰면 거절된다.
 
 | 조회 목적 | GET 경로 | 확인할 값 |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ py -3.12 -u internal-server/src/test/ledger-local/run.py --postman
 
 DB2 원장에 거래가 커밋된 뒤 DB1 완료 UPDATE 또는 커밋에서 DB 오류가 발생하면 `503 RESULT_UNCONFIRMED`를 반환한다. 같은 요청번호와 내용으로 재전송하면 서버2가 기존 거래번호를 반환하고 서버1이 DB1 완료 기록을 다시 시도한다. 로컬 실행기의 API-08-FIX 검사는 UPDATE 실패와 커밋 실패를 각각 주입해 이 복구 과정과 출금 1건을 확인한다.
 
-DB1의 `transfer`에는 9개 컬럼을 유지하고 테스트 후보 테이블 `transfer_intent`에 원 회원, 승인 참조, 전송 횟수와 확인된 거절 사유를 보관한다. `처리중`은 서버1에 접수 기록이 있다는 의미다. 첫 단독 전송에서 서버2가 알려준 잔액 부족·동결·입금 미승인 등은 `거절`로 기록하며, 같은 요청에는 같은 오류를 반환한다. DB 충돌·통신 장애·알 수 없는 응답은 `503 RESULT_UNCONFIRMED`로 반환한다. 동시 전송이나 앞선 응답 유실 때문에 하나의 거절로 최종 상태를 증명할 수 없으면 `처리중`으로 남긴다. 요청 하나의 **최종 거절까지 DB2에서 영속화하는 운영 계약**이나 미결 건 대사 절차는 팀과 정해야 한다. 자동 무한 재시도는 하지 않는다.
+DB1의 `transfer.processed_at`은 DB1이 완료 또는 거절을 확정한 시각이다. 처리중에는 NULL이고, 재전송이 이미 확정된 시각을 변경하지 않는다. DB2의 `occurredAt`은 원장 행의 발생 시각이다. 이전 로컬 스키마를 사용하는 경우 최신 DB1 컬럼과 권한을 먼저 준비해야 한다. 테스트 후보 테이블 `transfer_intent`에 원 회원, 승인 참조, 전송 횟수와 확인된 거절 사유를 보관한다. `처리중`은 서버1에 접수 기록이 있다는 의미다. 첫 단독 전송에서 서버2가 알려준 잔액 부족·동결·입금 미승인 등은 `거절`로 기록하며, 같은 요청에는 같은 오류를 반환한다. DB 충돌·통신 장애·알 수 없는 응답은 `503 RESULT_UNCONFIRMED`로 반환한다. 동시 전송이나 앞선 응답 유실 때문에 하나의 거절로 최종 상태를 증명할 수 없으면 `처리중`으로 남긴다. 요청 하나의 **최종 거절까지 DB2에서 영속화하는 운영 계약**이나 미결 건 대사 절차는 팀과 정해야 한다. 자동 무한 재시도는 하지 않는다.
 
 서버2의 내부 API는 `POST /internal/ledger/transfers`, `GET /internal/ledger/accounts/{id}/balance`, `GET /internal/ledger/accounts/{id}/entries`, `GET /internal/ledger/accounts/{id}/requests/{requestNo}`다. 마지막 GET은 원 요청의 송신 거래번호 및 이체의 `recipientTxNo`를 반환한다. 서버1의 일반 단건 GET은 DB1에 반영된 상태를 조회한다.
 

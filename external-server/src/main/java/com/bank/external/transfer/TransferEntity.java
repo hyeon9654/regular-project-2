@@ -79,6 +79,10 @@ public class TransferEntity {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
+    // 처리중에는 null이며, DB1이 완료 또는 거절을 기록하는 시점에 채운다.
+    @Column(name = "processed_at")
+    private LocalDateTime processedAt;
+
     // DB에 저장할 수 있는 요청 객체만 만든다. 실제 원장 거래나 DB INSERT는 실행하지 않는다.
     public TransferEntity(String requestNo, Long accountId, String requestType, BigDecimal amount) {
         this(requestNo, accountId, requestType, amount, null);
@@ -95,7 +99,7 @@ public class TransferEntity {
         this.toAccountNo = toAccountNo;
         this.status = PROCESSING;
         this.createdAt = LocalDateTime.now();
-        // 원장 결과 번호는 처리 전까지 비워 둔다.
+        // 원장 결과 번호와 DB1 확정 시각은 처리 전까지 비워 둔다.
     }
 
     // 생성자와 Service가 같은 규칙을 쓴다. Service에서는 객체를 생성하기 전에 입력만 검사한다.

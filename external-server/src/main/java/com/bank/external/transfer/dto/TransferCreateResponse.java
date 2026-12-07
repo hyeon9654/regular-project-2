@@ -12,11 +12,15 @@ public class TransferCreateResponse {
     private final String status;
     private final String resultTxNo;
     private final LocalDateTime createdAt;
+    // DB1에서 거래 결과를 확정한 시각이다.
+    private final LocalDateTime processedAt;
 
-    public TransferCreateResponse(String requestNo, String resultTxNo, LocalDateTime createdAt) {
+    public TransferCreateResponse(String requestNo, String resultTxNo, LocalDateTime createdAt,
+                                  LocalDateTime processedAt) {
         this.requestNo = requestNo;
         this.resultTxNo = resultTxNo;
         this.createdAt = createdAt;
+        this.processedAt = processedAt;
         this.status = "완료";
     }
 
@@ -26,5 +30,6 @@ public class TransferCreateResponse {
         this.resultTxNo = entity.getResultTxNo();
         this.status = entity.getStatus();
         this.createdAt = entity.getCreatedAt();
+        this.processedAt = entity.getProcessedAt();
     }
 }

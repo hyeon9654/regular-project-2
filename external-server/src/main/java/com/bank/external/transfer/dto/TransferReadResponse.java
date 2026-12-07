@@ -21,6 +21,8 @@ public class TransferReadResponse {
     // DB1에 저장된 값만 반환한다. 실시간 원장 조회 결과나 잔액을 뜻하지 않는다.
     private final String resultTxNo;
     private final LocalDateTime createdAt;
+    // 처리중에는 null이다. DB2 원장 거래의 occurredAt과 별개의 시각이다.
+    private final LocalDateTime processedAt;
 
     // 조회한 행에서 API에 공개할 필드만 복사한다. resultTxNo가 비어 있으면 그대로 전달한다.
     public TransferReadResponse(TransferEntity entity) {
@@ -37,5 +39,6 @@ public class TransferReadResponse {
         this.status = entity.getStatus();
         this.resultTxNo = entity.getResultTxNo();
         this.createdAt = entity.getCreatedAt();
+        this.processedAt = entity.getProcessedAt();
     }
 }

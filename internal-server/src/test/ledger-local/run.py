@@ -263,19 +263,29 @@ def exercise(edge, core, key, credential, sql, proxy):
     expect(http(core, "GET", internal + "balance", headers={"X-Fink-Member":"7"})[0], 401, "unsigned service")
     expect(http(core, "GET", internal + "balance", headers=customer)[0], 401, "customer token on core")
     expect(http(edge, "GET", path + "?accountId=1")[0], 401, "customer login required")
-    expect(post("RQ-D", "입금", 300, depositReference="APPROVAL-LOCAL")[0], 200, "approved deposit")
+    deposit_status, deposit = post("RQ-D", "입금", 300, depositReference="APPROVAL-LOCAL")
+    expect(deposit_status, 200, "approved deposit")
+    expect(bool(deposit["processedAt"]), True, "completed POST returns DB1 processedAt")
+    expect(deposit["processedAt"] >= deposit["createdAt"], True, "completion follows receipt")
     expect(post("RQ-D", "입금", 300, depositReference="OTHER")[0], 409, "changed approval")
     expect(post("RQ-NO", "입금", 300, depositReference="UNAPPROVED")[0], 403, "unapproved deposit")
     expect(post("RQ-W", "출금", 100)[0], 200, "withdrawal")
     expect(post("RQ-LOST", "이체", 200, toAccountNo="110-2000")[0], 503, "lost response")
     expect(proxy.dropped, True, "loss occurred after successful core commit")
     lookup = path + "/RQ-LOST"
-    expect(http(edge, "GET", lookup, headers=customer)[1]["status"], "처리중", "unknown outcome")
+    pending = http(edge, "GET", lookup, headers=customer)[1]
+    expect(pending["status"], "처리중", "unknown outcome")
+    expect(pending["processedAt"], None, "pending GET has no processedAt")
     saved = http(core, "GET", internal + "requests/RQ-LOST", headers=service)[1]
     status, retry = post("RQ-LOST", "이체", 200, toAccountNo="110-2000")
     expect((status, retry["resultTxNo"]), (200, saved["txNo"]), "reconcile same transaction")
     expect(post("RQ-LOST", "이체", 201, toAccountNo="110-2000")[0], 409, "changed amount")
-    expect(http(edge, "GET", lookup, headers=customer)[1]["resultTxNo"], saved["txNo"], "DB1 receipt result")
+    completed = http(edge, "GET", lookup, headers=customer)[1]
+    expect(completed["resultTxNo"], saved["txNo"], "DB1 receipt result")
+    expect(completed["processedAt"], retry["processedAt"], "GET and POST return the saved completion time")
+    expect(completed["createdAt"], pending["createdAt"], "recovery preserves receipt time")
+    expect(sql(EXTERNAL, "SELECT processed_at >= created_at FROM transfer WHERE request_no='RQ-LOST'"),
+           "t", "DB1 completion time satisfies team CHECK")
     expect(http(edge, "GET", lookup, headers={"Authorization":"Bearer " + jwt(key, 8)})[0], 404, "foreign request")
     expect(http(core, "GET", internal + "balance", headers=service)[1]["balanceAfter"], 1000, "source balance")
     expect(len(http(core, "GET", internal + "entries", headers=service)[1]), 4, "source history")
@@ -285,7 +295,11 @@ def exercise(edge, core, key, credential, sql, proxy):
     expect(sql(INTERNAL, "SELECT count(*) FROM ledger_request_link"), "3", "only committed requests linked")
     expect(post("RQ-POOR", "출금", 99999)[0], 409, "insufficient funds")
     expect(http(edge, "GET", path + "/RQ-POOR", headers=customer)[1]["status"], "거절", "confirmed rejection")
+    rejected = http(edge, "GET", path + "/RQ-POOR", headers=customer)[1]
+    expect(bool(rejected["processedAt"]), True, "rejected GET returns processedAt")
     expect(post("RQ-POOR", "출금", 99999)[0], 409, "replay confirmed rejection")
+    expect(http(edge, "GET", path + "/RQ-POOR", headers=customer)[1], rejected,
+           "replayed rejection preserves both timestamps")
     expect(http(edge, "GET", path + "/accounts/1/balance", headers=customer)[1]["balanceAfter"], 1000, "customer balance")
     page = http(edge, "GET", path + "/accounts/1/entries?size=2", headers=customer)[1]
     expect([r["amount"] for r in page], [-200, -100], "customer signed history")
@@ -298,7 +312,9 @@ def exercise(edge, core, key, credential, sql, proxy):
     expect(post("RQ-MISSING", "이체", 1, toAccountNo="110-9999")[0], 404, "no such account")
     expect(sql(INTERNAL, "SELECT count(*) FROM ledger"), "6", "refusals append no entries")
     expect(http(edge, "GET", path + "/RQ-NO", headers=customer)[1]["status"], "거절", "unapproved deposit status")
-    expect(post("RQ-D", "입금", 300, depositReference="APPROVAL-LOCAL")[0], 200, "replay completed deposit")
+    replay_status, replay = post("RQ-D", "입금", 300, depositReference="APPROVAL-LOCAL")
+    expect(replay_status, 200, "replay completed deposit")
+    expect(replay, deposit, "replayed success preserves both timestamps and the original result")
     # Both edge requests can reserve the same number. Any retry must converge on the original debit.
     def simultaneous():
         return post("RQ-PARALLEL", "출금", 10)[0]
@@ -367,17 +383,18 @@ def exercise_completion_failure(edge, key, sql):
             expect(posted[1:], [str(amount), str(before - amount)], f"{stage} committed withdrawal")
             expect(counts(), expected_counts, f"{stage} one ledger entry and one link")
             expect(sql(EXTERNAL, f"""
-                SELECT t.status, t.result_tx_no IS NULL, i.rejection IS NULL
+                SELECT t.status, t.result_tx_no IS NULL, i.rejection IS NULL, t.processed_at IS NULL
                 FROM transfer t JOIN transfer_intent i USING (request_no) WHERE request_no = '{number}'
-                """), "처리중|t|t", f"{stage} DB1 remains pending")
+                """), "처리중|t|t|t", f"{stage} DB1 remains pending with no processed_at")
         finally:
             sql(EXTERNAL, "DROP TRIGGER test_fail_completion ON transfer")
 
         status, retry = http(edge, "POST", path, request, customer)
         expect((status, retry.get("status"), retry.get("resultTxNo")), (200, "완료", tx_no),
                f"{stage} retry returns original transaction")
-        expect(sql(EXTERNAL, f"SELECT status, result_tx_no FROM transfer WHERE request_no = '{number}'"),
-               f"완료|{tx_no}", f"{stage} DB1 completion")
+        expect(sql(EXTERNAL, f"""
+            SELECT status, result_tx_no, processed_at >= created_at FROM transfer WHERE request_no = '{number}'
+            """), f"완료|{tx_no}|t", f"{stage} DB1 completion with a valid processed_at")
         expect(counts(), expected_counts, f"{stage} retry adds no ledger entry or link")
         expect(latest_balance(), before - amount, f"{stage} deducted only once")
     sql(EXTERNAL, "DROP FUNCTION test_fail_completion()")
