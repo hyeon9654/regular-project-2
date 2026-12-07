@@ -1,4 +1,4 @@
-package external.market;
+package external.market.service;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -7,6 +7,8 @@ import java.time.LocalDate;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import external.market.model.repository.HolidayRepository;
 
 /*
     거래일 계산 시험 ( DB 대신 mock 휴장일 저장소 )

@@ -1,4 +1,4 @@
-package external.market;
+package external.market.service;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -16,7 +16,11 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import external.market.dto.IndicatorDto;
+import external.market.model.dto.IndicatorDto;
+import external.market.model.entity.IndicatorEntity;
+import external.market.model.entity.RunEntity;
+import external.market.model.repository.IndicatorRepository;
+import external.market.model.repository.RunRepository;
 
 /*
     시장 값 저장 시험 ( DB 대신 mock 저장소 )

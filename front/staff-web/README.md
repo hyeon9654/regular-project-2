@@ -51,7 +51,7 @@ Node.js 22.13 이상이 필요합니다.
 | T3 예측 작성, T8 휴대폰 | /market/predict, /market/predict?add=이슈번호 | Prediction.jsx, PredictionDesk.jsx, PredictionMobile.jsx |
 | T4 장중시황 작성 · AI 비교 | /market/mid | MidReport.jsx |
 | T5 채점 · 리뷰 | /market/review | Review.jsx |
-| T6 관리 | /market/admin | Admin.jsx |
+| T6 관리 | /market/admin, /market/admin?all=1 | Admin.jsx |
 
 ## 주소에 담는 것
 
@@ -89,6 +89,8 @@ Node.js 22.13 이상이 필요합니다.
 
 팀이 정해야 하는 것: 로그인과 인증번호, 로그아웃, 화면별 조회, 상신 · 결재 · 동결 요청 · PC 등록, 시황 조회와 저장.
 
+정한 것: T6 관리 조회 4개 (`/api/staff/market/runs`, `/channels`, `/keys`, `/holidays`). 서버는 DB 값을 그대로 보내고, 화면에 보일 이름과 날짜 모양은 `Admin.jsx`가 바꿉니다.
+
 ## 원본에 화면이 없어 글자만 둔 곳
 
 - 팀장 메뉴의 보고서 조회, 동결 승인
@@ -97,6 +99,7 @@ Node.js 22.13 이상이 필요합니다.
 원본과 다른 곳
 
 - T4는 저장하면 저장 버튼이 눌리지 않게 바뀝니다.
+- T6 경고 줄은 "값이 아직 올라오지 않음"까지만 씁니다. 원본의 "30분 뒤 다시 확인"은 서버에 아직 없는 동작이라 뺐습니다. 자료 없음이 없으면 경고 줄이 나오지 않습니다.
 - 로그아웃: PC 화면은 원본처럼 머리글 오른쪽 위에 있습니다. T7(휴대폰 오늘)은 머리글에 자리가 없어서 아래 메뉴의 더보기 안에 더했습니다.
 - 창이 1200px보다 좁으면 본문은 옆으로 밀어서 보고, 머리글은 창 폭에 맞춰 왼쪽에 붙어 있어 로그아웃이 늘 보입니다.
 

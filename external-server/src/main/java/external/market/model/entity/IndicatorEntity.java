@@ -1,4 +1,4 @@
-package external.market;
+package external.market.model.entity;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
