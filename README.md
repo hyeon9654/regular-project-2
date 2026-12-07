@@ -298,11 +298,11 @@ flowchart LR
 4. 이슈마다 아래 점수를 매깁니다. 많이 본 글일수록, 최근 글일수록, 여러 채널에 걸친 이슈일수록 높습니다.
 
 $$
-\text{reach}_p = 1 + \frac{\log_{10}(1+\text{views}_p)}{2} + \log_{10}(1+\text{forwards}_p), \qquad \text{recency}_p = 0.5^{\,h_p/12}
+\text{reach}_p = 1 + \frac{\log_{10}(1+\text{views}_p)}{2} + \log_{10}(1+\text{forwards}_p), \qquad \text{recency}_p = 0.5^{ h_p/12}
 $$
 
 $$
-\text{score}(I) = \Bigl(\sum_{p \in I} \text{reach}_p \cdot \text{recency}_p\Bigr) \times \bigl(1 + 0.5\,(c_I - 1)\bigr)
+\text{score}(I) = \Bigl(\sum_{p \in I} \text{reach}_p \cdot \text{recency}_p\Bigr) \times \bigl(1 + 0.5 (c_I - 1)\bigr)
 $$
 
 $h_p$는 글이 올라온 뒤 지난 시간, $c_I$는 이슈에 들어간 채널 수입니다. 글의 무게는 12시간마다 절반이 됩니다.
@@ -362,10 +362,10 @@ pie showData
 | 빠진 항목 | 값이 없는 항목은 빼고 나머지로 100점 만점을 다시 맞춤 (소수 첫째 자리 반올림) |
 
 $$
-P_{\text{range}} = P_{\max} \times \frac{6 - \min(\max(w,\,1),\,6)}{6 - 1} \qquad (w = \text{범위 폭, \%p})
+P_{\text{range}} = P_{\max} \times \frac{6 - \min(\max(w, 1), 6)}{6 - 1}
 $$
 
-폭이 1%p 이하면 만점, 6%p 이상이면 0점입니다. 두 기준은 써 보면서 조정할 임시 값입니다.
+$w$는 범위 폭(%p)입니다. 폭이 1%p 이하면 만점, 6%p 이상이면 0점입니다. 두 기준은 써 보면서 조정할 임시 값입니다.
 
 - **입력 규칙**: 범위는 ±30% 안, 상승을 고르면 위쪽 끝이 +0.20 이상, 하락을 고르면 아래쪽 끝이 −0.20 이하, 보합은 0을 포함해야 합니다. 강세와 약세 업종을 하나 이상씩, 근거 이슈는 1 ~ 5개(1번이 핵심 근거), 확신도 1 ~ 5, 시나리오 3개를 냅니다.
 - **복기**: 근거 이슈마다 AI가 실제로 일어났는지(일어남, 안 일어남, 알 수 없음)와 결과에 얼마나 영향을 줬는지(주원인, 일부, 무관)를 평가합니다. 100점과는 따로 봅니다. 직원은 놓친 요인을 12가지 중에서 고르고 한 줄 메모를 남깁니다.
