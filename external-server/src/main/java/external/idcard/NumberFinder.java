@@ -4,10 +4,31 @@ import external.idcard.dto.VisionResponse;
 import org.springframework.security.core.parameters.P;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Component
 public class NumberFinder {
+
+    // 주민번호 모양: 숫자 6개 - 숫자 7개 (뒤 7개만 괄호로 묶음, 면허번호는 뺌)
+    private static final Pattern NUMBER = Pattern.compile(
+            "(?<!\\d)(?<!-)(?<!- )\\d{6} ?- ?([0-9*](?: ?[0-9*]){6})(?!\\d)");
+
+    // 글자에서 뒷자리를 찾아 그 네모만 고르기 (없으면 빈 목록)
+    private List<VisionResponse.Box> pickBoxes(String text, List<VisionResponse.Box> boxes){
+        ArrayList<VisionResponse.Box> result = new ArrayList<>();
+        Matcher match = NUMBER.matcher(text);   // 정규식 모양에 맞는것 찾기
+        while (match.find()) {                                           // 주민번호를 찾을 때마다
+            for (int i = match.start(1); i < match.end(1); i++) {        // 뒷자리 첫 번호부터 끝 번호까지 (1 = 첫 번째 괄호)
+                if (boxes.get(i) != null) {                              // 빈칸은 네모가 없으니 건너뜀
+                    result.add(boxes.get(i));                            // 같은 번호의 네모 담기
+                }
+            }
+        }
+        return result;
+    }
 
     // 구글 답에서 단어만 전부 꺼내기
     // 예: [홍길동, 950101, -, 1234567]
