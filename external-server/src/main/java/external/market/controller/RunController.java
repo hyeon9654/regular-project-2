@@ -3,6 +3,8 @@ package external.market.controller;
 import java.util.List;
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -27,6 +29,12 @@ public class RunController {
     @GetMapping ("")
     public List<RunDto> findRecent(){
         return runService.findRecent();
+    }
+
+//  POST /api/staff/market/runs : 다시 실행 ( 보내는 값 { runId } , 새 회차가 한 줄 생긴다 )
+    @PostMapping ("")
+    public boolean retry( @RequestBody RunDto runDto ){
+        return runService.retry( runDto.getRunId() );
     }
 
 }
