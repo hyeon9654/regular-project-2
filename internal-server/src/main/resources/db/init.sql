@@ -24,6 +24,14 @@
 -- spring.jpa.hibernate.ddl-auto=none
 
 -- 수정 2026.12.04.
+--
+-- ** 2026.12.06 변경 내용 **
+-- 1) init2.sql과 동일한 사건 시간표로 홀딩, 거래 재개, 동결 시점의 거절을 생성합니다.
+-- 2) 이체 양쪽 분개를 함께 조정하고 거래 후 잔액을 다시 계산합니다.
+-- 3) 거절로 전환된 완료 요청 5,630건의 분개 8,697행을 제외합니다(예상 원장 447,668 → 438,971행).
+--    남는 분개의 entry_id와 tx_no를 유지합니다. 예상 720행은 tx_no의 날짜와 거래일이 달라집니다.
+-- 4) 기존 restriction 10,000행의 식별자와 시각을 유지합니다. 최초 동결의 approved_by는 '미적용'으로 기록합니다.
+-- 5) 위 건수는 생성식 재현 결과입니다. 변경 SQL을 PostgreSQL에서 실행하지 않았습니다.
 ---------------------------------------------------------------------------------
 BEGIN;
 SET LOCAL TIME ZONE 'Asia/Seoul';
@@ -390,7 +398,7 @@ SELECT account_id, case_no, seq, freeze_at,
 FROM timing;
 CREATE UNIQUE INDEX ON seed_freezes (account_id);
 
-CREATE TEMP TABLE seed_requests ON COMMIT DROP AS
+CREATE TEMP TABLE seed_original_requests ON COMMIT DROP AS
 SELECT p.*,
        CASE WHEN p.pending THEN '처리중'
             WHEN p.reject OR (p.request_type <> '입금' AND f.account_id IS NOT NULL) THEN '거절'
@@ -403,11 +411,106 @@ SELECT p.*,
 FROM seed_planned AS p
 LEFT JOIN seed_freezes AS f ON f.account_id = p.account_id
     AND p.processed_at >= f.freeze_at AND (p.processed_at < f.release_at OR f.release_at IS NULL);
+CREATE UNIQUE INDEX ON seed_original_requests (request_no);
+
+-- 원본과 사본에서 같은 업무 시간표를 생성합니다. 위험군은 더미 시나리오 입력입니다.
+CREATE TEMP TABLE seed_case_plan ON COMMIT DROP AS
+WITH candidates AS (
+    SELECT c.*, r.request_no, r.status AS original_status,
+           f.freeze_at, f.release_at, f.seq AS freeze_sequence,
+           1 + (c.account_id - 1) % 10 AS staff_number,
+           11 + (c.account_id - 1) % 2 AS lead_number,
+           (SELECT MAX(ends_at) FROM seed_period) AS snapshot_at,
+           af.freeze_at AS account_freeze_at, af.release_at AS account_release_at
+    FROM seed_cases AS c
+    JOIN seed_original_requests AS r USING (split, block_no, step, account_id)
+    LEFT JOIN seed_freezes AS f USING (case_no)
+    LEFT JOIN seed_freezes AS af ON af.account_id = c.account_id
+), waiting AS (
+    SELECT case_no FROM candidates
+    WHERE freeze_at IS NULL AND original_status <> '처리중'
+      AND detected_at > snapshot_at - INTERVAL '72 hours'
+      AND detected_at <= snapshot_at - INTERVAL '5 minutes'
+      AND (account_freeze_at IS NULL OR account_freeze_at > snapshot_at OR account_release_at <= detected_at)
+    ORDER BY (original_status = '거절') DESC, detected_at DESC, case_no LIMIT 1
+), expired AS (
+    SELECT case_no FROM candidates
+    WHERE freeze_at IS NULL AND original_status = '거절'
+      AND detected_at BETWEEN snapshot_at - INTERVAL '7 days' AND snapshot_at - INTERVAL '72 hours'
+      AND (account_freeze_at IS NULL OR account_freeze_at > snapshot_at OR account_release_at <= detected_at)
+    ORDER BY detected_at DESC, case_no LIMIT 1
+), scenarios AS (
+    SELECT c.*, CASE
+        WHEN release_at IS NOT NULL AND freeze_sequence % 10 = 0 THEN '반려재상신'
+        WHEN release_at IS NOT NULL THEN '동결해제'
+        WHEN freeze_at IS NOT NULL AND freeze_sequence % 10 = 0 THEN '결재대기'
+        WHEN freeze_at IS NOT NULL THEN '동결유지'
+        WHEN original_status = '처리중' THEN '검토대기'
+        WHEN c.case_no = (SELECT case_no FROM waiting) THEN '소명대기'
+        WHEN c.case_no = (SELECT case_no FROM expired) THEN '기한초과'
+        WHEN scenario = 4 AND detected_at < snapshot_at - INTERVAL '13 hours' THEN '12시간자동'
+        WHEN scenario = 5 THEN '재소명'
+        WHEN scenario IN (1, 6, 7, 9) THEN '고위험자동'
+        WHEN scenario IN (2, 8) THEN '직원소명'
+        ELSE '단순오탐'
+    END AS workflow
+    FROM candidates AS c
+), requests AS (
+    SELECT s.*, CASE
+        WHEN freeze_at IS NOT NULL OR workflow IN ('소명대기', '기한초과', '고위험자동', '재소명')
+            THEN detected_at
+        WHEN workflow = '12시간자동' THEN detected_at + INTERVAL '12 hours'
+        WHEN workflow = '직원소명' THEN detected_at + INTERVAL '2 minutes'
+    END AS requested_at,
+    CASE WHEN freeze_at IS NOT NULL OR workflow IN ('소명대기', '기한초과', '고위험자동', '재소명')
+         THEN '고위험' ELSE '저위험' END AS risk_level
+    FROM scenarios AS s
+), submissions AS (
+    SELECT q.*,
+        CASE WHEN workflow NOT IN ('소명대기', '기한초과')
+             THEN requested_at + INTERVAL '2 minutes' END AS submitted_at,
+        CASE WHEN freeze_at IS NOT NULL THEN freeze_at + INTERVAL '5 minutes'
+             WHEN workflow = '재소명' THEN requested_at + INTERVAL '6 minutes' END AS requested_again_at
+    FROM requests AS q
+)
+SELECT s.*, requested_again_at + INTERVAL '5 minutes' AS submitted_again_at,
+       CASE WHEN requested_again_at IS NOT NULL THEN requested_again_at + INTERVAL '72 hours'
+            WHEN requested_at IS NOT NULL THEN detected_at + INTERVAL '72 hours' END AS deadline,
+       CASE WHEN workflow = '단순오탐' THEN detected_at + INTERVAL '10 seconds'
+            WHEN freeze_at IS NULL AND submitted_at IS NOT NULL
+                THEN COALESCE(requested_again_at + INTERVAL '5 minutes', submitted_at) + INTERVAL '2 minutes'
+       END AS cleared_at
+FROM submissions AS s;
+CREATE UNIQUE INDEX ON seed_case_plan (request_no);
+CREATE UNIQUE INDEX ON seed_case_plan (case_no);
+
+CREATE TEMP TABLE seed_requests ON COMMIT DROP AS
+WITH timing AS (
+    SELECT r.*, p.freeze_at AS case_freeze_at,
+           CASE
+               WHEN p.workflow IN ('검토대기', '소명대기', '기한초과') THEN NULL
+               WHEN p.freeze_at IS NOT NULL THEN p.freeze_at
+               WHEN p.cleared_at IS NOT NULL THEN GREATEST(r.processed_at, p.cleared_at + INTERVAL '1 second')
+               ELSE r.processed_at
+           END AS effective_at
+    FROM seed_original_requests AS r LEFT JOIN seed_case_plan AS p USING (request_no)
+)
+SELECT t.split, t.block_no, t.step, t.account_id, t.request_type, t.amount,
+       t.recipient_id, t.to_account_no, t.created_at, t.effective_at AS processed_at,
+       t.anomaly, t.scenario, t.reject, t.effective_at IS NULL AS pending, t.memo,
+       CASE WHEN t.effective_at IS NULL THEN '처리중'
+            WHEN t.case_freeze_at IS NOT NULL OR t.status = '거절'
+                 OR (t.request_type <> '입금' AND f.account_id IS NOT NULL) THEN '거절'
+            ELSE '완료' END AS status, t.request_no
+FROM timing AS t
+LEFT JOIN seed_freezes AS f ON f.account_id = t.account_id
+    AND t.effective_at >= f.freeze_at AND (t.effective_at < f.release_at OR f.release_at IS NULL);
 CREATE UNIQUE INDEX ON seed_requests (split, block_no, step);
+CREATE UNIQUE INDEX ON seed_requests (request_no);
 
 -- 초기 예치금은 계좌 정보로 결정하며 이후 거래 결과를 참조하지 않습니다.
 -- 샘플 원장은 processed_at을 분개 시각으로 사용합니다. 운영에서는 응답 수신 시각이 다를 수 있습니다.
-CREATE TEMP TABLE seed_postings ON COMMIT DROP AS
+CREATE TEMP TABLE seed_original_postings ON COMMIT DROP AS
 WITH postings AS (
     SELECT a.account_id, '입금'::TEXT AS entry_type,
            80000000 + (a.slot * 7919) % 20000000 AS amount,
@@ -418,11 +521,11 @@ WITH postings AS (
     UNION ALL
     SELECT r.account_id, CASE WHEN r.request_type = '이체' THEN '이체출금' ELSE r.request_type END,
            r.amount, r.to_account_no, r.memo, r.processed_at, r.request_no || ':O', r.request_no
-    FROM seed_requests AS r WHERE r.status = '완료'
+    FROM seed_original_requests AS r WHERE r.status = '완료'
     UNION ALL
     SELECT r.recipient_id, '이체입금', r.amount, a.account_no, r.memo, r.processed_at,
            r.request_no || ':I', NULL
-    FROM seed_requests AS r
+    FROM seed_original_requests AS r
     JOIN seed_account AS a ON a.account_id = r.account_id
     WHERE r.status = '완료' AND r.request_type = '이체'
 ), numbered AS (
@@ -433,12 +536,44 @@ WITH postings AS (
            ) - 1 AS daily_no
     FROM postings AS p
 )
-SELECT expected_entry_id, account_id, entry_type, amount, counterparty, memo, occurred_at, request_no,
+SELECT expected_entry_id, account_id, entry_type, amount, counterparty, memo, occurred_at, request_no, stable_key,
        'TX-' || TO_CHAR(occurred_at, 'YYYYMMDD') || '-' || LPAD(UPPER(TO_HEX(daily_no)), 6, '0') AS tx_no,
        SUM(CASE WHEN entry_type IN ('입금', '이체입금') THEN amount ELSE -amount END) OVER (
            PARTITION BY account_id ORDER BY expected_entry_id ROWS UNBOUNDED PRECEDING
        ) AS balance_after
 FROM numbered;
+CREATE UNIQUE INDEX ON seed_original_postings (stable_key);
+
+-- 이체의 양쪽 분개에 동일한 처리 시각을 적용하고 기존 ID와 번호를 보존합니다.
+CREATE TEMP TABLE seed_postings ON COMMIT DROP AS
+WITH moved AS (
+    SELECT original.expected_entry_id, original.account_id, original.entry_type, original.amount,
+           original.counterparty, original.memo, original.stable_key, original.request_no, original.tx_no,
+           CASE WHEN r.request_no IS NULL THEN original.occurred_at ELSE r.processed_at END AS occurred_at
+    FROM seed_original_postings AS original
+    LEFT JOIN seed_requests AS r ON r.request_no = LEFT(original.stable_key, LENGTH(original.stable_key) - 2)
+    WHERE r.request_no IS NULL OR r.status = '완료'
+)
+SELECT moved.*,
+       SUM(CASE WHEN entry_type IN ('입금', '이체입금') THEN amount ELSE -amount END) OVER (
+           PARTITION BY account_id ORDER BY occurred_at, stable_key COLLATE "C" ROWS UNBOUNDED PRECEDING
+       ) AS balance_after
+FROM moved;
+CREATE UNIQUE INDEX ON seed_postings (expected_entry_id);
+
+CREATE TEMP TABLE seed_request_changes ON COMMIT DROP AS
+SELECT old.request_no, old.account_id, old.recipient_id, old.status AS old_status,
+       new.status AS new_status, old.processed_at AS old_processed_at, new.processed_at AS new_processed_at
+FROM seed_original_requests AS old JOIN seed_requests AS new USING (request_no)
+WHERE (old.status, old.processed_at) IS DISTINCT FROM (new.status, new.processed_at);
+
+CREATE TEMP TABLE seed_posting_changes ON COMMIT DROP AS
+SELECT old.expected_entry_id AS entry_id, old.tx_no, old.account_id,
+       old.occurred_at AS old_occurred_at, new.occurred_at AS new_occurred_at,
+       old.balance_after AS old_balance, new.balance_after AS new_balance
+FROM seed_original_postings AS old LEFT JOIN seed_postings AS new USING (expected_entry_id)
+WHERE (old.occurred_at, old.balance_after) IS DISTINCT FROM (new.occurred_at, new.balance_after);
+
 CREATE UNIQUE INDEX ON seed_postings (request_no) WHERE request_no IS NOT NULL;
 
 DO $$
@@ -459,10 +594,16 @@ BEGIN
         WHERE r.created_at < a.created_at
            OR (r.request_type = '이체' AND (recipient.account_id IS NULL
                OR recipient.account_id = r.account_id OR r.created_at < recipient.created_at))
-           OR r.processed_at < r.created_at OR r.processed_at >= TIMESTAMP '2026-12-01'
+           OR r.processed_at < r.created_at
            OR (r.split = 'warmup' AND (r.created_at < TIMESTAMP '2026-03-01' OR r.created_at >= TIMESTAMP '2026-06-01'))
            OR (r.split <> 'warmup' AND (r.created_at < p.starts_at OR r.created_at >= p.ends_at))
-    ) OR EXISTS (SELECT 1 FROM seed_postings WHERE amount <= 0 OR balance_after < 0) THEN
+    ) OR EXISTS (SELECT 1 FROM seed_postings WHERE amount <= 0 OR balance_after < 0)
+      OR EXISTS (
+          SELECT 1 FROM seed_case_plan AS c JOIN seed_requests AS r USING (request_no)
+          WHERE (r.processed_at IS NOT NULL AND r.processed_at <= c.detected_at)
+             OR (c.freeze_at IS NOT NULL AND
+                 (r.status <> '거절' OR r.processed_at IS DISTINCT FROM c.freeze_at))
+      ) THEN
         RAISE EXCEPTION 'Invalid FDS fixture time, account, or balance';
     END IF;
 END;
@@ -470,25 +611,30 @@ $$;
 -- 공통 FDS 샘플 생성 끝
 
 INSERT INTO public.ledger
-    (tx_no, account_id, entry_type, amount, balance_after, counterparty_account_no, memo, created_at)
-SELECT tx_no, account_id, entry_type, amount, balance_after, counterparty, memo, occurred_at
+    (entry_id, tx_no, account_id, entry_type, amount, balance_after, counterparty_account_no, memo, created_at)
+OVERRIDING SYSTEM VALUE
+SELECT expected_entry_id, tx_no, account_id, entry_type, amount, balance_after, counterparty, memo, occurred_at
 FROM seed_postings
 ORDER BY expected_entry_id;
+SELECT SETVAL(PG_GET_SERIAL_SEQUENCE('public.ledger', 'entry_id'),
+              (SELECT MAX(expected_entry_id) FROM seed_original_postings));
 
 INSERT INTO public.restriction
     (record_no, account_id, action, case_no, releases_id, registered_by, approved_by, created_at)
-SELECT record_no, account_id, '동결', case_no, NULL,
-       '19' || LPAD(seq::TEXT, 6, '0'), '20' || LPAD(seq::TEXT, 6, '0'), freeze_at
-FROM seed_freezes
-ORDER BY seq;
+-- 기존 approved_by NOT NULL을 유지하고 최초 동결에는 승인 미적용을 기록합니다.
+SELECT f.record_no, f.account_id, '동결', f.case_no, NULL,
+       'TEST-' || LPAD(c.staff_number::text, 3, '0'), '미적용', f.freeze_at
+FROM seed_freezes AS f JOIN seed_case_plan AS c USING (case_no)
+ORDER BY f.seq;
 
 INSERT INTO public.restriction
     (record_no, account_id, action, case_no, releases_id, registered_by, approved_by, created_at)
 SELECT r.record_no || '-R', r.account_id, '해제', r.case_no, r.restriction_id,
-       '19' || LPAD((f.seq + 6000)::TEXT, 6, '0'),
-       '20' || LPAD((f.seq + 6000)::TEXT, 6, '0'), f.release_at
+       'TEST-' || LPAD(c.staff_number::text, 3, '0'),
+       'TEST-' || LPAD(c.lead_number::text, 3, '0'), f.release_at
 FROM seed_freezes AS f
 JOIN public.restriction AS r USING (record_no)
+JOIN seed_case_plan AS c ON c.case_no = f.case_no
 WHERE f.release_at IS NOT NULL
 ORDER BY f.seq;
 
