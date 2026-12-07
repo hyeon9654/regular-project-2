@@ -15,4 +15,8 @@ public interface ChannelRepository extends JpaRepository<ChannelEntity, Long> {
 //  select ... order by channel_id asc
     List<ChannelEntity> findAllByOrderByChannelIdAsc();
 
+//  이 주소의 채널이 이미 있는지
+//  select ... where handle = ?  ==>> 있으면 true
+    boolean existsByHandle( String handle );
+
 }
