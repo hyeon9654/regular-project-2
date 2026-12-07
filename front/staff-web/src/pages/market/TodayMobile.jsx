@@ -44,8 +44,14 @@ export default function TodayMobile( props ){
                     } ) }
                 </section>
             </main>
-            {/* 더보기를 누르면 남은 메뉴 두 개 */}
-            { more ? <div className="phone-more"><Link to="/market/mid">장중시황</Link><Link to="/market/admin">관리</Link></div> : null }
+            {/* 더보기를 누르면 남은 메뉴 두 개와 로그아웃 ( 휴대폰 머리글에는 자리가 없어서 여기에 둔다 , 원본 화면에는 없어서 더했다 ) */}
+            { more ? (
+                <div className="phone-more">
+                    <Link to="/market/mid">장중시황</Link>
+                    <Link to="/market/admin">관리</Link>
+                    <button type="button" className="logout" onClick={props.onLogout}>로그아웃</button>
+                </div>
+            ) : null }
             <nav className="phone-nav" aria-label="하단 메뉴">
                 <NavLink to="/market" end className={getClass}>오늘</NavLink>
                 <NavLink to="/market/issues" className={getClass}>이슈</NavLink>

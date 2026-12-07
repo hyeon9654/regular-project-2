@@ -1,5 +1,5 @@
 import { useEffect , useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate , useSearchParams } from "react-router-dom";
 import { read , send } from "../../api/staffApi";
 import { EXAMPLE , EXAMPLE_TEXT } from "../../api/client";
 import { leaders } from "../../data/staffData";
@@ -12,9 +12,10 @@ import { InfoGrid } from "../../components/staff/Info";
 export default function FreezeRequest( ){
 
     const navigate = useNavigate( );
+    // 고른 사건과 요청 종류는 주소에 담는다 ( /freeze?caseNo=CA-20261126-0005&type=동결 )
+    // 이상거래 상세의 계좌 동결 요청 단추가 ?caseNo= 를 붙여 열고 , 새로고침해도 고른 것이 그대로 남는다
+    const [ searchParams , setSearchParams ] = useSearchParams( );
     const [ data , setData ] = useState( null );
-    const [ type , setType ] = useState( "동결" );          // 동결 , 해제
-    const [ caseNo , setCaseNo ] = useState( "" );          // 고른 사건
     const [ approver , setApprover ] = useState( leaders[0] );
     const [ message , setMessage ] = useState( "" );
 
@@ -28,10 +29,19 @@ export default function FreezeRequest( ){
 
     if( data === null ){ return null; }
 
-    // 고를 수 있는 사건 ( 동결 요청이면 정상 계좌 , 해제 요청이면 동결된 계좌 )
+    // 1. 주소의 사건
+    const caseNo = searchParams.get( "caseNo" ) || "";
+    // 2. 요청 종류 : 주소에 있으면 그것 , 없으면 그 사건에 맞는 것 ( 동결된 계좌면 해제 ) , 그것도 없으면 동결
+    const picked = data.cases.find( ( row ) => { return row.caseNo === caseNo; } );
+    const type = searchParams.get( "type" ) || ( picked ? picked.type : "동결" );
+    // 3. 고를 수 있는 사건 ( 동결 요청이면 정상 계좌 , 해제 요청이면 동결된 계좌 )
     const cases = data.cases.filter( ( row ) => { return row.type === type; } );
-    // 고른 사건 ( 아직 고르지 않았으면 첫 번째 )
+    // 4. 고른 사건 ( 목록에 없으면 첫 번째 )
     const current = cases.find( ( row ) => { return row.caseNo === caseNo; } ) || cases[0];
+
+    // 5. 종류나 사건을 바꾸면 주소만 바꾼다 ( 화면 안에서 고르는 것이라 뒤로 가기 기록은 늘리지 않는다 )
+    const setType = ( value ) => { setSearchParams( { type : value } , { replace : true } ); }
+    const setCaseNo = ( value ) => { setSearchParams( { caseNo : value , type } , { replace : true } ); }
 
     // 팀장에게 승인 요청
     const onSubmit = async ( ) => {

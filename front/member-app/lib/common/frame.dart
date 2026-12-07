@@ -80,7 +80,7 @@ class AppHeader extends StatelessWidget {
   }
 }
 
-// 홈 머리 : 로고와 알림 ( mark 가 true 이면 새 알림 네모 )
+// 홈 머리 : 로고 , 로그아웃 , 알림 ( mark 가 true 이면 새 알림 네모 )
 class HomeHeader extends StatelessWidget {
   final bool mark;
 
@@ -95,19 +95,33 @@ class HomeHeader extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Image.asset( "assets/images/fink-logo.png", height: 24, semanticLabel: "Fink!" ),
-          // 알림 화면은 67화면에 없어서 눌러도 움직이지 않는다
-          Semantics(
-            label: "알림",
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: Stack(
-                children: [
-                  const Center( child: AppIcon( "bell" ) ),
-                  if( mark ) Positioned( top: 10, right: 11, child: Container( width: 8, height: 8, color: const Color( 0xFFC2410C ) ) ),
-                ],
+          Row(
+            children: [
+              // 로그아웃 : 누르면 첫 화면( M1 )으로 ( 원본 화면에는 없어서 더했다 , 손가락으로 누르기 쉽게 높이 44 )
+              Tap(
+                onTap: () { Go.logout( context ); },
+                child: Container(
+                  height: 44,
+                  padding: const EdgeInsets.symmetric( horizontal: 8 ),
+                  alignment: Alignment.center,
+                  child: Text( "로그아웃", style: font( 14, color: AppColors.sub ) ),
+                ),
               ),
-            ),
+              // 알림 화면은 67화면에 없어서 눌러도 움직이지 않는다
+              Semantics(
+                label: "알림",
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Stack(
+                    children: [
+                      const Center( child: AppIcon( "bell" ) ),
+                      if( mark ) Positioned( top: 10, right: 11, child: Container( width: 8, height: 8, color: const Color( 0xFFC2410C ) ) ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

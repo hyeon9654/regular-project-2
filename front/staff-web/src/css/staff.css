@@ -2,7 +2,8 @@
 .staff{ min-width: 1200px; min-height: 100vh; background: #F3F5F7; display: flex; flex-direction: column; }
 
 /* ----- 머리글 ----- */
-.staff-head{ height: 61px; flex-shrink: 0; display: flex; align-items: center; gap: 16px; padding: 0 24px; background: #FFFFFF; border-bottom: 1px solid #E5E7EB; }
+/* 창이 1200px 보다 좁으면 본문은 옆으로 밀어서 보고 , 머리글은 창 폭만큼만 차지해 왼쪽에 붙어 있다 ( 로그아웃이 늘 보이게 ) */
+.staff-head{ position: sticky; left: 0; width: min( 100% , 100vw ); height: 61px; flex-shrink: 0; display: flex; align-items: center; gap: 16px; padding: 0 24px; background: #FFFFFF; border-bottom: 1px solid #E5E7EB; }
 .staff-head img{ height: 24px; width: auto; display: block; }
 .staff-head .logo{ display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; }
 .staff-head .logo span{ padding-left: 10px; border-left: 1px solid #D1D5DB; }

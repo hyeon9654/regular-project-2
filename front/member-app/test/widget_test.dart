@@ -184,6 +184,18 @@ void main() {
       expect( find.byType( OpenProductScreen ), findsOneWidget );
     } );
   } );
+  testWidgets( "M19 홈에서 로그아웃을 누르면 M1 간편비밀번호 로그인 , 기억한 값은 지운다", ( tester ) async {
+    await open( tester, () { return const HomeScreen(); }, () async {
+      Session.accessToken = "example";
+      await tester.tap( find.text( "로그아웃" ) );
+      await tester.pump();
+      await tester.pump( const Duration( milliseconds: 500 ) );        // 화면이 넘어가는 동안 기다린다
+      expect( find.byType( PinLoginScreen ), findsOneWidget );
+      expect( find.byType( HomeScreen ), findsNothing );               // 홈은 닫혀서 뒤로 가기로 돌아올 수 없다
+      expect( Session.accessToken, "" );
+      expect( Session.memberName, "" );
+    } );
+  } );
   testWidgets( "개설하면 홈에 새 통장이 한 줄 더 보인다", ( tester ) async {
     final String no = await accountApi.openAccount( openForm );
     await open( tester, () { return const HomeScreen(); }, () async {
@@ -302,6 +314,16 @@ void main() {
   testWidgets( "M42 계좌 정지 안내", ( tester ) async {
     freeze();
     await open( tester, () { return const FrozenHomeScreen(); } );
+  } );
+  testWidgets( "M42 계좌 정지 안내에서도 로그아웃하면 M1 , 동결 표시도 지운다", ( tester ) async {
+    freeze();
+    await open( tester, () { return const FrozenHomeScreen(); }, () async {
+      await tester.tap( find.text( "로그아웃" ) );
+      await tester.pump();
+      await tester.pump( const Duration( milliseconds: 500 ) );
+      expect( find.byType( PinLoginScreen ), findsOneWidget );
+      expect( Session.frozen, false );
+    } );
   } );
   testWidgets( "M43 소명서류 제출", ( tester ) async {
     freeze();
