@@ -54,6 +54,17 @@ const readAll = async ( ) => {
     return { runs , channels , keys , holidays };
 }
 
+// 서버가 false 를 주거나 오류가 났을 때 띄울 글
+const fails = {
+    "다시 실행" : "다시 실행하지 못했습니다. 서버1의 ECOS와 KRX 작업만, 키가 있을 때 다시 실행됩니다." ,
+    "채널 수집 바꾸기" : "채널 수집을 바꾸지 못했습니다." ,
+    "채널 추가" : "채널을 더하지 못했습니다. 비어 있거나 이미 있는 주소입니다." ,
+    "휴장일 추가" : "휴장일을 더하지 못했습니다. 날짜는 2026-12-31 모양으로 넣고, 이미 있는 날짜인지 확인해 주세요."
+};
+
+// 키 교체를 눌렀을 때 띄울 글 ( 키는 서버1 설정 파일에만 있다 )
+const KEY_TEXT = "키는 서버1 설정 파일에서 바꿉니다. 화면에서 바꾸는 기능은 아직 없습니다.";
+
 // T6 관리
 export default function Admin( ){
 
@@ -77,19 +88,34 @@ export default function Admin( ){
     // 조회가 끝나기 전에는 그리지 않는다 ( 아래 함수들이 data 를 쓰므로 먼저 확인 )
     if( data === null ){ return null; }
 
+    // 서버에 보내기 ( 서버가 true 를 주면 true , false 를 주거나 오류가 나면 글을 띄우고 false )
+    const trySend = async ( what , body ) => {
+        try {
+            const result = await send( what , body );
+            if( result === true ){ return true; }
+        } catch( e ){
+            console.log( what , "실패" , e.message );
+        }
+        setMessage( fails[ what ] );
+        return false;
+    }
     // 등록하고 목록 다시 받기 ( what : 하는 일 , body : 보낼 값 )
     const onSend = async ( what , body ) => {
-        await send( what , body );
+        setMessage( "보내는 중입니다." );
+        const ok = await trySend( what , body );
+        if( !ok ){ return; }
         if( EXAMPLE ){ setMessage( EXAMPLE_TEXT ); return; }
         const response = await readAll( );
         setData( response );
         setHandle( "" );
         setDate( "" );
         setName( "" );
+        setMessage( "" );
     }
-    // 채널 켜고 끄기
+    // 채널 켜고 끄기 ( 서버가 바꿨을 때만 화면도 바꾼다 )
     const onChannel = async ( channel ) => {
-        await send( "채널 수집 바꾸기" , { channelId : channel.channelId , active : !channel.active } );
+        const ok = await trySend( "채널 수집 바꾸기" , { channelId : channel.channelId , active : !channel.active } );
+        if( !ok ){ return; }
         // 누른 채널만 바꿔서 새 배열로 저장
         const channels = data.channels.map( ( row ) => { return row.channelId === channel.channelId ? { ...row , active : !row.active } : row; } );
         setData( { ...data , channels } );
@@ -99,8 +125,16 @@ export default function Admin( ){
         setSearchParams( { all : "1" } , { replace : true } );
     }
 
-    // 경고 줄 : 최근 작업 중 자료 없음 건수와 가장 최근 한 건
-    const empty = data.runs.filter( ( row ) => { return row.status === "자료 없음"; } );
+    // 아직 남은 자료 없음 : 자료 없음이고 , 같은 작업을 그 뒤에 다시 돌린 적이 없는 회차
+    // 목록은 최근 것부터라 , 이 줄보다 앞 ( index 앞쪽 ) 에 있는 줄이 더 나중 회차다
+    const isMissing = ( row , index ) => {
+        if( row.status !== "자료 없음" ){ return false; }
+        const newer = data.runs.slice( 0 , index ).filter( ( other ) => { return other.job === row.job; } );
+        return newer.length === 0;
+    }
+
+    // 경고 줄 : 아직 남은 자료 없음 건수와 가장 최근 한 건
+    const empty = data.runs.filter( ( row , index ) => { return isMissing( row , index ); } );
     const warn = empty.length > 0 ? empty[0].job + " " + toPlan( empty[0].scheduledFor ) + " · 값이 아직 올라오지 않음" : "";
 
     // 보여 줄 채널 ( 더 보기 전에는 앞의 10곳 )
@@ -118,13 +152,13 @@ export default function Admin( ){
                     <table className="mtable work">
                         <thead><tr><th>작업</th><th>서버</th><th>예정</th><th>끝난 시각</th><th>결과</th><th></th></tr></thead>
                         <tbody>
-                            { data.runs.map( ( row ) => {
+                            { data.runs.map( ( row , index ) => {
                                 const job = jobs[ row.job ] || { name : row.job , server : "서버4" };
                                 return (
                                     <tr key={row.runId}>
                                         <td>{job.name}</td><td>{job.server}</td><td>{ toPlan( row.scheduledFor ) }</td><td>{ toEnd( row.createdAt ) }</td>
                                         <td><JobState>{row.status}</JobState></td>
-                                        <td className="right">{ row.status === "자료 없음" ? <button type="button" className="small-btn" onClick={ ( ) => { onSend( "다시 실행" , { runId : row.runId } ); } }>다시 실행</button> : null }</td>
+                                        <td className="right">{ isMissing( row , index ) ? <button type="button" className="small-btn" onClick={ ( ) => { onSend( "다시 실행" , { runId : row.runId } ); } }>다시 실행</button> : null }</td>
                                     </tr>
                                 );
                             } ) }
@@ -156,7 +190,7 @@ export default function Admin( ){
                     <h2>키 등록</h2>
                     { data.keys.map( ( row ) => {
                         const key = keyNames[ row.name ] || { name : row.name , on : "등록됨" };
-                        return <div className="key-row" key={row.name}><span>{key.name}</span><span><small>{ row.registered ? key.on : "등록 안 됨" }</small><button type="button" className="small-btn" onClick={ ( ) => { onSend( "키 교체" , { name : row.name } ); } }>교체</button></span></div>;
+                        return <div className="key-row" key={row.name}><span>{key.name}</span><span><small>{ row.registered ? key.on : "등록 안 됨" }</small><button type="button" className="small-btn" onClick={ ( ) => { setMessage( KEY_TEXT ); } }>교체</button></span></div>;
                     } ) }
                     <p className="key-note">키는 서버1에만 두고 화면에 보여 주지 않습니다. KRX 값은 직원 화면에만 쓰고 "한국거래소 통계정보"로 출처를 표시합니다.</p>
                 </section>
