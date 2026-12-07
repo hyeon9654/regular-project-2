@@ -1,0 +1,6 @@
+# 설치 파일과 빌드 결과는 git 에 올리지 않는다
+node_modules
+dist
+*.local
+*.log
+.DS_Store

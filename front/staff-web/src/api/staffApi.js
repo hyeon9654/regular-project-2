@@ -1,0 +1,75 @@
+// 직원 업무 화면이 서버1 에 부탁하는 일 모음
+// 직원 API 주소는 팀이 정하기 전이라 비워 두었다. 정해지면 [경로 미정] 자리만 바꾼다
+// ( 서버1 SecurityConfig 기준으로 로그인은 /api/auth/** , 업무는 /api/staff/** 아래에 온다 )
+import client , { EXAMPLE } from "./client";
+import * as data from "../data/staffData";
+
+// ---------- 1. 로그인 ----------
+
+// 1-1. 사번과 비밀번호 확인 → 문자 인증번호 보내기 ( S1 )
+export const login = async ( employeeNo , password ) => {
+    if( EXAMPLE ){
+        // 예시 직원 중에서 사번이 같은 사람 찾기
+        return data.employees.find( ( row ) => { return row.employeeNo === employeeNo; } ) || null;
+    }
+    const response = await client.post( "[경로 미정]" , { employeeNo , password } );
+    return response.data;
+}
+
+// 1-2. 인증번호 확인 → 로그인 끝 ( S2 ) , 서버1 이 accessToken 쿠키를 내려 준다
+export const checkOtp = async ( employeeNo , code ) => {
+    if( EXAMPLE ){
+        return data.employees.find( ( row ) => { return row.employeeNo === employeeNo; } ) || null;
+    }
+    const response = await client.post( "[경로 미정]" , { employeeNo , code } );
+    return response.data;
+}
+
+// 1-3. 로그인한 직원 기억하기 ( 새로고침해도 남게 브라우저 탭에 넣어 둔다 , 비밀 값은 넣지 않는다 )
+export const saveUser = ( user ) => {
+    sessionStorage.setItem( "user" , JSON.stringify( user ) );
+}
+export const loadUser = ( ) => {
+    const text = sessionStorage.getItem( "user" );
+    return text ? JSON.parse( text ) : null;
+}
+export const logout = async ( ) => {
+    sessionStorage.removeItem( "user" );
+    if( EXAMPLE ){ return; }
+    await client.post( "[경로 미정]" );
+}
+
+// ---------- 2. 조회 ----------
+
+// 화면마다 받아 올 값 이름 : 주소
+const paths = {
+    dashboard : "[경로 미정]" ,      // S3 내 업무
+    alerts : "[경로 미정]" ,         // S4 이상거래 알림
+    alertDetail : "[경로 미정]" ,    // S5 이상거래 상세
+    evidence : "[경로 미정]" ,       // S6 소명서류
+    report : "[경로 미정]" ,         // S7 보고서
+    submits : "[경로 미정]" ,        // S8 상신 알림
+    approval : "[경로 미정]" ,       // S9 결재할 보고서
+    freeze : "[경로 미정]" ,         // S10 동결 요청할 사건
+    ledger : "[경로 미정]" ,         // S11 거래내역 사본
+    security : "[경로 미정]"         // S12 등록 PC · 접속 기록 · 감사 로그
+};
+
+// name : 위 이름 , params : 조회 조건 ( 예 : { caseNo : "CA-..." } )
+export const read = async ( name , params ) => {
+    if( EXAMPLE ){ return data[name]; }
+    const response = await client.get( paths[name] , { params } );
+    return response.data;
+}
+
+// ---------- 3. 등록 ( 상신 , 결재 , 동결 요청 , PC 등록 ... ) ----------
+
+// 기록을 고치지 않고 새로 더하는 일이라 모두 POST 를 쓴다
+export const send = async ( what , body ) => {
+    if( EXAMPLE ){
+        console.log( "예시 : 서버에 보내지 않음" , what , body );
+        return true;
+    }
+    const response = await client.post( "[경로 미정]" , body );
+    return response.data;
+}
