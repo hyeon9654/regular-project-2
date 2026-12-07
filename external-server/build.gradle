@@ -49,6 +49,9 @@ dependencies {
 
     // 다른 서버 부르기 (RestClient, Boot 4부터 따로 분리됨)
     implementation 'org.springframework.boot:spring-boot-starter-restclient'
+
+    // 사진 회전·크기 줄이기
+    implementation 'net.coobird:thumbnailator:0.4.21'
 }
 
 tasks.named('test') {
