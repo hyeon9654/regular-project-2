@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -17,6 +18,7 @@ public class IdCardStore {
     private static final String READ_KEY = "idcard:read:";            // 읽은 값 키 앞부분
     private static final String DONE_KEY = "idcard:done:";            // 통과 표시 키 앞부분
     private static final Duration KEEP_TIME = Duration.ofMinutes(10); // 둘 다 10분 뒤 자동 삭제
+    private static final String PHOTO_KEY = "idcard:photo:";          // 가린 사진 키 앞부분
 
     private final StringRedisTemplate redis;                          // StringRedisTemplate: 문자열로 Redis에 읽고 쓰기
 
@@ -35,6 +37,13 @@ public class IdCardStore {
         redis.delete(key);                                            // 예전 값 지우기 (면허증 → 주민등록증으로 다시 찍을 때 발급일 칸이 남지 않게)
         redis.opsForHash().putAll(key, fields);                       // 칸 여러 개 한 번에 저장
         redis.expire(key, KEEP_TIME);                                 // 10분 뒤 삭제
+    }
+    // 뒷자리를 가린 사진 저장 (다시 찍으면 덮어씀), 뒤로가서 또
+    void savePhoto(Long memberId, String cardId, byte[] hiddenPhoto) {
+        String key = PHOTO_KEY + memberId;
+        String photoText = Base64.getEncoder().encodeToString(hiddenPhoto);      // Base64.getEncoder().encodeToString : 사진을 글자로 바꾸기
+        redis.opsForHash().putAll(key, Map.of("cardId", cardId, "photo", photoText));  // 번호와 사진을 같이 저장
+        redis.expire(key, KEEP_TIME);                                            // 10분 뒤 자동 삭제
     }
 
     // 읽은 값 꺼내기 (없거나 10분 지났으면 null)
