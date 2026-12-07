@@ -80,7 +80,7 @@ export default function AlertDetail( props ){
                         <div className="btns g10">
                             { message ? <p className="error">{message}</p> : null }
                             <button type="button" className="btn-line" onClick={onClose}>오탐으로 종결</button>
-                            <button type="button" className="btn" disabled={data.frozen} onClick={ ( ) => { navigate( "/freeze" ); } }>{ data.frozen ? "계좌 동결 요청 · 동결됨" : "계좌 동결 요청" }</button>
+                            <button type="button" className="btn" disabled={data.frozen} onClick={ ( ) => { navigate( "/freeze?caseNo=" + data.caseNo ); } }>{ data.frozen ? "계좌 동결 요청 · 동결됨" : "계좌 동결 요청" }</button>
                         </div> : null }
                 </div>
                 <div className="stack w2">

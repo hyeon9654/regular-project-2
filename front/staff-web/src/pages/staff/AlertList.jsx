@@ -1,5 +1,5 @@
 import { useEffect , useState } from "react";
-import { Link } from "react-router-dom";
+import { Link , useSearchParams } from "react-router-dom";
 import { read } from "../../api/staffApi";
 import { EXAMPLE } from "../../api/client";
 import Tag from "../../components/Tag";
@@ -9,26 +9,37 @@ import EvidenceState from "../../components/staff/EvidenceState";
 // S4 이상거래 탐지 알림 로그
 export default function AlertList( props ){
 
+    // 몇 쪽까지 보는지는 주소에 담는다 ( /alerts?page=2 , 없으면 1쪽 )
+    // 새로고침하거나 상세에서 뒤로 가기로 돌아와도 보던 데까지 다시 받는다
+    const [ searchParams , setSearchParams ] = useSearchParams( );
+    const page = Number( searchParams.get( "page" ) ) || 1;
     const [ data , setData ] = useState( null );
     const [ message , setMessage ] = useState( "" );
 
     useEffect( ( ) => {
         const 조회 = async ( ) => {
+            // 1. 첫 쪽
             const response = await read( "alerts" );
-            setData( response );
+            let rows = response.rows;
+            // 2. 주소의 쪽 수만큼 마지막 사건 다음부터 받아서 뒤에 붙인다 ( 예시 값에는 다음 쪽이 없다 )
+            for( let i = 1 ; i < page && !EXAMPLE && rows.length > 0 ; i++ ){
+                const more = await read( "alerts" , { before : rows[ rows.length - 1 ].caseNo } );
+                if( more.rows.length === 0 ){ break; }
+                rows = [ ...rows , ...more.rows ];
+            }
+            setData( { ...response , rows } );
         };
         조회( );
-    } , [ ] );
+    } , [ page ] );
 
     // 조회가 끝나기 전에는 그리지 않는다 ( 아래 함수들이 data 를 쓰므로 먼저 확인 )
     if( data === null ){ return null; }
 
-    // 이전 알림 더 보기 : 지금 목록의 마지막 사건 다음부터 받아서 뒤에 붙인다
-    const onMore = async ( ) => {
+    // 이전 알림 더 보기 : 주소의 쪽 수를 하나 올리면 위 useEffect 가 그 쪽까지 받는다
+    // replace : 뒤로 가기 기록은 늘리지 않는다 ( 뒤로 가기를 누르면 이 화면 전으로 간다 )
+    const onMore = ( ) => {
         if( EXAMPLE ){ setMessage( "예시 알림은 여기까지입니다." ); return; }
-        const last = data.rows[ data.rows.length - 1 ];
-        const response = await read( "alerts" , { before : last.caseNo } );
-        setData( { ...data , rows : [ ...data.rows , ...response.rows ] } );
+        setSearchParams( { page : String( page + 1 ) } , { replace : true } );
     }
 
     return (

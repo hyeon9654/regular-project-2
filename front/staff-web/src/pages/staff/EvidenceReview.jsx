@@ -1,5 +1,5 @@
 import { useEffect , useState } from "react";
-import { useNavigate , useParams } from "react-router-dom";
+import { useNavigate , useParams , useSearchParams } from "react-router-dom";
 import { read , send } from "../../api/staffApi";
 import { EXAMPLE , EXAMPLE_TEXT } from "../../api/client";
 import { actions } from "../../data/choices";
@@ -12,8 +12,10 @@ export default function EvidenceReview( props ){
 
     const { caseNo } = useParams( );
     const navigate = useNavigate( );
+    // 지금 보는 파일은 주소에 담는다 ( /evidence/사건번호?file=2 , 몇 번째 파일인지 , 없으면 첫 번째 )
+    const [ searchParams , setSearchParams ] = useSearchParams( );
+    const fileNo = Number( searchParams.get( "file" ) ) || 1;
     const [ data , setData ] = useState( null );
-    const [ file , setFile ] = useState( "" );             // 지금 보는 파일
     const [ action , setAction ] = useState( actions[0] );  // 판정
     const [ opinion , setOpinion ] = useState( "" );        // 판정 내용
     const [ message , setMessage ] = useState( "" );
@@ -22,7 +24,6 @@ export default function EvidenceReview( props ){
         const 조회 = async ( ) => {
             const response = await read( "evidence" , { caseNo } );
             setData( response );
-            setFile( response.files[0] );
             setOpinion( response.opinion );
         };
         조회( );
@@ -30,6 +31,11 @@ export default function EvidenceReview( props ){
 
     // 조회가 끝나기 전에는 그리지 않는다 ( 아래 함수들이 data 를 쓰므로 먼저 확인 )
     if( data === null ){ return null; }
+
+    // 지금 보는 파일 ( 주소의 번호가 없는 번호면 첫 번째 )
+    const file = data.files[ fileNo - 1 ] || data.files[0];
+    // 파일 탭을 누르면 주소만 바꾼다 ( 화면 안에서 고르는 것이라 뒤로 가기 기록은 늘리지 않는다 )
+    const setFile = ( index ) => { setSearchParams( { file : String( index + 1 ) } , { replace : true } ); }
 
     // 회원에게 추가 서류 요청
     const onRequest = async ( ) => {
@@ -62,8 +68,8 @@ export default function EvidenceReview( props ){
                     <div className="say"><small>거래 상대와의 관계</small><b>{data.relation}</b></div>
                     <div className="say"><small>거래 경위</small><span>{data.story}</span></div>
                     <div className="file-tabs">
-                        { data.files.map( ( row ) => {
-                            return <button type="button" key={row} className={ row === file ? "on" : "" } onClick={ ( ) => { setFile( row ); } }>{row}</button>;
+                        { data.files.map( ( row , index ) => {
+                            return <button type="button" key={row} className={ row === file ? "on" : "" } onClick={ ( ) => { setFile( index ); } }>{row}</button>;
                         } ) }
                     </div>
                     <div className="preview">[소명서류 미리보기]</div>

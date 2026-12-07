@@ -1,5 +1,5 @@
 import { useEffect , useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { read , send } from "../../api/marketApi";
 import { EXAMPLE , EXAMPLE_TEXT } from "../../api/client";
 import useMobile from "../../hooks/useMobile";
@@ -12,7 +12,7 @@ import PredictionMobile from "./PredictionMobile";
 export default function Prediction( ){
 
     const mobile = useMobile( );
-    const location = useLocation( );
+    const [ searchParams ] = useSearchParams( );
     const [ data , setData ] = useState( null );
     const [ form , setForm ] = useState( null );      // 입력하는 값 전부 ( 객체 하나 )
     const [ left , setLeft ] = useState( 0 );         // 잠금까지 남은 초
@@ -20,7 +20,7 @@ export default function Prediction( ){
     const [ message , setMessage ] = useState( "" );
 
     // 1. 처음 열릴 때 한 번 조회
-    const add = location.state?.add;                  // 이슈 화면에서 넘어온 이슈 번호
+    const add = Number( searchParams.get( "add" ) );   // 이슈 화면에서 넘어온 이슈 번호 ( ?add=6 , 없으면 0 )
     useEffect( ( ) => {
         const 조회 = async ( ) => {
             const response = await read( "prediction" );

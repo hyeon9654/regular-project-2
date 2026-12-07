@@ -25,10 +25,10 @@ import MidReport from "./pages/market/MidReport";
 import Review from "./pages/market/Review";
 import Admin from "./pages/market/Admin";
 
-// 로그인하지 않았으면 로그인 화면으로 ( 가려던 주소를 함께 넘긴다 )
+// 로그인하지 않았으면 로그인 화면으로 ( 가려던 주소를 ? 뒤 조건까지 함께 넘긴다 )
 function NeedLogin( ){
     const location = useLocation( );
-    return <Navigate to="/login" replace state={ { from : location.pathname } }></Navigate>;
+    return <Navigate to="/login" replace state={ { from : location.pathname + location.search } }></Navigate>;
 }
 
 // 로그인이 끝나면 가려던 주소로 ( 없으면 처음 화면 )
