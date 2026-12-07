@@ -12,6 +12,8 @@ import lombok.NoArgsConstructor;
 /*
     휴장일 한 개 ( 관리 화면 T6 휴장일 )
     요일 ( 12.25 (금) ) 은 직원 웹이 날짜로 계산한다
+    추가 { tradeDate : "2026-12-31" , name } 를 받을 때도 쓴다
+    받을 때는 스프링 ( Jackson 3 ) 이 @AllArgsConstructor 생성자로 이 DTO 를 만든다 ( 날짜 모양이 틀리면 400 )
 */
 
 @Getter @NoArgsConstructor @AllArgsConstructor @Builder
