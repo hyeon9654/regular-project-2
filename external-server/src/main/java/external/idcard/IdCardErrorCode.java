@@ -14,7 +14,8 @@ public enum IdCardErrorCode implements ErrorCode {
     READ_FAILED(HttpStatus.BAD_GATEWAY, "신분증을 읽는 중 문제가 생겼습니다"),                 // 502 구글 Vision이 실패함
     READ_NOT_FOUND(HttpStatus.BAD_REQUEST, "신분증을 먼저 찍어 주세요"),                      // 400 읽은 값이 없거나 10분 지남
     NOT_SAME_PERSON(HttpStatus.BAD_REQUEST, "가입한 정보와 신분증이 다릅니다"),                // 400 이름·생년월일이 회원과 다름
-    IDCARD_NOT_DONE(HttpStatus.BAD_REQUEST, "신분증 확인을 먼저 해 주세요");                   // 400 신분증 확인 없이 계좌 개설
+    IDCARD_NOT_DONE(HttpStatus.BAD_REQUEST, "신분증 확인을 먼저 해 주세요"),                   // 400 신분증 확인 없이 계좌 개설
+    NUMBER_NOT_FOUND(HttpStatus.UNPROCESSABLE_ENTITY, "주민번호 위치를 찾지 못했습니다. 다시 찍어 주세요"); // 422 가릴 뒷자리를 못 찾음
 
     private final HttpStatus status;
     private final String message;
