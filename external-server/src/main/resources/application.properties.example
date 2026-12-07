@@ -58,3 +58,6 @@ market.krx.api-key=
 # 업로드 파일 크기 제한 (신분증 사진 1장 5MB, 요청 전체 6MB)
 spring.servlet.multipart.max-file-size=5MB
 spring.servlet.multipart.max-request-size=6MB
+
+# 올린 파일을 임시 폴더에 쓰지 않고 메모리에만 두기 (신분증이 디스크에 안 남게)
+spring.servlet.multipart.file-size-threshold=6MB
