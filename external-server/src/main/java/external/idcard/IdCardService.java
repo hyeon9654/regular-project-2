@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Set;
 
 // 신분증 확인 순서를 정하는 곳
@@ -24,18 +25,22 @@ class IdCardService {
     private final IdCardStore idCardStore;                         // Redis 10분 보관
     private final SamePersonSendService samePersonSendService;     // 서버2에 같은 사람인지 묻기
     private final PhotoFixer photoFixer;                           // 사진 세우고 줄이기
+    private final BackNumberFinder numberFinder;                       // 주민번호 뒷자리 위치 찾기
 
     // 신분증 읽기 (사진 → 읽은 값 보관 → 화면용 응답)
     IdCardReadResponse readCard(Long memberId, IdType idType, MultipartFile image) {
         // MultipartFile : 파일 업로드 요청(multipart/form-data)으로 온 파일을 담고, 이름표(getContentType)와 내용(getBytes)을 꺼낼 수 있다
-
         byte[] imageBytes = getBytes(image);                       // 1. 사진 확인하고 바이트로
         byte[] photo = photoFixer.fix(imageBytes);                 // 2. 똑바로 세우고 줄인 새 jpg
         VisionResponse.FullText fullText = visionReader.read(photo);   // 3. 구글이 읽은 글자와 위치
         IdCardInfo info = idCardParser.read(fullText.text(), idType)   // 4. 이름·생년월일 뽑기 (글자만 씀)
                 .orElseThrow(() -> new BusinessException(IdCardErrorCode.TEXT_NOT_FOUND));  // 못 찾으면 422
-        idCardStore.saveRead(memberId, info);                      // 5. 10분 보관 ("맞아요" 때 꺼냄)
-        return IdCardReadResponse.from(info);                      // 6. 이름·생년월일·발급일자만 응답
+        List<VisionResponse.Box> hideBoxes = numberFinder.find(fullText);       // 5. 가릴 뒷자리의 네모들
+        if (hideBoxes.isEmpty()) {                                              // 하나도 못 찾았으면
+            throw new BusinessException(IdCardErrorCode.NUMBER_NOT_FOUND);      // 422 다시 찍어 주세요
+        }
+        idCardStore.saveRead(memberId, info);                      // 6. 10분 보관 ("맞아요" 때 꺼냄)
+        return IdCardReadResponse.from(info);                      // 7. 이름·생년월일·발급일자만 응답
     }
 
     // 사진 확인 → 바이트 (비었거나 jpg·png가 아니면 400)
