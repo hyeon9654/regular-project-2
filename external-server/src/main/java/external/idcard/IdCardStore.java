@@ -38,17 +38,19 @@ public class IdCardStore {
     }
 
     // 읽은 값 꺼내기 (없거나 10분 지났으면 null)
-    IdCardInfo findRead(Long memberId) {
+    ReadCard findRead(Long memberId) {
         Map<Object, Object> fields = redis.opsForHash().entries(READ_KEY + memberId);  // 칸 전부 꺼내기 (없으면 빈 Map)
         if (fields.isEmpty()) {
             return null;
         }
+        String cardId = (String) fields.get("cardId");                // 사진번호 꺼내기
         Object issueDate = fields.get("issueDate");                   // 주민등록증이면 null
-        return new IdCardInfo(
+        IdCardInfo info =  new IdCardInfo(
                 IdType.valueOf((String) fields.get("idType")),        // 글자 → enum
                 (String) fields.get("name"),
                 LocalDate.parse((String) fields.get("birthDate")),    // 글자 → 날짜
                 issueDate == null ? null : LocalDate.parse((String) issueDate));
+        return new ReadCard(cardId, info);  // 사진 번호와 읽은 값을 묶어서 돌려주기
     }
 
     // 읽은 값 지우기 ("맞아요" 처리가 끝나면)
@@ -57,8 +59,8 @@ public class IdCardStore {
     }
 
     // 통과 표시 남기기 (10분)
-    void markDone(Long memberId) {
-        redis.opsForValue().set(DONE_KEY + memberId, "1", KEEP_TIME);
+    void markDone(Long memberId, String cardId) {
+        redis.opsForValue().set(DONE_KEY + memberId, cardId, KEEP_TIME);
     }
 
     // 통과 표시가 있는지 (계좌 개설이 맨 처음에 물어봄)
