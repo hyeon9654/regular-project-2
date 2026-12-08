@@ -3,6 +3,7 @@ package external.market.service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,7 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 /*
     작업 회차 ( 관리 화면 T6 작업 기록 )
 
-    [1] 최근 회차 10개 조회
+    [1] 최근 회차 10개 조회 ( ECOS , KRX 는 받으려던 거래일과 30분 뒤 다시 확인하는지를 붙인다 )
     [2] 다시 실행 : 자료 없음 회차의 작업을 지금 한 번 더 돌린다 ( 새 회차 한 줄이 생긴다 )
         서버1 에서 돌리는 ECOS , KRX , 텔레그램만 된다 ( 이슈 묶기 , AI 작업은 아직 서버1 에 없다 )
     [3] 30분마다 다시 확인 : ECOS , KRX 의 가장 최근 회차가 오늘 자료 없음이면 17시 30분까지 다시 받는다 ( MarketScheduler 가 부른다 )
@@ -44,15 +45,32 @@ public class RunService {
     private final TelegramService telegramService;
 
 
-//  [1] 최근 회차 10개
+//  [1] 최근 회차 10개 ( ECOS , KRX 는 받으려던 거래일과 30분 뒤 다시 확인하는지도 함께 )
     public List<RunDto> findRecent(){
 
     //  1. DB 에서 최근 10줄
         List<RunEntity> runEntities = runRepository.findTop10ByOrderByRunIdDesc();
 
     //  2. 엔티티 ==>> DTO
-        List<RunDto> runDtos = runEntities.stream().map( ( entity ) -> { return RunDto.from( entity ); } ).toList();
+    //     목록은 최근 것부터라 , 작업마다 처음 나온 줄이 그 작업의 가장 최근 회차다 ( 다시 확인은 가장 최근 회차만 )
+        LocalDateTime now = tradeDayService.nowMinute();
+        List<String> seenJobs = new ArrayList<>();
+        List<RunDto> runDtos = new ArrayList<>();
+        for( RunEntity runEntity : runEntities ){
 
+        //  받으려던 거래일 ( ECOS , KRX 만 , 회차 날짜의 앞 거래일 )
+            LocalDate tradeDate = null;
+            if( runEntity.getJob().equals( "ECOS" ) || runEntity.getJob().equals( "KRX" ) ){
+                tradeDate = tradeDayService.previousTradeDay( runEntity.getScheduledFor().toLocalDate() );
+            }
+
+        //  30분 뒤 다시 확인하는지 ( 그 작업의 가장 최근 회차 , 다시 확인할 수 있는 회차 , 17시 30분 전 )
+            boolean latest = seenJobs.contains( runEntity.getJob() ) == false;
+            seenJobs.add( runEntity.getJob() );
+            boolean recheck = latest && canRecheck( runEntity , now ) && now.toLocalTime().isBefore( RECHECK_END );
+
+            runDtos.add( RunDto.from( runEntity , tradeDate , recheck ) );
+        }
         return runDtos;
     }
 
