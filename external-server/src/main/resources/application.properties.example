@@ -67,3 +67,6 @@ spring.servlet.multipart.max-request-size=6MB
 
 # 올린 파일을 임시 폴더에 쓰지 않고 메모리에만 두기 (신분증이 디스크에 안 남게)
 spring.servlet.multipart.file-size-threshold=6MB
+
+# 계좌 개설 때 얼굴 확인 (AWS 키가 없는 개발 PC만 false, 배포는 반드시 true)
+face.check-on=true
