@@ -10,13 +10,16 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /*
-    텔레그램에서 읽은 글 한 개 ( DB 에 넣기 전 )
-    시험 프로젝트 market-crawl 의 { channel , source_key , body , posted_at } 과 같은 모양 ( 채널은 번호로 )
+    텔레그램 글 한 개
+    [1] 수집 : 텔레그램에서 읽은 글 ( DB 에 넣기 전 , 원문 번호 없음 )
+        시험 프로젝트 market-crawl 의 { channel , source_key , body , posted_at } 과 같은 모양 ( 채널은 번호로 )
+    [2] 이슈 묶기 : 서버4 ( 시황 ) 에 줄 글 ( DB 에서 꺼낸 글 , 원문 번호 있음 )
 */
 
 @Getter @NoArgsConstructor @AllArgsConstructor @Builder
 public class MessageDto {
 
+    private Long messageId;                 // 원문 번호 ( DB 에서 꺼낸 글만 , 서버4 가 이슈와 이을 때 쓴다 )
     private Long channelId;                 // 채널 번호
     private String sourceKey;               // 원본 글 키 : 채널주소/글번호
     private String body;                    // 본문 ( 글자만 )
@@ -30,6 +33,17 @@ public class MessageDto {
                 .sourceKey( sourceKey )
                 .body( body )
                 .postedAt( postedAt )
+                .build();
+    }
+
+//  엔티티 ==>> DTO ( 서버4 에 묶을 글을 줄 때 )
+    public static MessageDto from( MessageEntity messageEntity ){
+        return MessageDto.builder()
+                .messageId( messageEntity.getMessageId() )
+                .channelId( messageEntity.getChannelId() )
+                .sourceKey( messageEntity.getSourceKey() )
+                .body( messageEntity.getBody() )
+                .postedAt( messageEntity.getPostedAt() )
                 .build();
     }
 
