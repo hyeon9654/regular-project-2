@@ -41,7 +41,8 @@ public class FaceService {
         if (score < PASS_SCORE) {                                      // 5. 기준보다 낮으면
             throw new BusinessException(IdCardErrorCode.FACE_NOT_SAME);     // 400
         }
-        faceStore.markDone(memberId, card.cardId());                   // 6. 이 신분증 사진으로 통과했다고 표시
+
+        faceStore.markDone(memberId, card.cardId(), score);            // 6. 이 신분증 사진으로 통과했다고 점수와 함께 표시
     }
 
     // 지금 보관된 신분증 사진으로 얼굴 확인을 통과했는지 (계좌 개설이 물어봄)
