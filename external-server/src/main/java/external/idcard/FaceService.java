@@ -15,7 +15,7 @@ import org.springframework.web.multipart.MultipartFile;
 class FaceService {
 
     private static final int MAX_TRY = 5;                              // 1시간에 할 수 있는 횟수
-    private static final float PASS_SCORE = 99F;                       // 이 점수 이상이면 같은 사람
+    private static final float PASS_SCORE = 80F;                       // 이 점수 이상이면 같은 사람
 
     private final IdCardStore idCardStore;                             // 신분증 통과 표시, 가린 사진
     private final PhotoFixer photoFixer;                               // 셀카 확인하고 세우기
