@@ -1,6 +1,6 @@
 # 세션 인수인계
 
-마지막 갱신: 2026-12-06 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
+마지막 갱신: 2026-12-07 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
 
 다음 세션의 Claude는 이 파일과 `CLAUDE.local.md`를 먼저 읽고, 아래 "지금 하던 것"의 첫 `[ ]` 섹션부터 이어서 알려 준다.
 진행 방식(내가 직접 치고, Claude는 한 섹션씩 **짧게**, **부품 먼저**)과 흐름(planner → 이 체크리스트 → 섹션)은 `CLAUDE.local.md`를 따른다.
@@ -22,20 +22,40 @@
 
 서버2 (internal-server)
 - **공통 예외**(`common/exception/`, 서버1과 같은 모양). `member`는 `BusinessException`. `ledger`는 컨트롤러 안 핸들러 그대로.
-- 테스트 `OtpStoreTest`·`AuditAspectTest`는 커밋하지 않기로 함 (로컬에만 둠).
+- **패키지 이름(12-07 main)**: 두 서버 모두 `com.bank.external`·`com.bank.internal` → `external`·`internal`. 커밋 안 한 로컬 파일은 직접 옮겨야 함.
+- 로컬 테스트 `OtpStoreTest`·`AuditAspectTest`·`ServerCallerCheckerTest`는 지움(12-07).
+
+회원 앱 (front/member-app, **프론트 코드는 Claude가 쓴다** 12-07)
+- **회원가입 연동(12-07)**: 앱을 고쳐 봤다가 **지금은 안 바꾸기로 해서 되돌림**. 바꾼 내용은 이 PC의 `git stash`("front signup 연동")에만 있음. 실제 서버로 가입은 안 해 봄.
+- Flutter는 한글 경로에서 셰이더 도구가 죽음 → `C:\flutter`(연결 폴더), `PUB_CACHE=C:\pub-cache`로 해결. Git Bash 말고 PowerShell에서 켜기.
 
 ## 2. 지금 하던 것
 
-없음 (신분증 확인 끝남, 12-06). 다음은 "5. 다음 순서"에서 고른다.
-- 신분증 팀 공유: 앱(Judy)은 사진을 jpg로 보내기(아이폰 heic는 구글이 못 읽음), 5MB 이하, 탭 값 `RESIDENT`/`DRIVER`, 다르면 422 "다시 찍어 주세요"
+**신분증 뒷자리 가리기 → 얼굴 비교(M15) → 사본 S3 저장** (서버1 `idcard`, planner 12-07)
+- 정함: 얼굴 사진은 저장 안 함(결과만) · 신분증은 뒷자리 가린 사본만 S3 · 앱이 백엔드에 맞춤 · DB1 account 사본은 나중
+- 흐름: M13 사진 세우기(`PhotoFixer`) → 그 사진을 구글에 → 뒷 7자리 덮기, 못 찾으면 422 → 가린 사진 Redis 10분(Base64). 사진마다 `cardId`(UUID)를 붙여 통과·얼굴 표시와 비교(다시 찍으면 예전 표시 무효)
+- 구글 Vision 그대로 감(12-07). README 185·250줄은 "신분증은 서버3 안에서"라고 되어 있음 → abjsky1 님께 확인하고 README 고치기
+- [x] A1 `PhotoFixer.fix` 회전·크기 맞추기 (Thumbnailator, 너무 큰 사진 400)
+- [x] A2 M13에 연결 + `spring.servlet.multipart.file-size-threshold=6MB`(임시 파일 안 남김)
+- [x] A3 `VisionResponse` 글자 위치 받기, `VisionReader.read` · [x] A4 `BackNumberFinder.find` 뒷자리 찾기, 422 `NUMBER_NOT_FOUND` (실제 면허증·주민등록증 200)
+- [x] A5 `PhotoHider.hide` 검게 덮기 (면허증·주민등록증 눈으로 확인) · [x] A6 `ReadCard`, `IdCardStore` 통과 표시에 `cardId` · [x] A7 가린 사진 보관·`deleteAll` (번호 같으면 201·Redis 비움, 다시 찍으면 400 통과. 통과 표시는 redis-cli로 넣어 시험 → 실제 "맞아요" 204부터 개설까지는 이름이 맞는 회원으로 확인 필요)
+- [ ] B1 `FaceStore` 얼굴 표시·횟수(회원별 1시간 5번) · [ ] B2 (AWS 키) `AwsClientConfig` · [ ] B3 (AWS 키) `FaceCompareService.compare` · [ ] B4 (AWS 키) `FaceService.checkFace`, `POST /api/customer/id-cards/face` 204
+- [ ] B5 `IdentityEntity` (시트·init2.sql에 `identity` 테이블이 없음 → 칸 합의 먼저)
+- [ ] C1 (S3) `PhotoSaveService.save` · [ ] C2 `IdCardCopyService.findReady` · [ ] C3 `saveCopy`·`addAccountId` · [ ] C4 계좌 개설 연결, 설정 `idcard.copy-on`(AWS 없는 PC는 false = 지금과 같음)
+- [ ] D 배포 때: IAM 역할, S3 비공개·SSE-KMS·5년, `copy-on=true`, 개설 안 된 사본 정리 `CopyCleanService`
+- 아직 안 정함(추천): 면허증은 면허번호·작은 사진 밑 일련번호도 가리기(S3 저장 C1 전에) · S3 5년은 거래 끝난 날부터 · S3는 서버2 호출 직전에 올리기 · 뒷 7자리 모두 가리기 · 얼굴 기준 99에서 시작 · M12에 생체정보 동의 추가(Judy)
+- 그 밖의 M11~M18: M12 약관 동의 기록 없음, M16 생년월일·같은 숫자 반복 막기 없음
+
+나중 할 것·팀 공유
+- 신분증 팀 공유: 앱(Judy)은 사진을 jpg로 보내기(아이폰 heic는 구글이 못 읽음), 5MB 이하, 탭 값 `RESIDENT`/`DRIVER`, 다르면 422 "다시 찍어 주세요", 사진 칸은 `image`(앱은 지금 `photo`)이고 contentType 지정, 개설 때 `pin`도 보내기
 - 계좌 팀 공유: 계좌번호 `110-NNN-NNNNNN` 무작위 · DB2 `account.password_hash`(서버1이 BCrypt) · D3 개설 직후 잔액 조회 503(ledger 줄 없음) · D5 비밀번호 변경 방식 · DB1 account 생기면 `TransferRepository` 경로 바뀜 → hyeon9654
-- 신분증 나중 할 것: 면허 기간 검사(`~` 끝 날짜 < 오늘이면 400 `ID_TIME_OVER`) · 502(구글 실패) 시험 · 앱 연결 때 다른 번호로 가입해 사진→204→201 한 번에 시험 · 사본 보관(뒷자리 마스킹 + S3 비공개·SSE-KMS, 5년 수명 주기, DB1엔 위치만), 얼굴 비교(M15, 생체정보 동의)
+- 신분증 나중 할 것: 면허 기간 검사(`~` 끝 날짜 < 오늘이면 400 `ID_TIME_OVER`) · 502(구글 실패) 시험 · 앱 연결 때 다른 번호로 가입해 사진→204→201 한 번에 시험
 - 계좌 나중 할 것: 멱등성(따닥·재전송, 요청 번호) · DB1 사본 채우기(동기화 기능) · 계좌 조회 `GET /api/customer/accounts`
 - 회원가입 나중 할 것: 기기 변경 본인 확인(재설치 포함), 약관 동의, D10 탈퇴 회원 재가입(지금은 409), 회원정보 수정(`ProfileEntity` 다음 판 메서드).
 
 ## 2-1. 멈춘 것
 - **서버1 로그 B5~B7**: 직원 로그인이 없음 → "직원 로그인 서버1에 만들기" planner 먼저. C `member_event`는 허유현 님과 칸 정한 뒤.
-- **mTLS M3-다음**: `LedgerController`가 회원 ID도 요구. 12-04 main 취합으로 `JdbcLedgerRequestStore`가 들어옴 → 503이 풀렸는지 확인 필요.
+- **mTLS M3-다음**: `LedgerController`가 회원 ID도 요구. 12-04 main 취합으로 `JdbcLedgerRequestStore`가 들어옴 → 503이 풀렸는지 확인 필요. `ServerCallerChecker`(새 패키지 `internal.ledger`로 옮김)가 이 PC에만 있고 커밋 안 됨 → 없으면 원장 요청이 모두 `LEDGER_NOT_READY`, 이체 붙일 때 커밋.
 - **이상탐지 거래 맥락(T1~T6)**: `transfer`에 `log_request_id`·`source_ip`·`device_id` 칸. 허유현 님과 합의 후. 자세한 건 12-02 커밋 `86da20f`의 HANDOFF.
 
 ## 3. 정한 것
@@ -70,6 +90,7 @@
 - **구글 Vision 키**: 서버1 `google.vision.api-key` (콘솔 board-vision → 사용자 인증 정보 → `vision-server`). 결제 계정 연결 확인 필요.
 - **Redis**: 노트북 = redis-windows(**`start.bat`으로 켜기**: System32에서 켜면 저장 실패 → MISCONF로 쓰기 전부 거절. redis-cli는 그 폴더 안) · 데스크톱 = WSL Ubuntu(창 켜 두기, `redis-cli ping`).
 - **로컬 테스트 고객**(노트북, 12-05 실제 가입): member_id 1 / 기기 `test-device-1` / PIN `246810` / 계좌 3개 / 이름·생년월일은 가짜(1995-01-01)인데 **내 실제 번호가 묶여 있음** → 이 번호로 실제 이름 재가입 불가. 잠기면 `UPDATE credential SET failed_count=0, locked=NULL WHERE member_id=1`.
+- **시험용 회원**(DB `bank_external`·`bank_internal`을 쓰는 PC, 12-07): 회원 코드 M-20261207-3786 / 기기 `desktop-device-1` / PIN은 위와 같음 / 이름·생년월일·번호(01000000001) 가짜. 문자 인증은 Redis `otp:signup:done:` 표시를 직접 넣어 건너뜀. 실제 신분증으로는 confirm이 400(이름 다름).
 - **curl**: 윈도우 curl은 mTLS PEM을 못 씀(→ `openssl s_client`), 한글 본문은 `--data-binary @파일`(UTF-8)로 보내야 깨지지 않음.
 
 다른 PC에서 처음 할 것

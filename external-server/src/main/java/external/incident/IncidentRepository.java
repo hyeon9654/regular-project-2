@@ -11,12 +11,18 @@ import java.util.Optional;
 
 public interface IncidentRepository extends JpaRepository<IncidentEntity, Long> {
     @Query(value = """
-            SELECT request_id
-            FROM transfer
-            WHERE request_no = :requestNo
-            FOR UPDATE
+            SELECT t.request_id AS "requestId", a.member_id AS "memberId"
+            FROM transfer t
+            JOIN account a ON a.account_id = t.account_id
+            WHERE t.request_no = :requestNo
+            FOR UPDATE OF t
             """, nativeQuery = true)
-    Optional<Long> lockTransferRequest(@Param("requestNo") String requestNo);
+    Optional<TransferOwnerRow> lockTransferRequest(@Param("requestNo") String requestNo);
+
+    interface TransferOwnerRow {
+        Long getRequestId();
+        Long getMemberId();
+    }
 
     @Query(value = """
             SELECT case_no
@@ -27,12 +33,29 @@ public interface IncidentRepository extends JpaRepository<IncidentEntity, Long> 
             """, nativeQuery = true)
     Optional<String> findExistingCaseNo(@Param("requestId") Long requestId);
 
+    @Query(value = """
+            SELECT nextval(pg_get_serial_sequence('public.incident', 'case_id')) AS "caseId",
+                   LOCALTIMESTAMP AS "createdAt"
+            """, nativeQuery = true)
+    MockCaseRegistration reserveMockCase();
+
+    interface MockCaseRegistration {
+        Long getCaseId();
+        LocalDateTime getCreatedAt();
+    }
+
     @Modifying
     @Query(value = """
-            INSERT INTO incident (case_no, request_id, detection_rule, risk_level, created_at)
-            VALUES (:caseNo, :requestId, 'MOCK_DETECTION', '저위험', LOCALTIMESTAMP)
+            INSERT INTO incident (case_id, case_no, request_id, detection_rule, risk_level, created_at, deadline)
+            OVERRIDING SYSTEM VALUE
+            VALUES (:caseId, :caseNo, :requestId, 'FDS-000', :riskLevel, :createdAt,
+                    CAST(:createdAt AS timestamp) + INTERVAL '72 hours')
             """, nativeQuery = true)
-    void insertMockIncident(@Param("caseNo") String caseNo, @Param("requestId") Long requestId);
+    void insertMockIncident(@Param("caseId") Long caseId,
+                            @Param("caseNo") String caseNo,
+                            @Param("requestId") Long requestId,
+                            @Param("riskLevel") String riskLevel,
+                            @Param("createdAt") LocalDateTime createdAt);
 
     @Query(value = """
             SELECT i.case_no AS "caseNo", i.created_at AS "createdAt",

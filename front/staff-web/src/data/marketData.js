@@ -140,37 +140,47 @@ export const review = {
     savedAt : "11.30 17:45"
 };
 
-// T6 관리
-export const admin = {
-    warn : { title : "자료 없음 1건" , text : "ECOS 12.01 12:00 · 11.30 값이 아직 올라오지 않아 30분 뒤 다시 확인" } ,
-    runs : [
-        { id : 10 , job : "ECOS 전날 값" , server : "서버1" , plan : "12.01 12:00" , end : "12:00:08" , state : "자료 없음" } ,
-        { id : 9 , job : "이슈 묶기와 AI 요약" , server : "서버4" , plan : "12.01 07:15" , end : "07:16:38" , state : "성공" } ,
-        { id : 8 , job : "이슈 묶기와 AI 요약" , server : "서버4" , plan : "12.01 07:05" , end : "07:09:00" , state : "실패" } ,
-        { id : 7 , job : "텔레그램 수집" , server : "서버1" , plan : "12.01 07:00" , end : "07:00:47" , state : "성공" } ,
-        { id : 6 , job : "AI 근거 평가" , server : "서버4" , plan : "11.30 08:40" , end : "08:41:36" , state : "성공" } ,
-        { id : 5 , job : "KRX 업종 전날 값" , server : "서버1" , plan : "11.30 08:00" , end : "08:00:10" , state : "성공" } ,
-        { id : 4 , job : "ECOS 전날 값" , server : "서버1" , plan : "11.30 08:00" , end : "08:00:13" , state : "성공" } ,
-        { id : 3 , job : "이슈 묶기와 AI 요약" , server : "서버4" , plan : "11.30 07:05" , end : "07:06:50" , state : "성공" } ,
-        { id : 2 , job : "텔레그램 수집" , server : "서버1" , plan : "11.30 07:00" , end : "07:01:03" , state : "성공" } ,
-        { id : 1 , job : "AI 장중시황" , server : "서버4" , plan : "11.27 11:55" , end : "11:55:29" , state : "성공" }
-    ] ,
-    channelCount : 22 ,
-    channels : [
-        { name : "[채널 A]" , active : true } , { name : "[채널 B]" , active : true } ,
-        { name : "[채널 C]" , active : true } , { name : "[채널 D]" , active : true } ,
-        { name : "[채널 E]" , active : true } , { name : "[채널 F]" , active : true } ,
-        { name : "[채널 G]" , active : true } , { name : "[채널 H]" , active : false } ,
-        { name : "[채널 I]" , active : true } , { name : "[채널 J]" , active : false }
-    ] ,
-    keys : [
-        { name : "ECOS 키" , state : "등록됨 · 서버1" } ,
-        { name : "KRX 키 (팀 키)" , state : "등록됨 · 하루 1만 회" } ,
-        { name : "LLM API 키" , state : "등록됨 · 서버1" }
-    ] ,
-    holidays : [
-        { date : "12.25 (금)" , name : "성탄절" } ,
-        { date : "12.31 (목)" , name : "연말 휴장일" } ,
-        { date : "01.01 (금)" , name : "신정" }
-    ]
-};
+// T6 관리 : 서버1 API 4개가 보내는 모양 그대로 ( 화면에 보일 이름 , 서버 , 날짜 모양은 Admin.jsx 가 바꾼다 )
+// 작업 기록 GET /api/staff/market/runs ( 최근 10회 , 번호 큰 것부터 )
+// tradeDate : 받으려던 거래일 ( ECOS , KRX 만 ) , recheck : 서버1 이 30분 뒤 다시 확인하는지
+export const runs = [
+    { runId : 10 , job : "ECOS" , scheduledFor : "2026-12-01T12:00:00" , status : "자료 없음" , createdAt : "2026-12-01T12:00:08" , tradeDate : "2026-11-30" , recheck : true } ,
+    { runId : 9 , job : "이슈 묶기" , scheduledFor : "2026-12-01T07:15:00" , status : "성공" , createdAt : "2026-12-01T07:16:38" , tradeDate : null , recheck : false } ,
+    { runId : 8 , job : "이슈 묶기" , scheduledFor : "2026-12-01T07:05:00" , status : "실패" , createdAt : "2026-12-01T07:09:00" , tradeDate : null , recheck : false } ,
+    { runId : 7 , job : "텔레그램" , scheduledFor : "2026-12-01T07:00:00" , status : "성공" , createdAt : "2026-12-01T07:00:47" , tradeDate : null , recheck : false } ,
+    { runId : 6 , job : "AI 근거 평가" , scheduledFor : "2026-11-30T08:40:00" , status : "성공" , createdAt : "2026-11-30T08:41:36" , tradeDate : null , recheck : false } ,
+    { runId : 5 , job : "KRX" , scheduledFor : "2026-11-30T08:00:00" , status : "성공" , createdAt : "2026-11-30T08:00:10" , tradeDate : "2026-11-27" , recheck : false } ,
+    { runId : 4 , job : "ECOS" , scheduledFor : "2026-11-30T08:00:00" , status : "성공" , createdAt : "2026-11-30T08:00:13" , tradeDate : "2026-11-27" , recheck : false } ,
+    { runId : 3 , job : "이슈 묶기" , scheduledFor : "2026-11-30T07:05:00" , status : "성공" , createdAt : "2026-11-30T07:06:50" , tradeDate : null , recheck : false } ,
+    { runId : 2 , job : "텔레그램" , scheduledFor : "2026-11-30T07:00:00" , status : "성공" , createdAt : "2026-11-30T07:01:03" , tradeDate : null , recheck : false } ,
+    { runId : 1 , job : "AI 장중시황" , scheduledFor : "2026-11-27T11:55:00" , status : "성공" , createdAt : "2026-11-27T11:55:29" , tradeDate : null , recheck : false }
+];
+
+// 텔레그램 채널 GET /api/staff/market/channels ( 전체 , 번호 순서 )
+export const channels = [
+    { channelId : 1 , handle : "[채널 A]" , active : true } , { channelId : 2 , handle : "[채널 B]" , active : true } ,
+    { channelId : 3 , handle : "[채널 C]" , active : true } , { channelId : 4 , handle : "[채널 D]" , active : true } ,
+    { channelId : 5 , handle : "[채널 E]" , active : true } , { channelId : 6 , handle : "[채널 F]" , active : true } ,
+    { channelId : 7 , handle : "[채널 G]" , active : true } , { channelId : 8 , handle : "[채널 H]" , active : false } ,
+    { channelId : 9 , handle : "[채널 I]" , active : true } , { channelId : 10 , handle : "[채널 J]" , active : false } ,
+    { channelId : 11 , handle : "[채널 K]" , active : true } , { channelId : 12 , handle : "[채널 L]" , active : true } ,
+    { channelId : 13 , handle : "[채널 M]" , active : true } , { channelId : 14 , handle : "[채널 N]" , active : true } ,
+    { channelId : 15 , handle : "[채널 O]" , active : true } , { channelId : 16 , handle : "[채널 P]" , active : true } ,
+    { channelId : 17 , handle : "[채널 Q]" , active : true } , { channelId : 18 , handle : "[채널 R]" , active : true } ,
+    { channelId : 19 , handle : "[채널 S]" , active : true } , { channelId : 20 , handle : "[채널 T]" , active : true } ,
+    { channelId : 21 , handle : "[채널 U]" , active : true } , { channelId : 22 , handle : "[채널 V]" , active : true }
+];
+
+// 키 등록 여부 GET /api/staff/market/keys ( 키 값은 오지 않는다 )
+export const keys = [
+    { name : "ECOS" , registered : true } ,
+    { name : "KRX" , registered : true } ,
+    { name : "LLM" , registered : true }
+];
+
+// 휴장일 GET /api/staff/market/holidays ( 오늘부터 앞으로 , 날짜 순서 )
+export const holidays = [
+    { tradeDate : "2026-12-25" , name : "성탄절" } ,
+    { tradeDate : "2026-12-31" , name : "연말 휴장일" } ,
+    { tradeDate : "2027-01-01" , name : "신정" }
+];
