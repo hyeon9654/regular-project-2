@@ -487,7 +487,7 @@ $$;
 CREATE TEMP TABLE seed_replica_postings ON COMMIT DROP AS
 SELECT *
 FROM seed_postings
-WHERE request_no IS NOT NULL OR entry_type = '????';
+WHERE request_no IS NOT NULL OR entry_type = '이체입금';
 
 -- 원본 분개 ID와 거래 후 잔액을 그대로 보존합니다.
 -- 복제에서 제외된 원장 이력이 잔액에 반영되어 있을 수 있습니다.
