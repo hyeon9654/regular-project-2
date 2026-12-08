@@ -1,4 +1,4 @@
-"""Windows: python internal-server/src/test/ledger-local/run.py [--postman]
+"""Windows: python internal-server/src/test/ledger-local/run.py [--postman] [--retry-review]
 격리 PostgreSQL과 테스트 전용 Spring 진입점 두 개를 실행한다. 일반 JAR 검증과 구분한다."""
 import argparse
 import base64
@@ -16,7 +16,7 @@ import threading
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from xml.etree import ElementTree
 
@@ -90,7 +90,12 @@ class LossProxy(BaseHTTPRequestHandler):
                              ("Authorization", "Content-Type", "X-Fink-Member")})
             response = upstream.getresponse()
             result = response.read()
-            if response.status == 200 and json.loads(data)["requestNo"] == "RQ-LOST" and not self.server.dropped:
+            number = json.loads(data)["requestNo"]
+            if self.server.review_responses is not None and (number.startswith("RQ-REVIEW-") or number == "RQ-LOST"):
+                body = json.loads(result)
+                self.server.review_responses.setdefault(number, []).append(
+                    (response.status, body.get("code"), body.get("txNo")))
+            if response.status == 200 and number == "RQ-LOST" and not self.server.dropped:
                 self.server.dropped = True
                 self.close_connection = True
                 return
@@ -106,7 +111,7 @@ class LossProxy(BaseHTTPRequestHandler):
         pass
 
 
-def run(postman):
+def run(postman, retry_review=False):
     if not (PG / "initdb.exe").exists():
         raise RuntimeError("Set PG_BIN to the PostgreSQL bin directory.")
     env = dict(os.environ, PGCLIENTENCODING="UTF8", PGPASSWORD=secrets.token_urlsafe(36))
@@ -130,22 +135,44 @@ def run(postman):
         def pg_cmd(name, *args, **kwargs):
             return subprocess.run([str(PG / (name + ".exe")), *map(str, args)], env=env, check=True, **kwargs)
 
+        def psql_args(db):
+            return [str(PG / "psql.exe"), "-X", "-qAt", "-w", "-v", "ON_ERROR_STOP=1", "-h", LOCAL,
+                    "-p", str(pg), "-U", "fink_test_admin", "-d", db]
+
         def sql(db, script):
             # Suppress failed SQL text as the bootstrap statements contain ephemeral passwords.
-            result = subprocess.run([str(PG / "psql.exe"), "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", LOCAL,
-                                     "-p", str(pg), "-U", "fink_test_admin", "-d", db], env=env,
+            result = subprocess.run(psql_args(db), env=env,
                                     input=script, capture_output=True, encoding="utf8")
             if result.returncode:
                 line = next((s for s in result.stderr.splitlines() if "ERROR:" in s), "fixture SQL failed")
                 raise RuntimeError(line.replace(app1, "***").replace(app2, "***"))
             return result.stdout.strip()
 
+        @contextmanager
+        def hold_advisory_lock(lock_key):
+            with subprocess.Popen(psql_args(INTERNAL), env=env, stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf8") as control:
+                try:
+                    control.stdin.write(f"SET lock_timeout = '5s';\n"
+                                        f"SELECT 'held' FROM (SELECT pg_advisory_lock({lock_key})) locked;\n")
+                    control.stdin.flush()
+                    if control.stdout.readline().strip() != "held":
+                        raise RuntimeError("Could not hold the isolated review lock")
+                    yield
+                finally:
+                    # psql 세션이 끝나면 이 검사용 잠금도 해제된다.
+                    control.stdin.close()
+
         password_file = temp / "init-password"
         password_file.write_text(env["PGPASSWORD"], encoding="ascii")
         pg_cmd("initdb", "-D", cluster, "-U", "fink_test_admin", "-A", "scram-sha-256", "--encoding=UTF8",
                "--locale=C", "--pwfile", password_file, stdout=subprocess.DEVNULL)
         password_file.unlink()
-        pg_cmd("pg_ctl", "-D", cluster, "-l", temp / "postgres.log", "-o", f"-h {LOCAL} -p {pg}", "-w", "start")
+        postgres_log = temp / "postgres.log"
+        postgres_options = f"-h {LOCAL} -p {pg}"
+        if retry_review:
+            postgres_options += " -c log_error_verbosity=verbose"
+        pg_cmd("pg_ctl", "-D", cluster, "-l", postgres_log, "-o", postgres_options, "-w", "start")
         stack.callback(pg_cmd, "pg_ctl", "-D", cluster, "-m", "fast", "-w", "stop")
         if Path(sql("postgres", "SHOW data_directory")).resolve() != cluster:
             raise RuntimeError("Unexpected database cluster")
@@ -193,6 +220,7 @@ def run(postman):
         sql(EXTERNAL, (ROOT / "external-server/src/test/resources/transfer-local-schema.sql").read_text("utf8"))
         proxy = ThreadingHTTPServer((LOCAL, 0), LossProxy)
         proxy.core, proxy.dropped = core, False
+        proxy.review_responses = {} if retry_review else None
         threading.Thread(target=proxy.serve_forever, daemon=True).start()
         stack.callback(proxy.server_close)
         stack.callback(proxy.shutdown)
@@ -235,10 +263,16 @@ def run(postman):
                    JWT_ACCESS_TOKEN_TIME="15m", SMS_API_KEY="fixture", SMS_API_SECRET="fixture", SMS_FROM="000"))
         checks = exercise(edge, core, key, credential, sql, proxy)
         print(f"HTTP/PostgreSQL assertions passed: {checks}", flush=True)
-        repair_checks = exercise_completion_failure(edge, key, sql)
+
+        def observe_status(stage, number, tx_no, balance):
+            review_status_lookup(edge, core, key, credential, sql, stage, number, tx_no, balance)
+
+        repair_checks = exercise_completion_failure(edge, key, sql, observe_status if retry_review else None)
         print(f"DB1 completion failure assertions passed: {repair_checks}", flush=True)
         new_account_checks = exercise_new_accounts(edge, core, key, credential, sql)
         print(f"New account assertions passed: {new_account_checks}", flush=True)
+        if retry_review:
+            exercise_retry_review(edge, key, sql, proxy, hold_advisory_lock, postgres_log)
         if postman:
             subprocess.run(["clip.exe"], input=jwt(key, 7), text=True, check=True)
             print(f"Postman: http://127.0.0.1:{edge}/api/customer/transfers (customer 7 test JWT on clipboard).")
@@ -332,7 +366,7 @@ def exercise(edge, core, key, credential, sql, proxy):
     return checks
 
 
-def exercise_completion_failure(edge, key, sql):
+def exercise_completion_failure(edge, key, sql, review_lookup=None):
     customer = {"Authorization": "Bearer " + jwt(key, 7)}
     path = "/api/customer/transfers"
     checks = 0
@@ -392,6 +426,8 @@ def exercise_completion_failure(edge, key, sql):
         finally:
             sql(EXTERNAL, "DROP TRIGGER test_fail_completion ON transfer")
 
+        if review_lookup is not None:
+            review_lookup(stage, number, tx_no, posted[2])
         status, retry = http(edge, "POST", path, request, customer)
         expect((status, retry.get("status"), retry.get("resultTxNo")), (200, "완료", tx_no),
                f"{stage} retry returns original transaction")
@@ -465,7 +501,192 @@ def exercise_new_accounts(edge, core, key, credential, sql):
     return checks
 
 
+def review_expect(actual, expected, label):
+    if actual != expected:
+        raise AssertionError(f"{label}: expected {expected!r}, got {actual!r}")
+
+
+def review_receipt(sql, number):
+    # 상태, 시도 횟수, 거절 코드, DB1 확정 시각, 결과 거래번호를 함께 관찰한다.
+    return sql(EXTERNAL, f"""
+        SELECT status, attempts, coalesce(rejection, 'NULL'), coalesce(processed_at::text, 'NULL'),
+               coalesce(result_tx_no, 'NULL')
+        FROM transfer JOIN transfer_intent USING (request_no) WHERE request_no = '{number}'
+        """).split("|")
+
+
+def review_status_lookup(edge, core, key, credential, sql, stage, number, tx_no, balance):
+    customer = {"Authorization": "Bearer " + jwt(key, 7)}
+    service = {"Authorization": "Basic " + base64.b64encode(("fink-external:" + credential).encode()).decode(),
+               "X-Fink-Member": "7"}
+    receipt = ["처리중", "1", "NULL", "NULL", "NULL"]
+    count_sql = "SELECT (SELECT count(*) FROM ledger), (SELECT count(*) FROM ledger_request_link)"
+    before = sql(INTERNAL, count_sql)
+    review_expect(review_receipt(sql, number), receipt, f"{stage} before GET")
+    path = f"/api/customer/transfers/{number}"
+    customer_status, customer_body = http(edge, "GET", path, headers=customer)
+    review_expect((customer_status, customer_body.get("status"), customer_body.get("resultTxNo"),
+                   customer_body.get("processedAt")), (200, "처리중", None, None), f"{stage} customer GET")
+    core_status, core_body = http(core, "GET", f"/internal/ledger/accounts/1/requests/{number}", headers=service)
+    review_expect((core_status, core_body.get("txNo"), str(core_body.get("balanceAfter"))),
+                  (200, tx_no, balance), f"{stage} core GET")
+    review_expect(http(edge, "GET", path, headers=customer), (200, customer_body), f"{stage} customer GET still pending")
+    review_expect(review_receipt(sql, number), receipt, f"{stage} GET leaves DB1 receipt unchanged")
+    review_expect(sql(INTERNAL, count_sql), before, f"{stage} GET writes no ledger entry or link")
+    print(f"REVIEW E {stage} customer=200/pending core=200/{tx_no} balance={balance} receipt={receipt} "
+          f"ledger/link unchanged={before}", flush=True)
+
+
+def exercise_retry_review(edge, key, sql, proxy, hold_advisory_lock, postgres_log):
+    path = "/api/customer/transfers"
+    customer = {"Authorization": "Bearer " + jwt(key, 7)}
+
+    def request(number, account, amount, kind="출금", **extra):
+        return dict(requestNo=number, accountId=account, requestType=kind, amount=amount, **extra)
+
+    def post(body):
+        return http(edge, "POST", path, body, customer)
+
+    def new_account(account_no):
+        account = int(sql(INTERNAL, f"""
+            INSERT INTO account(member_id, account_no, password_hash, created_at)
+            VALUES (7, '{account_no}', 'fixture', CURRENT_TIMESTAMP) RETURNING account_id;
+            """))
+        sql(INTERNAL, f"""
+            INSERT INTO ledger(tx_no, account_id, entry_type, amount, balance_after, created_at)
+            VALUES ('TX-REVIEW-OPEN-{account}', {account}, '입금', 1000, 1000, CURRENT_TIMESTAMP);
+            """)
+        sql(EXTERNAL, f"INSERT INTO account VALUES ({account}, 7)")
+        return account
+
+    def fund(account, number, amount):
+        approval = "APPROVAL-" + number
+        sql(INTERNAL, f"INSERT INTO test_deposit_approval VALUES ('{approval}', 7, {account}, {amount})")
+        review_expect(post(request(number, account, amount, "입금", depositReference=approval))[0],
+                      200, "approved funding")
+
+    def ledger_summary(account):
+        return sql(INTERNAL, f"""
+            SELECT (SELECT balance_after FROM ledger WHERE account_id = {account} ORDER BY entry_id DESC LIMIT 1),
+                   count(*) FILTER (WHERE entry_type = '출금')
+            FROM ledger WHERE account_id = {account}
+            """)
+
+    def link_count(number):
+        return sql(INTERNAL, f"SELECT count(*) FROM ledger_request_link WHERE request_no = '{number}'")
+
+    # 두 원장 트랜잭션이 1,000원을 읽고 INSERT에 도달한 것을 확인한 다음 동시에 진행시킨다.
+    account = new_account("110-6001")
+    requests = [request(f"RQ-REVIEW-A-{i}", account, 800) for i in (1, 2)]
+    lock_key = 1606800
+    sql(INTERNAL, f"""
+        CREATE FUNCTION test_review_wait_debit() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            PERFORM pg_advisory_xact_lock({lock_key});
+            RETURN NEW;
+        END
+        $$;
+        CREATE TRIGGER test_review_wait_debit BEFORE INSERT ON ledger FOR EACH ROW
+        WHEN (NEW.account_id = {account} AND NEW.entry_type = '출금' AND NEW.amount = 800)
+        EXECUTE FUNCTION test_review_wait_debit();
+        """)
+    log_offset = postgres_log.stat().st_size
+    try:
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            with hold_advisory_lock(lock_key):
+                pending = [workers.submit(post, body) for body in requests]
+                deadline = time.monotonic() + 7
+                waits = f"""
+                    SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = 0
+                      AND objid = {lock_key} AND objsubid = 1 AND NOT granted
+                    """
+                while sql(INTERNAL, waits) != "2":
+                    if time.monotonic() >= deadline:
+                        raise AssertionError("Both debits must reach the temporary INSERT trigger")
+                    time.sleep(.05)
+            responses = [future.result() for future in pending]
+    finally:
+        sql(INTERNAL, "DROP TRIGGER test_review_wait_debit ON ledger; DROP FUNCTION test_review_wait_debit()")
+
+    with postgres_log.open("rb") as log:
+        log.seek(log_offset)
+        review_expect(b"40001:" in log.read(), True, "PostgreSQL serialization failure")
+    review_expect(sorted(status for status, _ in responses), [200, 503], "one committed debit and one conflict")
+    winner = next(body for body, response in zip(requests, responses) if response[0] == 200)
+    loser = next(body for body, response in zip(requests, responses) if response[0] == 503)
+    winning_number, losing_number = winner["requestNo"], loser["requestNo"]
+    winning_receipt = review_receipt(sql, winning_number)
+    first_receipt = review_receipt(sql, losing_number)
+    review_expect(winning_receipt[:3], ["완료", "1", "NULL"], "winning receipt")
+    review_expect(winning_receipt[3] != "NULL" and winning_receipt[4] != "NULL", True, "winning result persisted")
+    review_expect(first_receipt, ["처리중", "1", "NULL", "NULL", "NULL"], "rolled back receipt")
+    review_expect(next(body.get("code") for status, body in responses if status == 503),
+                  "RESULT_UNCONFIRMED", "serialization failure translated")
+    review_expect(proxy.review_responses[losing_number], [(503, "LEDGER_RETRY", None)], "core rollback response")
+    review_expect((ledger_summary(account), link_count(winning_number), link_count(losing_number)),
+                  ("200|1", "1", "0"), "only winning debit exists")
+
+    status, body = post(loser)
+    retry_receipt = review_receipt(sql, losing_number)
+    review_expect((status, body.get("code")), (503, "RESULT_UNCONFIRMED"), "insufficient retry at edge")
+    review_expect(proxy.review_responses[losing_number][-1], (409, "INSUFFICIENT_FUNDS", None),
+                  "insufficient retry at core")
+    review_expect(retry_receipt, ["처리중", "2", "NULL", "NULL", "NULL"], "retry leaves receipt pending")
+    review_expect((ledger_summary(account), link_count(losing_number)), ("200|1", "0"), "retry added no debit")
+    print(f"REVIEW A SQLSTATE=40001 winner={winning_number} edge=200 receipt={winning_receipt} "
+          f"loser={losing_number} first={first_receipt} retry={retry_receipt} "
+          f"core=503/LEDGER_RETRY then 409/INSUFFICIENT_FUNDS edge=503/RESULT_UNCONFIRMED balance=200 debits=1",
+          flush=True)
+
+    fund(account, "RQ-REVIEW-B-FUND", 700)
+    review_expect(ledger_summary(account), "900|1", "balance before another retry")
+    status, body = post(loser)
+    later_receipt = review_receipt(sql, losing_number)
+    review_expect((status, body.get("status")), (200, "완료"), "pending debit executes after funding")
+    review_expect(later_receipt[:3], ["완료", "3", "NULL"], "late completion receipt")
+    review_expect(later_receipt[3] != "NULL" and later_receipt[4] == body.get("resultTxNo"), True,
+                  "late result persisted")
+    review_expect((ledger_summary(account), link_count(losing_number)), ("100|2", "1"), "late debit only once")
+    print(f"REVIEW B edge=200 from balance=900 to balance=100 debits=2 receipt={later_receipt}", flush=True)
+
+    # 기존 유실 검사의 완료 결과를 이후 POST에서도 그대로 돌려주는지 확인한다.
+    saved = review_receipt(sql, "RQ-LOST")
+    lost_events = proxy.review_responses["RQ-LOST"][:]
+    review_expect(lost_events, [(200, None, saved[4]), (200, None, saved[4])], "same core tx after response loss")
+    review_expect(saved[:3], ["완료", "2", "NULL"], "recovered receipt")
+    review_expect(saved[3] != "NULL", True, "first DB1 completion time")
+    existing_count = sql(INTERNAL, "SELECT count(*) FROM ledger")
+    status, body = post(request("RQ-LOST", 1, 200, "이체", toAccountNo="110-2000"))
+    review_expect((status, body.get("resultTxNo")), (200, saved[4]), "replay returns original debit number")
+    review_expect(review_receipt(sql, "RQ-LOST"), saved, "replay preserves DB1 completion time")
+    review_expect(proxy.review_responses["RQ-LOST"], lost_events, "completed replay does not call core")
+    review_expect((sql(INTERNAL, "SELECT count(*) FROM ledger"), link_count("RQ-LOST")), (existing_count, "1"),
+                  "replay adds no ledger rows or links")
+    print(f"REVIEW C first and retried core tx={saved[4]} edge replay=200 receipt preserved={saved}", flush=True)
+
+    account = new_account("110-6002")
+    denied = request("RQ-REVIEW-D", account, 1200)
+    status, body = post(denied)
+    rejection = review_receipt(sql, denied["requestNo"])
+    review_expect((status, body.get("code")), (409, "INSUFFICIENT_FUNDS"), "first refusal")
+    review_expect(rejection[:3], ["거절", "1", "INSUFFICIENT_FUNDS"], "first refusal persisted")
+    review_expect(rejection[3] != "NULL" and rejection[4] == "NULL", True, "refusal timestamp without transaction")
+    review_expect(ledger_summary(account), "1000|0", "first refusal adds no debit")
+    fund(account, "RQ-REVIEW-D-FUND", 500)
+    retry_status, retry = post(denied)
+    review_expect((retry_status, retry.get("code")), (409, "INSUFFICIENT_FUNDS"), "confirmed refusal stays final")
+    review_expect(review_receipt(sql, denied["requestNo"]), rejection, "retry preserves refusal receipt")
+    review_expect(proxy.review_responses[denied["requestNo"]], [(409, "INSUFFICIENT_FUNDS", None)],
+                  "refused replay did not call core")
+    review_expect((ledger_summary(account), link_count(denied["requestNo"])), ("1500|0", "0"),
+                  "no debit after funding and retry")
+    print(f"REVIEW D edge=409/INSUFFICIENT_FUNDS twice receipt preserved={rejection} balance=1500 debits=0",
+          flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--postman", action="store_true")
-    run(parser.parse_args().postman)
+    parser.add_argument("--retry-review", action="store_true")
+    args = parser.parse_args()
+    run(args.postman, args.retry_review)
