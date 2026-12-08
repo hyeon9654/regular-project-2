@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 
     [1] 오늘부터 앞으로 올 휴장일 조회
     [2] 휴장일 추가 ( 넣는 즉시 거래일 계산 TradeDayService 에 반영된다 )
+    [3] 휴장일 삭제 ( 잘못 넣은 날짜를 지운다 , 지우는 즉시 거래일 계산에도 반영된다 )
 */
 
 @Service
@@ -59,6 +60,25 @@ public class HolidayService {
 
     //  4. 저장
         holidayRepository.save( new HolidayEntity( holidayDto.getTradeDate() , name ) );
+        return true;
+    }
+
+
+//  [3] 휴장일 삭제 ( 지웠으면 true , 날짜가 없거나 지난 날짜이거나 없는 휴장일이면 false )
+//      지난 휴장일은 지난 회차의 앞 거래일 계산에 쓰여서 남긴다 ( 화면도 오늘부터 보여 주므로 오늘부터만 지운다 )
+    public boolean delete( LocalDate tradeDate ){
+
+    //  1. 날짜가 와야 한다
+        if( tradeDate == null ){ return false; }
+
+    //  2. 지난 날짜는 지우지 않는다 ( 오늘은 지울 수 있다 )
+        if( tradeDate.isBefore( tradeDayService.today() ) ){ return false; }
+
+    //  3. 휴장일이 아닌 날짜면 지울 것이 없다
+        if( holidayRepository.existsById( tradeDate ) == false ){ return false; }
+
+    //  4. 지우기 ( delete from market.holiday where trade_date = ? )
+        holidayRepository.deleteById( tradeDate );
         return true;
     }
 
