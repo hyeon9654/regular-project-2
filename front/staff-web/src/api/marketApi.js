@@ -28,6 +28,7 @@ const sends = {
     "다시 실행" : { method : "post" , path : "/api/staff/market/runs" } ,              // T6 { runId }
     "채널 수집 바꾸기" : { method : "put" , path : "/api/staff/market/channels" } ,     // T6 { channelId , active }
     "채널 추가" : { method : "post" , path : "/api/staff/market/channels" } ,          // T6 { handle }
+    "채널 삭제" : { method : "delete" , path : "/api/staff/market/channels" } ,        // T6 { channelId } ==>> 주소 ?channelId=3
     "휴장일 추가" : { method : "post" , path : "/api/staff/market/holidays" }          // T6 { tradeDate , name }
 };
 
@@ -39,9 +40,13 @@ export const send = async ( what , body ) => {
         return true;
     }
     const target = sends[ what ] || { method : "post" , path : "[경로 미정]" };
-    // 고치는 일은 put , 새로 만드는 일은 post
+    // 고치는 일은 put , 지우는 일은 delete ( 값을 주소 ? 뒤에 붙인다 ) , 새로 만드는 일은 post
     if( target.method === "put" ){
         const response = await client.put( target.path , body );
+        return response.data;
+    }
+    if( target.method === "delete" ){
+        const response = await client.delete( target.path , { params : body } );
         return response.data;
     }
     const response = await client.post( target.path , body );

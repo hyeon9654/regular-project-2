@@ -72,6 +72,7 @@ const fails = {
     "다시 실행" : "다시 실행하지 못했습니다. 서버1의 ECOS와 KRX는 키가 있을 때, 텔레그램은 수집을 켰고 지금 수집 중이 아닐 때 다시 실행됩니다." ,
     "채널 수집 바꾸기" : "채널 수집을 바꾸지 못했습니다." ,
     "채널 추가" : "채널을 더하지 못했습니다. 비어 있거나, 영문·숫자·밑줄로 된 채널 주소가 아니거나, 이미 있는 주소입니다." ,
+    "채널 삭제" : "채널을 지우지 못했습니다. 이미 글을 모은 채널은 지울 수 없으니 수집을 꺼 주세요." ,
     "휴장일 추가" : "휴장일을 더하지 못했습니다. 날짜는 2026-12-31 모양으로 넣고, 이미 있는 날짜인지 확인해 주세요."
 };
 
@@ -184,9 +185,13 @@ export default function Admin( ){
                     <div className="channels">
                         { shown.map( ( row ) => {
                             return (
-                                <button type="button" key={row.channelId} role="checkbox" aria-checked={row.active} className={ row.active ? "on" : "" } onClick={ ( ) => { onChannel( row ); } }>
-                                    <span className="check">{ row.active ? <i></i> : null }</span><b>{row.handle}</b><small>{ row.active ? "수집" : "수집 안 함" }</small>
-                                </button>
+                                <div className="channel" key={row.channelId}>
+                                    <button type="button" role="checkbox" aria-checked={row.active} className={ row.active ? "on" : "" } onClick={ ( ) => { onChannel( row ); } }>
+                                        <span className="check">{ row.active ? <i></i> : null }</span><b>{row.handle}</b><small>{ row.active ? "수집" : "수집 안 함" }</small>
+                                    </button>
+                                    {/* 지우면 서버에서 목록을 다시 받는다 ( 이미 글을 모은 채널은 서버가 false ) */}
+                                    <button type="button" className="del" aria-label={ row.handle + " 삭제" } onClick={ ( ) => { onSend( "채널 삭제" , { channelId : row.channelId } ); } }>삭제</button>
+                                </div>
                             );
                         } ) }
                     </div>

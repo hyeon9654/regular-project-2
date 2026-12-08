@@ -219,10 +219,13 @@
 .mtable.work td{ padding-top: 10px; padding-bottom: 10px; }
 .mtable.work td:last-child{ padding-top: 4px; padding-bottom: 4px; height: 40px; }
 .channels{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
-.channels button{ display: flex; align-items: center; gap: 10px; min-height: 42px; font-size: 14px; border-bottom: 1px solid #EEF0F2; text-align: left; }
-.channels b{ flex: 1; font-weight: 400; }
+.channels .channel{ display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #EEF0F2; }
+.channels button{ display: flex; align-items: center; gap: 10px; min-height: 42px; font-size: 14px; text-align: left; }
+.channels .channel > button:first-child{ flex: 1; min-width: 0; }
+.channels b{ flex: 1; min-width: 0; font-weight: 400; overflow-wrap: anywhere; }
 .channels small{ font-size: 12px; color: #4B5563; }
 .channels .on small{ color: #0C6B5E; }
+.channels .del{ font-size: 12px; color: #6B7280; }
 .check{ width: 18px; height: 18px; flex-shrink: 0; border: 1.5px solid #9CA3AF; background: #FFFFFF; display: flex; align-items: center; justify-content: center; }
 .on > .check{ border: 0; background: #0C6B5E; }
 .on > .check i{ width: 8px; height: 8px; background: #FFFFFF; display: block; }
