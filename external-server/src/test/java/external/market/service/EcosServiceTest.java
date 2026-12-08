@@ -59,9 +59,10 @@ class EcosServiceTest {
         ecosService = new EcosService( builder.build() , tradeDayService , indicatorService );
         ReflectionTestUtils.setField( ecosService , "apiKey" , KEY );
 
-    //  3. 오늘 2026-12-07 ( 월 ) 8시
+    //  3. 오늘 2026-12-07 ( 월 ) 8시 , 앞 거래일은 12월 4일 ( 금 )
         when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 7 ) );
         when( tradeDayService.nowMinute() ).thenReturn( TIME );
+        when( tradeDayService.previousTradeDay( LocalDate.of( 2026 , 12 , 7 ) ) ).thenReturn( LocalDate.of( 2026 , 12 , 4 ) );
     }
 
 //  행 하나짜리 ECOS 답
@@ -110,7 +111,7 @@ class EcosServiceTest {
     }
 
     @Test
-    @DisplayName ("5개 항목을 7일치씩 받아 모두 저장에 넘긴다 ( 파이썬과 같은 통계표 , 항목 코드 )")
+    @DisplayName ("5개 항목을 7일치씩 받아 모두 저장에 넘기고 , 앞 거래일 값이 다 왔다고 알린다 ( 파이썬과 같은 통계표 , 항목 코드 )")
     void collectAll(){
         String[] paths = {
                 "802Y001/D/20261130/20261207/0001000" ,      // KOSPI
@@ -126,11 +127,70 @@ class EcosServiceTest {
         ecosService.collect();
 
         ArgumentCaptor<List> captor = ArgumentCaptor.forClass( List.class );
-        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( false ) , captor.capture() );
+        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( false ) , eq( true ) , eq( false ) , captor.capture() );
         List<IndicatorDto> dtoList = captor.getValue();
         assertEquals( 5 , dtoList.size() );
         assertEquals( "KTB3Y" , dtoList.get( 4 ).getCode() );
         assertEquals( new BigDecimal( "-1234.5" ) , dtoList.get( 2 ).getValue() );
+        server.verify();
+    }
+
+    @Test
+    @DisplayName ("앞 거래일 값이 한 항목이라도 없으면 다 오지 않았다고 알린다 ( 외국인 순매수만 12월 3일까지 )")
+    void collectMissing(){
+        server.expect( requestTo( URL + "802Y001/D/20261130/20261207/0001000" ) ).andRespond( withSuccess( oneRow( "20261204" , "2617.85" ) , MediaType.APPLICATION_JSON ) );
+        server.expect( requestTo( URL + "802Y001/D/20261130/20261207/0089000" ) ).andRespond( withSuccess( oneRow( "20261204" , "743.05" ) , MediaType.APPLICATION_JSON ) );
+        server.expect( requestTo( URL + "802Y001/D/20261130/20261207/0030000" ) ).andRespond( withSuccess( oneRow( "20261203" , "1240" ) , MediaType.APPLICATION_JSON ) );
+        server.expect( requestTo( URL + "731Y001/D/20261130/20261207/0000001" ) ).andRespond( withSuccess( oneRow( "20261204" , "1381.2" ) , MediaType.APPLICATION_JSON ) );
+        server.expect( requestTo( URL + "817Y002/D/20261130/20261207/010200000" ) ).andRespond( withSuccess( oneRow( "20261204" , "2.985" ) , MediaType.APPLICATION_JSON ) );
+
+        ecosService.collect();
+
+    //  받은 5개는 모두 저장에 넘기고 ( 12월 3일 값도 새 값이면 저장 ) , 결과는 다 오지 않음
+        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( false ) , eq( false ) , eq( false ) , anyList() );
+        server.verify();
+    }
+
+    @Test
+    @DisplayName ("긴 연휴 뒤 앞 거래일이 7일 전보다 앞이면 그날부터 받는다")
+    void collectAfterLongHoliday(){
+    //  12월 7일의 앞 거래일이 11월 27일이라고 하면 , 11월 30일이 아니라 11월 27일부터 받는다
+        when( tradeDayService.previousTradeDay( LocalDate.of( 2026 , 12 , 7 ) ) ).thenReturn( LocalDate.of( 2026 , 11 , 27 ) );
+        String[] paths = {
+                "802Y001/D/20261127/20261207/0001000" ,
+                "802Y001/D/20261127/20261207/0089000" ,
+                "802Y001/D/20261127/20261207/0030000" ,
+                "731Y001/D/20261127/20261207/0000001" ,
+                "817Y002/D/20261127/20261207/010200000"
+        };
+        for( String path : paths ){
+            server.expect( requestTo( URL + path ) ).andRespond( withSuccess( oneRow( "20261127" , "1" ) , MediaType.APPLICATION_JSON ) );
+        }
+
+        ecosService.collect();
+
+        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( false ) , eq( true ) , eq( false ) , anyList() );
+        server.verify();
+    }
+
+    @Test
+    @DisplayName ("30분마다 다시 확인은 같은 7일치를 받고 , 저장에 다시 확인이라고 알린다")
+    void recheck(){
+        String[] paths = {
+                "802Y001/D/20261130/20261207/0001000" ,
+                "802Y001/D/20261130/20261207/0089000" ,
+                "802Y001/D/20261130/20261207/0030000" ,
+                "731Y001/D/20261130/20261207/0000001" ,
+                "817Y002/D/20261130/20261207/010200000"
+        };
+        for( String path : paths ){
+            server.expect( requestTo( URL + path ) ).andRespond( withSuccess( oneRow( "20261203" , "1" ) , MediaType.APPLICATION_JSON ) );
+        }
+
+        ecosService.recheck();
+
+    //  앞 거래일 ( 12월 4일 ) 값은 아직 없음 ==>> 다 오지 않음 , 다시 확인
+        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( false ) , eq( false ) , eq( true ) , anyList() );
         server.verify();
     }
 
@@ -144,7 +204,7 @@ class EcosServiceTest {
         ecosService.collect();
 
         ArgumentCaptor<List> captor = ArgumentCaptor.forClass( List.class );
-        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( true ) , captor.capture() );
+        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( true ) , eq( false ) , eq( false ) , captor.capture() );
         assertEquals( 2 , captor.getValue().size() );
         assertTrue( output.getAll().contains( "500" ) );
         assertFalse( output.getAll().contains( KEY ) );
@@ -158,7 +218,7 @@ class EcosServiceTest {
 
         ecosService.collect();
 
-        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( true ) , eq( List.of() ) );
+        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( true ) , eq( false ) , eq( false ) , eq( List.of() ) );
         assertTrue( output.getAll().contains( "ResourceAccessException" ) );
         assertFalse( output.getAll().contains( KEY ) );
         server.verify();

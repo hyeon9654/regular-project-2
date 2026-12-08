@@ -52,6 +52,9 @@ dependencies {
 
     // 사진 회전·크기 줄이기
     implementation 'net.coobird:thumbnailator:0.4.21'
+
+    // 텔레그램 공개 채널 웹 페이지 읽기 (시황 수집, 정적페이지 크롤링 공부 때와 같은 버전)
+    implementation 'org.jsoup:jsoup:1.23.2'
 }
 
 tasks.named('test') {

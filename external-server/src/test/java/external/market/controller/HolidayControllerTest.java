@@ -1,7 +1,10 @@
 package external.market.controller;
 
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -10,7 +13,10 @@ import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import external.market.model.entity.HolidayEntity;
@@ -24,6 +30,11 @@ class HolidayControllerTest {
     private final HolidayRepository holidayRepository = mock( HolidayRepository.class );
     private final TradeDayService tradeDayService = mock( TradeDayService.class );
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup( new HolidayController( new HolidayService( holidayRepository , tradeDayService ) ) ).build();
+
+//  휴장일 추가 요청 ( POST )
+    private ResultActions add( String json ) throws Exception {
+        return mockMvc.perform( post( "/api/staff/market/holidays" ).contentType( MediaType.APPLICATION_JSON ).content( json ) );
+    }
 
     @Test
     @DisplayName ("오늘 ( 한국 날짜 ) 부터 앞으로 올 휴장일을 날짜 순서대로 돌려준다")
@@ -44,6 +55,37 @@ class HolidayControllerTest {
                 .andExpect( jsonPath( "$[0].name" ).value( "성탄절" ) )
                 .andExpect( jsonPath( "$[1].tradeDate" ).value( "2026-12-31" ) )
                 .andExpect( jsonPath( "$[1].name" ).value( "연말 휴장일" ) );
+    }
+
+    @Test
+    @DisplayName ("휴장일을 사유의 앞뒤 빈칸을 빼고 저장한다")
+    void save() throws Exception {
+        add( "{ \"tradeDate\" : \"2027-01-01\" , \"name\" : \" 신정 \" }" ).andExpect( status().isOk() ).andExpect( content().string( "true" ) );
+
+        ArgumentCaptor<HolidayEntity> captor = ArgumentCaptor.forClass( HolidayEntity.class );
+        verify( holidayRepository ).save( captor.capture() );
+        assertEquals( LocalDate.of( 2027 , 1 , 1 ) , captor.getValue().getTradeDate() );
+        assertEquals( "신정" , captor.getValue().getName() );
+    }
+
+    @Test
+    @DisplayName ("이미 있는 날짜 , 빈 사유 , 날짜 없음은 저장하지 않는다")
+    void saveRefused() throws Exception {
+        when( holidayRepository.existsById( LocalDate.of( 2026 , 12 , 25 ) ) ).thenReturn( true );
+
+        add( "{ \"tradeDate\" : \"2026-12-25\" , \"name\" : \"성탄절\" }" ).andExpect( content().string( "false" ) );
+        add( "{ \"tradeDate\" : \"2026-12-30\" , \"name\" : \"  \" }" ).andExpect( content().string( "false" ) );
+        add( "{ \"name\" : \"연말\" }" ).andExpect( content().string( "false" ) );
+
+        verify( holidayRepository , never() ).save( any( HolidayEntity.class ) );
+    }
+
+    @Test
+    @DisplayName ("날짜 모양이 틀리면 ( 12.31 ) 400 으로 돌려보내고 저장하지 않는다")
+    void badDate() throws Exception {
+        add( "{ \"tradeDate\" : \"12.31\" , \"name\" : \"연말 휴장일\" }" ).andExpect( status().isBadRequest() );
+
+        verify( holidayRepository , never() ).save( any( HolidayEntity.class ) );
     }
 
 }

@@ -142,17 +142,18 @@ export const review = {
 
 // T6 관리 : 서버1 API 4개가 보내는 모양 그대로 ( 화면에 보일 이름 , 서버 , 날짜 모양은 Admin.jsx 가 바꾼다 )
 // 작업 기록 GET /api/staff/market/runs ( 최근 10회 , 번호 큰 것부터 )
+// tradeDate : 받으려던 거래일 ( ECOS , KRX 만 ) , recheck : 서버1 이 30분 뒤 다시 확인하는지
 export const runs = [
-    { runId : 10 , job : "ECOS" , scheduledFor : "2026-12-01T12:00:00" , status : "자료 없음" , createdAt : "2026-12-01T12:00:08" } ,
-    { runId : 9 , job : "이슈 묶기" , scheduledFor : "2026-12-01T07:15:00" , status : "성공" , createdAt : "2026-12-01T07:16:38" } ,
-    { runId : 8 , job : "이슈 묶기" , scheduledFor : "2026-12-01T07:05:00" , status : "실패" , createdAt : "2026-12-01T07:09:00" } ,
-    { runId : 7 , job : "텔레그램" , scheduledFor : "2026-12-01T07:00:00" , status : "성공" , createdAt : "2026-12-01T07:00:47" } ,
-    { runId : 6 , job : "AI 근거 평가" , scheduledFor : "2026-11-30T08:40:00" , status : "성공" , createdAt : "2026-11-30T08:41:36" } ,
-    { runId : 5 , job : "KRX" , scheduledFor : "2026-11-30T08:00:00" , status : "성공" , createdAt : "2026-11-30T08:00:10" } ,
-    { runId : 4 , job : "ECOS" , scheduledFor : "2026-11-30T08:00:00" , status : "성공" , createdAt : "2026-11-30T08:00:13" } ,
-    { runId : 3 , job : "이슈 묶기" , scheduledFor : "2026-11-30T07:05:00" , status : "성공" , createdAt : "2026-11-30T07:06:50" } ,
-    { runId : 2 , job : "텔레그램" , scheduledFor : "2026-11-30T07:00:00" , status : "성공" , createdAt : "2026-11-30T07:01:03" } ,
-    { runId : 1 , job : "AI 장중시황" , scheduledFor : "2026-11-27T11:55:00" , status : "성공" , createdAt : "2026-11-27T11:55:29" }
+    { runId : 10 , job : "ECOS" , scheduledFor : "2026-12-01T12:00:00" , status : "자료 없음" , createdAt : "2026-12-01T12:00:08" , tradeDate : "2026-11-30" , recheck : true } ,
+    { runId : 9 , job : "이슈 묶기" , scheduledFor : "2026-12-01T07:15:00" , status : "성공" , createdAt : "2026-12-01T07:16:38" , tradeDate : null , recheck : false } ,
+    { runId : 8 , job : "이슈 묶기" , scheduledFor : "2026-12-01T07:05:00" , status : "실패" , createdAt : "2026-12-01T07:09:00" , tradeDate : null , recheck : false } ,
+    { runId : 7 , job : "텔레그램" , scheduledFor : "2026-12-01T07:00:00" , status : "성공" , createdAt : "2026-12-01T07:00:47" , tradeDate : null , recheck : false } ,
+    { runId : 6 , job : "AI 근거 평가" , scheduledFor : "2026-11-30T08:40:00" , status : "성공" , createdAt : "2026-11-30T08:41:36" , tradeDate : null , recheck : false } ,
+    { runId : 5 , job : "KRX" , scheduledFor : "2026-11-30T08:00:00" , status : "성공" , createdAt : "2026-11-30T08:00:10" , tradeDate : "2026-11-27" , recheck : false } ,
+    { runId : 4 , job : "ECOS" , scheduledFor : "2026-11-30T08:00:00" , status : "성공" , createdAt : "2026-11-30T08:00:13" , tradeDate : "2026-11-27" , recheck : false } ,
+    { runId : 3 , job : "이슈 묶기" , scheduledFor : "2026-11-30T07:05:00" , status : "성공" , createdAt : "2026-11-30T07:06:50" , tradeDate : null , recheck : false } ,
+    { runId : 2 , job : "텔레그램" , scheduledFor : "2026-11-30T07:00:00" , status : "성공" , createdAt : "2026-11-30T07:01:03" , tradeDate : null , recheck : false } ,
+    { runId : 1 , job : "AI 장중시황" , scheduledFor : "2026-11-27T11:55:00" , status : "성공" , createdAt : "2026-11-27T11:55:29" , tradeDate : null , recheck : false }
 ];
 
 // 텔레그램 채널 GET /api/staff/market/channels ( 전체 , 번호 순서 )

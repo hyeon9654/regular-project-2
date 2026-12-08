@@ -60,7 +60,7 @@ class IndicatorServiceTest {
     void saveNewOnly(){
         when( indicatorRepository.existsByCodeAndTradeDate( "KOSPI" , LocalDate.of( 2026 , 12 , 3 ) ) ).thenReturn( true );
 
-        Map<String,Object> result = indicatorService.save( "ECOS" , TIME , false , List.of( kospi( 3 , "2610.5" ) , kospi( 4 , "2617.85" ) ) );
+        Map<String,Object> result = indicatorService.save( "ECOS" , TIME , false , true , false , List.of( kospi( 3 , "2610.5" ) , kospi( 4 , "2617.85" ) ) );
 
         assertEquals( "성공" , result.get( "status" ) );
         assertEquals( 2 , result.get( "received" ) );
@@ -84,7 +84,7 @@ class IndicatorServiceTest {
     @Test
     @DisplayName ("받다가 오류가 났으면 실패 , 받은 것까지는 저장한다")
     void failedKeepsRows(){
-        Map<String,Object> result = indicatorService.save( "ECOS" , TIME , true , List.of( kospi( 4 , "2617.85" ) ) );
+        Map<String,Object> result = indicatorService.save( "ECOS" , TIME , true , false , false , List.of( kospi( 4 , "2617.85" ) ) );
 
         assertEquals( "실패" , result.get( "status" ) );
         assertEquals( 1 , result.get( "saved" ) );
@@ -92,14 +92,72 @@ class IndicatorServiceTest {
     }
 
     @Test
-    @DisplayName ("새 값이 없으면 자료 없음 , 회차 한 줄만 남긴다")
+    @DisplayName ("받으려던 날 값이 없으면 자료 없음 , 회차 한 줄만 남긴다")
     void nothingNew(){
-        Map<String,Object> result = indicatorService.save( "KRX" , TIME , false , List.of() );
+        Map<String,Object> result = indicatorService.save( "KRX" , TIME , false , false , false , List.of() );
 
         assertEquals( "자료 없음" , result.get( "status" ) );
         assertEquals( 0 , result.get( "saved" ) );
         verify( runRepository ).save( any( RunEntity.class ) );
         verify( indicatorRepository , never() ).save( any( IndicatorEntity.class ) );
+    }
+
+    @Test
+    @DisplayName ("받으려던 날 값이 다 오지 않았으면 , 다른 새 값을 저장해도 자료 없음")
+    void notComplete(){
+        Map<String,Object> result = indicatorService.save( "ECOS" , TIME , false , false , false , List.of( kospi( 4 , "2617.85" ) ) );
+
+        assertEquals( "자료 없음" , result.get( "status" ) );
+        assertEquals( 1 , result.get( "saved" ) );
+
+        ArgumentCaptor<RunEntity> runCaptor = ArgumentCaptor.forClass( RunEntity.class );
+        verify( runRepository ).save( runCaptor.capture() );
+        assertEquals( "자료 없음" , runCaptor.getValue().getStatus() );
+        verify( indicatorRepository , times( 1 ) ).save( any( IndicatorEntity.class ) );
+    }
+
+    @Test
+    @DisplayName ("받으려던 날 값이 이미 다 저장돼 있으면 새 값이 없어도 성공")
+    void alreadyComplete(){
+        when( indicatorRepository.existsByCodeAndTradeDate( "KOSPI" , LocalDate.of( 2026 , 12 , 4 ) ) ).thenReturn( true );
+
+        Map<String,Object> result = indicatorService.save( "ECOS" , TIME , false , true , false , List.of( kospi( 4 , "2617.85" ) ) );
+
+        assertEquals( "성공" , result.get( "status" ) );
+        assertEquals( 0 , result.get( "saved" ) );
+        verify( indicatorRepository , never() ).save( any( IndicatorEntity.class ) );
+    }
+
+    @Test
+    @DisplayName ("다시 확인했는데 그대로 자료 없음이고 새 값도 없으면 회차 줄을 남기지 않는다")
+    void recheckNothingNew(){
+        when( indicatorRepository.existsByCodeAndTradeDate( "KOSPI" , LocalDate.of( 2026 , 12 , 3 ) ) ).thenReturn( true );
+
+        Map<String,Object> result = indicatorService.save( "ECOS" , TIME , false , false , true , List.of( kospi( 3 , "2610.5" ) ) );
+
+        assertEquals( "자료 없음" , result.get( "status" ) );
+        verify( runRepository , never() ).save( any( RunEntity.class ) );
+        verify( indicatorRepository , never() ).save( any( IndicatorEntity.class ) );
+    }
+
+    @Test
+    @DisplayName ("다시 확인이라도 새 값이 왔거나 , 오류가 났거나 , 받으려던 날 값이 다 있으면 회차 줄을 남긴다")
+    void recheckRecorded(){
+        when( indicatorRepository.existsByCodeAndTradeDate( "KOSPI" , LocalDate.of( 2026 , 12 , 3 ) ) ).thenReturn( true );
+
+    //  1. 다른 날 새 값만 왔음 ==>> 자료 없음 한 줄 ( 새 값은 그 회차 번호로 저장 )
+        indicatorService.save( "ECOS" , TIME , false , false , true , List.of( kospi( 4 , "2617.85" ) ) );
+    //  2. 받다가 오류 ==>> 실패 한 줄
+        indicatorService.save( "ECOS" , TIME , true , false , true , List.of() );
+    //  3. 새 값은 없지만 받으려던 날 값이 다 있음 ==>> 성공 한 줄
+        indicatorService.save( "ECOS" , TIME , false , true , true , List.of( kospi( 3 , "2610.5" ) ) );
+
+        ArgumentCaptor<RunEntity> runCaptor = ArgumentCaptor.forClass( RunEntity.class );
+        verify( runRepository , times( 3 ) ).save( runCaptor.capture() );
+        assertEquals( "자료 없음" , runCaptor.getAllValues().get( 0 ).getStatus() );
+        assertEquals( "실패" , runCaptor.getAllValues().get( 1 ).getStatus() );
+        assertEquals( "성공" , runCaptor.getAllValues().get( 2 ).getStatus() );
+        verify( indicatorRepository , times( 1 ) ).save( any( IndicatorEntity.class ) );
     }
 
 }

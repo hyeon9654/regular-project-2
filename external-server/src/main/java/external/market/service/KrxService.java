@@ -87,12 +87,24 @@ public class KrxService {
 //  월요일이면 금요일 , 휴장일 다음 날이면 휴장일 앞 거래일 ( TradeDayService )
     public Map<String,Object> collect(){
         LocalDate tradeDate = tradeDayService.previousTradeDay( tradeDayService.today() );
-        return collect( tradeDate );
+        return collect( tradeDate , false );
     }
 
 
-//  [4] 이 거래일 업종 값 받아서 저장
+//  [4] 이 거래일 업종 값 받아서 저장 ( RunService 가 다시 실행할 때 부른다 )
     public Map<String,Object> collect( LocalDate tradeDate ){
+        return collect( tradeDate , false );
+    }
+
+
+//  [5] 30분마다 다시 확인 ( RunService 가 부른다 , 그대로 자료 없음이고 새 값도 없으면 회차 줄을 남기지 않는다 )
+    public Map<String,Object> recheck( LocalDate tradeDate ){
+        return collect( tradeDate , true );
+    }
+
+
+//  [6] 이 거래일 업종 값 받아서 저장 ( recheck : 30분마다 다시 확인한 것인지 )
+    private Map<String,Object> collect( LocalDate tradeDate , boolean recheck ){
 
     //  1. 작업 시각
         LocalDateTime scheduledFor = tradeDayService.nowMinute();
@@ -131,8 +143,8 @@ public class KrxService {
             failed = true;
         }
 
-    //  3. 저장 ( 회차 한 줄 + 새 값 )
-        Map<String,Object> result = indicatorService.save( "KRX" , scheduledFor , failed , dtoList );
+    //  3. 저장 ( 회차 한 줄 + 새 값 , KRX 는 하루치를 한 번에 주므로 업종 값이 왔으면 그날 값이 다 온 것 )
+        Map<String,Object> result = indicatorService.save( "KRX" , scheduledFor , failed , dtoList.size() > 0 , recheck , dtoList );
         log.info( "KRX 수집 {}" , result );
         return result;
     }

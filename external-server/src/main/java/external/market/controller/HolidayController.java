@@ -3,6 +3,8 @@ package external.market.controller;
 import java.util.List;
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -27,6 +29,13 @@ public class HolidayController {
     @GetMapping ("")
     public List<HolidayDto> findUpcoming(){
         return holidayService.findUpcoming();
+    }
+
+//  POST /api/staff/market/holidays : 휴장일 추가 ( 보내는 값 { tradeDate : "2026-12-31" , name } )
+//  날짜 모양이 틀리면 ( 12.31 ) 스프링이 DTO 를 못 채워서 팀 GlobalExceptionHandler 가 INVALID_INPUT 으로 돌려보낸다
+    @PostMapping ("")
+    public boolean save( @RequestBody HolidayDto holidayDto ){
+        return holidayService.save( holidayDto );
     }
 
 }

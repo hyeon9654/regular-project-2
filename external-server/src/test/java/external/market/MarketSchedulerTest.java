@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZonedDateTime;
 
 import org.junit.jupiter.api.DisplayName;
@@ -13,10 +14,13 @@ import org.springframework.scheduling.support.CronExpression;
 
 import external.market.service.EcosService;
 import external.market.service.KrxService;
+import external.market.service.RunService;
+import external.market.service.TelegramService;
 import external.market.service.TradeDayService;
 
 /*
     시황 예약 작업 시험 ( 서비스는 모두 mock )
+    doThrow( 오류 ).when( mock ).메소드() : 돌려주는 값이 없는 ( void ) 메소드가 오류를 일으키게 할 때 쓴다
 */
 
 class MarketSchedulerTest {
@@ -24,7 +28,9 @@ class MarketSchedulerTest {
     private final TradeDayService tradeDayService = mock( TradeDayService.class );
     private final EcosService ecosService = mock( EcosService.class );
     private final KrxService krxService = mock( KrxService.class );
-    private final MarketScheduler marketScheduler = new MarketScheduler( tradeDayService , ecosService , krxService );
+    private final TelegramService telegramService = mock( TelegramService.class );
+    private final RunService runService = mock( RunService.class );
+    private final MarketScheduler marketScheduler = new MarketScheduler( tradeDayService , ecosService , krxService , telegramService , runService );
 
     @Test
     @DisplayName ("예약 시각은 월~금 아침 8시 ( 한국 ) : 금요일 9시 다음은 월요일 8시")
@@ -72,6 +78,82 @@ class MarketSchedulerTest {
         marketScheduler.morning();
 
         verify( krxService ).collect();
+    }
+
+    @Test
+    @DisplayName ("텔레그램 예약 시각은 월~금 아침 7시 , 11시 50분 ( 한국 )")
+    void telegramCron() throws Exception {
+        Scheduled morning = MarketScheduler.class.getMethod( "telegramMorning" ).getAnnotation( Scheduled.class );
+        Scheduled noon = MarketScheduler.class.getMethod( "telegramNoon" ).getAnnotation( Scheduled.class );
+        assertEquals( "Asia/Seoul" , morning.zone() );
+        assertEquals( "Asia/Seoul" , noon.zone() );
+
+    //  금요일 12시 다음 아침 수집은 월요일 7시 , 월요일 7시 다음 점심 수집은 그날 11시 50분
+        ZonedDateTime friday = ZonedDateTime.of( 2026 , 12 , 4 , 12 , 0 , 0 , 0 , TradeDayService.SEOUL );
+        assertEquals( ZonedDateTime.of( 2026 , 12 , 7 , 7 , 0 , 0 , 0 , TradeDayService.SEOUL ) , CronExpression.parse( morning.cron() ).next( friday ) );
+        ZonedDateTime monday = ZonedDateTime.of( 2026 , 12 , 7 , 7 , 0 , 0 , 0 , TradeDayService.SEOUL );
+        assertEquals( ZonedDateTime.of( 2026 , 12 , 7 , 11 , 50 , 0 , 0 , TradeDayService.SEOUL ) , CronExpression.parse( noon.cron() ).next( monday ) );
+    }
+
+    @Test
+    @DisplayName ("텔레그램 수집을 안 켰으면 DB 도 , 텔레그램도 건드리지 않는다")
+    void telegramOff(){
+        marketScheduler.telegramMorning();
+        marketScheduler.telegramNoon();
+
+        verifyNoInteractions( tradeDayService );
+        verify( telegramService , never() ).collect( any( LocalDateTime.class ) );
+    }
+
+    @Test
+    @DisplayName ("휴장일에는 텔레그램도 수집하지 않는다")
+    void telegramHoliday(){
+        when( telegramService.isOn() ).thenReturn( true );
+        when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 25 ) );
+        when( tradeDayService.isTradeDay( LocalDate.of( 2026 , 12 , 25 ) ) ).thenReturn( false );
+
+        marketScheduler.telegramMorning();
+
+        verify( telegramService , never() ).collect( any( LocalDateTime.class ) );
+    }
+
+    @Test
+    @DisplayName ("텔레그램 아침 수집은 지금 시각으로 정한 범위 ( 앞 거래일 7시부터 ) 를 읽는다")
+    void telegramRuns(){
+        LocalDateTime monday7 = LocalDateTime.of( 2026 , 12 , 7 , 7 , 0 );
+        LocalDateTime friday7 = LocalDateTime.of( 2026 , 12 , 4 , 7 , 0 );
+        when( telegramService.isOn() ).thenReturn( true );
+        when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 7 ) );
+        when( tradeDayService.isTradeDay( LocalDate.of( 2026 , 12 , 7 ) ) ).thenReturn( true );
+        when( tradeDayService.nowMinute() ).thenReturn( monday7 );
+        when( telegramService.since( monday7 ) ).thenReturn( friday7 );
+
+        marketScheduler.telegramMorning();
+
+        verify( telegramService ).collect( friday7 );
+    }
+
+    @Test
+    @DisplayName ("다시 확인은 매일 30분마다 ( 한국 ) : 8시 다음은 8시 30분 , 토요일에도 돈다")
+    void recheckCron() throws Exception {
+        Scheduled scheduled = MarketScheduler.class.getMethod( "recheck" ).getAnnotation( Scheduled.class );
+        assertEquals( "Asia/Seoul" , scheduled.zone() );
+
+        CronExpression cron = CronExpression.parse( scheduled.cron() );
+        ZonedDateTime monday8 = ZonedDateTime.of( 2026 , 12 , 7 , 8 , 0 , 0 , 0 , TradeDayService.SEOUL );
+        assertEquals( monday8.plusMinutes( 30 ) , cron.next( monday8 ) );
+        ZonedDateTime saturday = ZonedDateTime.of( 2026 , 12 , 5 , 10 , 0 , 0 , 0 , TradeDayService.SEOUL );
+        assertEquals( saturday.plusMinutes( 30 ) , cron.next( saturday ) );
+    }
+
+    @Test
+    @DisplayName ("다시 확인은 RunService 에 맡기고 , 오류가 나도 예약 작업은 멈추지 않는다")
+    void recheck(){
+        marketScheduler.recheck();
+        verify( runService ).recheck();
+
+        doThrow( new RuntimeException( "DB 연결 실패" ) ).when( runService ).recheck();
+        assertDoesNotThrow( () -> marketScheduler.recheck() );
     }
 
 }
