@@ -37,6 +37,19 @@ const toEnd = ( time ) => {
     return time.substring( 11 , 19 );
 }
 
+// 서버가 보낸 거래일 "2026-11-30" ==>> "11.30"
+const toDay = ( day ) => {
+    return day.substring( 5 , 7 ) + "." + day.substring( 8 , 10 );
+}
+
+// 경고 줄 글 "ECOS 12.01 12:00 · 11.30 값이 아직 올라오지 않아 30분 뒤 다시 확인"
+// 받으려던 거래일 ( tradeDate ) 은 ECOS , KRX 만 오고 , 뒷말은 서버1 이 30분 뒤 다시 확인할 때 ( recheck ) 만 붙인다
+const toWarn = ( row ) => {
+    const day = row.tradeDate ? toDay( row.tradeDate ) + " " : "";
+    const rest = row.recheck ? "값이 아직 올라오지 않아 30분 뒤 다시 확인" : "값이 아직 올라오지 않음";
+    return row.job + " " + toPlan( row.scheduledFor ) + " · " + day + rest;
+}
+
 // 휴장일 "2026-12-25" ==>> "12.25 (금)"
 const toHoliday = ( day ) => {
     // 연 , 월 , 일로 나눠 그 날의 Date 를 만든다 ( 월은 0 부터 세서 1 을 뺀다 )
@@ -135,7 +148,7 @@ export default function Admin( ){
 
     // 경고 줄 : 아직 남은 자료 없음 건수와 가장 최근 한 건
     const empty = data.runs.filter( ( row , index ) => { return isMissing( row , index ); } );
-    const warn = empty.length > 0 ? empty[0].job + " " + toPlan( empty[0].scheduledFor ) + " · 값이 아직 올라오지 않음" : "";
+    const warn = empty.length > 0 ? toWarn( empty[0] ) : "";
 
     // 보여 줄 채널 ( 더 보기 전에는 앞의 10곳 )
     const shown = all ? data.channels : data.channels.slice( 0 , FIRST );
