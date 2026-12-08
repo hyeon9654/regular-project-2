@@ -290,6 +290,27 @@ class LedgerPostgresTest {
         assertEquals(new BigDecimal("300"), service.readBalance(8L, 2L).getBalanceAfter());
     }
 
+    @Test
+    void concurrentFirstCreditsToAnEmptyAccountUseTheCommittedBalanceOnRetry() throws Exception {
+        admin.update("""
+                INSERT INTO ledger(tx_no, account_id, entry_type, amount, balance_after, created_at)
+                VALUES ('TX-opening-3', 3, '입금', 500, 500, CURRENT_TIMESTAMP)
+                """);
+        LedgerTransferRequest first = transfer("RQ-FIRST-CREDIT", 1L, RECIPIENT_ACCOUNT_NO, "100");
+        LedgerTransferRequest second = transfer("RQ-SECOND-CREDIT", 3L, RECIPIENT_ACCOUNT_NO, "200");
+
+        assertEquals(BigDecimal.ZERO, service.readBalance(8L, 2L).getBalanceAfter());
+        List<String> states = runTogether(7L, first, 9L, second);
+        assertTrue(states.contains("committed") && states.contains("40001"), states.toString());
+        LedgerEntryResponse firstResult = service.create(7L, first);
+        LedgerEntryResponse secondResult = service.create(9L, second);
+        assertEquals(firstResult.getTxNo(), service.create(7L, first).getTxNo());
+        assertEquals(secondResult.getTxNo(), service.create(9L, second).getTxNo());
+        assertEquals(new BigDecimal("300"), service.readBalance(8L, 2L).getBalanceAfter());
+        assertEquals(2, service.readHistory(8L, 2L, null, 20).size());
+        assertEquals(2, admin.queryForObject("SELECT COUNT(*) FROM ledger_request_link", Integer.class));
+    }
+
     private List<String> runTogether(LedgerTransferRequest first, LedgerTransferRequest second) throws Exception {
         return runTogether(7L, first, 7L, second);
     }

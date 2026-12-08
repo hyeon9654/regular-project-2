@@ -6,11 +6,17 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.AutoConfigurationPackage;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
 
 import java.util.Map;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @TestConfiguration(proxyBeanMethods = false)
 // 새로운 개념: @EnableAutoConfiguration은 웹 서버와 데이터소스 등 필요한 Boot 설정을 등록한다.
@@ -30,6 +36,14 @@ import java.util.Map;
 // 새로운 개념: @Import로 JWT 설정과 실제 거래 Bean만 이름을 지정해 등록한다.
 @Import({JwtConfig.class, TransferLedgerConfiguration.class, TransferController.class, TransferService.class})
 public class LocalTransferServer {
+    @Bean
+    RestClient internalClient() {
+        // 회원가입 서비스의 의존성을 채우고, 격리 거래 테스트에서 회원가입 요청이 전송되지 않도록 한다.
+        RestClient client = mock(RestClient.class);
+        when(client.post()).thenThrow(new ResourceAccessException("격리 거래 테스트에서는 회원가입을 실행하지 않습니다"));
+        return client;
+    }
+
     public static void main(String[] args) {
         // 두 서버의 임시 주소와 자격만 넘기고, 거래용 Bean은 일반 애플리케이션과 같은 설정으로 생성한다.
         // ===== 기존 코드 =====

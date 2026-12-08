@@ -98,7 +98,7 @@ public class LedgerClient {
         try {
             LedgerResult row = http.get().uri("/internal/ledger/accounts/{id}/balance", accountId)
                     .header("X-Fink-Member", member.toString()).retrieve().body(LedgerResult.class);
-            requireAccount(accountId, row);
+            requireAccount(accountId, row, true);
             return row;
         } catch (RestClientResponseException error) {
             throw translate(error);
@@ -119,7 +119,7 @@ public class LedgerClient {
                 throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
             }
             for (LedgerResult row : rows) {
-                requireAccount(accountId, row);
+                requireAccount(accountId, row, false);
             }
             return Arrays.asList(rows);
         } catch (RestClientResponseException error) {
@@ -129,11 +129,17 @@ public class LedgerClient {
         }
     }
 
-    private void requireAccount(Long accountId, LedgerResult row) {
-        if (row == null || !accountId.equals(row.getAccountId()) || !validNumber(row.getTxNo())
-                || row.getBalanceAfter() == null) {
+    private void requireAccount(Long accountId, LedgerResult row, boolean allowEmptyBalance) {
+        if (row == null || !accountId.equals(row.getAccountId()) || row.getBalanceAfter() == null
+                || (!validNumber(row.getTxNo()) && !(allowEmptyBalance && isEmptyBalance(row)))) {
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
+    }
+
+    private boolean isEmptyBalance(LedgerResult row) {
+        return row.getBalanceAfter().signum() == 0 && row.getTxNo() == null && row.getEntryId() == null
+                && row.getRequestNo() == null && row.getRecipientTxNo() == null && row.getEntryType() == null
+                && row.getAmount() == null && row.getOccurredAt() == null;
     }
 
     private BusinessException translate(RestClientResponseException error) {

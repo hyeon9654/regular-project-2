@@ -4,6 +4,7 @@ import internal.ledger.dto.LedgerEntryResponse;
 import internal.ledger.dto.LedgerTransferRequest;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -126,18 +127,48 @@ class LedgerServiceTest {
 
     @Test
     void ownershipIsCheckedBeforeLookingUpHistoryOrRequests() {
+        assertCode(LedgerErrorCode.NOT_FOUND, () -> service.readBalance(7L, 1L));
         assertCode(LedgerErrorCode.NOT_FOUND, () -> service.readHistory(7L, 1L, null, 20));
         assertCode(LedgerErrorCode.NOT_FOUND, () -> service.readRequest(7L, 1L, "RQ-1"));
+        verify(repository, never()).findLatest(anyLong());
         verify(repository, never()).findHistory(any(), any(), anyInt());
         verifyNoInteractions(store);
     }
 
     @Test
-    void missingOpeningLedgerAndOutOfRangeBalancePreventDeposit() {
+    void ownedAccountWithoutEntriesReturnsZeroWithoutCreatingAnEntry() {
+        when(repository.ownsAccount(1L, 7L)).thenReturn(true);
+
+        LedgerEntryResponse balance = service.readBalance(7L, 1L);
+        assertEquals(1L, balance.getAccountId());
+        assertEquals(BigDecimal.ZERO, balance.getBalanceAfter());
+        assertNull(balance.getEntryId());
+        assertNull(balance.getTxNo());
+        assertNull(balance.getOccurredAt());
+        assertTrue(service.readHistory(7L, 1L, null, 20).isEmpty());
+        assertCode(LedgerErrorCode.INSUFFICIENT_FUNDS, () -> service.create(7L, request("출금", "1")));
+        verify(repository, never()).insert(any());
+        verify(store, never()).insert(any());
+    }
+
+    @Test
+    void ledgerQueryFailureIsNotAnOpeningBalance() {
+        when(repository.ownsAccount(1L, 7L)).thenReturn(true);
+        DataAccessResourceFailureException failure = new DataAccessResourceFailureException("test query failure");
+        when(repository.findLatest(1L)).thenThrow(failure);
+
+        assertSame(failure, assertThrows(DataAccessResourceFailureException.class, () -> service.readBalance(7L, 1L)));
+        assertSame(failure, assertThrows(DataAccessResourceFailureException.class,
+                () -> service.create(7L, request("출금", "1"))));
+        verify(repository, never()).insert(any());
+        verify(store, never()).insert(any());
+    }
+
+    @Test
+    void balanceOverflowStillPreventsDeposit() {
         when(repository.ownsAccount(1L, 7L)).thenReturn(true);
         when(verifier.findApprovedChannel("APPROVAL-1", 7L, 1L, BigDecimal.ONE)).thenReturn("ATM");
         LedgerTransferRequest request = request("입금", "1");
-        assertCode(LedgerErrorCode.LEDGER_NOT_READY, () -> service.create(7L, request));
         when(repository.findLatest(1L)).thenReturn(entry("999999999999999999"));
         assertCode(LedgerErrorCode.INVALID_BALANCE, () -> service.create(7L, request));
         verify(repository, never()).insert(any());

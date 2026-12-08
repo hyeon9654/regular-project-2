@@ -3,7 +3,7 @@ allprojects {
     tasks.register('ledgerLocalClasspath') {
         dependsOn 'testClasses'
         doLast {
-            new File(System.getenv('FINK_LOCAL_CLASSPATH')).text = sourceSets.test.runtimeClasspath.asPath
+            new File(System.getenv('FINK_LOCAL_CLASSPATH')).setText(sourceSets.test.runtimeClasspath.asPath, 'UTF-8')
         }
     }
 }

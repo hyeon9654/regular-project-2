@@ -178,7 +178,7 @@ def run(postman):
             print(module, totals, flush=True)
             if totals["tests"] == 0 or totals["skipped"] or totals["errors"] or totals["failures"]:
                 raise RuntimeError("Incomplete test suite")
-            return cp.read_text().strip()
+            return cp.read_text(encoding="utf8").strip()
 
         internal_cp = build("internal-server", "internal.ledger")
         external_cp = build("external-server", "external.transfer")
@@ -199,7 +199,8 @@ def run(postman):
 
         def start(cp, main, port, db, user, password, extra):
             argsfile = temp / (db + ".args")
-            argsfile.write_text('-cp\n"' + cp.replace("\\", "/") + '"\n' + main, encoding="utf8")
+            # Windows Java 17 런처는 인자 파일의 클래스패스를 Windows 코드 페이지로 읽는다.
+            argsfile.write_text('-cp\n"' + cp.replace("\\", "/") + '"\n' + main, encoding="mbcs")
             log = stack.enter_context(open(temp / (db + ".log"), "wb"))
             # Application processes receive only their own DB password. Avoid inheriting admin/test credentials.
             appenv = {k: v for k, v in os.environ.items() if not k.startswith(("FINK_", "SPRING_", "PG", "JWT_", "SMS_"))}
@@ -236,6 +237,8 @@ def run(postman):
         print(f"HTTP/PostgreSQL assertions passed: {checks}", flush=True)
         repair_checks = exercise_completion_failure(edge, key, sql)
         print(f"DB1 completion failure assertions passed: {repair_checks}", flush=True)
+        new_account_checks = exercise_new_accounts(edge, core, key, credential, sql)
+        print(f"New account assertions passed: {new_account_checks}", flush=True)
         if postman:
             subprocess.run(["clip.exe"], input=jwt(key, 7), text=True, check=True)
             print(f"Postman: http://127.0.0.1:{edge}/api/customer/transfers (customer 7 test JWT on clipboard).")
@@ -398,6 +401,67 @@ def exercise_completion_failure(edge, key, sql):
         expect(counts(), expected_counts, f"{stage} retry adds no ledger entry or link")
         expect(latest_balance(), before - amount, f"{stage} deducted only once")
     sql(EXTERNAL, "DROP FUNCTION test_fail_completion()")
+    return checks
+
+
+def exercise_new_accounts(edge, core, key, credential, sql):
+    path = "/api/customer/transfers"
+    owner = {"Authorization": "Bearer " + jwt(key, 9)}
+    sender = {"Authorization": "Bearer " + jwt(key, 7)}
+    service = {"Authorization": "Basic " + base64.b64encode(("fink-external:" + credential).encode()).decode(),
+               "X-Fink-Member": "9"}
+    checks = 0
+
+    def expect(actual, expected, label):
+        nonlocal checks
+        if actual != expected:
+            raise AssertionError(f"{label}: expected {expected!r}, got {actual!r}")
+        checks += 1
+
+    sql(INTERNAL, """INSERT INTO account(member_id, account_no, password_hash, created_at)
+        VALUES (9,'110-4000','fixture',CURRENT_TIMESTAMP);
+        INSERT INTO test_deposit_approval VALUES ('APPROVAL-FIRST',9,3,300);""")
+    sql(EXTERNAL, "INSERT INTO account VALUES (4,9)")
+    for account in (3, 4):
+        status, body = http(edge, "GET", f"{path}/accounts/{account}/balance", headers=owner)
+        expect((status, body.get("accountId"), body.get("balanceAfter"), body.get("entryId"), body.get("txNo")),
+               (200, account, 0, None, None), "owned account starts with no transaction number")
+        expect(http(edge, "GET", f"{path}/accounts/{account}/entries", headers=owner), (200, []), "empty history")
+    for account, customer in ((999, owner), (3, sender)):
+        status, body = http(edge, "GET", f"{path}/accounts/{account}/balance", headers=customer)
+        expect((status, body.get("code")), (404, "RESOURCE_NOT_FOUND"), "missing or foreign account")
+
+    # 실제 원장 SELECT에 실패하도록 격리 DB의 앱 역할 권한만 잠시 제한한다.
+    sql(INTERNAL, "REVOKE SELECT ON ledger FROM fink_ledger_app")
+    try:
+        status, body = http(core, "GET", "/internal/ledger/accounts/3/balance", headers=service)
+        expect((status, body.get("code")), (500, "LEDGER_STORAGE_ERROR"), "core database read failure")
+        status, body = http(edge, "GET", path + "/accounts/3/balance", headers=owner)
+        expect((status, body.get("code")), (503, "RESULT_UNCONFIRMED"), "edge database read failure")
+    finally:
+        sql(INTERNAL, "GRANT SELECT ON ledger TO fink_ledger_app")
+
+    withdrawal = dict(requestNo="RQ-NEW-W", accountId=3, requestType="출금", amount=1)
+    status, body = http(edge, "POST", path, withdrawal, owner)
+    expect((status, body.get("code")), (409, "INSUFFICIENT_FUNDS"), "zero balance withdrawal")
+    expect(sql(INTERNAL, "SELECT count(*) FROM ledger WHERE account_id IN (3,4)"), "0", "no synthetic ledger rows")
+
+    deposit = dict(requestNo="RQ-NEW-D", accountId=3, requestType="입금", amount=300,
+                   depositReference="APPROVAL-FIRST")
+    status, body = http(edge, "POST", path, deposit, owner)
+    expect(status, 200, "approved first deposit")
+    expect(http(edge, "POST", path, deposit, owner), (200, body), "same first deposit returns its original result")
+    expect(sql(INTERNAL, "SELECT count(*), max(balance_after) FROM ledger WHERE account_id=3"),
+           "1|300", "first deposit posts once")
+
+    transfer = dict(requestNo="RQ-NEW-T", accountId=1, requestType="이체", amount=100, toAccountNo="110-4000")
+    status, body = http(edge, "POST", path, transfer, sender)
+    expect(status, 200, "transfer to a new account")
+    expect(http(edge, "POST", path, transfer, sender), (200, body), "same transfer returns its original result")
+    expect(sql(INTERNAL, "SELECT count(*), max(balance_after) FROM ledger WHERE account_id=4"),
+           "1|100", "first transfer credit posts once")
+    expect(sql(INTERNAL, "SELECT count(*) FROM ledger WHERE account_id=1 AND entry_type='이체출금' AND amount=100"),
+           "1", "sender debited once")
     return checks
 
 
