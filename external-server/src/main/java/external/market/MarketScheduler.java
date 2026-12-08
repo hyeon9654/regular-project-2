@@ -4,6 +4,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import external.market.service.EcosService;
+import external.market.service.IssueService;
 import external.market.service.KrxService;
 import external.market.service.RunService;
 import external.market.service.TelegramService;
@@ -22,6 +23,8 @@ import lombok.extern.slf4j.Slf4j;
     [4] 인증키가 없거나 텔레그램 수집을 안 켰으면 아무 일도 안 한다 ( 키를 안 넣은 팀원 컴퓨터 )
     [5] 30분마다 ECOS , KRX 의 오늘 회차가 자료 없음인지 보고 , 그렇다면 17시 30분까지 다시 받는다 ( RunService )
         "0 0/30 * * * *" ==>> 매일 0분 , 30분 ( 0/30 : 0분부터 30분 간격 ) , 수동 다시 실행이 주말에 남긴 자료 없음도 본다
+    [6] 거래일 아침 7시 5분에 서버4 ( 시황 , market-server ) 에 이슈 묶기를 부탁한다 ( 7시 텔레그램 수집 다음 , IssueService )
+        서버4 주소와 토큰을 안 넣은 컴퓨터는 쉰다
 */
 
 @Slf4j
@@ -34,6 +37,7 @@ public class MarketScheduler {
     private final KrxService krxService;
     private final TelegramService telegramService;
     private final RunService runService;
+    private final IssueService issueService;
 
 
 //  [1] 거래일 아침 8시 : ECOS , KRX 수집
@@ -87,6 +91,25 @@ public class MarketScheduler {
             runService.recheck();
         }catch( Exception e ){
             log.warn( "다시 확인 실패 {}" , e.getMessage() );
+        }
+    }
+
+
+//  [5] 거래일 아침 7시 5분 : 서버4 에 이슈 묶기 부탁 ( 서버4 는 바로 답하고 뒤에서 약 3분 묶은 뒤 결과를 서버1 에 보낸다 )
+    @Scheduled (cron = "0 5 7 * * MON-FRI" , zone = "Asia/Seoul")
+    public void issueMorning(){
+
+    //  1. 서버4 주소와 토큰이 없으면 쉰다 ( 시황 표가 없는 팀원 DB 도 건드리지 않는다 )
+        if( issueService.hasServer4() == false ){ return; }
+
+    //  2. 휴장일이면 쉰다
+        if( tradeDayService.isTradeDay( tradeDayService.today() ) == false ){ return; }
+
+    //  3. 부탁 ( 회차 시각은 지금 7시 5분 , 묶을 글 범위는 서버4 가 이 시각으로 서버1 에 묻는다 )
+        try{
+            issueService.start( tradeDayService.nowMinute() );
+        }catch( Exception e ){
+            log.warn( "이슈 묶기 부탁 실패 {}" , e.getMessage() );
         }
     }
 

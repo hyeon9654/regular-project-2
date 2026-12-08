@@ -13,6 +13,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
 
 import external.market.service.EcosService;
+import external.market.service.IssueService;
 import external.market.service.KrxService;
 import external.market.service.RunService;
 import external.market.service.TelegramService;
@@ -30,7 +31,8 @@ class MarketSchedulerTest {
     private final KrxService krxService = mock( KrxService.class );
     private final TelegramService telegramService = mock( TelegramService.class );
     private final RunService runService = mock( RunService.class );
-    private final MarketScheduler marketScheduler = new MarketScheduler( tradeDayService , ecosService , krxService , telegramService , runService );
+    private final IssueService issueService = mock( IssueService.class );
+    private final MarketScheduler marketScheduler = new MarketScheduler( tradeDayService , ecosService , krxService , telegramService , runService , issueService );
 
     @Test
     @DisplayName ("예약 시각은 월~금 아침 8시 ( 한국 ) : 금요일 9시 다음은 월요일 8시")
@@ -131,6 +133,54 @@ class MarketSchedulerTest {
         marketScheduler.telegramMorning();
 
         verify( telegramService ).collect( friday7 );
+    }
+
+    @Test
+    @DisplayName ("이슈 묶기 예약 시각은 월~금 아침 7시 5분 ( 한국 , 7시 텔레그램 수집 다음 )")
+    void issueCron() throws Exception {
+        Scheduled scheduled = MarketScheduler.class.getMethod( "issueMorning" ).getAnnotation( Scheduled.class );
+        assertEquals( "Asia/Seoul" , scheduled.zone() );
+
+    //  금요일 8시 다음은 월요일 7시 5분
+        ZonedDateTime friday = ZonedDateTime.of( 2026 , 12 , 4 , 8 , 0 , 0 , 0 , TradeDayService.SEOUL );
+        assertEquals( ZonedDateTime.of( 2026 , 12 , 7 , 7 , 5 , 0 , 0 , TradeDayService.SEOUL ) , CronExpression.parse( scheduled.cron() ).next( friday ) );
+    }
+
+    @Test
+    @DisplayName ("서버4 주소와 토큰이 없으면 DB 도 , 서버4 도 건드리지 않는다")
+    void issueNoServer4(){
+        marketScheduler.issueMorning();
+
+        verifyNoInteractions( tradeDayService );
+        verify( issueService , never() ).start( any( LocalDateTime.class ) );
+    }
+
+    @Test
+    @DisplayName ("휴장일에는 이슈 묶기를 부탁하지 않는다")
+    void issueHoliday(){
+        when( issueService.hasServer4() ).thenReturn( true );
+        when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 25 ) );
+        when( tradeDayService.isTradeDay( LocalDate.of( 2026 , 12 , 25 ) ) ).thenReturn( false );
+
+        marketScheduler.issueMorning();
+
+        verify( issueService , never() ).start( any( LocalDateTime.class ) );
+    }
+
+    @Test
+    @DisplayName ("거래일 7시 5분에는 지금 시각을 회차 시각으로 서버4 에 묶기를 부탁하고 , 오류가 나도 예약 작업은 멈추지 않는다")
+    void issueRuns(){
+        LocalDateTime monday75 = LocalDateTime.of( 2026 , 12 , 7 , 7 , 5 );
+        when( issueService.hasServer4() ).thenReturn( true );
+        when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 7 ) );
+        when( tradeDayService.isTradeDay( LocalDate.of( 2026 , 12 , 7 ) ) ).thenReturn( true );
+        when( tradeDayService.nowMinute() ).thenReturn( monday75 );
+
+        marketScheduler.issueMorning();
+        verify( issueService ).start( monday75 );
+
+        when( issueService.start( monday75 ) ).thenThrow( new RuntimeException( "DB 연결 실패" ) );
+        assertDoesNotThrow( () -> marketScheduler.issueMorning() );
     }
 
     @Test
