@@ -58,6 +58,15 @@ market.krx.api-key=
 # 시황 텔레그램 공개 채널 수집 (true 로 바꾼 컴퓨터만 거래일 7시, 11시 50분에 수집)
 market.telegram.enabled=false
 
+# 시황 Gemini 키 (서버4 대신 이슈 임베딩과 요약을 부름, 무료 등급이라 공개 시장 자료만 보냄). 비워 두면 부르지 않음
+market.gemini.api-key=
+# 서버4(시황, market-server) 연결. 비워 두면 거래일 7시 5분 이슈 묶기를 쉼
+# 토큰 만들기: py -c "import secrets; print(secrets.token_hex(32))"
+# internal.token = 서버4 .env 의 SERVER1_API_TOKEN, server4.token = 서버4 .env 의 SERVER4_INBOUND_TOKEN (같은 값)
+market.internal.token=
+market.server4.url=
+market.server4.token=
+
 # 업로드 파일 크기 제한 (신분증 사진 1장 5MB, 요청 전체 6MB)
 spring.servlet.multipart.max-file-size=5MB
 spring.servlet.multipart.max-request-size=6MB
