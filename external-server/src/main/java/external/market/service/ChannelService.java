@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import external.market.model.dto.ChannelDto;
 import external.market.model.entity.ChannelEntity;
 import external.market.model.repository.ChannelRepository;
+import external.market.model.repository.MessageRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -18,6 +19,7 @@ import lombok.RequiredArgsConstructor;
     [1] 채널 전체 조회
     [2] 수집 켜고 끄기
     [3] 채널 추가
+    [4] 채널 삭제
 */
 
 @Service
@@ -26,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 public class ChannelService {
 
     private final ChannelRepository channelRepository;
+    private final MessageRepository messageRepository;
 
 
 //  [1] 채널 전체 ( 번호 순서 )
@@ -90,6 +93,25 @@ public class ChannelService {
             return true;
         }
         return false;
+    }
+
+
+//  [4] 채널 삭제 ( 지웠으면 true , 없는 채널이거나 이 채널에서 모은 글이 있으면 false )
+    public boolean delete( Long channelId ){
+
+    //  1. 채널 번호가 와야 한다
+        if( channelId == null ){ return false; }
+
+    //  2. 없는 채널이면 지울 것이 없다
+        if( channelRepository.existsById( channelId ) == false ){ return false; }
+
+    //  3. 이 채널에서 모은 글이 있으면 지우지 않는다
+    //     message 표가 채널 번호를 가리켜서 ( fk_message_channel_id ) DB 도 지우기를 막는다 ==>> 이런 채널은 수집만 끈다
+        if( messageRepository.existsByChannelId( channelId ) ){ return false; }
+
+    //  4. 지우기 ( delete from market.channel where channel_id = ? )
+        channelRepository.deleteById( channelId );
+        return true;
     }
 
 }
