@@ -1,6 +1,8 @@
 package external.market.service;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -20,6 +22,8 @@ import lombok.extern.slf4j.Slf4j;
     [1] 최근 회차 10개 조회
     [2] 다시 실행 : 자료 없음 회차의 작업을 지금 한 번 더 돌린다 ( 새 회차 한 줄이 생긴다 )
         서버1 에서 돌리는 ECOS , KRX , 텔레그램만 된다 ( 이슈 묶기 , AI 작업은 아직 서버1 에 없다 )
+    [3] 30분마다 다시 확인 : ECOS , KRX 의 가장 최근 회차가 오늘 자료 없음이면 17시 30분까지 다시 받는다 ( MarketScheduler 가 부른다 )
+        그대로 자료 없음이고 새 값도 없으면 회차 줄을 남기지 않는다 ( IndicatorService )
 
     바깥 API 를 부르는 동안 DB 연결을 붙잡지 않도록 이 클래스에는 @Transactional 을 걸지 않는다
     ( 저장은 IndicatorService.save , MessageService.save 가 자기 @Transactional 로 한다 )
@@ -29,6 +33,9 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @RequiredArgsConstructor
 public class RunService {
+
+//  다시 확인하는 마지막 시각 ( 이 시각까지 30분마다 )
+    public static final LocalTime RECHECK_END = LocalTime.of( 17 , 30 );
 
     private final RunRepository runRepository;
     private final EcosService ecosService;
@@ -85,6 +92,58 @@ public class RunService {
         //  저장하다 오류 ( 8시 수집과 겹쳐 같은 값을 두 번 넣으려 한 경우 등 )
             log.warn( "다시 실행 실패 {}" , e.getMessage() );
         }
+        return false;
+    }
+
+
+//  [3] 30분마다 다시 확인 ( MarketScheduler 가 30분마다 부른다 )
+    public void recheck(){
+
+    //  1. 지금 시각 ( 17시 30분이 지났으면 쉰다 )
+        LocalDateTime now = tradeDayService.nowMinute();
+        if( now.toLocalTime().isAfter( RECHECK_END ) ){ return; }
+
+    //  2. ECOS , KRX 마다 가장 최근 회차를 보고 다시 받기
+        for( String job : List.of( "ECOS" , "KRX" ) ){
+
+        //  인증키가 없으면 DB 도 보지 않는다 ( 시황 표가 없는 팀원 DB )
+            if( hasKey( job ) == false ){ continue; }
+
+            Optional<RunEntity> optional = runRepository.findTopByJobOrderByRunIdDesc( job );
+            if( optional.isPresent() == false ){ continue; }
+            RunEntity runEntity = optional.get();
+
+        //  자료 없음인 오늘 회차만 , 이번 확인 시각보다 앞에 생긴 회차만 ( 8시 수집과 같은 8시면 8시 30분에 본다 )
+            if( canRecheck( runEntity , now ) == false ){ continue; }
+            if( runEntity.getScheduledFor().isBefore( now ) == false ){ continue; }
+
+            try{
+                if( job.equals( "ECOS" ) ){
+                    ecosService.recheck();
+                }else{
+                //  KRX 는 그 회차가 받으려던 날 ( 회차 날짜의 앞 거래일 ) 을 다시 받는다
+                    krxService.recheck( tradeDayService.previousTradeDay( runEntity.getScheduledFor().toLocalDate() ) );
+                }
+            }catch( Exception e ){
+            //  저장하다 오류가 나도 다음 작업은 다시 확인한다
+                log.warn( "다시 확인 실패 {} {}" , job , e.getMessage() );
+            }
+        }
+    }
+
+
+//  [4] 다시 확인할 수 있는 회차인지 ( 자료 없음인 ECOS , KRX 의 오늘 회차 , 인증키가 있음 )
+    private boolean canRecheck( RunEntity runEntity , LocalDateTime now ){
+        if( runEntity.getStatus().equals( "자료 없음" ) == false ){ return false; }
+        if( hasKey( runEntity.getJob() ) == false ){ return false; }
+        return runEntity.getScheduledFor().toLocalDate().equals( now.toLocalDate() );
+    }
+
+
+//  [5] 이 작업의 인증키가 있는지 ( ECOS , KRX 만 , 나머지 작업은 다시 확인하지 않으므로 false )
+    private boolean hasKey( String job ){
+        if( job.equals( "ECOS" ) ){ return ecosService.hasKey(); }
+        if( job.equals( "KRX" ) ){ return krxService.hasKey(); }
         return false;
     }
 

@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 
 import external.market.service.EcosService;
 import external.market.service.KrxService;
+import external.market.service.RunService;
 import external.market.service.TelegramService;
 import external.market.service.TradeDayService;
 
@@ -19,6 +20,8 @@ import lombok.extern.slf4j.Slf4j;
     [3] @Scheduled (cron = "초 분 시 일 월 요일") : 정한 시각마다 스프링이 메소드를 저절로 부른다
         "0 0 8 * * MON-FRI" ==>> 월~금 8시 0분 0초 , zone 은 서버 컴퓨터 시각과 상관없이 한국 시각으로
     [4] 인증키가 없거나 텔레그램 수집을 안 켰으면 아무 일도 안 한다 ( 키를 안 넣은 팀원 컴퓨터 )
+    [5] 30분마다 ECOS , KRX 의 오늘 회차가 자료 없음인지 보고 , 그렇다면 17시 30분까지 다시 받는다 ( RunService )
+        "0 0/30 * * * *" ==>> 매일 0분 , 30분 ( 0/30 : 0분부터 30분 간격 ) , 수동 다시 실행이 주말에 남긴 자료 없음도 본다
 */
 
 @Slf4j
@@ -30,6 +33,7 @@ public class MarketScheduler {
     private final EcosService ecosService;
     private final KrxService krxService;
     private final TelegramService telegramService;
+    private final RunService runService;
 
 
 //  [1] 거래일 아침 8시 : ECOS , KRX 수집
@@ -73,6 +77,17 @@ public class MarketScheduler {
     @Scheduled (cron = "0 50 11 * * MON-FRI" , zone = "Asia/Seoul")
     public void telegramNoon(){
         telegram();
+    }
+
+
+//  [4] 30분마다 : ECOS , KRX 자료 없음 다시 확인 ( 17시 30분까지 , 인증키가 없으면 DB 도 보지 않는다 )
+    @Scheduled (cron = "0 0/30 * * * *" , zone = "Asia/Seoul")
+    public void recheck(){
+        try{
+            runService.recheck();
+        }catch( Exception e ){
+            log.warn( "다시 확인 실패 {}" , e.getMessage() );
+        }
     }
 
 

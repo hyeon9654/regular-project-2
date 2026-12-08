@@ -109,8 +109,20 @@ public class EcosService {
     }
 
 
-//  [3] 전체 항목 받아서 저장 ( MarketScheduler 가 거래일 아침 8시에 부른다 )
+//  [3] 전체 항목 받아서 저장 ( MarketScheduler 가 거래일 아침 8시에 , RunService 가 다시 실행할 때 부른다 )
     public Map<String,Object> collect(){
+        return collect( false );
+    }
+
+
+//  [4] 30분마다 다시 확인 ( RunService 가 부른다 , 그대로 자료 없음이고 새 값도 없으면 회차 줄을 남기지 않는다 )
+    public Map<String,Object> recheck(){
+        return collect( true );
+    }
+
+
+//  [5] 전체 항목 받아서 저장 ( recheck : 30분마다 다시 확인한 것인지 )
+    private Map<String,Object> collect( boolean recheck ){
 
     //  1. 작업 시각 , 받으려는 거래일 ( 오늘의 앞 거래일 ) , 받을 기간 ( 오늘부터 7일 전까지 )
         LocalDateTime scheduledFor = tradeDayService.nowMinute();
@@ -145,13 +157,13 @@ public class EcosService {
         boolean complete = hasAll( dtoList , tradeDate );
 
     //  4. 저장 ( 회차 한 줄 + 새 값 )
-        Map<String,Object> result = indicatorService.save( "ECOS" , scheduledFor , failed , complete , dtoList );
+        Map<String,Object> result = indicatorService.save( "ECOS" , scheduledFor , failed , complete , recheck , dtoList );
         log.info( "ECOS 수집 {}" , result );
         return result;
     }
 
 
-//  [4] 이 거래일 값이 항목마다 다 있는지 ( 하나라도 없으면 false )
+//  [6] 이 거래일 값이 항목마다 다 있는지 ( 하나라도 없으면 false )
     private boolean hasAll( List<IndicatorDto> dtoList , LocalDate tradeDate ){
         for( Map<String,String> item : ITEMS ){
             boolean found = false;

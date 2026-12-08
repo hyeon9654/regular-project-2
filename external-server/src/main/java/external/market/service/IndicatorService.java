@@ -27,6 +27,8 @@ import lombok.RequiredArgsConstructor;
         자료 없음 : 받으려던 거래일 값이 아직 다 오지 않음 ( 다른 날의 새 값은 저장한다 )
         성공      : 받으려던 거래일 값이 다 옴 ( 앞에서 이미 저장했어도 성공 )
         받으려던 거래일 값이 다 왔는지는 수집하는 쪽이 알려 준다 ( ECOS 는 항목 5개 모두 , KRX 는 업종 값 )
+    [4] 30분마다 다시 확인 ( RunService ) 했는데 그대로 자료 없음이고 새 값도 없으면 회차 줄을 남기지 않는다
+        새 값이 오거나 오류가 났을 때만 줄을 남겨서 , 작업 기록 ( 최근 10줄 ) 이 다시 확인 줄로 차지 않게 한다
 */
 
 @Service
@@ -40,9 +42,10 @@ public class IndicatorService {
 //  [1] 회차와 값 저장
 //  failed   : 바깥 API 에서 받다가 오류가 났는지
 //  complete : 받으려던 거래일 값이 다 왔는지
+//  recheck  : 30분마다 다시 확인한 것인지
 //  @Transactional : 안의 저장이 모두 되거나 , 하나라도 실패하면 모두 되돌린다
     @Transactional
-    public Map<String,Object> save( String job , LocalDateTime scheduledFor , boolean failed , boolean complete , List<IndicatorDto> dtoList ){
+    public Map<String,Object> save( String job , LocalDateTime scheduledFor , boolean failed , boolean complete , boolean recheck , List<IndicatorDto> dtoList ){
 
     //  1. 아직 없는 값만 고르기
         List<IndicatorDto> newList = new ArrayList<>();
@@ -57,7 +60,19 @@ public class IndicatorService {
         if( failed ){ status = "실패"; }
         else if( complete == false ){ status = "자료 없음"; }
 
-    //  3. 회차 한 줄 저장 ( 저장하면 run_id 가 정해진다 )
+    //  3. 결과 ( 로그와 시험에서 본다 )
+        Map<String,Object> result = new HashMap<>();
+        result.put( "job" , job );
+        result.put( "status" , status );
+        result.put( "received" , dtoList.size() );     // 받은 값 수
+        result.put( "saved" , newList.size() );        // 새로 넣은 값 수
+
+    //  4. 다시 확인했는데 그대로 자료 없음이고 새 값도 없으면 , 회차 줄 없이 끝낸다
+        if( recheck && status.equals( "자료 없음" ) && newList.size() == 0 ){
+            return result;
+        }
+
+    //  5. 회차 한 줄 저장 ( 저장하면 run_id 가 정해진다 )
         RunEntity run = RunEntity.builder()
                 .job( job )
                 .scheduledFor( scheduledFor )
@@ -65,17 +80,11 @@ public class IndicatorService {
                 .build();
         runRepository.save( run );
 
-    //  4. 새 값 저장 ( 어느 회차에 받았는지 run_id 를 함께 넣는다 )
+    //  6. 새 값 저장 ( 어느 회차에 받았는지 run_id 를 함께 넣는다 )
         for( IndicatorDto dto : newList ){
             indicatorRepository.save( dto.toEntity( run.getRunId() ) );
         }
 
-    //  5. 결과 ( 로그와 시험에서 본다 )
-        Map<String,Object> result = new HashMap<>();
-        result.put( "job" , job );
-        result.put( "status" , status );
-        result.put( "received" , dtoList.size() );     // 받은 값 수
-        result.put( "saved" , newList.size() );        // 새로 넣은 값 수
         return result;
     }
 

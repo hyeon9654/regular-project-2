@@ -127,7 +127,7 @@ class EcosServiceTest {
         ecosService.collect();
 
         ArgumentCaptor<List> captor = ArgumentCaptor.forClass( List.class );
-        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( false ) , eq( true ) , captor.capture() );
+        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( false ) , eq( true ) , eq( false ) , captor.capture() );
         List<IndicatorDto> dtoList = captor.getValue();
         assertEquals( 5 , dtoList.size() );
         assertEquals( "KTB3Y" , dtoList.get( 4 ).getCode() );
@@ -147,7 +147,7 @@ class EcosServiceTest {
         ecosService.collect();
 
     //  받은 5개는 모두 저장에 넘기고 ( 12월 3일 값도 새 값이면 저장 ) , 결과는 다 오지 않음
-        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( false ) , eq( false ) , anyList() );
+        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( false ) , eq( false ) , eq( false ) , anyList() );
         server.verify();
     }
 
@@ -169,7 +169,28 @@ class EcosServiceTest {
 
         ecosService.collect();
 
-        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( false ) , eq( true ) , anyList() );
+        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( false ) , eq( true ) , eq( false ) , anyList() );
+        server.verify();
+    }
+
+    @Test
+    @DisplayName ("30분마다 다시 확인은 같은 7일치를 받고 , 저장에 다시 확인이라고 알린다")
+    void recheck(){
+        String[] paths = {
+                "802Y001/D/20261130/20261207/0001000" ,
+                "802Y001/D/20261130/20261207/0089000" ,
+                "802Y001/D/20261130/20261207/0030000" ,
+                "731Y001/D/20261130/20261207/0000001" ,
+                "817Y002/D/20261130/20261207/010200000"
+        };
+        for( String path : paths ){
+            server.expect( requestTo( URL + path ) ).andRespond( withSuccess( oneRow( "20261203" , "1" ) , MediaType.APPLICATION_JSON ) );
+        }
+
+        ecosService.recheck();
+
+    //  앞 거래일 ( 12월 4일 ) 값은 아직 없음 ==>> 다 오지 않음 , 다시 확인
+        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( false ) , eq( false ) , eq( true ) , anyList() );
         server.verify();
     }
 
@@ -183,7 +204,7 @@ class EcosServiceTest {
         ecosService.collect();
 
         ArgumentCaptor<List> captor = ArgumentCaptor.forClass( List.class );
-        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( true ) , eq( false ) , captor.capture() );
+        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( true ) , eq( false ) , eq( false ) , captor.capture() );
         assertEquals( 2 , captor.getValue().size() );
         assertTrue( output.getAll().contains( "500" ) );
         assertFalse( output.getAll().contains( KEY ) );
@@ -197,7 +218,7 @@ class EcosServiceTest {
 
         ecosService.collect();
 
-        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( true ) , eq( false ) , eq( List.of() ) );
+        verify( indicatorService ).save( eq( "ECOS" ) , eq( TIME ) , eq( true ) , eq( false ) , eq( false ) , eq( List.of() ) );
         assertTrue( output.getAll().contains( "ResourceAccessException" ) );
         assertFalse( output.getAll().contains( KEY ) );
         server.verify();

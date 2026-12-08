@@ -14,11 +14,13 @@ import org.springframework.scheduling.support.CronExpression;
 
 import external.market.service.EcosService;
 import external.market.service.KrxService;
+import external.market.service.RunService;
 import external.market.service.TelegramService;
 import external.market.service.TradeDayService;
 
 /*
     시황 예약 작업 시험 ( 서비스는 모두 mock )
+    doThrow( 오류 ).when( mock ).메소드() : 돌려주는 값이 없는 ( void ) 메소드가 오류를 일으키게 할 때 쓴다
 */
 
 class MarketSchedulerTest {
@@ -27,7 +29,8 @@ class MarketSchedulerTest {
     private final EcosService ecosService = mock( EcosService.class );
     private final KrxService krxService = mock( KrxService.class );
     private final TelegramService telegramService = mock( TelegramService.class );
-    private final MarketScheduler marketScheduler = new MarketScheduler( tradeDayService , ecosService , krxService , telegramService );
+    private final RunService runService = mock( RunService.class );
+    private final MarketScheduler marketScheduler = new MarketScheduler( tradeDayService , ecosService , krxService , telegramService , runService );
 
     @Test
     @DisplayName ("예약 시각은 월~금 아침 8시 ( 한국 ) : 금요일 9시 다음은 월요일 8시")
@@ -128,6 +131,29 @@ class MarketSchedulerTest {
         marketScheduler.telegramMorning();
 
         verify( telegramService ).collect( friday7 );
+    }
+
+    @Test
+    @DisplayName ("다시 확인은 매일 30분마다 ( 한국 ) : 8시 다음은 8시 30분 , 토요일에도 돈다")
+    void recheckCron() throws Exception {
+        Scheduled scheduled = MarketScheduler.class.getMethod( "recheck" ).getAnnotation( Scheduled.class );
+        assertEquals( "Asia/Seoul" , scheduled.zone() );
+
+        CronExpression cron = CronExpression.parse( scheduled.cron() );
+        ZonedDateTime monday8 = ZonedDateTime.of( 2026 , 12 , 7 , 8 , 0 , 0 , 0 , TradeDayService.SEOUL );
+        assertEquals( monday8.plusMinutes( 30 ) , cron.next( monday8 ) );
+        ZonedDateTime saturday = ZonedDateTime.of( 2026 , 12 , 5 , 10 , 0 , 0 , 0 , TradeDayService.SEOUL );
+        assertEquals( saturday.plusMinutes( 30 ) , cron.next( saturday ) );
+    }
+
+    @Test
+    @DisplayName ("다시 확인은 RunService 에 맡기고 , 오류가 나도 예약 작업은 멈추지 않는다")
+    void recheck(){
+        marketScheduler.recheck();
+        verify( runService ).recheck();
+
+        doThrow( new RuntimeException( "DB 연결 실패" ) ).when( runService ).recheck();
+        assertDoesNotThrow( () -> marketScheduler.recheck() );
     }
 
 }
