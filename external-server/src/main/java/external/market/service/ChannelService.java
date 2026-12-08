@@ -20,6 +20,7 @@ import lombok.RequiredArgsConstructor;
     [2] 수집 켜고 끄기
     [3] 채널 추가
     [4] 채널 삭제
+    [5] 기본 채널 넣기 ( 서버1 을 켤 때 ChannelDefaults 가 부른다 )
 */
 
 @Service
@@ -112,6 +113,24 @@ public class ChannelService {
     //  4. 지우기 ( delete from market.channel where channel_id = ? )
         channelRepository.deleteById( channelId );
         return true;
+    }
+
+
+//  [5] 기본 채널 넣기 ( 기본 채널이 표에 한 곳도 없을 때만 , 넣은 곳 수를 돌려준다 )
+//      한 곳이라도 있으면 이미 넣은 것으로 보고 넣지 않는다 ==>> 관리 화면에서 지운 기본 채널이 서버를 다시 켤 때 되살아나지 않는다
+//      직원이 따로 더한 채널은 상관없다 ( 기본 채널을 넣기 전에 시험으로 더한 채널이 있어도 기본 채널은 들어간다 )
+    public int saveDefaults( List<String> handles ){
+
+    //  1. 기본 채널이 하나라도 있으면 넣지 않는다 ( select ... where handle in ( 기본 채널들 ) )
+        if( channelRepository.existsByHandleIn( handles ) ){ return 0; }
+
+    //  2. 한 곳씩 [3] 채널 추가와 같은 검사를 거쳐 저장 ( 모양이 틀렸거나 겹친 주소는 건너뛴다 )
+        int count = 0;
+        for( String handle : handles ){
+            boolean saved = save( ChannelDto.builder().handle( handle ).build() );
+            if( saved ){ count = count + 1; }
+        }
+        return count;
     }
 
 }
