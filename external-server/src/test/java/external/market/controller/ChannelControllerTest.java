@@ -76,7 +76,7 @@ class ChannelControllerTest {
     }
 
     @Test
-    @DisplayName ("새 채널은 앞뒤 빈칸을 빼고 , 수집하는 상태로 저장한다")
+    @DisplayName ("새 채널은 링크를 붙여 넣어도 채널주소만 , 수집하는 상태로 저장한다")
     void save() throws Exception {
     //  저장하면 DB 처럼 채널 번호 23 을 붙여 준다
         when( channelRepository.save( any( ChannelEntity.class ) ) ).thenAnswer( invocation -> {
@@ -85,20 +85,21 @@ class ChannelControllerTest {
             return channel;
         } );
 
-        add( "{ \"handle\" : \"  [채널 W]  \" }" ).andExpect( status().isOk() ).andExpect( content().string( "true" ) );
+        add( "{ \"handle\" : \"  https://t.me/s/channel_w/  \" }" ).andExpect( status().isOk() ).andExpect( content().string( "true" ) );
 
         ArgumentCaptor<ChannelEntity> captor = ArgumentCaptor.forClass( ChannelEntity.class );
         verify( channelRepository ).save( captor.capture() );
-        assertEquals( "[채널 W]" , captor.getValue().getHandle() );
+        assertEquals( "channel_w" , captor.getValue().getHandle() );
         assertTrue( captor.getValue().isActive() );
     }
 
     @Test
-    @DisplayName ("비었거나 이미 있는 주소는 저장하지 않는다")
+    @DisplayName ("비었거나 , 주소 모양이 틀렸거나 , 이미 있는 주소는 저장하지 않는다")
     void saveRefused() throws Exception {
-        when( channelRepository.existsByHandle( "[채널 A]" ) ).thenReturn( true );
+        when( channelRepository.existsByHandle( "channel_a" ) ).thenReturn( true );
 
-        add( "{ \"handle\" : \"[채널 A]\" }" ).andExpect( content().string( "false" ) );
+        add( "{ \"handle\" : \"@channel_a\" }" ).andExpect( content().string( "false" ) );     // @ 를 떼면 이미 있는 주소
+        add( "{ \"handle\" : \"[채널 W]\" }" ).andExpect( content().string( "false" ) );       // 영문 , 숫자 , 밑줄이 아님
         add( "{ \"handle\" : \"   \" }" ).andExpect( content().string( "false" ) );
         add( "{ }" ).andExpect( content().string( "false" ) );
 
