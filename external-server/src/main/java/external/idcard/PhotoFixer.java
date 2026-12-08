@@ -21,6 +21,7 @@ class PhotoFixer {
 
     private static final int MAX_SIDE = 2000;              // 긴 변 최대 길이 (px)
     private static final long MAX_PIXELS = 60_000_000L;    // 가로×세로 최대 (펼치면 메모리를 많이 써서 막음)
+    private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/png");  // 받는 사진 종류
 
     // 앱이 올린 파일 확인하고 바로잡기 (신분증과 셀카가 같이 씀)
     byte[] fix(MultipartFile image) {
@@ -63,6 +64,20 @@ class PhotoFixer {
             } finally {
                 reader.dispose();                                     // 다 쓴 도구 정리
             }
+        }
+    }
+
+    // 사진 확인 → 바이트 (비었거나 jpg·png가 아니면 400)
+    private byte[] getBytes(MultipartFile image) {
+        if (image == null || image.isEmpty()                        // 파일이 안 왔거나 0바이트
+                || image.getContentType() == null                    // 이름표가 없음 (Set.of는 null을 물으면 에러라서 먼저 막음)
+                || !IMAGE_TYPES.contains(image.getContentType())) { // jpg·png가 아님
+            throw new BusinessException(IdCardErrorCode.IMAGE_WRONG);
+        }
+        try {
+            return image.getBytes();                               // MultipartFile: 앱이 올린 파일, getBytes로 내용 꺼냄
+        } catch (IOException error) {                              // 파일을 읽다 실패
+            throw new BusinessException(IdCardErrorCode.IMAGE_WRONG);
         }
     }
 }

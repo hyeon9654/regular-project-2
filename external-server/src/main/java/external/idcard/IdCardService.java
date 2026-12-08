@@ -47,19 +47,6 @@ class IdCardService {
         return IdCardReadResponse.from(info);                               // 10. 이름·생년월일·발급일자만 응답
     }
 
-    // 사진 확인 → 바이트 (비었거나 jpg·png가 아니면 400)
-    private byte[] getBytes(MultipartFile image) {
-        if (image == null || image.isEmpty()                        // 파일이 안 왔거나 0바이트
-                || image.getContentType() == null                    // 이름표가 없음 (Set.of는 null을 물으면 에러라서 먼저 막음)
-                || !IMAGE_TYPES.contains(image.getContentType())) { // jpg·png가 아님
-            throw new BusinessException(IdCardErrorCode.IMAGE_WRONG);
-        }
-        try {
-            return image.getBytes();                               // MultipartFile: 앱이 올린 파일, getBytes로 내용 꺼냄
-        } catch (IOException error) {                              // 파일을 읽다 실패
-            throw new BusinessException(IdCardErrorCode.IMAGE_WRONG);
-        }
-    }
 
     // 신분증 확인 ("맞아요": 읽은 값이 이 회원 본인인지 서버2에 묻고 통과 표시)
     @Audit("신분증 확인")                                               // 성공·실패를 audit 테이블에 남김 (실패면 에러 코드까지)
