@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 
 import external.market.service.EcosService;
 import external.market.service.KrxService;
+import external.market.service.TelegramService;
 import external.market.service.TradeDayService;
 
 import lombok.RequiredArgsConstructor;
@@ -14,9 +15,10 @@ import lombok.extern.slf4j.Slf4j;
     시황 예약 작업
 
     [1] 거래일 아침 8시 ( 한국 시각 ) 에 ECOS , KRX 를 수집한다 ( 시황 예시 데이터의 run 시각과 같음 )
-    [2] @Scheduled (cron = "초 분 시 일 월 요일") : 정한 시각마다 스프링이 메소드를 저절로 부른다
+    [2] 거래일 아침 7시 , 점심 11시 50분에 텔레그램 공개 채널 글을 수집한다 ( 이슈 화면의 07:00 수집 , 장중시황 화면의 11:50 수집 )
+    [3] @Scheduled (cron = "초 분 시 일 월 요일") : 정한 시각마다 스프링이 메소드를 저절로 부른다
         "0 0 8 * * MON-FRI" ==>> 월~금 8시 0분 0초 , zone 은 서버 컴퓨터 시각과 상관없이 한국 시각으로
-    [3] 인증키가 없으면 아무 일도 안 한다 ( 키를 안 넣은 팀원 컴퓨터 )
+    [4] 인증키가 없거나 텔레그램 수집을 안 켰으면 아무 일도 안 한다 ( 키를 안 넣은 팀원 컴퓨터 )
 */
 
 @Slf4j
@@ -27,6 +29,7 @@ public class MarketScheduler {
     private final TradeDayService tradeDayService;
     private final EcosService ecosService;
     private final KrxService krxService;
+    private final TelegramService telegramService;
 
 
 //  [1] 거래일 아침 8시 : ECOS , KRX 수집
@@ -55,6 +58,38 @@ public class MarketScheduler {
             }catch( Exception e ){
                 log.warn( "KRX 저장 실패 {}" , e.getMessage() );
             }
+        }
+    }
+
+
+//  [2] 거래일 아침 7시 : 텔레그램 수집 ( 7시 5분 이슈 묶기에 쓴다 )
+    @Scheduled (cron = "0 0 7 * * MON-FRI" , zone = "Asia/Seoul")
+    public void telegramMorning(){
+        telegram();
+    }
+
+
+//  [3] 거래일 11시 50분 : 텔레그램 수집 ( 11시 55분 AI 장중시황에 쓴다 )
+    @Scheduled (cron = "0 50 11 * * MON-FRI" , zone = "Asia/Seoul")
+    public void telegramNoon(){
+        telegram();
+    }
+
+
+//  텔레그램 수집 ( 아침 , 점심 같은 순서 )
+    private void telegram(){
+
+    //  1. 수집을 안 켰으면 쉰다 ( 시황 표가 없는 팀원 DB 도 건드리지 않는다 )
+        if( telegramService.isOn() == false ){ return; }
+
+    //  2. 휴장일이면 쉰다
+        if( tradeDayService.isTradeDay( tradeDayService.today() ) == false ){ return; }
+
+    //  3. 수집 ( 읽는 범위는 지금 시각으로 정한다 : 아침이면 앞 거래일 7시부터 , 점심이면 그날 7시부터 )
+        try{
+            telegramService.collect( telegramService.since( tradeDayService.nowMinute() ) );
+        }catch( Exception e ){
+            log.warn( "텔레그램 저장 실패 {}" , e.getMessage() );
         }
     }
 

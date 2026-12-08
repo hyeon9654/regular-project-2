@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
@@ -25,6 +26,7 @@ import external.market.model.repository.RunRepository;
 import external.market.service.EcosService;
 import external.market.service.KrxService;
 import external.market.service.RunService;
+import external.market.service.TelegramService;
 import external.market.service.TradeDayService;
 
 /*
@@ -38,8 +40,9 @@ class RunControllerTest {
     private final EcosService ecosService = mock( EcosService.class );
     private final KrxService krxService = mock( KrxService.class );
     private final TradeDayService tradeDayService = mock( TradeDayService.class );
+    private final TelegramService telegramService = mock( TelegramService.class );
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
-            new RunController( new RunService( runRepository , ecosService , krxService , tradeDayService ) ) ).build();
+            new RunController( new RunService( runRepository , ecosService , krxService , tradeDayService , telegramService ) ) ).build();
 
 //  DB 에 있는 회차 한 줄 ( 기록 일시는 BaseTime 이 채우는 값이라 시험에서는 직접 넣는다 )
     private RunEntity run( Long runId , String job , LocalDateTime scheduledFor , String status , LocalDateTime createdAt ){
@@ -103,22 +106,42 @@ class RunControllerTest {
     }
 
     @Test
-    @DisplayName ("자료 없음이 아니거나 , 서버1 에 없는 작업이거나 , 키가 없거나 , 없는 회차면 다시 실행하지 않는다")
+    @DisplayName ("텔레그램은 그 회차와 같은 범위를 다시 읽는다 ( 지금 수집 중이면 false )")
+    void retryTelegram() throws Exception {
+        LocalDateTime friday7 = LocalDateTime.of( 2026 , 12 , 4 , 7 , 0 );
+        when( runRepository.findById( 20L ) ).thenReturn( run8( 20L , "텔레그램" , "자료 없음" ) );
+        when( telegramService.isOn() ).thenReturn( true );
+        when( telegramService.since( LocalDateTime.of( 2026 , 12 , 7 , 8 , 0 ) ) ).thenReturn( friday7 );
+
+    //  1. 다시 읽었으면 결과에 status 가 있다 ==>> true
+        when( telegramService.collect( friday7 ) ).thenReturn( Map.of( "job" , "텔레그램" , "status" , "성공" ) );
+        retry( 20 ).andExpect( status().isOk() ).andExpect( content().string( "true" ) );
+
+    //  2. 지금 수집 중이면 새로 시작하지 않아 status 가 없다 ==>> false
+        when( telegramService.collect( friday7 ) ).thenReturn( Map.of( "message" , "지금 수집 중이라 새로 시작하지 않았습니다." ) );
+        retry( 20 ).andExpect( status().isOk() ).andExpect( content().string( "false" ) );
+    }
+
+    @Test
+    @DisplayName ("자료 없음이 아니거나 , 서버1 에 없는 작업이거나 , 키가 없거나 , 수집을 안 켰거나 , 없는 회차면 다시 실행하지 않는다")
     void retryRefused() throws Exception {
         when( ecosService.hasKey() ).thenReturn( false );
         when( krxService.hasKey() ).thenReturn( true );
         when( runRepository.findById( 1L ) ).thenReturn( run8( 1L , "KRX" , "성공" ) );
-        when( runRepository.findById( 2L ) ).thenReturn( run8( 2L , "텔레그램" , "자료 없음" ) );
-        when( runRepository.findById( 3L ) ).thenReturn( run8( 3L , "ECOS" , "자료 없음" ) );     // ECOS 키 없음
+        when( runRepository.findById( 2L ) ).thenReturn( run8( 2L , "이슈 묶기" , "자료 없음" ) );   // 서버4 작업
+        when( runRepository.findById( 3L ) ).thenReturn( run8( 3L , "ECOS" , "자료 없음" ) );        // ECOS 키 없음
+        when( runRepository.findById( 4L ) ).thenReturn( run8( 4L , "텔레그램" , "자료 없음" ) );    // 텔레그램 수집 안 켬
         when( runRepository.findById( 99L ) ).thenReturn( Optional.empty() );
 
         retry( 1 ).andExpect( content().string( "false" ) );
         retry( 2 ).andExpect( content().string( "false" ) );
         retry( 3 ).andExpect( content().string( "false" ) );
+        retry( 4 ).andExpect( content().string( "false" ) );
         retry( 99 ).andExpect( content().string( "false" ) );
 
         verify( ecosService , never() ).collect();
         verify( krxService , never() ).collect( any( LocalDate.class ) );
+        verify( telegramService , never() ).collect( any( LocalDateTime.class ) );
     }
 
     @Test
