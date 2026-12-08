@@ -69,7 +69,8 @@ const fails = {
     "채널 수집 바꾸기" : "채널 수집을 바꾸지 못했습니다." ,
     "채널 추가" : "채널을 더하지 못했습니다. 비어 있거나, 영문·숫자·밑줄로 된 채널 주소가 아니거나, 이미 있는 주소입니다." ,
     "채널 삭제" : "채널을 지우지 못했습니다. 이미 글을 모은 채널은 지울 수 없으니 수집을 꺼 주세요." ,
-    "휴장일 추가" : "휴장일을 더하지 못했습니다. 날짜를 고르고 사유를 넣었는지, 이미 있는 날짜인지 확인해 주세요."
+    "휴장일 추가" : "휴장일을 더하지 못했습니다. 날짜를 고르고 사유를 넣었는지, 이미 있는 날짜인지 확인해 주세요." ,
+    "휴장일 삭제" : "휴장일을 지우지 못했습니다. 이미 지워졌거나 지난 날짜입니다."
 };
 
 // 키 교체를 눌렀을 때 띄울 글 ( 키는 서버1 설정 파일에만 있다 )
@@ -201,7 +202,17 @@ export default function Admin( ){
                 {/* 4. 휴장일 */}
                 <section className="card pad">
                     <h2>휴장일</h2>
-                    <div>{ data.holidays.map( ( row ) => { return <div className="holiday" key={row.tradeDate}><span>{ toHoliday( row.tradeDate ) }</span><span>{row.name}</span></div>; } ) }</div>
+                    <div>
+                        { data.holidays.map( ( row ) => {
+                            return (
+                                <div className="holiday" key={row.tradeDate}>
+                                    <span>{ toHoliday( row.tradeDate ) }</span><span>{row.name}</span>
+                                    {/* 잘못 넣은 휴장일을 지우고 서버에서 목록을 다시 받는다 ( 지난 날짜는 서버가 false ) */}
+                                    <button type="button" className="del" aria-label={ toHoliday( row.tradeDate ) + " 휴장일 삭제" } onClick={ ( ) => { onSend( "휴장일 삭제" , { tradeDate : row.tradeDate } ); } }>삭제</button>
+                                </div>
+                            );
+                        } ) }
+                    </div>
                     <form className="add-line" onSubmit={ ( e ) => { e.preventDefault( ); onSend( "휴장일 추가" , { tradeDate : date , name } ); } }>
                         {/* type="date" : 달력에서 날짜를 고른다 ( 고른 값은 "2026-12-31" 모양 글자라 서버에 그대로 보낸다 ) */}
                         {/* showPicker( ) : 칸 어디를 눌러도 달력을 연다 ( 이 기능이 없는 브라우저는 칸 오른쪽 달력 그림을 누른다 ) */}

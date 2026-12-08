@@ -90,7 +90,7 @@ Node.js 22.13 이상이 필요합니다.
 팀이 정해야 하는 것: 로그인과 인증번호, 로그아웃, 화면별 조회, 상신 · 결재 · 동결 요청 · PC 등록, 시황 조회와 저장.
 
 정한 것: T6 관리 조회 4개 (`/api/staff/market/runs`, `/channels`, `/keys`, `/holidays`). 서버는 DB 값을 그대로 보내고, 화면에 보일 이름과 날짜 모양은 `Admin.jsx`가 바꿉니다. 작업 기록에는 받으려던 거래일 `tradeDate`(ECOS, KRX만)와 30분 뒤 다시 확인하는지 `recheck`를 서버가 붙여 보냅니다.
-T6 등록 5개는 다시 실행 `POST /runs`, 채널 켜고 끄기 `PUT /channels`, 채널 추가 `POST /channels`, 채널 삭제 `DELETE /channels?channelId=번호`, 휴장일 추가 `POST /holidays`이고, 서버는 했으면 `true`, 못 했으면 `false`를 돌려줍니다. 채널은 추가한 순서대로 1부터 번호를 붙여 모두 보여 주고, 많으면 목록 안에서 스크롤합니다.
+T6 등록 6개는 다시 실행 `POST /runs`, 채널 켜고 끄기 `PUT /channels`, 채널 추가 `POST /channels`, 채널 삭제 `DELETE /channels?channelId=번호`, 휴장일 추가 `POST /holidays`, 휴장일 삭제 `DELETE /holidays?tradeDate=2027-01-01`이고, 서버는 했으면 `true`, 못 했으면 `false`를 돌려줍니다. 휴장일은 오늘부터의 날짜만 지웁니다(지난 휴장일은 지난 회차의 앞 거래일 계산에 씀). 채널은 추가한 순서대로 1부터 번호를 붙여 모두 보여 주고, 많으면 목록 안에서 스크롤합니다.
 
 ## 원본에 화면이 없어 글자만 둔 곳
 

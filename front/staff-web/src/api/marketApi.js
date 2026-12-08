@@ -29,7 +29,8 @@ const sends = {
     "채널 수집 바꾸기" : { method : "put" , path : "/api/staff/market/channels" } ,     // T6 { channelId , active }
     "채널 추가" : { method : "post" , path : "/api/staff/market/channels" } ,          // T6 { handle }
     "채널 삭제" : { method : "delete" , path : "/api/staff/market/channels" } ,        // T6 { channelId } ==>> 주소 ?channelId=3
-    "휴장일 추가" : { method : "post" , path : "/api/staff/market/holidays" }          // T6 { tradeDate , name }
+    "휴장일 추가" : { method : "post" , path : "/api/staff/market/holidays" } ,        // T6 { tradeDate , name }
+    "휴장일 삭제" : { method : "delete" , path : "/api/staff/market/holidays" }        // T6 { tradeDate } ==>> 주소 ?tradeDate=2027-01-01
 };
 
 // 2. 등록 ( 예측 저장 · 제출 , 장중시황 저장 , 복기 저장 , 다시 실행 ... )
