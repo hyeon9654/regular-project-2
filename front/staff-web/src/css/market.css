@@ -306,5 +306,6 @@
 .market .sub.dark{ color: #374151; }
 .card-head.base{ align-items: baseline; gap: 6px; }
 .add-line.bottom{ margin-top: auto; }
-.add-line .w110{ width: 110px; }
+.add-line .day{ width: 150px; cursor: pointer; }
+.add-line .empty{ color: #6B7280; }
 .add-line .fill{ width: 0; }

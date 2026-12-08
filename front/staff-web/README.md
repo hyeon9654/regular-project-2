@@ -119,3 +119,4 @@ T6 등록 5개는 다시 실행 `POST /runs`, 채널 켜고 끄기 `PUT /channel
 | location.state | App, Login, LedgerList | 주소에 보이지 않게 화면 사이에 값을 넘긴다. 새로고침해도 남는다 |
 | position: sticky, min( ) | css/staff.css, css/market.css | 옆으로 밀어도 머리글이 창 왼쪽에 붙어 있게 한다. `min( 100% , 100vw )`는 본문 폭과 창 폭 중 작은 값 |
 | find, padStart | api, utils | 조건에 맞는 첫 값을 찾는다, 앞에 0을 채운다 |
+| input type="date", showPicker( ) | Admin | 달력에서 날짜를 고른다. 고른 값은 "2026-12-31" 모양 글자로 들어온다. showPicker( )는 칸 어디를 눌러도 달력을 연다 |
