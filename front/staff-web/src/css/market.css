@@ -218,10 +218,11 @@
 .warn-line b{ font-weight: 700; }
 .mtable.work td{ padding-top: 10px; padding-bottom: 10px; }
 .mtable.work td:last-child{ padding-top: 4px; padding-bottom: 4px; height: 40px; }
-.channels{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+.channels{ max-height: 430px; overflow-y: auto; padding-right: 8px; }
 .channels .channel{ display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #EEF0F2; }
+.channels .no{ min-width: 22px; flex-shrink: 0; font-size: 12px; color: #6B7280; text-align: right; font-variant-numeric: tabular-nums; }
 .channels button{ display: flex; align-items: center; gap: 10px; min-height: 42px; font-size: 14px; text-align: left; }
-.channels .channel > button:first-child{ flex: 1; min-width: 0; }
+.channels .channel > button:not(.del){ flex: 1; min-width: 0; }
 .channels b{ flex: 1; min-width: 0; font-weight: 400; overflow-wrap: anywhere; }
 .channels small{ font-size: 12px; color: #4B5563; }
 .channels .on small{ color: #0C6B5E; }
