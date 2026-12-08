@@ -2,11 +2,13 @@ package external.market.controller;
 
 import java.util.List;
 
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import external.market.model.dto.ChannelDto;
@@ -42,6 +44,12 @@ public class ChannelController {
     @PostMapping ("")
     public boolean save( @RequestBody ChannelDto channelDto ){
         return channelService.save( channelDto );
+    }
+
+//  DELETE /api/staff/market/channels?channelId=3 : 채널 삭제 ( 이 채널에서 모은 글이 있으면 false , 그런 채널은 수집을 끈다 )
+    @DeleteMapping ("")
+    public boolean delete( @RequestParam Long channelId ){
+        return channelService.delete( channelId );
     }
 
 }

@@ -46,6 +46,20 @@ public class IdCardStore {
         redis.opsForHash().putAll(key, Map.of("cardId", cardId, "photo", photoText));  // 번호와 사진을 같이 저장
         redis.expire(key, KEEP_TIME);                                            // 10분 뒤 자동 삭제
     }
+    // 가린 사진 꺼내기 (없거나 10분 지났으면 null), cardId와 함께
+    HiddenPhoto findPhoto(Long memberId) {
+        Map<Object, Object> fields = redis.opsForHash().entries(PHOTO_KEY + memberId);
+        if (fields.isEmpty()) {
+            return null;
+        }
+        byte[] photo = Base64.getDecoder().decode((String) fields.get("photo"));   // Base64.getDecoder().decode: 글자를 다시 사진으로 (savePhoto의 반대)
+        return new HiddenPhoto((String) fields.get("cardId"), photo);
+    }
+
+    // 지금 보관된 사진의 번호만 꺼내기 (없으면 null)
+    String findCardId(Long memberId) {
+        return (String) redis.opsForHash().get(PHOTO_KEY + memberId, "cardId");   // 칸 하나만 꺼내기 (사진은 안 꺼냄)
+    }
 
     // 읽은 값 꺼내기 (없거나 10분 지났으면 null)
     ReadCard findRead(Long memberId) {

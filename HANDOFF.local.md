@@ -32,18 +32,19 @@
 ## 2. 지금 하던 것
 
 **신분증 뒷자리 가리기 → 얼굴 비교(M15) → 사본 S3 저장** (서버1 `idcard`, planner 12-07)
-- 정함: 얼굴 사진은 저장 안 함(결과만) · 신분증은 뒷자리 가린 사본만 S3 · 앱이 백엔드에 맞춤 · DB1 account 사본은 나중
+- 정함: 얼굴 사진은 저장 안 함(결과만) · 얼굴 기준 80점(`PASS_SCORE`, 12-08 시험: 본인 87·90점, 다른 사람 4점) · 신분증은 뒷자리 가린 사본만 S3 · 앱이 백엔드에 맞춤 · DB1 account 사본은 나중
 - 흐름: M13 사진 세우기(`PhotoFixer`) → 그 사진을 구글에 → 뒷 7자리 덮기, 못 찾으면 422 → 가린 사진 Redis 10분(Base64). 사진마다 `cardId`(UUID)를 붙여 통과·얼굴 표시와 비교(다시 찍으면 예전 표시 무효)
 - 구글 Vision 그대로 감(12-07). README 185·250줄은 "신분증은 서버3 안에서"라고 되어 있음 → abjsky1 님께 확인하고 README 고치기
 - [x] A1 `PhotoFixer.fix` 회전·크기 맞추기 (Thumbnailator, 너무 큰 사진 400)
 - [x] A2 M13에 연결 + `spring.servlet.multipart.file-size-threshold=6MB`(임시 파일 안 남김)
 - [x] A3 `VisionResponse` 글자 위치 받기, `VisionReader.read` · [x] A4 `BackNumberFinder.find` 뒷자리 찾기, 422 `NUMBER_NOT_FOUND` (실제 면허증·주민등록증 200)
 - [x] A5 `PhotoHider.hide` 검게 덮기 (면허증·주민등록증 눈으로 확인) · [x] A6 `ReadCard`, `IdCardStore` 통과 표시에 `cardId` · [x] A7 가린 사진 보관·`deleteAll` (번호 같으면 201·Redis 비움, 다시 찍으면 400 통과. 통과 표시는 redis-cli로 넣어 시험 → 실제 "맞아요" 204부터 개설까지는 이름이 맞는 회원으로 확인 필요)
-- [ ] B1 `FaceStore` 얼굴 표시·횟수(회원별 1시간 5번) · [ ] B2 (AWS 키) `AwsClientConfig` · [ ] B3 (AWS 키) `FaceCompareService.compare` · [ ] B4 (AWS 키) `FaceService.checkFace`, `POST /api/customer/id-cards/face` 204
-- [ ] B5 `IdentityEntity` (시트·init2.sql에 `identity` 테이블이 없음 → 칸 합의 먼저)
+- [x] B1 `FaceStore` 얼굴 표시·횟수(회원별 1시간 5번, 5번 검사는 B4 서비스에서) · [x] B2 `AwsClientConfig`(Rekognition, 서울, 10초) · [x] B3 `FaceCompareService.compare`(점수만 돌려줌, 실제 AWS 호출 시험은 B4에서) · [x] B4 `FaceService.checkFace`, `POST /api/customer/id-cards/face` (실제 면허증·셀카로 204·400 `FACE_NOT_SAME`·400 `IDCARD_NOT_DONE` 통과. 422·429·502는 시험 안 함. 계좌 개설 연결은 B6)
+- [ ] B6 계좌 개설에서 얼굴 통과 확인 (12-08, B5보다 먼저): [ ] 에러 코드 `FACE_NOT_DONE`·`IdCardStore.findCardId` · [ ] `FaceService.isDone`·`deleteDone`, 설정 `face.check-on`(기본 true, AWS 키 없는 PC만 false) · [ ] `AccountService` 연결과 시험
+- [ ] B5 `IdentityEntity` (DB1, S3 붙일 때 C와 같이. 칸: memberId·cardId·idType·faceScore·accountId·photoKey. 끝나면 init2.sql에 넣어 팀에 공유)
 - [ ] C1 (S3) `PhotoSaveService.save` · [ ] C2 `IdCardCopyService.findReady` · [ ] C3 `saveCopy`·`addAccountId` · [ ] C4 계좌 개설 연결, 설정 `idcard.copy-on`(AWS 없는 PC는 false = 지금과 같음)
 - [ ] D 배포 때: IAM 역할, S3 비공개·SSE-KMS·5년, `copy-on=true`, 개설 안 된 사본 정리 `CopyCleanService`
-- 아직 안 정함(추천): 면허증은 면허번호·작은 사진 밑 일련번호도 가리기(S3 저장 C1 전에) · S3 5년은 거래 끝난 날부터 · S3는 서버2 호출 직전에 올리기 · 뒷 7자리 모두 가리기 · 얼굴 기준 99에서 시작 · M12에 생체정보 동의 추가(Judy)
+- 아직 안 정함(추천): 면허증은 면허번호·작은 사진 밑 일련번호도 가리기(S3 저장 C1 전에) · S3 5년은 거래 끝난 날부터 · S3는 서버2 호출 직전에 올리기 · 뒷 7자리 모두 가리기 · M12에 생체정보 동의 추가(Judy)
 - 그 밖의 M11~M18: M12 약관 동의 기록 없음, M16 생년월일·같은 숫자 반복 막기 없음
 
 나중 할 것·팀 공유
@@ -88,7 +89,7 @@
 - PostgreSQL 17, DB `external-server`(서버1)·`internal-server`(서버2, 12-05부터 H2 대신, `ddl-auto=update`). `db2`는 옛 백업. psql `C:\Program Files\PostgreSQL\17\bin\psql.exe`. IntelliJ Database: User `postgres`.
 - `application.properties`는 `.gitignore` 대상(항목은 `.example`). 두 서버 모두 mTLS 줄 필요(`C:\fink-certs`). 솔라피 허용 IP는 장소 따라 바뀜(502면 콘솔 IP 추가).
 - **구글 Vision 키**: 서버1 `google.vision.api-key` (콘솔 board-vision → 사용자 인증 정보 → `vision-server`). 결제 계정 연결 확인 필요.
-- **Redis**: 노트북 = redis-windows(**`start.bat`으로 켜기**: System32에서 켜면 저장 실패 → MISCONF로 쓰기 전부 거절. redis-cli는 그 폴더 안) · 데스크톱 = WSL Ubuntu(창 켜 두기, `redis-cli ping`).
+- **Redis**: 노트북 = redis-windows(**`start.bat`으로 켜기**: System32에서 켜면 저장 실패 → MISCONF로 쓰기 전부 거절. redis-cli는 그 폴더 안) · 데스크톱 = WSL Ubuntu(창 켜 두기, `redis-cli ping`) · DB `bank_external`을 쓰는 PC = 바탕화면 `Redis` 폴더의 redis-windows(12-08 확인).
 - **로컬 테스트 고객**(노트북, 12-05 실제 가입): member_id 1 / 기기 `test-device-1` / PIN `246810` / 계좌 3개 / 이름·생년월일은 가짜(1995-01-01)인데 **내 실제 번호가 묶여 있음** → 이 번호로 실제 이름 재가입 불가. 잠기면 `UPDATE credential SET failed_count=0, locked=NULL WHERE member_id=1`.
 - **시험용 회원**(DB `bank_external`·`bank_internal`을 쓰는 PC, 12-07): 회원 코드 M-20261207-3786 / 기기 `desktop-device-1` / PIN은 위와 같음 / 이름·생년월일·번호(01000000001) 가짜. 문자 인증은 Redis `otp:signup:done:` 표시를 직접 넣어 건너뜀. 실제 신분증으로는 confirm이 400(이름 다름).
 - **curl**: 윈도우 curl은 mTLS PEM을 못 씀(→ `openssl s_client`), 한글 본문은 `--data-binary @파일`(UTF-8)로 보내야 깨지지 않음.
@@ -96,4 +97,5 @@
 다른 PC에서 처음 할 것
 1. `git pull` → `scripts/make-dev-certs.ps1` 실행 → 두 서버 `application.properties`에 mTLS 줄 + 시간 제한 2줄 + 서버1 구글 키
 2. PostgreSQL에 DB `"external-server"`·`"internal-server"` 만들기, 서버2 `application.properties`를 PostgreSQL로 (Claude에게 부탁). 테스트 고객은 회원가입으로 새로 만들기
-3. Redis 켜기 → 서버1 실행
+3. AWS 키(얼굴 비교): IAM 사용자 `fink-face-local`에서 **그 PC용 액세스 키를 새로 만들어** `내 사용자 폴더/.aws/credentials`에 `[default]`로 저장 (키는 옮기지 않음, 사용자당 2개까지)
+4. Redis 켜기 → 서버1 실행

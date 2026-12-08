@@ -1,5 +1,4 @@
 import { useEffect , useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import { read , send } from "../../api/marketApi";
 import { EXAMPLE , EXAMPLE_TEXT } from "../../api/client";
 import JobState from "../../components/market/JobState";
@@ -23,9 +22,6 @@ const keyNames = {
 
 // 요일 ( Date 의 getDay( ) 가 0 일요일 ~ 6 토요일 )
 const days = [ "일" , "월" , "화" , "수" , "목" , "금" , "토" ];
-
-// 채널은 처음에 10곳까지 보여 준다
-const FIRST = 10;
 
 // 서버가 보낸 시각 "2026-12-01T12:00:08" ==>> 예정 "12.01 12:00"
 const toPlan = ( time ) => {
@@ -72,6 +68,7 @@ const fails = {
     "다시 실행" : "다시 실행하지 못했습니다. 서버1의 ECOS와 KRX는 키가 있을 때, 텔레그램은 수집을 켰고 지금 수집 중이 아닐 때 다시 실행됩니다." ,
     "채널 수집 바꾸기" : "채널 수집을 바꾸지 못했습니다." ,
     "채널 추가" : "채널을 더하지 못했습니다. 비어 있거나, 영문·숫자·밑줄로 된 채널 주소가 아니거나, 이미 있는 주소입니다." ,
+    "채널 삭제" : "채널을 지우지 못했습니다. 이미 글을 모은 채널은 지울 수 없으니 수집을 꺼 주세요." ,
     "휴장일 추가" : "휴장일을 더하지 못했습니다. 날짜는 2026-12-31 모양으로 넣고, 이미 있는 날짜인지 확인해 주세요."
 };
 
@@ -81,9 +78,6 @@ const KEY_TEXT = "키는 서버1 설정 파일에서 바꿉니다. 화면에서 
 // T6 관리
 export default function Admin( ){
 
-    // 채널 더 보기는 주소에 담는다 ( /market/admin?all=1 )
-    const [ searchParams , setSearchParams ] = useSearchParams( );
-    const all = searchParams.get( "all" ) === "1";
     const [ data , setData ] = useState( null );      // { runs , channels , keys , holidays }
     const [ handle , setHandle ] = useState( "" );     // 더할 채널 주소
     const [ date , setDate ] = useState( "" );         // 더할 휴장일
@@ -133,10 +127,6 @@ export default function Admin( ){
         const channels = data.channels.map( ( row ) => { return row.channelId === channel.channelId ? { ...row , active : !row.active } : row; } );
         setData( { ...data , channels } );
     }
-    // 나머지 채널 더 보기 : 주소만 바꾼다 ( 화면 안에서 더 보는 것이라 뒤로 가기 기록은 늘리지 않는다 )
-    const onMore = ( ) => {
-        setSearchParams( { all : "1" } , { replace : true } );
-    }
 
     // 아직 남은 자료 없음 : 자료 없음이고 , 같은 작업을 그 뒤에 다시 돌린 적이 없는 회차
     // 목록은 최근 것부터라 , 이 줄보다 앞 ( index 앞쪽 ) 에 있는 줄이 더 나중 회차다
@@ -149,10 +139,6 @@ export default function Admin( ){
     // 경고 줄 : 아직 남은 자료 없음 건수와 가장 최근 한 건
     const empty = data.runs.filter( ( row , index ) => { return isMissing( row , index ); } );
     const warn = empty.length > 0 ? toWarn( empty[0] ) : "";
-
-    // 보여 줄 채널 ( 더 보기 전에는 앞의 10곳 )
-    const shown = all ? data.channels : data.channels.slice( 0 , FIRST );
-    const rest = data.channels.length - shown.length;
 
     return (
         <main className="market-main">
@@ -181,16 +167,21 @@ export default function Admin( ){
                 {/* 2. 텔레그램 채널 */}
                 <section className="card pad">
                     <h2>텔레그램 공개 채널 · {data.channels.length}곳</h2>
+                    {/* 서버가 채널 번호 순서 ( 추가한 순서 ) 로 보내 준 그대로 1 부터 번호를 붙이고 , 많으면 이 칸 안에서 스크롤한다 */}
                     <div className="channels">
-                        { shown.map( ( row ) => {
+                        { data.channels.map( ( row , index ) => {
                             return (
-                                <button type="button" key={row.channelId} role="checkbox" aria-checked={row.active} className={ row.active ? "on" : "" } onClick={ ( ) => { onChannel( row ); } }>
-                                    <span className="check">{ row.active ? <i></i> : null }</span><b>{row.handle}</b><small>{ row.active ? "수집" : "수집 안 함" }</small>
-                                </button>
+                                <div className="channel" key={row.channelId}>
+                                    <span className="no">{ index + 1 }</span>
+                                    <button type="button" role="checkbox" aria-checked={row.active} className={ row.active ? "on" : "" } onClick={ ( ) => { onChannel( row ); } }>
+                                        <span className="check">{ row.active ? <i></i> : null }</span><b>{row.handle}</b><small>{ row.active ? "수집" : "수집 안 함" }</small>
+                                    </button>
+                                    {/* 지우면 서버에서 목록을 다시 받는다 ( 이미 글을 모은 채널은 서버가 false ) */}
+                                    <button type="button" className="del" aria-label={ row.handle + " 삭제" } onClick={ ( ) => { onSend( "채널 삭제" , { channelId : row.channelId } ); } }>삭제</button>
+                                </div>
                             );
                         } ) }
                     </div>
-                    { rest > 0 ? <button type="button" className="go" onClick={ onMore }>나머지 {rest}곳 더 보기</button> : null }
                     <form className="add-line bottom" onSubmit={ ( e ) => { e.preventDefault( ); onSend( "채널 추가" , { handle } ); } }>
                         <input className="fill" placeholder="공개 채널 주소" value={handle} onChange={ ( e ) => { setHandle( e.target.value ); } } />
                         <button type="submit">채널 추가</button>
