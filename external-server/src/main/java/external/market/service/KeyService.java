@@ -22,6 +22,7 @@ public class KeyService {
 
     private final EcosService ecosService;
     private final KrxService krxService;
+    private final GeminiService geminiService;
 
 //  키 3개의 등록 여부
     public List<KeyDto> findAll(){
@@ -32,8 +33,8 @@ public class KeyService {
         keyDtos.add( KeyDto.builder().name( "ECOS" ).registered( ecosService.hasKey() ).build() );
         keyDtos.add( KeyDto.builder().name( "KRX" ).registered( krxService.hasKey() ).build() );
 
-    //  2. LLM 키 : 아직 서버1 에 자리가 없다 ( AI 작업을 서버1 에서 부르게 될 때 채운다 )
-        keyDtos.add( KeyDto.builder().name( "LLM" ).registered( false ).build() );
+    //  2. LLM 키 : 서버1 이 서버4 ( 시황 ) 대신 Gemini 를 부를 때 쓰는 키 ( market.gemini.api-key )
+        keyDtos.add( KeyDto.builder().name( "LLM" ).registered( geminiService.hasKey() ).build() );
 
         return keyDtos;
     }
