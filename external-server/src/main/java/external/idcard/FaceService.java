@@ -17,7 +17,6 @@ public class FaceService {
 
     private static final int MAX_TRY = 5;                              // 1시간에 할 수 있는 횟수
     private static final float PASS_SCORE = 80F;                       // 이 점수 이상이면 같은 사람
-
     private final IdCardStore idCardStore;                             // 신분증 통과 표시, 가린 사진
     private final PhotoFixer photoFixer;                               // 셀카 확인하고 세우기
     private final FaceStore faceStore;                                 // 시도 횟수, 얼굴 통과 표시
@@ -57,5 +56,6 @@ public class FaceService {
     // 얼굴 통과 표시 지우기 (계좌 개설에 성공하면)
     public void deleteDone(Long memberId) {
         faceStore.deleteDone(memberId);
+
     }
 }
