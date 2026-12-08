@@ -1,6 +1,6 @@
 # 세션 인수인계
 
-마지막 갱신: 2026-12-07 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
+마지막 갱신: 2026-12-08 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
 
 다음 세션의 Claude는 이 파일과 `CLAUDE.local.md`를 먼저 읽고, 아래 "지금 하던 것"의 첫 `[ ]` 섹션부터 이어서 알려 준다.
 진행 방식(내가 직접 치고, Claude는 한 섹션씩 **짧게**, **부품 먼저**)과 흐름(planner → 이 체크리스트 → 섹션)은 `CLAUDE.local.md`를 따른다.
@@ -19,6 +19,12 @@
 
 - **고객 계좌 개설(12-05)**: 서버1 `POST /api/customer/accounts`(pin·accountPassword → `PinCheckService` → BCrypt → `AccountSendService` mTLS) → 서버2 `POST /internal/accounts`(`AccountNoMaker` 5번 시도). 여러 계좌 허용, 201 `{accountNo, balance:0}`. 201·400·401·423·503 통과. 로그인도 `PinCheckService` 사용. 토큰 없는 POST는 CSRF가 먼저 막아 403.
 - **신분증 확인 M13·M14(12-06)**: `idcard` 패키지. `POST /api/customer/id-cards`(multipart `idType`·`image`, jpg·png 5MB) → 구글 Vision → `IdCardParser`(제목으로 종류 확인, 이름=주민번호 위 줄, 주민번호는 생년월일 계산 뒤 버림) → Redis `idcard:read:` 10분. `POST /id-cards/confirm` 204 → 서버2 `POST /internal/members/{id}/same-person` `{same}` → `idcard:done:` 10분, `@Audit("신분증 확인")`. 계좌 개설이 done 없으면 400 `IDCARD_NOT_DONE`, 성공하면 지움. 공통 400(칸 빠짐·오타)·413 `FILE_TOO_BIG` 처리기 추가. 실제 사진으로 200·422·204·201·400·503 통과(사진→204→201 한 번에는 못 봄: 내 번호가 회원 1에 묶임).
+- **신분증 가리기·얼굴 확인(M15)·사본 저장(12-08)**: 사진 세우기(`PhotoFixer`) → 구글 → 주민번호 뒷 7자리 덮기(못 찾으면 422) → 가린 사진 Redis 10분. 사진마다 `cardId`(UUID)를 붙여 신분증·얼굴 통과 표시와 비교(다시 찍으면 예전 표시 무효).
+  - 얼굴: `POST /api/customer/id-cards/face`(AWS Rekognition, 80점 이상, 회원별 1시간 5번). `face:done:`은 해시 `cardId`·`score`.
+  - 개설 순서(`AccountService`): 신분증·얼굴·PIN → `IdCardCopyService.findReady`·`saveCopy`(S3 `idcard/사진번호.jpg` + DB1 `identity`) → 서버2 → Redis 비움 → `addAccountId`(실패해도 로그만).
+  - 설정: `idcard.bucket`, `face.check-on`·`idcard.copy-on`(기본 true, AWS 키 없는 PC는 둘 다 false).
+  - 통과: 얼굴 없이·다른 사진 400 `FACE_NOT_DONE`, 201과 계좌 ID 기록, 서버2 꺼짐 503 뒤 같은 사진 재시도 201(`identity` 한 줄 그대로). 개설 시험은 통과 표시와 단색 그림을 redis-cli로 넣어서 함.
+  - 시험 안 함: 실제 신분증·셀카로 처음부터 끝까지, 노트북 새 AWS 키로 얼굴 비교, 얼굴 422·429·502, S3 실패 502, `copy-on=false`.
 
 서버2 (internal-server)
 - **공통 예외**(`common/exception/`, 서버1과 같은 모양). `member`는 `BusinessException`. `ledger`는 컨트롤러 안 핸들러 그대로.
@@ -26,25 +32,18 @@
 - 로컬 테스트 `OtpStoreTest`·`AuditAspectTest`·`ServerCallerCheckerTest`는 지움(12-07).
 
 회원 앱 (front/member-app, **프론트 코드는 Claude가 쓴다** 12-07)
-- **회원가입 연동(12-07)**: 앱을 고쳐 봤다가 **지금은 안 바꾸기로 해서 되돌림**. 바꾼 내용은 이 PC의 `git stash`("front signup 연동")에만 있음. 실제 서버로 가입은 안 해 봄.
+- **회원가입 연동(12-07)**: 앱을 고쳐 봤다가 **지금은 안 바꾸기로 해서 되돌림**. 바꾼 내용은 그때 쓴 PC의 `git stash`(노트북에는 없음)("front signup 연동")에만 있음. 실제 서버로 가입은 안 해 봄.
 - Flutter는 한글 경로에서 셰이더 도구가 죽음 → `C:\flutter`(연결 폴더), `PUB_CACHE=C:\pub-cache`로 해결. Git Bash 말고 PowerShell에서 켜기.
 
 ## 2. 지금 하던 것
 
-**신분증 뒷자리 가리기 → 얼굴 비교(M15) → 사본 S3 저장** (서버1 `idcard`, planner 12-07)
-- 정함: 얼굴 사진은 저장 안 함(결과만) · 얼굴 기준 80점(`PASS_SCORE`, 12-08 시험: 본인 87·90점, 다른 사람 4점) · 신분증은 뒷자리 가린 사본만 S3 · 앱이 백엔드에 맞춤 · DB1 account 사본은 나중
-- 흐름: M13 사진 세우기(`PhotoFixer`) → 그 사진을 구글에 → 뒷 7자리 덮기, 못 찾으면 422 → 가린 사진 Redis 10분(Base64). 사진마다 `cardId`(UUID)를 붙여 통과·얼굴 표시와 비교(다시 찍으면 예전 표시 무효)
-- 구글 Vision 그대로 감(12-07). README 185·250줄은 "신분증은 서버3 안에서"라고 되어 있음 → abjsky1 님께 확인하고 README 고치기
-- [x] A1 `PhotoFixer.fix` 회전·크기 맞추기 (Thumbnailator, 너무 큰 사진 400)
-- [x] A2 M13에 연결 + `spring.servlet.multipart.file-size-threshold=6MB`(임시 파일 안 남김)
-- [x] A3 `VisionResponse` 글자 위치 받기, `VisionReader.read` · [x] A4 `BackNumberFinder.find` 뒷자리 찾기, 422 `NUMBER_NOT_FOUND` (실제 면허증·주민등록증 200)
-- [x] A5 `PhotoHider.hide` 검게 덮기 (면허증·주민등록증 눈으로 확인) · [x] A6 `ReadCard`, `IdCardStore` 통과 표시에 `cardId` · [x] A7 가린 사진 보관·`deleteAll` (번호 같으면 201·Redis 비움, 다시 찍으면 400 통과. 통과 표시는 redis-cli로 넣어 시험 → 실제 "맞아요" 204부터 개설까지는 이름이 맞는 회원으로 확인 필요)
-- [x] B1 `FaceStore` 얼굴 표시·횟수(회원별 1시간 5번, 5번 검사는 B4 서비스에서) · [x] B2 `AwsClientConfig`(Rekognition, 서울, 10초) · [x] B3 `FaceCompareService.compare`(점수만 돌려줌, 실제 AWS 호출 시험은 B4에서) · [x] B4 `FaceService.checkFace`, `POST /api/customer/id-cards/face` (실제 면허증·셀카로 204·400 `FACE_NOT_SAME`·400 `IDCARD_NOT_DONE` 통과. 422·429·502는 시험 안 함. 계좌 개설 연결은 B6)
-- [ ] B6 계좌 개설에서 얼굴 통과 확인 (12-08, B5보다 먼저): [ ] 에러 코드 `FACE_NOT_DONE`·`IdCardStore.findCardId` · [ ] `FaceService.isDone`·`deleteDone`, 설정 `face.check-on`(기본 true, AWS 키 없는 PC만 false) · [ ] `AccountService` 연결과 시험
-- [ ] B5 `IdentityEntity` (DB1, S3 붙일 때 C와 같이. 칸: memberId·cardId·idType·faceScore·accountId·photoKey. 끝나면 init2.sql에 넣어 팀에 공유)
-- [ ] C1 (S3) `PhotoSaveService.save` · [ ] C2 `IdCardCopyService.findReady` · [ ] C3 `saveCopy`·`addAccountId` · [ ] C4 계좌 개설 연결, 설정 `idcard.copy-on`(AWS 없는 PC는 false = 지금과 같음)
-- [ ] D 배포 때: IAM 역할, S3 비공개·SSE-KMS·5년, `copy-on=true`, 개설 안 된 사본 정리 `CopyCleanService`
-- 아직 안 정함(추천): 면허증은 면허번호·작은 사진 밑 일련번호도 가리기(S3 저장 C1 전에) · S3 5년은 거래 끝난 날부터 · S3는 서버2 호출 직전에 올리기 · 뒷 7자리 모두 가리기 · M12에 생체정보 동의 추가(Judy)
+**신분증 사본 저장 마무리** (서버1 `idcard`, 코드는 끝남)
+- [ ] B5 `identity` 테이블을 `external-server/src/main/resources/db/init2.sql`에 넣고 팀에 공유
+- [ ] 작은 정리: `IdCardCopyService` 4줄 import를 `org.springframework.transaction.annotation.Transactional`로 (지금은 jakarta 것, 동작은 함)
+- [ ] D 배포 때: 팀 계정에 새 버킷(서울, 비공개, SSE-KMS, 5년)·서버1 EC2 IAM 역할(Rekognition `CompareFaces`, `idcard/*` `PutObject`) · 개설 안 된 사본 정리 `CopyCleanService`(계좌 ID가 비어도 계좌는 있을 수 있음 → 서버2에 확인하고 지우기)
+- 정함: 셀카는 저장 안 함(점수만) · 주민번호 뒷 7자리만 가림, 면허번호·일련번호는 안 가림(12-08 → S3 비공개·암호화 필수) · 구글 Vision 그대로 · 앱이 백엔드에 맞춤
+- 아직 안 정함(추천): S3 5년은 거래 끝난 날부터 · M12에 생체정보·고유식별정보(면허번호) 동의 추가(Judy)
+- README 185·250줄은 "신분증은 서버3 안에서"라고 되어 있음 → abjsky1 님께 확인하고 고치기
 - 그 밖의 M11~M18: M12 약관 동의 기록 없음, M16 생년월일·같은 숫자 반복 막기 없음
 
 나중 할 것·팀 공유
@@ -56,7 +55,7 @@
 
 ## 2-1. 멈춘 것
 - **서버1 로그 B5~B7**: 직원 로그인이 없음 → "직원 로그인 서버1에 만들기" planner 먼저. C `member_event`는 허유현 님과 칸 정한 뒤.
-- **mTLS M3-다음**: `LedgerController`가 회원 ID도 요구. 12-04 main 취합으로 `JdbcLedgerRequestStore`가 들어옴 → 503이 풀렸는지 확인 필요. `ServerCallerChecker`(새 패키지 `internal.ledger`로 옮김)가 이 PC에만 있고 커밋 안 됨 → 없으면 원장 요청이 모두 `LEDGER_NOT_READY`, 이체 붙일 때 커밋.
+- **mTLS M3-다음**: `LedgerController`가 회원 ID도 요구. 12-04 main 취합으로 `JdbcLedgerRequestStore`가 들어옴 → 503이 풀렸는지 확인 필요. `ServerCallerChecker`(새 패키지 `internal.ledger`로 옮김)가 12-07에 쓴 PC에만 있고 커밋 안 됨(노트북에는 없음) → 없으면 원장 요청이 모두 `LEDGER_NOT_READY`, 이체 붙일 때 커밋.
 - **이상탐지 거래 맥락(T1~T6)**: `transfer`에 `log_request_id`·`source_ip`·`device_id` 칸. 허유현 님과 합의 후. 자세한 건 12-02 커밋 `86da20f`의 HANDOFF.
 
 ## 3. 정한 것
@@ -71,6 +70,7 @@
 
 - 회원가입: **12-03 시트 고친 것 알리기**(DB1 credential login_id·pw_hash 삭제, member_id FK 표시 빼기, DB2 member.password_hash 삭제) · **init.sql(hsyonii)**: member.password_hash 삭제, 회원 코드 CHECK `^M-[0-9]{8}-[0-9]{4}$`·시드, profile.email NOT NULL 빼기 · **D5** 전화번호 숫자만(시드는 하이픈)
 - 서버2 예외 통일: `member`는 공통 처리기로 옮김(12-04). `ledger`도 옮길지 hyeon9654 님과.
+- `fink-front` Gitlink가 `d8ae423`으로 다시 들어옴(main에도 있음) → 팀에 알리고 지우기
 - `origin/main`에 `HANDOFF.local.md`가 들어가 있음 → 지울지 정하기 · 인증서 스크립트 공지(`scripts/make-dev-certs.ps1`, 서버1·2 모두 인증서 없으면 안 켜짐)
 - `LedgerEntry` 칸(channel, occurred_at)과 init.sql ledger 칸이 다름
 - **서버 시간대 한국으로 통일**: 지금 `now()`·`@CreatedDate`는 JVM 기본 시간대를 따르고 설정이 없음 → EC2(UTC)면 9시간 밀림. 서버1·2 main에서 지정 vs EC2 `-Duser.timezone=Asia/Seoul`. 코드는 시간대 없이 `now()`로 통일(`MemberNoMaker` 포함)
@@ -78,6 +78,7 @@
 
 ## 5. 다음 순서
 
+0. B5 `identity`를 init2.sql에 넣기 (짧음)
 1. 직원 로그인 서버1에 만들기 (planner) → 멈춘 "서버1 로그 B5~B7"
 2. 계좌 조회 `GET /api/customer/accounts` 또는 원장→DB1 사본 동기화 (planner, D3 결정 필요)
 3. refresh 토큰(Redis) · `GlobalExceptionHandler`에 405·415 추가 (지금은 500, 415 = 파일 주소에 JSON 보냄 `HttpMediaTypeNotSupportedException`)
@@ -89,8 +90,9 @@
 - PostgreSQL 17, DB `external-server`(서버1)·`internal-server`(서버2, 12-05부터 H2 대신, `ddl-auto=update`). `db2`는 옛 백업. psql `C:\Program Files\PostgreSQL\17\bin\psql.exe`. IntelliJ Database: User `postgres`.
 - `application.properties`는 `.gitignore` 대상(항목은 `.example`). 두 서버 모두 mTLS 줄 필요(`C:\fink-certs`). 솔라피 허용 IP는 장소 따라 바뀜(502면 콘솔 IP 추가).
 - **구글 Vision 키**: 서버1 `google.vision.api-key` (콘솔 board-vision → 사용자 인증 정보 → `vision-server`). 결제 계정 연결 확인 필요.
+- **S3 개발용 버킷**: `fink-idcard-dev-4m8t`(내 계정, 서울, SSE-KMS). `fink-face-local` 키로 `idcard/*` 올리기만 됨(보기·지우기는 콘솔). 시험 그림만 올리기.
 - **Redis**: 노트북 = redis-windows(**`start.bat`으로 켜기**: System32에서 켜면 저장 실패 → MISCONF로 쓰기 전부 거절. redis-cli는 그 폴더 안) · 데스크톱 = WSL Ubuntu(창 켜 두기, `redis-cli ping`) · DB `bank_external`을 쓰는 PC = 바탕화면 `Redis` 폴더의 redis-windows(12-08 확인).
-- **로컬 테스트 고객**(노트북, 12-05 실제 가입): member_id 1 / 기기 `test-device-1` / PIN `246810` / 계좌 3개 / 이름·생년월일은 가짜(1995-01-01)인데 **내 실제 번호가 묶여 있음** → 이 번호로 실제 이름 재가입 불가. 잠기면 `UPDATE credential SET failed_count=0, locked=NULL WHERE member_id=1`.
+- **로컬 테스트 고객**(노트북, 12-05 실제 가입): member_id 1 / 기기 `test-device-1` / PIN `246810` / 계좌 7개 / 이름·생년월일은 가짜(1995-01-01)인데 **내 실제 번호가 묶여 있음** → 이 번호로 실제 이름 재가입 불가. 잠기면 `UPDATE credential SET failed_count=0, locked=NULL WHERE member_id=1`.
 - **시험용 회원**(DB `bank_external`·`bank_internal`을 쓰는 PC, 12-07): 회원 코드 M-20261207-3786 / 기기 `desktop-device-1` / PIN은 위와 같음 / 이름·생년월일·번호(01000000001) 가짜. 문자 인증은 Redis `otp:signup:done:` 표시를 직접 넣어 건너뜀. 실제 신분증으로는 confirm이 400(이름 다름).
 - **curl**: 윈도우 curl은 mTLS PEM을 못 씀(→ `openssl s_client`), 한글 본문은 `--data-binary @파일`(UTF-8)로 보내야 깨지지 않음.
 
