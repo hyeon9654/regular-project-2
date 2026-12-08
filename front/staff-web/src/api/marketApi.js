@@ -1,5 +1,5 @@
 // 시황 터미널 화면이 서버1 에 부탁하는 일 모음
-// 시황 API 주소는 팀이 정하기 전이라 비워 두었다. 정해지면 [경로 미정] 자리만 바꾼다
+// T6 관리의 조회 4개 , 등록 4개는 서버1 주소가 정해졌다. 나머지는 정해지면 [경로 미정] 자리만 바꾼다
 import client , { EXAMPLE } from "./client";
 import * as data from "../data/marketData";
 
@@ -10,7 +10,10 @@ const paths = {
     prediction : "[경로 미정]" ,     // T3 · T8 예측
     mid : "[경로 미정]" ,            // T4 장중시황
     review : "[경로 미정]" ,         // T5 채점 · 리뷰
-    admin : "[경로 미정]"            // T6 관리
+    runs : "/api/staff/market/runs" ,           // T6 작업 기록 ( 최근 10회 )
+    channels : "/api/staff/market/channels" ,   // T6 텔레그램 채널
+    keys : "/api/staff/market/keys" ,           // T6 키 등록 여부
+    holidays : "/api/staff/market/holidays"     // T6 앞으로 올 휴장일
 };
 
 // 1. 조회
@@ -20,13 +23,28 @@ export const read = async ( name , params ) => {
     return response.data;
 }
 
+// 등록할 일 : 보내는 방식 , 주소 ( 표에 없는 일은 아직 [경로 미정] )
+const sends = {
+    "다시 실행" : { method : "post" , path : "/api/staff/market/runs" } ,              // T6 { runId }
+    "채널 수집 바꾸기" : { method : "put" , path : "/api/staff/market/channels" } ,     // T6 { channelId , active }
+    "채널 추가" : { method : "post" , path : "/api/staff/market/channels" } ,          // T6 { handle }
+    "휴장일 추가" : { method : "post" , path : "/api/staff/market/holidays" }          // T6 { tradeDate , name }
+};
+
 // 2. 등록 ( 예측 저장 · 제출 , 장중시황 저장 , 복기 저장 , 다시 실행 ... )
+//    T6 등록은 서버1 이 했으면 true , 못 했으면 false 를 돌려준다
 export const send = async ( what , body ) => {
     if( EXAMPLE ){
         console.log( "예시 : 서버에 보내지 않음" , what , body );
         return true;
     }
-    const response = await client.post( "[경로 미정]" , body );
+    const target = sends[ what ] || { method : "post" , path : "[경로 미정]" };
+    // 고치는 일은 put , 새로 만드는 일은 post
+    if( target.method === "put" ){
+        const response = await client.put( target.path , body );
+        return response.data;
+    }
+    const response = await client.post( target.path , body );
     return response.data;
 }
 

@@ -20,13 +20,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class IncidentMockController {
     private final IncidentService incidentService;
     
+    // incident 생성(transfer 데이터에서 임의로 뽑아옴.)
+    // RQ-20260302-000000 테스트용 번호
     @PostMapping("/mock-detections")
     public ResponseEntity<IncidentService.MockDetectionResult> detect(
             @Valid @RequestBody MockDetectionRequest request) {
-        var result = incidentService.registerMockDetection(request.requestNo());
+        var result = incidentService.registerMockDetection(request.requestNo(), request.riskLevel());
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result);
     }
 
-    public record MockDetectionRequest(@NotBlank @Size(max = 30) String requestNo) {
+    public record MockDetectionRequest(@NotBlank @Size(max = 30) String requestNo, String riskLevel) {
     }
 }

@@ -78,7 +78,7 @@ class IssueService :
             groups[key].append( message_list[i] )
         return list( groups.values() )
 
-    # 3. 이슈 점수 ( 채널 수 , 조회수 , 전달수 , 최근성 )
+    # 3. 이슈 점수 ( 채널 수 , 조회수 , 최근성 )
     def score( self , messages ) :
         now = dt.datetime.now()
         total = 0
@@ -87,8 +87,8 @@ class IssueService :
             posted = dt.datetime.strptime( m['posted_at'] , "%Y-%m-%d %H:%M:%S" )
             hours_ago = ( now - posted ).total_seconds() / 3600
             recency = 0.5 ** ( hours_ago / 12 )      # 12시간이 지날 때마다 절반
-            # 조회수 , 전달수는 차이가 너무 커서 log10 으로 줄여서 더한다 ( 조회 1000 ==>> 3 )
-            reach = 1 + math.log10( 1 + m['views'] ) / 2 + math.log10( 1 + m['forwards'] )
+            # 조회수는 차이가 너무 커서 log10 으로 줄여서 더한다 ( 조회 1000 ==>> 3 ) , 웹 페이지 글에는 전달수가 없다
+            reach = 1 + math.log10( 1 + m['views'] ) / 2
             total += reach * recency
         # 여러 채널이 같은 이야기를 할수록 더 큰 이슈 ( 채널 1곳 x1 , 2곳 x1.5 , 3곳 x2 ... )
         # 채널 가중치는 나중에 서버1 의 channel 표에서 받아 곱한다 ( 지금은 모두 1 )
@@ -114,7 +114,23 @@ class IssueService :
                 prompt += "- " + m['text'][0:300].replace( "\n" , " " ) + "\n"
             prompt += "\n"
 
-        answer = gemini_service.ask_json( prompt )
+        # 답의 모양 정해 주기 ( OBJECT = 딕셔너리 , ARRAY = 리스트 , STRING = 글자 , INTEGER = 정수 , BOOLEAN = true / false )
+        text_list = { "type" : "ARRAY" , "items" : { "type" : "STRING" } }
+        issue_schema = {
+            "type" : "OBJECT" ,
+            "required" : [ "no" , "title" , "summary" , "sectors" , "stocks" , "market" ] ,
+            "properties" : {
+                "no"      : { "type" : "INTEGER" } ,
+                "title"   : { "type" : "STRING" } ,
+                "summary" : { "type" : "STRING" } ,
+                "sectors" : text_list ,
+                "stocks"  : text_list ,
+                "market"  : { "type" : "BOOLEAN" }
+            }
+        }
+        schema = { "type" : "OBJECT" , "required" : [ "issues" ] , "properties" : { "issues" : { "type" : "ARRAY" , "items" : issue_schema } } }
+
+        answer = gemini_service.ask_json( prompt , schema )
         # { 이슈번호 : 답 } 으로 바꿔 두기
         answer_map = { }
         for a in answer.get( "issues" , [ ] ) :
@@ -173,7 +189,8 @@ class IssueService :
                     first_line = issue['messages'][0]['text'].split( "\n" )[0]
                     # 업종은 24개 목록에 있는 것만 남기기
                     sectors = [ s for s in answer.get( "sectors" , [ ] ) if s in self.sectors ]
-                    stocks = answer.get( "stocks" , [ ] )
+                    # 종목은 3개까지만 ( Gemini 가 더 많이 줄 때가 있다 )
+                    stocks = answer.get( "stocks" , [ ] )[0:3]
                     issue['title'] = ( answer.get( "title" ) or first_line )[0:200]
                     issue['summary'] = answer.get( "summary" )
                     issue['sectors'] = ",".join( sectors ) if sectors else None
