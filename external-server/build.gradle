@@ -52,6 +52,11 @@ dependencies {
 
     // 사진 회전·크기 줄이기
     implementation 'net.coobird:thumbnailator:0.4.21'
+
+    // AWS 라이브러리 버전 맞추기 (아래 AWS 줄에는 버전을 안 적어도 됨)
+    implementation platform('software.amazon.awssdk:bom:2.60.1')
+    // 얼굴 비교 (AWS Rekognition)
+    implementation 'software.amazon.awssdk:rekognition'
 }
 
 tasks.named('test') {

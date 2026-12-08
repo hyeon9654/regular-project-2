@@ -39,7 +39,7 @@
 - [x] A2 M13에 연결 + `spring.servlet.multipart.file-size-threshold=6MB`(임시 파일 안 남김)
 - [x] A3 `VisionResponse` 글자 위치 받기, `VisionReader.read` · [x] A4 `BackNumberFinder.find` 뒷자리 찾기, 422 `NUMBER_NOT_FOUND` (실제 면허증·주민등록증 200)
 - [x] A5 `PhotoHider.hide` 검게 덮기 (면허증·주민등록증 눈으로 확인) · [x] A6 `ReadCard`, `IdCardStore` 통과 표시에 `cardId` · [x] A7 가린 사진 보관·`deleteAll` (번호 같으면 201·Redis 비움, 다시 찍으면 400 통과. 통과 표시는 redis-cli로 넣어 시험 → 실제 "맞아요" 204부터 개설까지는 이름이 맞는 회원으로 확인 필요)
-- [ ] B1 `FaceStore` 얼굴 표시·횟수(회원별 1시간 5번) · [ ] B2 (AWS 키) `AwsClientConfig` · [ ] B3 (AWS 키) `FaceCompareService.compare` · [ ] B4 (AWS 키) `FaceService.checkFace`, `POST /api/customer/id-cards/face` 204
+- [x] B1 `FaceStore` 얼굴 표시·횟수(회원별 1시간 5번, 5번 검사는 B4 서비스에서) · [x] B2 `AwsClientConfig`(Rekognition, 서울, 10초) · [ ] B3 (AWS 키) `FaceCompareService.compare` · [ ] B4 (AWS 키) `FaceService.checkFace`, `POST /api/customer/id-cards/face` 204
 - [ ] B5 `IdentityEntity` (시트·init2.sql에 `identity` 테이블이 없음 → 칸 합의 먼저)
 - [ ] C1 (S3) `PhotoSaveService.save` · [ ] C2 `IdCardCopyService.findReady` · [ ] C3 `saveCopy`·`addAccountId` · [ ] C4 계좌 개설 연결, 설정 `idcard.copy-on`(AWS 없는 PC는 false = 지금과 같음)
 - [ ] D 배포 때: IAM 역할, S3 비공개·SSE-KMS·5년, `copy-on=true`, 개설 안 된 사본 정리 `CopyCleanService`
@@ -96,4 +96,5 @@
 다른 PC에서 처음 할 것
 1. `git pull` → `scripts/make-dev-certs.ps1` 실행 → 두 서버 `application.properties`에 mTLS 줄 + 시간 제한 2줄 + 서버1 구글 키
 2. PostgreSQL에 DB `"external-server"`·`"internal-server"` 만들기, 서버2 `application.properties`를 PostgreSQL로 (Claude에게 부탁). 테스트 고객은 회원가입으로 새로 만들기
-3. Redis 켜기 → 서버1 실행
+3. AWS 키(얼굴 비교): IAM 사용자 `fink-face-local`에서 **그 PC용 액세스 키를 새로 만들어** `내 사용자 폴더/.aws/credentials`에 `[default]`로 저장 (키는 옮기지 않음, 사용자당 2개까지)
+4. Redis 켜기 → 서버1 실행
