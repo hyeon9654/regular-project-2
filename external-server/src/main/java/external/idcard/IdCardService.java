@@ -32,8 +32,7 @@ class IdCardService {
     // 신분증 읽기 (사진 → 읽은 값 보관 → 화면용 응답)
     IdCardReadResponse readCard(Long memberId, IdType idType, MultipartFile image) {
         // MultipartFile : 파일 업로드 요청(multipart/form-data)으로 온 파일을 담고, 이름표(getContentType)와 내용(getBytes)을 꺼낼 수 있다
-        byte[] imageBytes = getBytes(image);                           // 1. 사진 확인하고 바이트로
-        byte[] photo = photoFixer.fix(imageBytes);                     // 2. 똑바로 세우고 줄인 새 jpg
+        byte[] photo = photoFixer.fix(image);                          // 1. 사진 확인하고, 똑바로 세우고 줄인 새 jpg
         VisionResponse.FullText fullText = visionReader.read(photo);   // 3. 구글이 읽은 글자와 위치
         IdCardInfo info = idCardParser.read(fullText.text(), idType)   // 4. 이름·생년월일 뽑기 (글자만 씀)
                 .orElseThrow(() -> new BusinessException(IdCardErrorCode.TEXT_NOT_FOUND));  // 못 찾으면 422

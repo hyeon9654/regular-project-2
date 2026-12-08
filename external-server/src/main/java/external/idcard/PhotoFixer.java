@@ -12,6 +12,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Iterator;
+import org.springframework.web.multipart.MultipartFile;
+import java.util.Set;
 
 // 사진을 똑바로 세우고 크기를 줄여 새 jpg로 만드는 곳
 @Service
@@ -19,6 +21,11 @@ class PhotoFixer {
 
     private static final int MAX_SIDE = 2000;              // 긴 변 최대 길이 (px)
     private static final long MAX_PIXELS = 60_000_000L;    // 가로×세로 최대 (펼치면 메모리를 많이 써서 막음)
+
+    // 앱이 올린 파일 확인하고 바로잡기 (신분증과 셀카가 같이 씀)
+    byte[] fix(MultipartFile image) {
+        return fix(getBytes(image));      // 파일 → 바이트 → 똑바로 세우고 줄인 새 jpg
+    }
 
     // 사진 바로잡기 (사진이 아니거나 너무 크면 400)
     byte[] fix(byte[] photo) {
