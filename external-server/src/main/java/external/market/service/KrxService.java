@@ -131,8 +131,8 @@ public class KrxService {
             failed = true;
         }
 
-    //  3. 저장 ( 회차 한 줄 + 새 값 )
-        Map<String,Object> result = indicatorService.save( "KRX" , scheduledFor , failed , dtoList );
+    //  3. 저장 ( 회차 한 줄 + 새 값 , KRX 는 하루치를 한 번에 주므로 업종 값이 왔으면 그날 값이 다 온 것 )
+        Map<String,Object> result = indicatorService.save( "KRX" , scheduledFor , failed , dtoList.size() > 0 , dtoList );
         log.info( "KRX 수집 {}" , result );
         return result;
     }

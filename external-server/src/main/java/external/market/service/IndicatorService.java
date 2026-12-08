@@ -24,8 +24,9 @@ import lombok.RequiredArgsConstructor;
         ECOS 는 7일치를 받으므로 앞에서 받은 날이 다시 온다
     [3] 결과 ( run.status )
         실패      : 바깥 API 에서 받다가 오류 ( 받은 것까지는 저장한다 )
-        자료 없음 : 새로 넣은 값이 없음 ( 아직 안 나왔거나 이미 받은 날 )
-        성공      : 새 값을 하나 이상 넣음
+        자료 없음 : 받으려던 거래일 값이 아직 다 오지 않음 ( 다른 날의 새 값은 저장한다 )
+        성공      : 받으려던 거래일 값이 다 옴 ( 앞에서 이미 저장했어도 성공 )
+        받으려던 거래일 값이 다 왔는지는 수집하는 쪽이 알려 준다 ( ECOS 는 항목 5개 모두 , KRX 는 업종 값 )
 */
 
 @Service
@@ -37,9 +38,11 @@ public class IndicatorService {
 
 
 //  [1] 회차와 값 저장
+//  failed   : 바깥 API 에서 받다가 오류가 났는지
+//  complete : 받으려던 거래일 값이 다 왔는지
 //  @Transactional : 안의 저장이 모두 되거나 , 하나라도 실패하면 모두 되돌린다
     @Transactional
-    public Map<String,Object> save( String job , LocalDateTime scheduledFor , boolean failed , List<IndicatorDto> dtoList ){
+    public Map<String,Object> save( String job , LocalDateTime scheduledFor , boolean failed , boolean complete , List<IndicatorDto> dtoList ){
 
     //  1. 아직 없는 값만 고르기
         List<IndicatorDto> newList = new ArrayList<>();
@@ -52,7 +55,7 @@ public class IndicatorService {
     //  2. 결과 정하기
         String status = "성공";
         if( failed ){ status = "실패"; }
-        else if( newList.size() == 0 ){ status = "자료 없음"; }
+        else if( complete == false ){ status = "자료 없음"; }
 
     //  3. 회차 한 줄 저장 ( 저장하면 run_id 가 정해진다 )
         RunEntity run = RunEntity.builder()

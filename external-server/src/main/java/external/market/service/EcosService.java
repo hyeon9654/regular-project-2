@@ -27,6 +27,8 @@ import lombok.extern.slf4j.Slf4j;
         https://ecos.bok.or.kr/api/StatisticSearch/인증키/json/kr/시작번호/끝번호/통계표코드/주기/시작일/끝일/항목코드
         *** 인증키가 주소 안에 들어간다 ==>> 주소와 통신 오류 내용을 로그에 남기지 않는다 ***
     [3] 오늘부터 7일 전까지 받는다 ( 주말 , 휴장일이 끼어 있어서 넉넉하게 , 이미 받은 날은 IndicatorService 가 거른다 )
+    [4] 앞 거래일 ( 전날 ) 값이 5개 항목 모두 와야 성공 , 하나라도 없으면 자료 없음
+        항목마다 올라오는 시각이 달라서 ( 국고채는 그날 저녁에 그날 값이 있다 ) 아침에는 일부만 와 있을 수 있다
 */
 
 @Slf4j
@@ -110,10 +112,13 @@ public class EcosService {
 //  [3] 전체 항목 받아서 저장 ( MarketScheduler 가 거래일 아침 8시에 부른다 )
     public Map<String,Object> collect(){
 
-    //  1. 작업 시각 , 받을 기간 ( 오늘부터 7일 전까지 )
+    //  1. 작업 시각 , 받으려는 거래일 ( 오늘의 앞 거래일 ) , 받을 기간 ( 오늘부터 7일 전까지 )
         LocalDateTime scheduledFor = tradeDayService.nowMinute();
         LocalDate end = tradeDayService.today();
+        LocalDate tradeDate = tradeDayService.previousTradeDay( end );
         LocalDate start = end.minusDays( DAYS );
+    //  긴 연휴 뒤에는 앞 거래일이 7일 전보다 앞일 수 있어서 , 그때는 앞 거래일부터 받는다
+        if( tradeDate.isBefore( start ) ){ start = tradeDate; }
 
     //  2. 항목마다 받기 ( 오류가 나면 거기서 멈추고 , 받은 것까지 저장하고 결과는 실패 )
         List<IndicatorDto> dtoList = new ArrayList<>();
@@ -136,10 +141,26 @@ public class EcosService {
             failed = true;
         }
 
-    //  3. 저장 ( 회차 한 줄 + 새 값 )
-        Map<String,Object> result = indicatorService.save( "ECOS" , scheduledFor , failed , dtoList );
+    //  3. 앞 거래일 값이 5개 항목 모두 왔는지 ( ECOS 는 이미 저장한 날 값도 기간 안이면 다시 보내 준다 )
+        boolean complete = hasAll( dtoList , tradeDate );
+
+    //  4. 저장 ( 회차 한 줄 + 새 값 )
+        Map<String,Object> result = indicatorService.save( "ECOS" , scheduledFor , failed , complete , dtoList );
         log.info( "ECOS 수집 {}" , result );
         return result;
+    }
+
+
+//  [4] 이 거래일 값이 항목마다 다 있는지 ( 하나라도 없으면 false )
+    private boolean hasAll( List<IndicatorDto> dtoList , LocalDate tradeDate ){
+        for( Map<String,String> item : ITEMS ){
+            boolean found = false;
+            for( IndicatorDto dto : dtoList ){
+                if( dto.getCode().equals( item.get( "code" ) ) && dto.getTradeDate().equals( tradeDate ) ){ found = true; }
+            }
+            if( found == false ){ return false; }
+        }
+        return true;
     }
 
 }

@@ -67,7 +67,7 @@ class KrxServiceTest {
         krxService.collect( LocalDate.of( 2026 , 12 , 4 ) );
 
         ArgumentCaptor<List> captor = ArgumentCaptor.forClass( List.class );
-        verify( indicatorService ).save( eq( "KRX" ) , eq( TIME ) , eq( false ) , captor.capture() );
+        verify( indicatorService ).save( eq( "KRX" ) , eq( TIME ) , eq( false ) , eq( true ) , captor.capture() );
         List<IndicatorDto> dtoList = captor.getValue();
         assertEquals( 3 , dtoList.size() );
         assertEquals( "업종:전기전자" , dtoList.get( 0 ).getCode() );
@@ -87,8 +87,8 @@ class KrxServiceTest {
 
         krxService.collect();
 
-    //  빈 목록은 오류가 아니다 ( 자료 없음은 IndicatorService 가 정한다 )
-        verify( indicatorService ).save( eq( "KRX" ) , eq( TIME ) , eq( false ) , eq( List.of() ) );
+    //  빈 목록은 오류가 아니라 , 그날 값이 아직 다 오지 않은 것 ( 자료 없음은 IndicatorService 가 정한다 )
+        verify( indicatorService ).save( eq( "KRX" ) , eq( TIME ) , eq( false ) , eq( false ) , eq( List.of() ) );
         server.verify();
     }
 
@@ -99,7 +99,7 @@ class KrxServiceTest {
 
         krxService.collect( LocalDate.of( 2026 , 12 , 4 ) );
 
-        verify( indicatorService ).save( eq( "KRX" ) , eq( TIME ) , eq( true ) , eq( List.of() ) );
+        verify( indicatorService ).save( eq( "KRX" ) , eq( TIME ) , eq( true ) , eq( false ) , eq( List.of() ) );
         server.verify();
     }
 
