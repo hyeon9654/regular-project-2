@@ -1,5 +1,7 @@
 package external.idcard;
 
+import external.idcard.tool.FaceCompareService;
+import external.idcard.tool.PhotoFixer;
 import external.common.audit.Audit;
 import external.common.audit.AuditMember;
 import external.common.exception.BusinessException;

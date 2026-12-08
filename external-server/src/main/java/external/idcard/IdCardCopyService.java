@@ -1,5 +1,6 @@
 package external.idcard;
 
+import external.idcard.tool.PhotoSaveService;
 import external.common.exception.BusinessException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;

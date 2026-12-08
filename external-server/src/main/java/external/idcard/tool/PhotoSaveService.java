@@ -1,5 +1,7 @@
-package external.idcard;
+package external.idcard.tool;
 
+import external.idcard.HiddenPhoto;
+import external.idcard.IdCardErrorCode;
 import external.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,7 +15,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-class PhotoSaveService {
+public class PhotoSaveService {
 
     private final S3Client photoClient;                                // S3에 올리는 클라이언트 (AwsClientConfig)
 
@@ -21,7 +23,7 @@ class PhotoSaveService {
     private String bucket;                                             // 사진을 넣을 버킷
 
     // 가린 사진 올리기 → S3 안의 위치 돌려주기
-    String save(HiddenPhoto card) {
+    public String save(HiddenPhoto card) {
         String photoKey = "idcard/" + card.cardId() + ".jpg";          // 1. S3 안의 위치 (권한을 준 idcard/ 아래)
         try {
             photoClient.putObject(request -> request                   // 2. putObject: S3에 파일 하나 올리기

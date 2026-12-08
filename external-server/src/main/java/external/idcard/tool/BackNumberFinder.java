@@ -1,4 +1,4 @@
-package external.idcard;
+package external.idcard.tool;
 
 import external.idcard.dto.VisionResponse;
 import org.springframework.stereotype.Component;
@@ -16,7 +16,7 @@ public class BackNumberFinder {
             "(?<!\\d)(?<!-)(?<!- )\\d{6} ?- ?([0-9*](?: ?[0-9*]){6})(?!\\d)");
 
     // 뒷자리 글자들의 네모 찾기 (못 찾으면 빈 목록)
-    List<VisionResponse.Box> find(VisionResponse.FullText fullText) {
+    public List<VisionResponse.Box> find(VisionResponse.FullText fullText) {
         StringBuilder text = new StringBuilder();                    // StringBuilder : 글자를 뒤에 계속 붙일 수 있는 통
         List<VisionResponse.Box> boxes = new ArrayList<>();          // 네모를 담을 목록
         for (VisionResponse.Word word : findWords(fullText)) {       // 단어를 하나씩 (950101)

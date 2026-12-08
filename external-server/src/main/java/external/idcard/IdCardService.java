@@ -1,5 +1,10 @@
 package external.idcard;
 
+import external.idcard.tool.BackNumberFinder;
+import external.idcard.tool.IdCardParser;
+import external.idcard.tool.PhotoFixer;
+import external.idcard.tool.PhotoHider;
+import external.idcard.tool.VisionReader;
 import external.common.audit.Audit;
 import external.common.audit.AuditMember;
 import external.common.exception.BusinessException;
