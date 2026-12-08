@@ -56,6 +56,11 @@ public class IdCardStore {
         return new HiddenPhoto((String) fields.get("cardId"), photo);
     }
 
+    // 지금 보관된 사진의 번호만 꺼내기 (없으면 null)
+    String findCardId(Long memberId) {
+        return (String) redis.opsForHash().get(PHOTO_KEY + memberId, "cardId");   // 칸 하나만 꺼내기 (사진은 안 꺼냄)
+    }
+
     // 읽은 값 꺼내기 (없거나 10분 지났으면 null)
     ReadCard findRead(Long memberId) {
         Map<Object, Object> fields = redis.opsForHash().entries(READ_KEY + memberId);  // 칸 전부 꺼내기 (없으면 빈 Map)
