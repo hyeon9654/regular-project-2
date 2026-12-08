@@ -3,20 +3,29 @@ package external.idcard;
 import external.common.exception.BusinessException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+
+import java.util.Optional;
 
 // 신분증 사본을 남기는 순서를 정하는 곳
 @Service
 @RequiredArgsConstructor
 public class IdCardCopyService {
 
+    @Value("${idcard.copy-on:true}")
+    private boolean copyOn;                                            // 사본 저장을 켰는지
+
     private final IdCardStore idCardStore;                             // 가린 사진, 신분증 통과 표시
     private final FaceStore faceStore;                                 // 얼굴 통과 표시, 점수
     private final PhotoSaveService photoSaveService;                   // S3에 사진 올리기
     private final IdentityRepository identityRepository;               // DB1 identity 테이블
 
-    // 저장할 사본 꺼내기 (신분증과 얼굴을 모두 통과한 사진만)
-    public ReadyCopy findReady(Long memberId) {
+    // 저장할 사본 꺼내기 (신분증과 얼굴을 모두 통과한 사진만, 저장을 끈 PC면 빈 상자)
+    public Optional<ReadyCopy> findReady(Long memberId) {
+        if (!copyOn) {                                                 // 사본 저장을 끈 PC면
+            return Optional.empty();                                   // 빈 상자 (저장할 것 없음)
+        }
         HiddenPhoto card = idCardStore.findPhoto(memberId);            // 1. 보관된 가린 사진
         if (card == null || !idCardStore.isDone(memberId)) {           // 사진이 없거나 "맞아요"를 안 했으면
             throw new BusinessException(IdCardErrorCode.IDCARD_NOT_DONE);   // 400
@@ -25,7 +34,7 @@ public class IdCardCopyService {
         if (score == null || !faceStore.isDone(memberId, card.cardId())) {  // 점수가 없거나 다른 사진으로 통과했으면
             throw new BusinessException(IdCardErrorCode.FACE_NOT_DONE);     // 400
         }
-        return new ReadyCopy(memberId, card, score);                   // 3. 한 묶음으로 돌려주기
+        return Optional.of(new ReadyCopy(memberId, card, score));           // 3. 한 묶음으로 돌려주기
     }
 
     // 사본 저장 (S3에 올리고 DB1에 기록, 같은 사진은 한 번만)
@@ -39,8 +48,8 @@ public class IdCardCopyService {
 
     // 저장한 기록에 개설한 계좌 ID 적기
     @Transactional
-    public void addAccountId(String cardId, Long accountId) {
-        identityRepository.findByCardId(cardId)                        // 1. 사진 번호로 기록 찾기
+    public void addAccountId(ReadyCopy copy, Long accountId) {
+        identityRepository.findByCardId(copy.card().cardId())          // 1. 사진 번호로 기록 찾기
                 .ifPresent(identity -> identity.addAccountId(accountId));  // 2. 있으면 계좌 ID 적기
     }
 }
