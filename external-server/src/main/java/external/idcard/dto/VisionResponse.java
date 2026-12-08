@@ -17,3 +17,20 @@ public record VisionResponse(List<Item> responses) {                   // 보낸
     public record Point(Integer x, Integer y) {}                       // 꼭짓점 위치 (0이면 구글이 칸을 빼서 null)
     public record Problem(Integer code, String message) {}             // 이 사진만 실패했을 때 구글이 채움
 }
+
+/*
+        구글이 보낸 JSON
+        "responses": [
+{
+    "fullTextAnnotation": {
+    "text": "주민등록증\n홍길동...",
+            "pages": [
+    { "blocks": [
+        { "paragraphs": [
+            { "words": [
+                { "symbols": [
+                    { "text": "9",
+                            "boundingBox": {
+                        "vertices": [
+                        { "x": 100, "y": 200 }, ...
+*/

@@ -34,16 +34,16 @@
 **신분증 뒷자리 가리기 → 얼굴 비교(M15) → 사본 S3 저장** (서버1 `idcard`, planner 12-07)
 - 정함: 얼굴 사진은 저장 안 함(결과만) · 신분증은 뒷자리 가린 사본만 S3 · 앱이 백엔드에 맞춤 · DB1 account 사본은 나중
 - 흐름: M13 사진 세우기(`PhotoFixer`) → 그 사진을 구글에 → 뒷 7자리 덮기, 못 찾으면 422 → 가린 사진 Redis 10분(Base64). 사진마다 `cardId`(UUID)를 붙여 통과·얼굴 표시와 비교(다시 찍으면 예전 표시 무효)
-- **먼저 팀 결정**: README 250줄은 "신분증은 서버3 안에서, 밖으로 안 보냄"인데 코드는 구글 사용 중. 서버3으로 가면 A3~A5·B2~B3이 바뀜
+- 구글 Vision 그대로 감(12-07). README 185·250줄은 "신분증은 서버3 안에서"라고 되어 있음 → abjsky1 님께 확인하고 README 고치기
 - [x] A1 `PhotoFixer.fix` 회전·크기 맞추기 (Thumbnailator, 너무 큰 사진 400)
 - [x] A2 M13에 연결 + `spring.servlet.multipart.file-size-threshold=6MB`(임시 파일 안 남김)
-- [x] A3 `VisionResponse` 글자 위치 받기, `VisionReader.read` · [ ] A4 `NumberFinder.find` 뒷자리 찾기, 422 `NUMBER_NOT_FOUND`
-- [ ] A5 `PhotoHider.hide` 검게 덮기 · [ ] A6 `ReadCard`, `IdCardStore` 통과 표시에 `cardId` · [ ] A7 가린 사진 보관·`deleteAll`
+- [x] A3 `VisionResponse` 글자 위치 받기, `VisionReader.read` · [x] A4 `BackNumberFinder.find` 뒷자리 찾기, 422 `NUMBER_NOT_FOUND` (실제 면허증·주민등록증 200)
+- [x] A5 `PhotoHider.hide` 검게 덮기 (면허증·주민등록증 눈으로 확인) · [x] A6 `ReadCard`, `IdCardStore` 통과 표시에 `cardId` · [x] A7 가린 사진 보관·`deleteAll` (번호 같으면 201·Redis 비움, 다시 찍으면 400 통과. 통과 표시는 redis-cli로 넣어 시험 → 실제 "맞아요" 204부터 개설까지는 이름이 맞는 회원으로 확인 필요)
 - [ ] B1 `FaceStore` 얼굴 표시·횟수(회원별 1시간 5번) · [ ] B2 (AWS 키) `AwsClientConfig` · [ ] B3 (AWS 키) `FaceCompareService.compare` · [ ] B4 (AWS 키) `FaceService.checkFace`, `POST /api/customer/id-cards/face` 204
 - [ ] B5 `IdentityEntity` (시트·init2.sql에 `identity` 테이블이 없음 → 칸 합의 먼저)
 - [ ] C1 (S3) `PhotoSaveService.save` · [ ] C2 `IdCardCopyService.findReady` · [ ] C3 `saveCopy`·`addAccountId` · [ ] C4 계좌 개설 연결, 설정 `idcard.copy-on`(AWS 없는 PC는 false = 지금과 같음)
 - [ ] D 배포 때: IAM 역할, S3 비공개·SSE-KMS·5년, `copy-on=true`, 개설 안 된 사본 정리 `CopyCleanService`
-- 아직 안 정함(추천): S3는 서버2 호출 직전에 올리기 · 뒷 7자리 모두 가리기 · 얼굴 기준 99에서 시작 · M12에 생체정보 동의 추가(Judy)
+- 아직 안 정함(추천): 면허증은 면허번호·작은 사진 밑 일련번호도 가리기(S3 저장 C1 전에) · S3 5년은 거래 끝난 날부터 · S3는 서버2 호출 직전에 올리기 · 뒷 7자리 모두 가리기 · 얼굴 기준 99에서 시작 · M12에 생체정보 동의 추가(Judy)
 - 그 밖의 M11~M18: M12 약관 동의 기록 없음, M16 생년월일·같은 숫자 반복 막기 없음
 
 나중 할 것·팀 공유
