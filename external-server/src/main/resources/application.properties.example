@@ -44,6 +44,9 @@ spring.ssl.bundle.pem.internal.truststore.certificate=file:/path/to/certs/ca.crt
 # 서버2(원장) 주소
 internal.url=https://localhost:8081
 
+# AI 서버 주소
+ai.base-url=${AI_BASE_URL:http://127.0.0.1:8000}
+
 # 서버2 등 바깥 서버를 부를 때 시간 제한 (연결 3초, 응답 5초)
 spring.http.clients.connect-timeout=3s
 spring.http.clients.read-timeout=5s

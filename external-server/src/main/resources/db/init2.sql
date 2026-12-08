@@ -11,6 +11,9 @@
 -- spring.jpa.hibernate.ddl-auto=none
 
 -- 꼭 init.sql 먼저 복붙해 실행후 아래 코드 복붙 및 실행!! 내부/외부 계정 구분하여 실행 필수!!
+-- 외부 DB(fink_service)의 같은 쿼리 세션에서 실행 전에 아래 SET의 접속 정보를 채워 실행합니다.
+-- SET fink.source_conninfo = 'host=127.0.0.1 port=5432 dbname=fink_ledger user=fink_ledger_app password=<내부 DB 접속 비밀번호>';
+-- 이전 실행이 오류로 중단됐다면 ROLLBACK;을 먼저 실행한 후 SET을 실행합니다.
 
 -- ** 확정 내용 요약 **
 -- 1) account, ledger, restriction, transfer, incident의 데이터 샘플생성 코드입니다.
@@ -32,6 +35,14 @@
 ----------------------------------------------------------
 BEGIN;
 SET LOCAL TIME ZONE 'Asia/Seoul';
+DO $$
+BEGIN
+    IF NULLIF(BTRIM(current_setting('fink.source_conninfo', true)), '') IS NULL THEN
+        RAISE EXCEPTION 'fink.source_conninfo 설정이 필요합니다.'
+            USING HINT = '이 스크립트 상단의 SET 예시를 현재 외부 DB 쿼리 세션에서 먼저 실행하세요.';
+    END IF;
+END $$;
+
 CREATE TABLE public.account (
  account_id bigint PRIMARY KEY, account_no varchar(20) NOT NULL UNIQUE,
  member_id bigint NOT NULL, created_at timestamp NOT NULL
