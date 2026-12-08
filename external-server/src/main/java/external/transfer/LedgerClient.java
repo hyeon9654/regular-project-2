@@ -5,6 +5,8 @@ import external.transfer.dto.TransferCreateRequest;
 import external.transfer.dto.LedgerResult;
 import lombok.Getter;
 import lombok.Setter;
+import org.springframework.boot.ssl.SslBundle;
+import org.springframework.boot.ssl.SslOptions;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -12,6 +14,8 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -23,18 +27,29 @@ import java.util.List;
 public class LedgerClient {
     private final RestClient http;
 
-    public LedgerClient(String baseUrl, String credential) {
+    LedgerClient(String baseUrl, RestClient.Builder builder, SslBundle bundle) {
         URI endpoint = ledgerEndpoint(baseUrl);
-        if (credential == null || credential.isBlank() || credential.length() < 32) {
-            throw new IllegalArgumentException("원장 전용 서비스 인증 정보를 확인하세요");
+        SSLContext tls = bundle.createSslContext();
+        SSLParameters parameters = tls.getDefaultSSLParameters();
+        parameters.setEndpointIdentificationAlgorithm("HTTPS");
+        SslOptions options = bundle.getOptions();
+        if (options.getEnabledProtocols() != null) {
+            parameters.setProtocols(options.getEnabledProtocols());
+        }
+        if (options.getCiphers() != null) {
+            parameters.setCipherSuites(options.getCiphers());
         }
         HttpClient transport = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
+                .sslContext(tls).sslParameters(parameters)
                 .followRedirects(HttpClient.Redirect.NEVER).build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(transport);
         factory.setReadTimeout(Duration.ofSeconds(5));
-        http = RestClient.builder().baseUrl(endpoint.getScheme() + "://" + endpoint.getRawAuthority())
-                .requestFactory(factory)
-                .defaultHeaders(headers -> headers.setBasicAuth("fink-external", credential)).build();
+        http = builder.clone().baseUrl("https://" + endpoint.getRawAuthority()).requestFactory(factory).build();
+    }
+
+    // 격리 회귀 실행기가 제공하는 클라이언트도 같은 요청과 응답 검사를 사용한다.
+    LedgerClient(RestClient http) {
+        this.http = http;
     }
 
     private static URI ledgerEndpoint(String baseUrl) {
@@ -44,13 +59,11 @@ public class LedgerClient {
         } catch (IllegalArgumentException invalid) {
             throw new IllegalArgumentException("원장 서버 주소 형식을 확인하세요");
         }
-        boolean https = "https".equalsIgnoreCase(uri.getScheme());
-        boolean loopbackHttp = "http".equalsIgnoreCase(uri.getScheme()) && "127.0.0.1".equals(uri.getHost());
         String path = uri.getRawPath();
-        if ((!https && !loopbackHttp) || uri.getHost() == null || uri.getPort() == 0 || uri.getPort() > 65535
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getPort() == 0 || uri.getPort() > 65535
                 || uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null
                 || (path != null && !path.isEmpty() && !"/".equals(path))) {
-            throw new IllegalArgumentException("원장 서버 주소에는 HTTPS 또는 로컬 루프백 HTTP의 호스트와 포트만 지정하세요");
+            throw new IllegalArgumentException("원장 서버 주소에는 HTTPS 호스트와 포트만 지정하세요");
         }
         return uri;
     }
@@ -61,10 +74,7 @@ public class LedgerClient {
             ResponseEntity<LedgerResult> response = http.post().uri("/internal/ledger/transfers")
                     .header("X-Fink-Member", member.toString()).contentType(MediaType.APPLICATION_JSON)
                     .body(request).retrieve().toEntity(LedgerResult.class);
-            if (response.getStatusCode().value() != 200) {
-                throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
-            }
-            result = response.getBody();
+            result = successfulBody(response);
         } catch (RestClientResponseException error) {
             throw translate(error);
         } catch (RestClientException error) {
@@ -96,8 +106,8 @@ public class LedgerClient {
 
     public LedgerResult balance(Long member, Long accountId) {
         try {
-            LedgerResult row = http.get().uri("/internal/ledger/accounts/{id}/balance", accountId)
-                    .header("X-Fink-Member", member.toString()).retrieve().body(LedgerResult.class);
+            LedgerResult row = successfulBody(http.get().uri("/internal/ledger/accounts/{id}/balance", accountId)
+                    .header("X-Fink-Member", member.toString()).retrieve().toEntity(LedgerResult.class));
             requireAccount(accountId, row, true);
             return row;
         } catch (RestClientResponseException error) {
@@ -113,8 +123,8 @@ public class LedgerClient {
             path += "&beforeEntryId=" + before;
         }
         try {
-            LedgerResult[] rows = http.get().uri(path, accountId).header("X-Fink-Member", member.toString())
-                    .retrieve().body(LedgerResult[].class);
+            LedgerResult[] rows = successfulBody(http.get().uri(path, accountId).header("X-Fink-Member", member.toString())
+                    .retrieve().toEntity(LedgerResult[].class));
             if (rows == null || rows.length > size) {
                 throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
             }
@@ -127,6 +137,13 @@ public class LedgerClient {
         } catch (RestClientException error) {
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
+    }
+
+    private <T> T successfulBody(ResponseEntity<T> response) {
+        if (response.getStatusCode().value() != 200) {
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+        return response.getBody();
     }
 
     private void requireAccount(Long accountId, LedgerResult row, boolean allowEmptyBalance) {

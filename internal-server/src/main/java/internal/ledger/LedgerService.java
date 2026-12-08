@@ -132,7 +132,6 @@ public class LedgerService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public LedgerEntryResponse readBalance(Long memberId, Long accountId) {
-        requireRequestStore();
         requireOwnedAccount(memberId, accountId);
         LedgerEntry entry = repository.findLatest(accountId);
         if (entry == null) {
@@ -143,7 +142,6 @@ public class LedgerService {
 
     @Transactional(readOnly = true)
     public List<LedgerEntryResponse> readHistory(Long memberId, Long accountId, Long beforeEntryId, int size) {
-        requireRequestStore();
         if ((beforeEntryId != null && beforeEntryId <= 0) || size < 1 || size > 100) {
             throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
         }

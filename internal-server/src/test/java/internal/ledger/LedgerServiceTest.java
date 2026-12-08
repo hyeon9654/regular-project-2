@@ -22,11 +22,25 @@ class LedgerServiceTest {
     private final LedgerService service = new LedgerService(repository, Optional.of(store), Optional.of(verifier));
 
     @Test
-    void missingStoreBlocksWritesAndReadsBeforeAccessingTheRepository() {
+    void missingStoreBlocksWritesAndRequestLookupBeforeAccessingTheRepository() {
         LedgerService disabled = new LedgerService(repository, Optional.empty(), Optional.empty());
         assertCode(LedgerErrorCode.LEDGER_NOT_READY, () -> disabled.create(7L, request("입금", "1")));
-        assertCode(LedgerErrorCode.LEDGER_NOT_READY, () -> disabled.readBalance(7L, 1L));
+        assertCode(LedgerErrorCode.LEDGER_NOT_READY, () -> disabled.readRequest(7L, 1L, "RQ-1"));
         verifyNoInteractions(repository);
+    }
+
+    @Test
+    void readsOwnedAccountWithoutRequestStore() {
+        LedgerService readOnly = new LedgerService(repository, Optional.empty(), Optional.empty());
+        when(repository.ownsAccount(1L, 7L)).thenReturn(true);
+        LedgerEntry entry = entry("1000");
+        when(repository.findLatest(1L)).thenReturn(entry);
+        when(repository.findHistory(1L, null, 20)).thenReturn(List.of(entry));
+
+        assertEquals(new BigDecimal("1000"), readOnly.readBalance(7L, 1L).getBalanceAfter());
+        assertEquals(entry.getTxNo(), readOnly.readHistory(7L, 1L, null, 20).get(0).getTxNo());
+        assertCode(LedgerErrorCode.NOT_FOUND, () -> readOnly.readBalance(8L, 1L));
+        assertCode(LedgerErrorCode.NOT_FOUND, () -> readOnly.readHistory(8L, 1L, null, 20));
     }
 
     @Test

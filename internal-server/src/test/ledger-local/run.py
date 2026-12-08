@@ -1,4 +1,4 @@
-"""Windows: python internal-server/src/test/ledger-local/run.py [--postman] [--retry-review]
+"""Windows: python internal-server/src/test/ledger-local/run.py [--postman] [--retry-review] [--mtls-read]
 격리 PostgreSQL과 테스트 전용 Spring 진입점 두 개를 실행한다. 일반 JAR 검증과 구분한다."""
 import argparse
 import base64
@@ -111,7 +111,7 @@ class LossProxy(BaseHTTPRequestHandler):
         pass
 
 
-def run(postman, retry_review=False):
+def run(postman, retry_review=False, mtls_read=False):
     if not (PG / "initdb.exe").exists():
         raise RuntimeError("Set PG_BIN to the PostgreSQL bin directory.")
     env = dict(os.environ, PGCLIENTENCODING="UTF8", PGPASSWORD=secrets.token_urlsafe(36))
@@ -225,19 +225,20 @@ def run(postman, retry_review=False):
         stack.callback(proxy.server_close)
         stack.callback(proxy.shutdown)
 
-        def start(cp, main, port, db, user, password, extra):
-            argsfile = temp / (db + ".args")
+        def start(cp, main, port, db, user, password, extra, properties=()):
+            argsfile = temp / f"{db}-{port}.args"
             # Windows Java 17 런처는 인자 파일의 클래스패스를 Windows 코드 페이지로 읽는다.
             argsfile.write_text('-cp\n"' + cp.replace("\\", "/") + '"\n' + main, encoding="mbcs")
-            log = stack.enter_context(open(temp / (db + ".log"), "wb"))
+            log_path = temp / f"{db}-{port}.log"
+            log = stack.enter_context(open(log_path, "wb"))
             # Application processes receive only their own DB password. Avoid inheriting admin/test credentials.
             appenv = {k: v for k, v in os.environ.items() if not k.startswith(("FINK_", "SPRING_", "PG", "JWT_", "SMS_"))}
-            appenv.update(SPRING_DATASOURCE_PASSWORD=password, FINK_LOCAL_SERVICE_SECRET=credential, **extra)
+            appenv.update(SPRING_DATASOURCE_PASSWORD=password, **extra)
             cmd = [str(java), "-Dfile.encoding=UTF-8", "@" + str(argsfile), "--server.address=" + LOCAL,
                    "--server.port=" + str(port), "--spring.config.location=optional:classpath:/ledger-local-empty.properties",
                    "--spring.sql.init.mode=never", "--spring.jpa.hibernate.ddl-auto=none", "--spring.jpa.open-in-view=false",
                    "--spring.datasource.url=jdbc:postgresql://" + LOCAL + ":" + str(pg) + "/" + db,
-                   "--spring.datasource.username=" + user]
+                   "--spring.datasource.username=" + user, *properties]
             proc = subprocess.Popen(cmd, cwd=temp, env=appenv, stdout=log, stderr=subprocess.STDOUT,
                                     creationflags=subprocess.CREATE_NO_WINDOW)
             def stop():
@@ -247,20 +248,22 @@ def run(postman, retry_review=False):
             stack.callback(stop)
             for _ in range(150):
                 if proc.poll() is not None:
-                    details = (temp / (db + ".log")).read_text("utf8", errors="replace")
+                    details = log_path.read_text("utf8", errors="replace")
                     messages = [x for x in details.splitlines() if "Caused by:" in x or "Description:" in x]
                     raise RuntimeError(main + " startup failed: " + " ".join(messages[-3:]))
                 try:
                     with socket.create_connection((LOCAL, port), timeout=.2):
-                        return
+                        return stop
                 except OSError:
                     time.sleep(.25)
             raise RuntimeError(main + " startup timeout")
 
-        start(internal_cp, "internal.ledger.LocalLedgerServer", core, INTERNAL, "fink_ledger_app", app1, {})
-        start(external_cp, "external.transfer.LocalTransferServer", edge, EXTERNAL, "fink_transfer_app", app2,
+        stop_core = start(internal_cp, "internal.ledger.LocalLedgerServer", core, INTERNAL, "fink_ledger_app", app1,
+                          dict(FINK_LOCAL_SERVICE_SECRET=credential))
+        stop_edge = start(external_cp, "external.transfer.LocalTransferServer", edge, EXTERNAL, "fink_transfer_app", app2,
               dict(FINK_LOCAL_CORE_PORT=str(proxy.server_port), JWT_SECRET=base64.b64encode(key).decode(),
-                   JWT_ACCESS_TOKEN_TIME="15m", SMS_API_KEY="fixture", SMS_API_SECRET="fixture", SMS_FROM="000"))
+                   FINK_LOCAL_SERVICE_SECRET=credential, JWT_ACCESS_TOKEN_TIME="15m",
+                   SMS_API_KEY="fixture", SMS_API_SECRET="fixture", SMS_FROM="000"))
         checks = exercise(edge, core, key, credential, sql, proxy)
         print(f"HTTP/PostgreSQL assertions passed: {checks}", flush=True)
 
@@ -273,6 +276,28 @@ def run(postman, retry_review=False):
         print(f"New account assertions passed: {new_account_checks}", flush=True)
         if retry_review:
             exercise_retry_review(edge, key, sql, proxy, hold_advisory_lock, postgres_log)
+        if mtls_read:
+            from mtls_read import exercise_mtls
+
+            if not postman:
+                stop_edge()
+                stop_core()
+
+            def start_tls_core(port, properties):
+                return start(internal_cp, "internal.ledger.LocalMtlsLedgerServer", port, INTERNAL,
+                             "fink_ledger_app", app1, {}, properties)
+
+            def start_tls_edge(port, properties):
+                return start(external_cp, "external.transfer.LocalMtlsTransferServer", port, EXTERNAL,
+                             "fink_transfer_app", app2,
+                             dict(JWT_SECRET=base64.b64encode(key).decode(), JWT_ACCESS_TOKEN_TIME="15m"), properties)
+
+            customer = {"Authorization": "Bearer " + jwt(key, 7)}
+            assertions = exercise_mtls(temp, sql, INTERNAL, EXTERNAL, free_port,
+                                       start_tls_core, start_tls_edge, customer, http)
+            print(f"mTLS read assertions passed: {assertions}", flush=True)
+            print(f"Isolated PostgreSQL time zone: DB1={sql(EXTERNAL, 'SHOW TimeZone')}, "
+                  f"DB2={sql(INTERNAL, 'SHOW TimeZone')}", flush=True)
         if postman:
             subprocess.run(["clip.exe"], input=jwt(key, 7), text=True, check=True)
             print(f"Postman: http://127.0.0.1:{edge}/api/customer/transfers (customer 7 test JWT on clipboard).")
@@ -688,5 +713,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--postman", action="store_true")
     parser.add_argument("--retry-review", action="store_true")
+    parser.add_argument("--mtls-read", action="store_true")
     args = parser.parse_args()
-    run(args.postman, args.retry_review)
+    run(args.postman, args.retry_review, args.mtls_read)
