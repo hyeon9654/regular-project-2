@@ -22,7 +22,8 @@ import lombok.extern.slf4j.Slf4j;
 
     [1] 최근 회차 10개 조회 ( ECOS , KRX 는 받으려던 거래일과 30분 뒤 다시 확인하는지를 붙인다 )
     [2] 다시 실행 : 자료 없음 회차의 작업을 지금 한 번 더 돌린다 ( 새 회차 한 줄이 생긴다 )
-        서버1 에서 돌리는 ECOS , KRX , 텔레그램만 된다 ( 이슈 묶기 , AI 작업은 아직 서버1 에 없다 )
+        ECOS , KRX , 텔레그램은 서버1 이 바로 돌리고 , 이슈 묶기는 서버4 ( 시황 ) 에 같은 회차 시각으로 다시 부탁한다
+        ( 서버4 는 뒤에서 묶고 끝나면 새 회차 줄을 남긴다 , 다른 AI 작업은 아직 없다 )
     [3] 30분마다 다시 확인 : ECOS , KRX 의 가장 최근 회차가 오늘 자료 없음이면 17시 30분까지 다시 받는다 ( MarketScheduler 가 부른다 )
         그대로 자료 없음이고 새 값도 없으면 회차 줄을 남기지 않는다 ( IndicatorService )
 
@@ -43,6 +44,7 @@ public class RunService {
     private final KrxService krxService;
     private final TradeDayService tradeDayService;
     private final TelegramService telegramService;
+    private final IssueService issueService;
 
 
 //  [1] 최근 회차 10개 ( ECOS , KRX 는 받으려던 거래일과 30분 뒤 다시 확인하는지도 함께 )
@@ -105,6 +107,10 @@ public class RunService {
                 Map<String,Object> result = telegramService.collect( telegramService.since( runEntity.getScheduledFor() ) );
             //  지금 수집 중이거나 수집하는 채널이 없으면 결과에 status 가 없다 ==>> false
                 return result.containsKey( "status" );
+            }
+            if( runEntity.getJob().equals( IssueService.JOB ) && issueService.hasServer4() ){
+            //  이슈 묶기는 그 회차와 같은 시각 ( 같은 글 범위 ) 으로 서버4 에 다시 부탁한다 ( 이미 묶는 중이면 false )
+                return issueService.start( runEntity.getScheduledFor() );
             }
         }catch( Exception e ){
         //  저장하다 오류 ( 8시 수집과 겹쳐 같은 값을 두 번 넣으려 한 경우 등 )

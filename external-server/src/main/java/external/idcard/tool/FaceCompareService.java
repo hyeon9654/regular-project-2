@@ -1,5 +1,6 @@
-package external.idcard;
+package external.idcard.tool;
 
+import external.idcard.IdCardErrorCode;
 import external.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,12 +16,12 @@ import software.amazon.awssdk.services.rekognition.model.InvalidParameterExcepti
 @Slf4j
 @Service
 @RequiredArgsConstructor
-class FaceCompareService {
+public class FaceCompareService {
 
     private final RekognitionClient faceClient;                              // 얼굴 비교용 클라이언트 (AwsClientConfig)
 
     // 셀카와 신분증 사진 → 가장 높은 닮은 점수 (0~100, 닮은 얼굴이 없으면 0)
-    float compare(byte[] selfie, byte[] cardPhoto) {
+    public float compare(byte[] selfie, byte[] cardPhoto) {
         CompareFacesRequest request = CompareFacesRequest.builder()          //  CompareFacesRequest: 얼굴 비교 요청서
                 .sourceImage(image -> image.bytes(SdkBytes.fromByteArray(selfie)))     // 기준 사진: 가장 큰 얼굴 하나만 씀, SdkBytes: AWS가 받는 바이트 모양
                 .targetImage(image -> image.bytes(SdkBytes.fromByteArray(cardPhoto)))  // 비교할 사진: 안에 있는 얼굴을 모두 비교

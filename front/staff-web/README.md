@@ -90,7 +90,7 @@ Node.js 22.13 이상이 필요합니다.
 팀이 정해야 하는 것: 로그인과 인증번호, 로그아웃, 화면별 조회, 상신 · 결재 · 동결 요청 · PC 등록, 시황 조회와 저장.
 
 정한 것: T6 관리 조회 4개 (`/api/staff/market/runs`, `/channels`, `/keys`, `/holidays`). 서버는 DB 값을 그대로 보내고, 화면에 보일 이름과 날짜 모양은 `Admin.jsx`가 바꿉니다. 작업 기록에는 받으려던 거래일 `tradeDate`(ECOS, KRX만)와 30분 뒤 다시 확인하는지 `recheck`를 서버가 붙여 보냅니다.
-T6 등록 5개는 다시 실행 `POST /runs`, 채널 켜고 끄기 `PUT /channels`, 채널 추가 `POST /channels`, 채널 삭제 `DELETE /channels?channelId=번호`, 휴장일 추가 `POST /holidays`이고, 서버는 했으면 `true`, 못 했으면 `false`를 돌려줍니다. 채널은 추가한 순서대로 1부터 번호를 붙여 모두 보여 주고, 많으면 목록 안에서 스크롤합니다.
+T6 등록 6개는 다시 실행 `POST /runs`, 채널 켜고 끄기 `PUT /channels`, 채널 추가 `POST /channels`, 채널 삭제 `DELETE /channels?channelId=번호`, 휴장일 추가 `POST /holidays`, 휴장일 삭제 `DELETE /holidays?tradeDate=2027-01-01`이고, 서버는 했으면 `true`, 못 했으면 `false`를 돌려줍니다. 휴장일은 오늘부터의 날짜만 지웁니다(지난 휴장일은 지난 회차의 앞 거래일 계산에 씀). 채널은 추가한 순서대로 1부터 번호를 붙여 모두 보여 주고, 많으면 목록 안에서 스크롤합니다.
 
 ## 원본에 화면이 없어 글자만 둔 곳
 
@@ -119,3 +119,4 @@ T6 등록 5개는 다시 실행 `POST /runs`, 채널 켜고 끄기 `PUT /channel
 | location.state | App, Login, LedgerList | 주소에 보이지 않게 화면 사이에 값을 넘긴다. 새로고침해도 남는다 |
 | position: sticky, min( ) | css/staff.css, css/market.css | 옆으로 밀어도 머리글이 창 왼쪽에 붙어 있게 한다. `min( 100% , 100vw )`는 본문 폭과 창 폭 중 작은 값 |
 | find, padStart | api, utils | 조건에 맞는 첫 값을 찾는다, 앞에 0을 채운다 |
+| input type="date", showPicker( ) | Admin | 달력에서 날짜를 고른다. 고른 값은 "2026-12-31" 모양 글자로 들어온다. showPicker( )는 칸 어디를 눌러도 달력을 연다 |

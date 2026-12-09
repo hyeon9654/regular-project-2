@@ -39,13 +39,18 @@ public class IdCardStore {
         redis.opsForHash().putAll(key, fields);                       // 칸 여러 개 한 번에 저장
         redis.expire(key, KEEP_TIME);                                 // 10분 뒤 삭제
     }
+
     // 뒷자리를 가린 사진 저장 (다시 찍으면 덮어씀), 뒤로가서 또
-    void savePhoto(Long memberId, String cardId, byte[] hiddenPhoto) {
+    void savePhoto(Long memberId, ReadCard card, byte[] hiddenPhoto) {
         String key = PHOTO_KEY + memberId;
         String photoText = Base64.getEncoder().encodeToString(hiddenPhoto);      // Base64.getEncoder().encodeToString : 사진을 글자로 바꾸기
-        redis.opsForHash().putAll(key, Map.of("cardId", cardId, "photo", photoText));  // 번호와 사진을 같이 저장
+        redis.opsForHash().putAll(key, Map.of(
+                "cardId", card.cardId(),                              // 사진 번호
+                "idType", card.info().idType().name(),                // 신분증 종류를 글자로
+                "photo", photoText));                                 // 가린 사진
         redis.expire(key, KEEP_TIME);                                            // 10분 뒤 자동 삭제
     }
+
     // 가린 사진 꺼내기 (없거나 10분 지났으면 null), cardId와 함께
     HiddenPhoto findPhoto(Long memberId) {
         Map<Object, Object> fields = redis.opsForHash().entries(PHOTO_KEY + memberId);
@@ -53,7 +58,10 @@ public class IdCardStore {
             return null;
         }
         byte[] photo = Base64.getDecoder().decode((String) fields.get("photo"));   // Base64.getDecoder().decode: 글자를 다시 사진으로 (savePhoto의 반대)
-        return new HiddenPhoto((String) fields.get("cardId"), photo);
+        return new HiddenPhoto(
+                (String) fields.get("cardId"),                        // 사진 번호
+                IdType.valueOf((String) fields.get("idType")),        // 글자 → enum
+                photo);                                               // 가린 사진
     }
 
     // 지금 보관된 사진의 번호만 꺼내기 (없으면 null)

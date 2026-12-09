@@ -34,4 +34,18 @@ class IdentityEntity extends BaseTime {
 
     @Column(length = 300)
     private String photoKey;                     // 가린 신분증 사본의 S3 위치 (S3를 붙이기 전에는 비어 있음)
+
+    // 새 본인 확인 결과 (계좌 ID는 계좌가 생긴 뒤에 적음)
+    IdentityEntity(ReadyCopy copy, String photoKey) {
+        this.memberId = copy.memberId();         // 회원 번호
+        this.cardId = copy.card().cardId();      // 신분증 사진 번호
+        this.idType = copy.card().idType();      // 신분증 종류
+        this.faceScore = copy.faceScore();       // 얼굴 점수
+        this.photoKey = photoKey;                // S3 안의 위치
+    }
+
+    // 개설한 계좌 ID 적기
+    void addAccountId(Long accountId) {
+        this.accountId = accountId;
+    }
 }

@@ -1,5 +1,6 @@
-package external.idcard;
+package external.idcard.tool;
 
+import external.idcard.IdCardErrorCode;
 import external.idcard.dto.VisionResponse;
 import org.springframework.stereotype.Component;
 import external.common.exception.BusinessException;
@@ -22,7 +23,7 @@ public class PhotoHider {
     private static final int MORE = 5;  // 네모 사방으로 5px 더크게 마스킹 처리하기
 
     // 사진에서 네모들을 검게 칠한 새 사진 만들기
-    byte[] hide(byte[] photo, List<VisionResponse.Box> boxes) {
+    public byte[] hide(byte[] photo, List<VisionResponse.Box> boxes) {
         try {
             BufferedImage image = ImageIO.read(new ByteArrayInputStream(photo));   // ImageIO.read : 사진 열기 (칠할 수 있는 그림으로)
             Graphics2D pen = image.createGraphics();                    // createGraphics : 이 그림에 칠하는 붓

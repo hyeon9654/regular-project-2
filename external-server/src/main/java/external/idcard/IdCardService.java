@@ -1,5 +1,10 @@
 package external.idcard;
 
+import external.idcard.tool.BackNumberFinder;
+import external.idcard.tool.IdCardParser;
+import external.idcard.tool.PhotoFixer;
+import external.idcard.tool.PhotoHider;
+import external.idcard.tool.VisionReader;
 import external.common.audit.Audit;
 import external.common.audit.AuditMember;
 import external.common.exception.BusinessException;
@@ -42,7 +47,7 @@ class IdCardService {
         }
         byte[] hiddenPhoto = photoHider.hide(photo, hideBoxes);             // 6. 뒷자리를 검게 칠한 사진
         ReadCard card = new ReadCard(UUID.randomUUID().toString(), info);   // 7. 새 번호를 붙이기
-        idCardStore.savePhoto(memberId, card.cardId(), hiddenPhoto);        // 8. 가린 사진을 10분 보관
+        idCardStore.savePhoto(memberId, card, hiddenPhoto);                 // 8. 가린 사진을 번호·종류와 함께 10분 보관
         idCardStore.saveRead(memberId, card);                               // 9. 10분 보관
         return IdCardReadResponse.from(info);                               // 10. 이름·생년월일·발급일자만 응답
     }
