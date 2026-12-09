@@ -4,6 +4,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 
 // JpaRepository의 두 타입은 매핑할 엔티티와 기본 키 타입이다. 여기서는 TransferEntity와 Long이다.
@@ -43,4 +45,54 @@ public interface TransferRepository extends JpaRepository<TransferEntity, Long> 
     List<TransferEntity> findOwnedRequests(@Param("accountId") Long accountId,
                                           @Param("memberId") Long memberId,
                                           @Param("limit") int limit, @Param("offset") long offset);
+
+    // 완료는 원장 행이 기준이다. 계좌와 거래번호가 모두 맞는 공식 연결에서만 요청번호를 읽는다.
+    String POSTED_HISTORY = """
+            SELECT l.entry_id AS "entryId", t.request_id AS "requestId", a.account_no AS "accountNo",
+                   l.entry_type AS type, l.memo AS memo, l.counterparty_account_no AS "otherNo",
+                   l.amount AS amount, l.balance_after AS "balanceAfter", '완료' AS status,
+                   l.tx_no AS "txNo", t.request_no AS "requestNo", l.occurred_at AS at,
+                   t.processed_at AS "processedAt"
+            FROM ledger l JOIN account a ON a.account_id = l.account_id
+            LEFT JOIN transfer t ON t.result_tx_no = l.tx_no AND t.account_id = l.account_id AND t.status = '완료'
+            WHERE a.account_id = :accountId AND a.member_id = :memberId
+            """;
+
+    // 아직 원장과 연결되지 않은 요청은 처리중·거절만 포함한다. 페이지는 두 결과를 합친 뒤 자른다.
+    @Query(value = "SELECT h.* FROM (" + POSTED_HISTORY + """
+            UNION ALL
+            SELECT NULL, t.request_id, a.account_no,
+                   CASE WHEN t.request_type = '이체' THEN '이체출금' ELSE t.request_type END,
+                   NULL, t.to_account_no, t.amount, NULL, t.status, NULL, t.request_no,
+                   t.created_at, t.processed_at
+            FROM transfer t JOIN account a ON a.account_id = t.account_id
+            WHERE a.account_id = :accountId AND a.member_id = :memberId AND t.status IN ('처리중', '거절')
+            ) h
+            WHERE (:type = '전체' OR h.type = :type)
+            ORDER BY h.at DESC, h."entryId" DESC NULLS LAST, h."requestId" DESC NULLS LAST
+            LIMIT :limit OFFSET :offset
+            """, nativeQuery = true)
+    List<HistoryRow> findHistory(@Param("accountId") Long accountId, @Param("memberId") Long memberId,
+                                 @Param("type") String type, @Param("limit") int limit, @Param("offset") long offset);
+
+    @Query(value = POSTED_HISTORY + "AND l.tx_no = :txNo", nativeQuery = true)
+    HistoryRow findHistoryEntry(@Param("accountId") Long accountId, @Param("memberId") Long memberId,
+                                @Param("txNo") String txNo);
+
+    // SQL 별칭과 같은 이름을 사용한다. 읽기 결과에는 JPA Entity의 변경 추적이 필요 없다.
+    interface HistoryRow {
+        Long getEntryId();
+        Long getRequestId();
+        String getAccountNo();
+        String getType();
+        String getMemo();
+        String getOtherNo();
+        BigDecimal getAmount();
+        BigDecimal getBalanceAfter();
+        String getStatus();
+        String getTxNo();
+        String getRequestNo();
+        LocalDateTime getAt();
+        LocalDateTime getProcessedAt();
+    }
 }

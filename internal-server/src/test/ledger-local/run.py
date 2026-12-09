@@ -1,4 +1,4 @@
-"""Windows: python internal-server/src/test/ledger-local/run.py [--postman] [--retry-review] [--mtls-read] [--fds]
+"""Windows: python internal-server/src/test/ledger-local/run.py [--postman] [--retry-review] [--mtls-read] [--fds] [--history]
 격리 PostgreSQL과 테스트 전용 Spring 진입점 두 개를 실행한다. 일반 JAR 검증과 구분한다."""
 import argparse
 import base64
@@ -112,7 +112,7 @@ class LossProxy(BaseHTTPRequestHandler):
         pass
 
 
-def run(postman, retry_review=False, mtls_read=False, fds=False):
+def run(postman, retry_review=False, mtls_read=False, fds=False, history=False):
     if not (PG / "initdb.exe").exists():
         raise RuntimeError("Set PG_BIN to the PostgreSQL bin directory.")
     env = dict(os.environ, PGCLIENTENCODING="UTF8", PGPASSWORD=secrets.token_urlsafe(36))
@@ -261,10 +261,11 @@ def run(postman, retry_review=False, mtls_read=False, fds=False):
 
         stop_core = start(internal_cp, "internal.ledger.LocalLedgerServer", core, INTERNAL, "fink_ledger_app", app1,
                           dict(FINK_LOCAL_SERVICE_SECRET=credential))
-        stop_edge = start(external_cp, "external.transfer.LocalTransferServer", edge, EXTERNAL, "fink_transfer_app", app2,
-              dict(FINK_LOCAL_CORE_PORT=str(proxy.server_port), JWT_SECRET=base64.b64encode(key).decode(),
-                   FINK_LOCAL_SERVICE_SECRET=credential, JWT_ACCESS_TOKEN_TIME="15m",
-                   SMS_API_KEY="fixture", SMS_API_SECRET="fixture", SMS_FROM="000"))
+        edge_env = dict(FINK_LOCAL_CORE_PORT=str(proxy.server_port), JWT_SECRET=base64.b64encode(key).decode(),
+                        FINK_LOCAL_SERVICE_SECRET=credential, JWT_ACCESS_TOKEN_TIME="15m",
+                        SMS_API_KEY="fixture", SMS_API_SECRET="fixture", SMS_FROM="000")
+        stop_edge = start(external_cp, "external.transfer.LocalTransferServer", edge, EXTERNAL,
+                          "fink_transfer_app", app2, edge_env)
         checks = exercise(edge, core, key, credential, sql, proxy)
         print(f"HTTP/PostgreSQL assertions passed: {checks}", flush=True)
 
@@ -277,6 +278,21 @@ def run(postman, retry_review=False, mtls_read=False, fds=False):
         print(f"New account assertions passed: {new_account_checks}", flush=True)
         if retry_review:
             exercise_retry_review(edge, key, sql, proxy, hold_advisory_lock, postgres_log)
+        if history:
+            from history_check import exercise_history
+
+            history_db = "fink_transfer_history_test"
+            sql("postgres", f"CREATE DATABASE {history_db};\n"
+                            f"REVOKE CONNECT ON DATABASE {history_db} FROM PUBLIC;\n"
+                            f"GRANT CONNECT ON DATABASE {history_db} TO fink_transfer_app;")
+            sql(history_db, (ROOT / "external-server/src/test/resources/transfer-history-schema.sql").read_text("utf8"))
+            history_port = free_port()
+            stop_history = start(external_cp, "external.transfer.LocalTransferServer", history_port, history_db,
+                                 "fink_transfer_app", app2, edge_env, ("--fink.local.write-enabled=false",))
+            customer = {"Authorization": "Bearer " + jwt(key, 7)}
+            assertions = exercise_history(history_port, customer, lambda script: sql(history_db, script), http)
+            stop_history()
+            print(f"Transfer history assertions passed: {assertions}", flush=True)
         if fds:
             from fds_check import exercise_fds
 
@@ -734,5 +750,6 @@ if __name__ == "__main__":
     parser.add_argument("--retry-review", action="store_true")
     parser.add_argument("--mtls-read", action="store_true")
     parser.add_argument("--fds", action="store_true")
+    parser.add_argument("--history", action="store_true")
     args = parser.parse_args()
-    run(args.postman, args.retry_review, args.mtls_read, args.fds)
+    run(args.postman, args.retry_review, args.mtls_read, args.fds, args.history)

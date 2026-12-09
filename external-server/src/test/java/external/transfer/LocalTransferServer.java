@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.AutoConfigurationPackage;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -65,6 +66,7 @@ public class LocalTransferServer {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "fink.local.write-enabled", havingValue = "true", matchIfMissing = true)
     TransferJournal transferJournal(JdbcTemplate jdbc, TransferRepository repository) {
         // 원장을 호출한 뒤에야 DB1 결과 갱신이 불가능하다는 사실을 발견하지 않도록 확인한다.
         if (repository.missingAccountProjection()) {
@@ -84,6 +86,7 @@ public class LocalTransferServer {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "fink.local.write-enabled", havingValue = "true", matchIfMissing = true)
     TransferExecution transferExecution(TransferJournal journal, LedgerClient client, FdsClient fds,
                                         @Value("${fink.local.fds.use-http:false}") boolean useHttp) {
         // 기존 성공 거래 시나리오의 통과 조건은 테스트 진입점에만 둔다.

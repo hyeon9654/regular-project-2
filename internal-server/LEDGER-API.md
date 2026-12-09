@@ -146,6 +146,39 @@ Java 수업의 `src/day19/Practice6.java`에서도 for와 if, 문자열 equals �
 
 거래 계산은 수업과 같은 일반 클래스, 조건문, 반복문 구조를 유지한다. 난도가 높아지는 부분은 두 DB의 서로 다른 커밋 시점, 중복 실행 경쟁, 실제 통신 실패다. Python 실행기는 테스트 인프라에서만 사용한다.
 
+## 고객 거래내역 및 상세 조회
+
+고객 JWT를 `Authorization: Bearer <JWT>`로 보낸다. Flutter `Account.id`를 URL의 `accountId`로 사용하고, `Account.no`는 화면에 표시한다. 앱의 `AccountApi.readDeals` 실제 호출 및 JSON 변환은 프론트 담당자가 연결한다.
+
+| 화면 | 호출과 필드 |
+|---|---|
+| M19 홈·M20 계좌 상세 | `GET /api/customer/transfers/accounts/{accountId}/history`, 최근 4건은 `page=0&size=4`. 현재 잔액은 기존 `/balance` |
+| M21 거래내역 | 같은 `/history`. `type`은 `전체`(기본), `입금`, `출금`, `이체입금`, `이체출금`. `page` 기본 0, `size` 기본 5, 범위 1~100. 응답은 JSON 배열 |
+| M22 거래 상세 | 완료 건의 `txNo`로 `GET /api/customer/transfers/accounts/{accountId}/history/entries/{txNo}`. 응답은 목록과 같은 형식의 객체 한 개 |
+| 처리중·거절 요청 | 요청번호 확인이 필요하면 기존 `GET /api/customer/transfers/{requestNo}` 사용 |
+
+```json
+{
+  "entryId": 104, "requestId": 1, "accountNo": "111-001",
+  "type": "이체출금", "name": "이체출금", "otherNo": "222-002",
+  "fromAccountNo": "111-001", "toAccountNo": "222-002",
+  "amount": -50, "after": 90, "status": "완료",
+  "txNo": "TX-OUT", "requestNo": "RQ-POSTED",
+  "at": "2026-12-09T10:04:00", "processedAt": "2026-12-09T10:04:01", "reason": null
+}
+```
+
+- M21의 `Deal`에는 같은 이름의 필드를 매핑하고 `at`은 `DateTime.parse`로 읽는다. 문자열 모델의 `otherNo`, `txNo`, `requestNo`, `reason`은 JSON 값이 null이면 빈 문자열로 매핑한다. `after`는 null을 그대로 유지한다. `at`은 DB에 저장된 오프셋 없는 로컬 시각이다.
+- M22의 보내는 계좌와 받는 계좌는 `fromAccountNo`, `toAccountNo`를 사용하거나 기존 규칙대로 이체출금은 `accountNo → otherNo`, 이체입금은 `otherNo → accountNo`로 표시한다. 상대 이름은 제공하지 않는다. `name`에는 원장 메모 또는 거래 유형을 쓴다.
+- 완료 건의 `at`은 DB1 원장 사본의 `occurred_at`이다. 처리중·거절 건은 요청의 `created_at`을 쓰며 `entryId`, `after`, `txNo`는 null이다. 거절 사유의 운영 저장 계약이 확정되기 전까지 `reason`은 null이다.
+- 완료 건은 원장 사본에서 읽고, 계좌와 `result_tx_no`가 일치하는 완료 요청의 번호만 붙인다. 처리중·거절 요청만 별도로 합친다. 원장 미연결 건과 이체입금의 `requestNo`는 null일 수 있다. 금액이나 시각이 같아도 연결을 추정하지 않는다.
+- 정상 소유 계좌에 거래가 없으면 `200 []`를 반환한다. 존재하지 않는 계좌·거래와 다른 회원의 계좌·거래는 동일한 `404 RESOURCE_NOT_FOUND`다. DB 계약 누락·장애는 `503`으로 반환한다. 거래 시각 내림차순, 동시각에는 원장 행 우선 및 각 행 ID 내림차순이다. 페이지 사이에 새 행이 추가되면 OFFSET이 밀려 중복 또는 누락이 발생할 수 있다.
+- 기존 DB2 `/balance`, `/entries?beforeEntryId=...`와 요청 조회 API는 그대로 사용한다.
+
+### 원장 사본 동기화 연결 지점
+
+화면은 DB1 `account`와 `ledger` 사본의 최신성에 의존한다. 향후 DB2 실제 원장을 서버2 mTLS API로 읽고 서버1이 DB1에 원본 `entry_id`, `tx_no`를 유지해 반영한다. `occurred_at`은 원장 발생 시각으로 보존하고 사본 `created_at`은 별도로 기록한다. 1분 주기의 누락 반영과 서울 시간 매일 00시 전일 대사는 후속 설계다. 현재 `init2.sql`에 `reconciliation` 생성 구문이 없어 대사 테이블 계약은 팀 확인이 필요하다.
+
 ## 팀 검토용 파일
 
 - 이 PC 서버1의 물리 DB `db2`에서 읽기 전용으로 메타데이터를 확인했다. `public.transfer`에는 엔티티의 9개 컬럼이 있고 연결 계정은 `status`, `result_tx_no`를 갱신할 수 있었다. 이 계정에 보이는 테이블 목록에는 `account`, `transfer_intent`가 없었다. 후보 메타데이터 테이블을 공유 DB에 생성하지 않는다.
