@@ -32,6 +32,11 @@
 -- 5) FDS-001~009의 조건을 유지하고 변경 전후 이력에 재적용합니다. 예상 709건의 충족 여부가 바뀝니다.
 -- 6) 변경 요청·원장 ID, 잔액, 후속 거래 및 FDS 영향 집계와 원본·사본 무결성 검증을 추가했습니다.
 --    위 건수는 생성식 재현 결과입니다. 변경 SQL을 PostgreSQL에서 실행하지 않았습니다.
+--
+-- ** 2026.12.09 변경 내용 (서버1 엔티티 반영) **
+-- 1) credential, device, audit, request_log, identity 테이블을 추가했습니다. 시드 데이터는 없습니다.
+-- 2) audit에 request_id, source_ip, method_name 칸을, request_log에 created_at 칸을 시트 칸에 더했습니다.
+-- 3) 새 테이블 5개와 시퀀스 4개를 fink_service_app 권한에 추가했습니다.
 ----------------------------------------------------------
 BEGIN;
 SET LOCAL TIME ZONE 'Asia/Seoul';
@@ -1433,15 +1438,74 @@ ORDER BY t.request_id;
 SELECT * FROM seed_posting_changes ORDER BY entry_id;
 SELECT * FROM seed_fds_changes ORDER BY request_id, rule_id;
 
+-- 서버1 엔티티가 쓰는 테이블 5개 (시드 데이터 없음, member_id는 서버2 값이라 FK 없이 숫자만 가짐)
+-- credential 간편비밀번호
+CREATE TABLE public.credential (
+    member_id    BIGINT       PRIMARY KEY,
+    pin_hash     VARCHAR(255) NOT NULL,
+    failed_count INT          NOT NULL,
+    locked       TIMESTAMP
+);
+
+-- device 등록 기기
+CREATE TABLE public.device (
+    device_id   BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    member_id   BIGINT       NOT NULL UNIQUE,
+    device_uuid VARCHAR(100) NOT NULL UNIQUE,
+    created_at  TIMESTAMP    NOT NULL
+);
+
+-- audit 감사 로그 (request_id, source_ip, method_name은 시트에 없는 추가 칸)
+CREATE TABLE public.audit (
+    log_id      BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    employee_id BIGINT       REFERENCES public.employee(employee_id),
+    member_id   BIGINT,
+    action      VARCHAR(30)  NOT NULL,
+    target_type VARCHAR(20),
+    target_key  VARCHAR(30),
+    success     BOOLEAN      NOT NULL,
+    error_code  VARCHAR(50),
+    request_id  VARCHAR(36),
+    source_ip   VARCHAR(45),
+    method_name VARCHAR(100),
+    created_at  TIMESTAMP    NOT NULL
+);
+
+-- request_log 요청 로그 (created_at은 시트에 없는 추가 칸)
+CREATE TABLE public.request_log (
+    log_id      BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    request_id  VARCHAR(36)  NOT NULL UNIQUE,
+    source_ip   VARCHAR(45),
+    http_method VARCHAR(10)  NOT NULL,
+    path        VARCHAR(200) NOT NULL,
+    status_code INT          NOT NULL,
+    time_ms     INT          NOT NULL,
+    member_id   BIGINT,
+    employee_id BIGINT       REFERENCES public.employee(employee_id),
+    created_at  TIMESTAMP    NOT NULL
+);
+
+-- identity 본인 확인 결과 (주민번호와 셀카는 저장하지 않음, 시트에 없는 새 테이블)
+CREATE TABLE public.identity (
+    identity_id BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    member_id   BIGINT       NOT NULL,
+    card_id     VARCHAR(36)  NOT NULL UNIQUE,
+    id_type     VARCHAR(10)  NOT NULL CHECK (id_type IN ('RESIDENT', 'DRIVER')),
+    face_score  REAL         NOT NULL,
+    account_id  BIGINT,
+    photo_key   VARCHAR(300),
+    created_at  TIMESTAMP    NOT NULL
+);
+
 DO $$ BEGIN
 IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fink_service_app') THEN
 -- 비소유자·비슈퍼유저인 fink_service_app이 있을 때 소유자 역할로 권한을 설정합니다.
 -- 서비스 테이블 5개에 조회·추가·수정·삭제 권한을 부여합니다. 외래 키 제약은 적용되며 TRUNCATE 권한은 부여하지 않습니다.
 
 GRANT USAGE ON SCHEMA public TO fink_service_app;
-REVOKE ALL ON public.account,public.ledger,public.restriction,public.transfer,public.incident FROM fink_service_app;
-GRANT SELECT,INSERT,UPDATE,DELETE ON public.account,public.ledger,public.restriction,public.transfer,public.incident TO fink_service_app;
-GRANT USAGE,SELECT ON SEQUENCE public.transfer_request_id_seq,public.incident_case_id_seq TO fink_service_app;
+REVOKE ALL ON public.account,public.ledger,public.restriction,public.transfer,public.incident,public.credential,public.device,public.audit,public.request_log,public.identity FROM fink_service_app;
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.account,public.ledger,public.restriction,public.transfer,public.incident,public.credential,public.device,public.audit,public.request_log,public.identity TO fink_service_app;
+GRANT USAGE,SELECT ON SEQUENCE public.transfer_request_id_seq,public.incident_case_id_seq,public.device_device_id_seq,public.audit_log_id_seq,public.request_log_log_id_seq,public.identity_identity_id_seq TO fink_service_app;
 
 
 ELSE RAISE NOTICE 'fink_service_app does not exist; permissions skipped'; END IF;
@@ -1464,4 +1528,9 @@ UNION ALL SELECT 'evidence', COUNT(*) FROM public.evidence
 UNION ALL SELECT 'verification', COUNT(*) FROM public.verification
 UNION ALL SELECT 'report', COUNT(*) FROM public.report
 UNION ALL SELECT 'approver', COUNT(*) FROM public.approver
-UNION ALL SELECT 'approval', COUNT(*) FROM public.approval;
+UNION ALL SELECT 'approval', COUNT(*) FROM public.approval
+UNION ALL SELECT 'credential', COUNT(*) FROM public.credential
+UNION ALL SELECT 'device', COUNT(*) FROM public.device
+UNION ALL SELECT 'audit', COUNT(*) FROM public.audit
+UNION ALL SELECT 'request_log', COUNT(*) FROM public.request_log
+UNION ALL SELECT 'identity', COUNT(*) FROM public.identity;
