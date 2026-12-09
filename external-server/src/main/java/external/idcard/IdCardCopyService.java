@@ -2,7 +2,7 @@ package external.idcard;
 
 import external.idcard.tool.PhotoSaveService;
 import external.common.exception.BusinessException;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
