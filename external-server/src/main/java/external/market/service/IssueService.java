@@ -1,11 +1,13 @@
 package external.market.service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -19,7 +21,9 @@ import external.market.InternalToken;
 import external.market.model.dto.IssueDto;
 import external.market.model.dto.IssueRunDto;
 import external.market.model.dto.MessageDto;
+import external.market.model.dto.RunDto;
 import external.market.model.entity.CitationEntity;
+import external.market.model.entity.CitationId;
 import external.market.model.entity.IssueEntity;
 import external.market.model.entity.MessageEntity;
 import external.market.model.entity.RunEntity;
@@ -34,13 +38,15 @@ import lombok.extern.slf4j.Slf4j;
 /*
     이슈 묶기 ( 서버4 시황 , market-server 와 주고받기 )
 
-    [1] 서버4 연결 설정이 있는지 ( 서버4 주소와 토큰 , 없는 팀원 컴퓨터에서는 07:05 예약이 쉰다 )
+    [1] 서버4 연결 설정이 있는지 ( 서버4 주소와 토큰 , 없는 팀원 컴퓨터에서는 07:05 · 11:55 · 16:05 예약이 쉰다 )
     [2] 묶을 글 주기 : 그 회차 범위에 올라온 텔레그램 글
-        범위 규칙은 텔레그램 수집과 같다 ( 아침 회차면 앞 거래일 7시부터 , 점심 회차면 그날 7시부터 ) ==>> 거래일 계산은 서버1 에만 있다
+        범위 규칙은 텔레그램 수집과 같다 ( 아침 회차면 앞 거래일 7시부터 , 점심 · 오후 회차면 그날 7시부터 ) ==>> 거래일 계산은 서버1 에만 있다
     [3] 결과 저장 : 서버4 가 보낸 결과를 run 1줄 , issue , citation 으로 한 번에 저장한다
-    [4] 묶기 시작 부탁 : 서버4 POST /jobs/issues ( 07:05 예약 , T6 다시 실행 )
+    [4] 묶기 시작 부탁 : 서버4 POST /jobs/issues ( 07:05 · 11:55 · 16:05 예약 , T6 다시 실행 )
         서버4 는 바로 true 를 돌려주고 뒤에서 묶는다 ( 약 3분 , 끝나면 [3] 을 부른다 )
         서버4 가 꺼져 있거나 토큰이 틀려서 부탁하지 못하면 이 회차를 실패로 남긴다 ( T6 작업 기록에 보인다 )
+    [5] T2 이슈 Top 20 조회 : 한 회차의 이슈를 순위 순서로 , 이슈마다 묶은 글을 최근 글부터 ( 맨 앞이 대표 글 )
+        회차를 고르지 않으면 가장 최근에 성공한 회차 , 같은 날 회차들과 묶을 범위의 글 수 · 채널 수도 함께 준다
 */
 
 @Slf4j
@@ -171,6 +177,98 @@ public class IssueService {
                     .build() );
             return false;
         }
+    }
+
+
+//  [5] T2 이슈 Top 20 ( runId 가 없으면 가장 최근에 성공한 회차 )
+//      이슈 묶기 회차가 아니거나 없는 번호 , 성공한 회차가 아직 없으면 빈 결과 ( runId 는 null , 목록은 비어 있음 )
+    public IssueRunDto findRound( Long runId ){
+
+    //  1. 회차 고르기
+        Optional<RunEntity> optional;
+        if( runId == null ){
+            optional = runRepository.findTopByJobAndStatusOrderByScheduledForDescRunIdDesc( JOB , "성공" );
+        }else{
+            optional = runRepository.findById( runId );
+        }
+        if( optional.isEmpty() || optional.get().getJob().equals( JOB ) == false ){
+            return IssueRunDto.builder().rounds( new ArrayList<>() ).issues( new ArrayList<>() ).build();
+        }
+        RunEntity runEntity = optional.get();
+
+    //  2. 이슈 ( 순위 순서 ) 와 이슈마다 묶은 글
+        List<IssueDto> issueDtos = findIssues( runEntity.getRunId() );
+
+    //  3. 같은 날 회차들 ( 예정 시각 순서로 꺼내고 , 같은 시각이 여러 줄이면 처음 나온 줄 = 가장 최근 결과만 )
+    //     같은 시각이 여러 줄인 경우 : 자료 없음 회차를 T6 에서 다시 실행하면 같은 예정 시각으로 새 줄이 생긴다
+        LocalDate day = runEntity.getScheduledFor().toLocalDate();
+        List<RunEntity> dayRuns = runRepository.findByJobAndScheduledForGreaterThanEqualAndScheduledForLessThanOrderByScheduledForAscRunIdDesc(
+                JOB , day.atStartOfDay() , day.plusDays( 1 ).atStartOfDay() );
+        List<LocalDateTime> seenTimes = new ArrayList<>();
+        List<RunDto> rounds = new ArrayList<>();
+        for( RunEntity dayRun : dayRuns ){
+            if( seenTimes.contains( dayRun.getScheduledFor() ) ){ continue; }
+            seenTimes.add( dayRun.getScheduledFor() );
+            rounds.add( RunDto.from( dayRun , null , false ) );
+        }
+
+    //  4. 묶을 범위의 글 수와 채널 수 ( 서버4 에 준 글과 같은 범위 , [2] 를 그대로 쓴다 )
+        List<MessageDto> rangeMessages = findMessages( runEntity.getScheduledFor() );
+        Set<Long> channelIds = new HashSet<>();
+        for( MessageDto messageDto : rangeMessages ){
+            channelIds.add( messageDto.getChannelId() );
+        }
+
+    //  5. 한 묶음으로
+        return IssueRunDto.builder()
+                .runId( runEntity.getRunId() )
+                .scheduledFor( runEntity.getScheduledFor() )
+                .status( runEntity.getStatus() )
+                .createdAt( runEntity.getCreatedAt() )
+                .channelCount( channelIds.size() )
+                .messageCount( rangeMessages.size() )
+                .rounds( rounds )
+                .issues( issueDtos )
+                .build();
+    }
+
+
+//  [5] 에서 쓰는 것 : 이 회차의 이슈와 이슈마다 묶은 글 ( 원문 연결과 글을 한 번씩만 꺼낸다 )
+    private List<IssueDto> findIssues( Long runId ){
+
+    //  1. 이슈 ( 순위 순서 ) , 없으면 빈 목록 ( 자료 없음 · 실패 회차 )
+        List<IssueEntity> issueEntities = issueRepository.findByRunIdOrderByRankingAsc( runId );
+        List<IssueDto> issueDtos = new ArrayList<>();
+        if( issueEntities.isEmpty() ){ return issueDtos; }
+
+    //  2. 이슈 20개의 원문 연결을 한 번에 ( where issue_id in ( ... ) )
+        List<Long> issueIds = new ArrayList<>();
+        for( IssueEntity issueEntity : issueEntities ){
+            issueIds.add( issueEntity.getIssueId() );
+        }
+        List<CitationEntity> citationEntities = citationRepository.findByIssueIdIn( issueIds );
+
+    //  3. 연결은 CitationId ( 이슈 번호 + 글 번호 ) 로 Set 에 담아 두고 , 연결된 글은 한 번에 최근 것부터 꺼낸다
+    //     Set 은 같은 값을 한 번만 담는 목록 , contains( ) 로 들어 있는지 바로 본다 ( 두 칸 값이 같으면 같은 키 : CitationId 의 @EqualsAndHashCode )
+        Set<CitationId> links = new HashSet<>();
+        List<Long> messageIds = new ArrayList<>();
+        for( CitationEntity citationEntity : citationEntities ){
+            links.add( new CitationId( citationEntity.getIssueId() , citationEntity.getMessageId() ) );
+            messageIds.add( citationEntity.getMessageId() );
+        }
+        List<MessageEntity> messageEntities = messageRepository.findByMessageIdInOrderByPostedAtDesc( messageIds );
+
+    //  4. 이슈마다 : 최근 글부터 돌면서 이 이슈에 묶인 글만 담는다 ( 그래서 맨 앞이 대표 글 )
+        for( IssueEntity issueEntity : issueEntities ){
+            List<MessageDto> messageDtos = new ArrayList<>();
+            for( MessageEntity messageEntity : messageEntities ){
+                if( links.contains( new CitationId( issueEntity.getIssueId() , messageEntity.getMessageId() ) ) ){
+                    messageDtos.add( MessageDto.from( messageEntity ) );
+                }
+            }
+            issueDtos.add( IssueDto.from( issueEntity , messageDtos ) );
+        }
+        return issueDtos;
     }
 
 }

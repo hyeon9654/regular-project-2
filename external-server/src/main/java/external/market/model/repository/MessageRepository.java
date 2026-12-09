@@ -24,4 +24,8 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
 //  select ... where posted_at >= ? and posted_at < ? order by posted_at
     List<MessageEntity> findByPostedAtGreaterThanEqualAndPostedAtLessThanOrderByPostedAtAsc( LocalDateTime start , LocalDateTime end );
 
+//  이 번호들의 글을 최근 것부터 ( T2 이슈의 원문 목록 , 맨 앞이 대표 글 )
+//  select ... where message_id in ( ? , ? , ... ) order by posted_at desc
+    List<MessageEntity> findByMessageIdInOrderByPostedAtDesc( List<Long> messageIds );
+
 }
