@@ -5,12 +5,13 @@ import "../../common/camera.dart";
 import "../../common/font.dart";
 import "../../common/frame.dart";
 import "../../common/go.dart";
+import "../../common/inputs.dart";
 import "../../common/parts.dart";
 import "../../common/ui.dart";
 import "../../data/models.dart";
 import "open_id_check.dart";
 
-// M13 계좌 개설 4/8 신분증 촬영
+// M13 계좌 개설 3/7 신분증 촬영
 class OpenIdPhotoScreen extends StatefulWidget {
   final OpenForm form;
 
@@ -27,7 +28,15 @@ class _OpenIdPhotoScreenState extends State<OpenIdPhotoScreen> {
   bool away = false;       // 다음 화면에 가 있는 동안 true ( 카메라를 꺼 둔다 )
   String error = "";       // 서버1 이 보낸 오류
 
-  // 촬영 : 사진을 서버1 에 보내면 서버3 이 주민등록증인지 운전면허증인지 보고 글자를 읽어 돌려준다
+  // 고르는 칸의 글자와 서버1 에 보낼 값
+  static const Map<String, String> types = { "주민등록증": "RESIDENT", "운전면허증": "DRIVER" };
+
+  // 지금 고른 칸의 글자
+  String get typeName {
+    return widget.form.idType == "DRIVER" ? "운전면허증" : "주민등록증";
+  }
+
+  // 촬영 : 고른 종류와 사진을 서버1 에 보내면 구글로 글자를 읽어 돌려준다 ( 고른 종류와 다른 신분증이면 서버가 다시 찍으라고 한다 )
   Future<void> onShot() async {
     // 1. 찍기
     setState( () {
@@ -41,7 +50,7 @@ class _OpenIdPhotoScreenState extends State<OpenIdPhotoScreen> {
     }
     // 2. 보내고 읽은 값 받기
     try {
-      widget.form.card = await accountApi.readIdCard( photo );
+      widget.form.card = await accountApi.readIdCard( photo, widget.form.idType );
     } on ApiError catch( e ) {
       error = e.message;
     }
@@ -65,7 +74,7 @@ class _OpenIdPhotoScreenState extends State<OpenIdPhotoScreen> {
   @override
   Widget build( BuildContext context ) {
     return AppScreen(
-      header: const AppHeader( "계좌 개설", step: "4 / 8" ),
+      header: const AppHeader( "계좌 개설", step: "3 / 7" ),
       body: AppBody(
         children: [
           Column(
@@ -73,8 +82,13 @@ class _OpenIdPhotoScreenState extends State<OpenIdPhotoScreen> {
             spacing: 8,
             children: [
               question( "신분증을 촬영해 주세요" ),
-              subText( "주민등록증 또는 운전면허증" ),
+              subText( "찍을 신분증을 고른 뒤 촬영해 주세요" ),
             ],
+          ),
+          SegmentBox(
+            items: types.keys.toList(),
+            value: typeName,
+            onChanged: ( item ) { setState( () { widget.form.idType = types[item]!; error = ""; } ); },
           ),
           CameraBox(
             height: 380,

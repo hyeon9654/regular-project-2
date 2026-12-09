@@ -5,9 +5,9 @@ import "../../common/go.dart";
 import "../../common/inputs.dart";
 import "../../common/ui.dart";
 import "../../data/models.dart";
-import "open_info.dart";
+import "open_id_photo.dart";
 
-// M12 계좌 개설 2/8 상품 약관 동의
+// M12 계좌 개설 2/7 상품 약관 동의
 class OpenTermsScreen extends StatefulWidget {
   final OpenForm form;
 
@@ -27,7 +27,7 @@ class _OpenTermsScreenState extends State<OpenTermsScreen> {
     // 셋 다 동의해야 다음으로
     final bool ready = !values.contains( false );
     return AppScreen(
-      header: const AppHeader( "계좌 개설", step: "2 / 8" ),
+      header: const AppHeader( "계좌 개설", step: "2 / 7" ),
       body: AppBody(
         children: [
           question( "상품 약관에 동의해 주세요" ),
@@ -36,7 +36,7 @@ class _OpenTermsScreenState extends State<OpenTermsScreen> {
       ),
       footer: AppFooter(
         children: [
-          AppButton( "다음", onTap: ready ? () { Go.to( context, OpenInfoScreen( form: widget.form ) ); } : null ),
+          AppButton( "다음", onTap: ready ? () { Go.to( context, OpenIdPhotoScreen( form: widget.form ) ); } : null ),
         ],
       ),
     );

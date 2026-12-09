@@ -12,7 +12,7 @@ import "../../common/ui.dart";
 import "../../data/models.dart";
 import "signup_pin.dart";
 
-// M8 회원가입 5/7 인증번호 입력
+// M8 회원가입 4/6 인증번호 입력
 class SignupOtpScreen extends StatefulWidget {
   final SignupForm form;
 
@@ -92,7 +92,7 @@ class _SignupOtpScreenState extends State<SignupOtpScreen> {
   @override
   Widget build( BuildContext context ) {
     return AppScreen(
-      header: const AppHeader( "회원가입", step: "5 / 7" ),
+      header: const AppHeader( "회원가입", step: "4 / 6" ),
       body: AppBody(
         children: [
           question( "인증번호 6자리를 입력해 주세요" ),

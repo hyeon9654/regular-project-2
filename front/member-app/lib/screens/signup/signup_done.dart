@@ -4,7 +4,7 @@ import "../../common/result.dart";
 import "../../common/ui.dart";
 import "../account/open_product.dart";
 
-// M10 회원가입 7/7 가입 완료
+// M10 회원가입 6/6 가입 완료
 class SignupDoneScreen extends StatelessWidget {
   final String name;
 

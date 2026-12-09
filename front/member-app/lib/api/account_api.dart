@@ -7,8 +7,6 @@ import "client.dart";
 // 정해지면 주소를 채우고 , 받은 data 를 models.dart 의 클래스로 바꿔서 돌려준다
 class AccountApi {
 
-  String exampleName = "";      // 예시 상태에서 정보 확인에 적은 이름 ( 신분증 예시가 이 이름으로 읽힌다 )
-
   // 1. 내 통장 목록 ( M19 , M20 , M30 , M41 , M42 )
   Future<List<Account>> readAccounts() async {
     if( isExample ){ return Sample.accounts; }
@@ -61,45 +59,56 @@ class AccountApi {
     return data;
   }
 
-  // 7. 정보 확인 ( M12-1 ) , 적은 이름과 휴대폰 번호가 로그인한 회원과 같은지 묻는다
-  //    다르면 서버1 이 오류 { code , message } 를 보낸다 ( 예시 상태에서는 묻지 않고 넘어가며 , 신분증 예시에 쓰려고 이름만 기억한다 )
-  Future<void> checkMember( String name, String phone ) async {
-    if( isExample ){
-      exampleName = name;
-      return;
+  // 7. 신분증 읽기 ( M13 ) : POST /api/customer/id-cards ( 사진 칸 image , 종류 칸 idType ) → { name , birthDate , issueDate }
+  //    서버1 이 구글로 글자를 읽고 주민등록번호 뒷자리를 가린 사진을 10분 보관한다 ( 주민등록번호는 돌려주지 않는다 )
+  //    오류 : TEXT_NOT_FOUND , NUMBER_NOT_FOUND ( 다시 찍기 ) , IMAGE_WRONG , FILE_TOO_BIG , READ_FAILED
+  Future<IdCard> readIdCard( String photo, String idType ) async {
+    final String type = idType == "DRIVER" ? "운전면허증" : "주민등록증";
+    if( joinExample ){
+      return IdCard( type: type, name: Sample.memberName, birth: Sample.birth, issued: idType == "DRIVER" ? "2019.07.22" : "" );
     }
-    await client.post( "[경로 미정]", { "name": name, "phone": phone } );
+    final dynamic data = await client.upload( "/api/customer/id-cards", "image", photo, { "idType": idType } );
+    return IdCard(
+      type: type,
+      name: ( data["name"] ?? "" ).toString(),
+      birth: dotDate( data["birthDate"] ),
+      issued: dotDate( data["issueDate"] ),
+    );
   }
 
-  // 8. 신분증 읽기 ( M13 ) , 사진을 서버1 에 보내면 서버3 이 글자를 읽고 회원 정보와 맞는지 본 값을 돌려준다
-  //    받을 값 : 신분증 종류 ( 주민등록증 , 운전면허증 ) , 이름 , 생년월일 , 주민등록번호 앞 7자리 , 발급일자 ( 운전면허증 ) , 가입 정보와 같은지
-  //    예시 상태에서는 사진을 보내지 않고 , 정보 확인에 적은 이름의 주민등록증을 읽었다고 본다 ( 어떤 이름을 적어도 넘어간다 )
-  Future<IdCard> readIdCard( String photo ) async {
-    if( isExample ){
-      final String name = exampleName.isEmpty ? Sample.memberName : exampleName;
-      return IdCard( type: "주민등록증", name: name, birth: Sample.birth, rrn: Sample.rrn );
-    }
-    final dynamic data = await client.upload( "[경로 미정]", { "photo": photo } );
-    return data;
+  // 서버의 날짜 1990-05-14 를 화면 모양 1990.05.14 로 ( 없으면 빈칸 )
+  String dotDate( dynamic text ) {
+    return text == null ? "" : text.toString().replaceAll( "-", "." );
   }
 
-  // 9. 얼굴 사진 보내기 ( M15 ) , 서버1 이 받아서 보관한다
+  // 8. 신분증 확인 ( M14 맞아요 ) : POST /api/customer/id-cards/confirm → 204
+  //    서버2 가 읽은 이름 , 생년월일이 가입한 회원과 같은지 본다
+  //    오류 : READ_NOT_FOUND ( 10분 지남 , 다시 찍기 ) , NOT_SAME_PERSON , LEDGER_DOWN
+  Future<void> confirmIdCard() async {
+    if( joinExample ){ return; }
+    await client.post( "/api/customer/id-cards/confirm" );
+  }
+
+  // 9. 얼굴 확인 ( M15 ) : POST /api/customer/id-cards/face ( 사진 칸 image ) → 204
+  //    서버1 이 신분증 사진과 셀카를 비교한다 ( 셀카는 저장하지 않고 점수만 남긴다 )
+  //    오류 : FACE_NOT_FOUND , FACE_NOT_SAME , FACE_TRY_OVER ( 1시간에 5번 ) , FACE_FAILED
   Future<void> sendFace( String photo ) async {
-    if( isExample ){ return; }
-    await client.upload( "[경로 미정]", { "photo": photo } );
+    if( joinExample ){ return; }
+    await client.upload( "/api/customer/id-cards/face", "image", photo );
   }
 
-  // 10. 계좌 개설 ( M16 계좌 비밀번호를 두 번 같게 넣으면 ) , 새 계좌번호를 돌려받는다
+  // 10. 계좌 개설 ( M16 계좌 비밀번호 , M17 간편비밀번호 ) : POST /api/customer/accounts { pin , accountPassword } → 201 { accountNo , balance }
+  //     오류 : PIN_MISMATCH , PIN_LOCKED , IDCARD_NOT_DONE , FACE_NOT_DONE ( 10분 지남 , 처음부터 ) , PHOTO_SAVE_FAILED , LEDGER_DOWN
   //     예시 상태에서는 새 번호를 지어 내 통장 목록 끝에 잔액 0원으로 더한다 ( 홈으로 가면 한 줄 더 보인다 )
   Future<String> openAccount( OpenForm form ) async {
-    if( isExample ){
+    if( joinExample ){
       final int next = Sample.accounts.length + 1;
       final String no = "110-702-${ 118250 + next }";
       Sample.accounts.add( Account( id: next, no: no, name: "입출금 통장", balance: 0 ) );
       return no;
     }
-    final dynamic data = await client.post( "[경로 미정]", { } );
-    return data;
+    final dynamic data = await client.post( "/api/customer/accounts", { "pin": form.pin, "accountPassword": form.password } );
+    return data["accountNo"].toString();
   }
 
   // 11. 계좌 비밀번호 확인 ( M24-1 입금 , M27-1 출금 , M33-1 이체 ) , 틀리면 서버1 이 오류 { code , message } 를 보낸다

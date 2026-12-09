@@ -9,36 +9,50 @@ class AuthApi {
   // 1. 간편비밀번호 로그인 ( M1 ) : POST /api/auth/customer/login
   //    오류 : DEVICE_NOT_REGISTERED , PIN_LOCKED , PIN_MISMATCH
   Future<void> login( String pin ) async {
-    if( isExample ){
+    if( joinExample ){
       Session.accessToken = "example";
       Session.memberName = Sample.memberName;
       return;
     }
     final dynamic data = await client.post( "/api/auth/customer/login", { "deviceUuid": Session.deviceUuid, "pin": pin } );
     Session.accessToken = data["accessToken"];
+    // 로그인 답에는 이름이 없다. 홈이 아직 예시 값이라 예시 이름을 쓰고 , 가입 바로 뒤면 가입할 때 적은 이름을 쓴다
+    if( Session.memberName.isEmpty && isExample ){ Session.memberName = Sample.memberName; }
   }
 
   // 2. 가입 인증번호 받기 ( M7 , M8 다시 받기 ) : POST /api/auth/customer/signup/otp
   //    오류 : ALREADY_SIGNED_UP , RESEND_TOO_SOON
   Future<void> sendSignupOtp( String phone ) async {
-    if( isExample ){ return; }
+    if( joinExample ){ return; }
     await client.post( "/api/auth/customer/signup/otp", { "phone": phone } );
   }
 
   // 3. 가입 인증번호 확인 ( M8 ) : POST /api/auth/customer/signup/otp/check
   //    오류 : CODE_NOT_FOUND , TOO_MANY_FAILS , CODE_WRONG
   Future<void> checkSignupOtp( String phone, String code ) async {
-    if( isExample ){ return; }
+    if( joinExample ){ return; }
     await client.post( "/api/auth/customer/signup/otp/check", { "phone": phone, "code": code } );
   }
 
-  // 4. 가입 ( M9 ) : 보낼 값의 이름이 정해지지 않았다
+  // 4. 가입 ( M9 ) : POST /api/auth/customer/signup → 201 { memberNo }
+  //    이 휴대폰의 기기 번호를 같이 보내서 , 다음부터 간편비밀번호로 로그인한다
+  //    오류 : OTP_NOT_DONE ( 문자 인증 10분 지남 ) , ALREADY_SIGNED_UP , DEVICE_TAKEN , LEDGER_DOWN
   Future<void> signup( SignupForm form ) async {
-    if( isExample ){
-      Session.memberName = form.name;
-      return;
-    }
-    await client.post( "[경로 미정]", { } );
+    Session.memberName = form.name;
+    if( !joinExample ){ await sendSignup( form ); }
+    await Session.setJoined( true );          // 다음부터 앱을 켜면 바로 간편비밀번호 로그인
+  }
+
+  Future<void> sendSignup( SignupForm form ) async {
+    await client.post( "/api/auth/customer/signup", {
+      "name": form.name,
+      "birthDate": form.birth.replaceAll( ".", "-" ),        // 1990.05.14 → 1990-05-14 ( 서버가 받는 모양 )
+      "phone": form.phone,
+      "email": form.email.isEmpty ? null : form.email,      // 안 적었으면 보내지 않는다
+      "address": form.address,
+      "pin": form.pin,
+      "deviceUuid": Session.deviceUuid,
+    } );
   }
 
   // 5. 아이디 로그인 ( M2 ) : 맞으면 새 기기 등록용 인증번호를 보낸다. 돌려주는 값은 번호를 가린 휴대폰 번호

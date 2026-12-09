@@ -9,8 +9,8 @@ import "../../data/models.dart";
 import "../signup/signup_pin.dart";
 import "open_done.dart";
 
-// M16 계좌 개설 7/8 계좌 비밀번호 설정
-//   출금과 이체할 때 쓰는 비밀번호 , 두 번 같게 넣으면 바로 계좌를 연다
+// M16 계좌 개설 6/7 계좌 비밀번호 설정
+//   출금과 이체할 때 쓰는 비밀번호를 두 번 같게 넣으면 , 본인 확인으로 간편비밀번호 6자리를 받고 계좌를 연다
 class OpenPasswordScreen extends StatefulWidget {
   final OpenForm form;
 
@@ -25,15 +25,19 @@ class _OpenPasswordScreenState extends State<OpenPasswordScreen> {
   String first = "";       // 처음 입력한 값 ( 아직이면 빈칸 )
   String pin = "";         // 지금 입력하는 값
   String error = "";
+  bool askPin = false;     // 계좌 비밀번호를 정한 뒤 간편비밀번호를 받는 중이면 true
+
+  // 지금 받는 자리 수 ( 계좌 비밀번호 4 , 간편비밀번호 6 )
+  int get total { return askPin ? 6 : 4; }
 
   // 1. 숫자를 누를 때
   void onNumber( String number ) {
-    if( pin.length == 4 ){ return; }
+    if( pin.length == total ){ return; }
     setState( () {
       pin += number;
       error = "";
     } );
-    if( pin.length == 4 ){ onFull(); }
+    if( pin.length == total ){ onFull(); }
   }
 
   // 2. 지우기
@@ -42,8 +46,14 @@ class _OpenPasswordScreenState extends State<OpenPasswordScreen> {
     setState( () { pin = pin.substring( 0, pin.length - 1 ); } );
   }
 
-  // 3. 네 자리를 다 눌렀을 때
+  // 3. 자리를 다 눌렀을 때
   void onFull() {
+    // 3-0. 간편비밀번호까지 받았으면 계좌 개설
+    if( askPin ){
+      widget.form.pin = pin;
+      openAccount();
+      return;
+    }
     // 3-1. 첫 번째 : 쓸 수 있는 번호인지 보고 기억해 둔다
     if( first.isEmpty ){
       final String problem = check( pin );
@@ -63,12 +73,15 @@ class _OpenPasswordScreenState extends State<OpenPasswordScreen> {
       } );
       return;
     }
-    // 3-3. 같으면 계좌 개설
-    widget.form.password = pin;
-    openAccount();
+    // 3-3. 같으면 기억해 두고 간편비밀번호 받기
+    setState( () {
+      widget.form.password = pin;
+      askPin = true;
+      pin = "";
+    } );
   }
 
-  // 4. 계좌 개설 : 새 계좌번호를 받으면 완료 화면 ( 뒤로 돌아올 수 없다 ) , 안 되면 처음부터 다시 입력
+  // 4. 계좌 개설 : 새 계좌번호를 받으면 완료 화면 ( 뒤로 돌아올 수 없다 ) , 안 되면 간편비밀번호를 다시 입력
   Future<void> openAccount() async {
     try {
       final String no = await accountApi.openAccount( widget.form );
@@ -77,7 +90,6 @@ class _OpenPasswordScreenState extends State<OpenPasswordScreen> {
     } on ApiError catch( e ) {
       if( !mounted ){ return; }
       setState( () {
-        first = "";
         pin = "";
         error = e.message;
       } );
@@ -99,15 +111,17 @@ class _OpenPasswordScreenState extends State<OpenPasswordScreen> {
   @override
   Widget build( BuildContext context ) {
     return AppScreen(
-      header: const AppHeader( "계좌 개설", step: "7 / 8" ),
+      header: const AppHeader( "계좌 개설", step: "6 / 7" ),
       body: PinArea(
-        title: first.isEmpty ? "계좌 비밀번호를 정해 주세요" : "한 번 더 입력해 주세요",
-        text: "숫자 4자리를 입력하세요",
-        total: 4,
+        title: askPin ? "간편비밀번호를 입력해 주세요" : first.isEmpty ? "계좌 비밀번호를 정해 주세요" : "한 번 더 입력해 주세요",
+        text: askPin ? "본인 확인을 위해 숫자 6자리를 입력하세요" : "숫자 4자리를 입력하세요",
+        total: total,
         count: pin.length,
-        note: error.isEmpty
-            ? noteText( "입력한 뒤 한 번 더 입력해 확인해요\n생년월일·같은 숫자 반복 불가", align: TextAlign.center )
-            : errorText( error, align: TextAlign.center ),
+        note: error.isNotEmpty
+            ? errorText( error, align: TextAlign.center )
+            : askPin
+                ? noteText( "로그인할 때 쓰는 번호예요", align: TextAlign.center )
+                : noteText( "입력한 뒤 한 번 더 입력해 확인해요\n생년월일·같은 숫자 반복 불가", align: TextAlign.center ),
       ),
       footer: Keypad( big: true, onNumber: onNumber, onDelete: onDelete ),
     );

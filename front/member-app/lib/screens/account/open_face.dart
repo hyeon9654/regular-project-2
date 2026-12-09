@@ -2,6 +2,7 @@ import "../../api/account_api.dart";
 import "../../api/client.dart";
 import "../../common/buttons.dart";
 import "../../common/camera.dart";
+import "../../common/face_check.dart";
 import "../../common/font.dart";
 import "../../common/frame.dart";
 import "../../common/go.dart";
@@ -10,7 +11,7 @@ import "../../common/ui.dart";
 import "../../data/models.dart";
 import "open_password.dart";
 
-// M15 계좌 개설 6/8 얼굴 촬영
+// M15 계좌 개설 5/7 얼굴 촬영
 class OpenFaceScreen extends StatefulWidget {
   final OpenForm form;
 
@@ -27,7 +28,7 @@ class _OpenFaceScreenState extends State<OpenFaceScreen> {
   bool away = false;       // 다음 화면에 가 있는 동안 true ( 카메라를 꺼 둔다 )
   String error = "";       // 서버1 이 보낸 오류
 
-  // 촬영 : 얼굴 사진을 서버1 에 보내 보관한다
+  // 촬영 : 얼굴 사진을 서버1 에 보내 신분증 사진과 같은 사람인지 확인한다
   Future<void> onShot() async {
     // 1. 찍기
     setState( () {
@@ -39,11 +40,14 @@ class _OpenFaceScreenState extends State<OpenFaceScreen> {
       setState( () { busy = false; } );
       return;
     }
-    // 2. 보내기
-    try {
-      await accountApi.sendFace( photo );
-    } on ApiError catch( e ) {
-      error = e.message;
+    // 2. 휴대폰에서 먼저 얼굴 확인 ( 구글 ML Kit ) , 괜찮으면 서버1 에 보내 신분증 사진과 비교
+    error = await faceCheck.problem( photo );
+    if( error.isEmpty ){
+      try {
+        await accountApi.sendFace( photo );
+      } on ApiError catch( e ) {
+        error = e.message;
+      }
     }
     // 3. 사진은 휴대폰에 남기지 않는다
     camera.forget( photo );
@@ -65,7 +69,7 @@ class _OpenFaceScreenState extends State<OpenFaceScreen> {
   @override
   Widget build( BuildContext context ) {
     return AppScreen(
-      header: const AppHeader( "계좌 개설", step: "6 / 8" ),
+      header: const AppHeader( "계좌 개설", step: "5 / 7" ),
       body: AppBody(
         children: [
           Column(
@@ -73,7 +77,7 @@ class _OpenFaceScreenState extends State<OpenFaceScreen> {
             spacing: 8,
             children: [
               question( "얼굴을 촬영해 주세요" ),
-              subText( "찍은 사진은 본인 확인 기록으로 보관해요" ),
+              subText( "신분증 사진과 같은 사람인지 확인해요. 얼굴 사진은 저장하지 않아요" ),
             ],
           ),
           FaceBox(

@@ -24,7 +24,8 @@
   - 개설 순서(`AccountService`): 신분증·얼굴·PIN → `IdCardCopyService.findReady`·`saveCopy`(S3 `idcard/사진번호.jpg` + DB1 `identity`) → 서버2 → Redis 비움 → `addAccountId`(실패해도 로그만).
   - 설정: `idcard.bucket`, `face.check-on`·`idcard.copy-on`(기본 true, AWS 키 없는 PC는 둘 다 false).
   - 통과: 얼굴 없이·다른 사진 400 `FACE_NOT_DONE`, 201과 계좌 ID 기록, 서버2 꺼짐 503 뒤 같은 사진 재시도 201(`identity` 한 줄 그대로). 개설 시험은 통과 표시와 단색 그림을 redis-cli로 넣어서 함.
-  - 시험 안 함: 실제 신분증·셀카로 처음부터 끝까지, 노트북 새 AWS 키로 얼굴 비교, 얼굴 422·429·502, S3 실패 502, `copy-on=false`.
+  - **처음부터 끝까지 통과(12-09, 데스크톱)**: 실제 면허증·셀카로 로그인 → 신분증 200 → confirm 204 → 얼굴 204(87.7점) → 개설 201. DB2 account·DB1 identity(계좌 ID 채워짐)·S3 사진(뒷 7자리만 가려짐) 확인. 버킷 줄이 없을 때 502 `PHOTO_SAVE_FAILED`가 나고 identity·원장 둘 다 안 남는 것도 확인.
+  - 시험 안 함: 노트북 새 AWS 키로 얼굴 비교, 얼굴 422·429·502, `copy-on=false`.
 
 서버2 (internal-server)
 - **공통 예외**(`common/exception/`, 서버1과 같은 모양). `member`는 `BusinessException`. `ledger`는 컨트롤러 안 핸들러 그대로.
@@ -32,14 +33,30 @@
 - 로컬 테스트 `OtpStoreTest`·`AuditAspectTest`·`ServerCallerCheckerTest`는 지움(12-07).
 
 회원 앱 (front/member-app, **프론트 코드는 Claude가 쓴다** 12-07)
-- **회원가입 연동(12-07)**: 앱을 고쳐 봤다가 **지금은 안 바꾸기로 해서 되돌림**. 바꾼 내용은 그때 쓴 PC의 `git stash`(노트북에는 없음)("front signup 연동")에만 있음. 실제 서버로 가입은 안 해 봄.
+- **서버1 연결(12-09)**: 가입·로그인·계좌 개설을 실제 API에 붙임 (아래 "지금 하던 것"). 12-07의 `git stash` "front signup 연동"은 이제 필요 없음.
 - Flutter는 한글 경로에서 셰이더 도구가 죽음 → `C:\flutter`(연결 폴더), `PUB_CACHE=C:\pub-cache`로 해결. Git Bash 말고 PowerShell에서 켜기.
+- **안드로이드 빌드(12-09)**: 프로젝트 경로에 한글이 있으면 Gradle이 멈춤. junction은 Gradle이 원래 경로로 풀어서 안 됨 → `subst R: "...\front\member-app"` 후 `R:\`에서 `flutter run`(재부팅하면 다시 subst). `android/gradle.properties`에 `kotlin.incremental=false`(드라이브가 달라 캐시 깨짐). SDK도 한글 경로라 NDK(ninja)가 깨짐 → `C:\android-sdk` junction + `flutter config --android-sdk C:\android-sdk`(PC마다 한 번). 데스크톱 AVD: Pixel 7 API 37, Front=Webcam0, Rear=None(앱이 앞 카메라로 신분증도 찍음).
 
 ## 2. 지금 하던 것
 
+**고객 앱 ↔ 서버1 연결** (`front/member-app`, Claude가 씀, 백엔드는 안 바꿈, 12-09)
+- [x] 코드: `joinExample=false`(가입·로그인·개설만 실제, 홈·이체·소명은 `isExample` 예시 그대로) · `API_URL` dart-define · debug 평문 허용 · 기기 UUID(shared_preferences) · 사진 `image`+jpeg+`idType` · 401이면 M1로
+- [x] 화면: M6 아이디·비밀번호, M12-1 정보 확인 삭제 · M5 주소 칸 · M13 주민등록증/운전면허증 탭 · M14 "맞아요"=confirm · M16 다음에 PIN 6자리 받고 개설
+- [x] 첫 화면: 가입한 적 없는 기기면 M4 회원가입, 가입 성공하면 `joined` 저장 → 다음부터 M1. 로그인이 `DEVICE_NOT_REGISTERED`면 표시 지우고 "회원가입" 링크
+- [x] M15 셀카: 보내기 전에 구글 ML Kit(`google_mlkit_face_detection`, `common/face_check.dart`)로 얼굴 1명·정면(20도)·눈 뜸 확인 → 통과해야 서버로. 웹은 건너뜀
+- [x] `flutter analyze` 0, `flutter test` 62개 통과(시험은 `joinExample=true`)
+- [x] 데스크톱 에뮬레이터에서 앱 실행·첫 화면 회원가입 확인. 웹캠 화질이 낮아 신분증 글자를 못 읽음 → **실기기로**
+- [ ] **집에서 실기기(USB 디버깅)로 처음부터 끝까지**: 가입 → 로그인 → 신분증 → 맞아요 → 셀카 → 계좌 비번 → PIN → 개설, DB2 account·DB1 identity·S3 확인
+  1. 휴대폰: 설정 → 휴대전화 정보 → 소프트웨어 정보 → 빌드번호 7번 → 개발자 옵션 → USB 디버깅 켜기 → 연결 후 "허용"
+  2. 그 PC에 한 번: `git pull` → `subst R: "...\front\member-app"` · `C:\android-sdk` junction + `flutter config --android-sdk C:\android-sdk` (아래 6. 로컬 환경)
+  3. `C:\android-sdk\platform-tools\adb.exe devices` → `adb.exe reverse tcp:8080 tcp:8080` (케이블 다시 꽂으면 또)
+  4. Redis·서버2·서버1 켜고 `cd R:\; $env:PUB_CACHE='C:\pub-cache'; C:\flutter\bin\flutter.bat run --dart-define=API_URL=http://localhost:8080`
+  5. 노트북 DB에는 내 실제 번호가 회원 1에 묶여 있음 → 실제 번호로 가입하려면 회원 1을 DB1(credential·device)·DB2(profile·member)에서 지우고 시작 (계좌 7개가 있으면 account도 확인)
+- 남은 것: 홈은 계좌 목록 API(`GET /api/customer/accounts`)가 없어 예시 값 → 개설한 계좌가 홈에 안 보임 · 로그인 응답에 이름 없음
+
 **신분증 사본 저장 마무리** (서버1 `idcard`, 코드는 끝남)
-- [ ] B5 `identity` 테이블을 `external-server/src/main/resources/db/init2.sql`에 넣고 팀에 공유
-- [ ] 작은 정리: `IdCardCopyService` 4줄 import를 `org.springframework.transaction.annotation.Transactional`로 (지금은 jakarta 것, 동작은 함)
+- [x] B5 `identity` 테이블을 `external-server/src/main/resources/db/init2.sql`에 넣기 (`fb42409`, 팀 공유는 아직 확인 안 함)
+- [x] 작은 정리: `IdCardCopyService` 4줄 import를 `org.springframework.transaction.annotation.Transactional`로 (지금은 jakarta 것, 동작은 함)
 - [ ] D 배포 때: 팀 계정에 새 버킷(서울, 비공개, SSE-KMS, 5년)·서버1 EC2 IAM 역할(Rekognition `CompareFaces`, `idcard/*` `PutObject`) · 개설 안 된 사본 정리 `CopyCleanService`(계좌 ID가 비어도 계좌는 있을 수 있음 → 서버2에 확인하고 지우기)
 - 정함: 셀카는 저장 안 함(점수만) · 주민번호 뒷 7자리만 가림, 면허번호·일련번호는 안 가림(12-08 → S3 비공개·암호화 필수) · 구글 Vision 그대로 · 앱이 백엔드에 맞춤
 - 아직 안 정함(추천): S3 5년은 거래 끝난 날부터 · M12에 생체정보·고유식별정보(면허번호) 동의 추가(Judy)
@@ -78,7 +95,7 @@
 
 ## 5. 다음 순서
 
-0. B5 `identity`를 init2.sql에 넣기 (짧음)
+0. **집에서 실기기로 앱 처음부터 끝까지 시험** (위 "지금 하던 것"의 순서대로)
 1. 직원 로그인 서버1에 만들기 (planner) → 멈춘 "서버1 로그 B5~B7"
 2. 계좌 조회 `GET /api/customer/accounts` 또는 원장→DB1 사본 동기화 (planner, D3 결정 필요)
 3. refresh 토큰(Redis) · `GlobalExceptionHandler`에 405·415 추가 (지금은 500, 415 = 파일 주소에 JSON 보냄 `HttpMediaTypeNotSupportedException`)
@@ -93,7 +110,9 @@
 - **S3 개발용 버킷**: `fink-idcard-dev-4m8t`(내 계정, 서울, SSE-KMS). `fink-face-local` 키로 `idcard/*` 올리기만 됨(보기·지우기는 콘솔). 시험 그림만 올리기.
 - **Redis**: 노트북 = redis-windows(**`start.bat`으로 켜기**: System32에서 켜면 저장 실패 → MISCONF로 쓰기 전부 거절. redis-cli는 그 폴더 안) · 데스크톱 = WSL Ubuntu(창 켜 두기, `redis-cli ping`) · DB `bank_external`을 쓰는 PC = 바탕화면 `Redis` 폴더의 redis-windows(12-08 확인).
 - **로컬 테스트 고객**(노트북, 12-05 실제 가입): member_id 1 / 기기 `test-device-1` / PIN `246810` / 계좌 7개 / 이름·생년월일은 가짜(1995-01-01)인데 **내 실제 번호가 묶여 있음** → 이 번호로 실제 이름 재가입 불가. 잠기면 `UPDATE credential SET failed_count=0, locked=NULL WHERE member_id=1`.
-- **시험용 회원**(DB `bank_external`·`bank_internal`을 쓰는 PC, 12-07): 회원 코드 M-20261207-3786 / 기기 `desktop-device-1` / PIN은 위와 같음 / 이름·생년월일·번호(01000000001) 가짜. 문자 인증은 Redis `otp:signup:done:` 표시를 직접 넣어 건너뜀. 실제 신분증으로는 confirm이 400(이름 다름).
+- 데스크톱 DB의 회원 1(내 실제 번호, 12-07 앱 연동 때 생김)은 12-09에 DB1·DB2에서 지움 → 앱에서 실제 정보로 새로 가입하기
+- **시험용 회원**(DB `bank_external`·`bank_internal`을 쓰는 PC, 12-07): member_id 2 / 회원 코드 M-20261207-3786 / 기기 `desktop-device-1` / PIN은 위와 같음 / 번호(01000000001) 가짜. 12-09에 DB2 이름·생년월일을 실제 값으로 UPDATE → 실제 면허증 confirm 204. 계좌 `110-342-872229`(비번 1234). 서버1 `application.properties`에 `idcard.bucket=fink-idcard-dev-4m8t` 필요.
+- 시험할 때 토큰은 PowerShell에서 `$TOKEN = (Invoke-RestMethod ... ).accessToken`으로 담기 (cmd에 긴 토큰을 붙여넣으면 malformed 401).
 - **curl**: 윈도우 curl은 mTLS PEM을 못 씀(→ `openssl s_client`), 한글 본문은 `--data-binary @파일`(UTF-8)로 보내야 깨지지 않음.
 
 다른 PC에서 처음 할 것
