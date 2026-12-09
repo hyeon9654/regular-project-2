@@ -17,8 +17,11 @@ public class TransferJournal {
     private final JdbcTemplate jdbc;
     private final TransferRepository repository;
 
+    record Reservation(TransferCreateResponse completed, boolean alreadyPending) {
+    }
+
     @Transactional
-    public TransferCreateResponse reserve(Long member, TransferCreateRequest request) {
+    public Reservation reserve(Long member, TransferCreateRequest request) {
         if (repository.countOwnedAccount(request.getAccountId(), member) != 1) {
             throw new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
         }
@@ -31,7 +34,7 @@ public class TransferJournal {
         if (inserted == 1) {
             jdbc.update("INSERT INTO transfer_intent(request_no, member_id, deposit_reference) VALUES (?, ?, ?)",
                     request.getRequestNo(), member, request.getDepositReference());
-            return null;
+            return new Reservation(null, false);
         }
         TransferEntity row = repository.findOwnedRequest(request.getRequestNo(), member);
         if (row == null) {
@@ -48,7 +51,9 @@ public class TransferJournal {
                 || !Objects.equals(row.getToAccountNo(), request.getToAccountNo())) {
             throw new BusinessException(TransferErrorCode.REQUEST_CONFLICT);
         }
-        if ("완료".equals(row.getStatus()) && row.getResultTxNo() != null) return new TransferCreateResponse(row);
+        if ("완료".equals(row.getStatus()) && row.getResultTxNo() != null) {
+            return new Reservation(new TransferCreateResponse(row), false);
+        }
         // 같은 번호의 동시 전송과 확정 거절이 이 행에서 직렬화된다.
         int permitted = jdbc.update("""
                 UPDATE transfer_intent SET attempts = attempts + 1
@@ -60,7 +65,7 @@ public class TransferJournal {
             throw new BusinessException(TransferErrorCode.valueOf(rejection));
         }
         if (!"처리중".equals(row.getStatus())) throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
-        return null;
+        return new Reservation(null, true);
     }
 
     @Transactional

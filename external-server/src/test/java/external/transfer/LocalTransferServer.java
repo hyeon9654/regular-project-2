@@ -2,6 +2,7 @@ package external.transfer;
 
 import external.ExternalApplication;
 import external.config.JwtConfig;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.AutoConfigurationPackage;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -37,7 +38,7 @@ import static org.mockito.Mockito.when;
         "external.sms"
 })
 // 새로운 개념: @Import로 JWT 설정과 실제 거래 Bean만 이름을 지정해 등록한다.
-@Import({JwtConfig.class, TransferController.class, TransferService.class})
+@Import({JwtConfig.class, TransferController.class, TransferService.class, FdsClient.class})
 public class LocalTransferServer {
     @Bean
     RestClient internalClient() {
@@ -83,8 +84,11 @@ public class LocalTransferServer {
     }
 
     @Bean
-    TransferExecution transferExecution(TransferJournal journal, LedgerClient client) {
-        return new TransferExecution(journal, client);
+    TransferExecution transferExecution(TransferJournal journal, LedgerClient client, FdsClient fds,
+                                        @Value("${fink.local.fds.use-http:false}") boolean useHttp) {
+        // 기존 성공 거래 시나리오의 통과 조건은 테스트 진입점에만 둔다.
+        TransferRiskCheck riskCheck = useHttp ? fds : request -> {};
+        return new TransferExecution(journal, client, riskCheck);
     }
 
     public static void main(String[] args) {

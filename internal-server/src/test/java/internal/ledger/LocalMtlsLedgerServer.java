@@ -1,42 +1,23 @@
 package internal.ledger;
 
 import internal.security.SecurityConfig;
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
 import java.util.Map;
 
-// 테스트 클래스패스에서만 검증기를 등록하고 팀의 X.509 필터로 인증한다.
+// 운영 검증기와 팀의 X.509 필터를 함께 사용한다.
 @TestConfiguration(proxyBeanMethods = false)
-@Import({LedgerController.class, SecurityConfig.class, LocalMtlsLedgerServer.TransportFixture.class})
+@Import({LedgerController.class, SecurityConfig.class, ServerCallerChecker.class, LocalMtlsLedgerServer.TransportFixture.class})
 public class LocalMtlsLedgerServer {
     public static void main(String[] args) {
         SpringApplication.run(new Class<?>[]{LedgerTestConfiguration.class, LocalMtlsLedgerServer.class}, args);
-    }
-
-    @Bean
-    LedgerCallerVerifier verifiedMtlsMember(HttpServletRequest request) {
-        return auth -> {
-            if (!(auth instanceof PreAuthenticatedAuthenticationToken) || !auth.isAuthenticated()
-                    || !"external-server".equals(auth.getName()) || !request.isUserInRole("SERVER")
-                    || request.getHeader("Authorization") != null) {
-                return null;
-            }
-            try {
-                return Long.valueOf(request.getHeader("X-Fink-Member"));
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        };
     }
 
     @RestController

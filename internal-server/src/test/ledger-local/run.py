@@ -1,4 +1,4 @@
-"""Windows: python internal-server/src/test/ledger-local/run.py [--postman] [--retry-review] [--mtls-read]
+"""Windows: python internal-server/src/test/ledger-local/run.py [--postman] [--retry-review] [--mtls-read] [--fds]
 격리 PostgreSQL과 테스트 전용 Spring 진입점 두 개를 실행한다. 일반 JAR 검증과 구분한다."""
 import argparse
 import base64
@@ -72,6 +72,7 @@ class LossProxy(BaseHTTPRequestHandler):
             upstream.close()
 
     def do_POST(self):
+        self.server.posts.append(self.path)
         if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
             chunks = []
             while True:
@@ -111,7 +112,7 @@ class LossProxy(BaseHTTPRequestHandler):
         pass
 
 
-def run(postman, retry_review=False, mtls_read=False):
+def run(postman, retry_review=False, mtls_read=False, fds=False):
     if not (PG / "initdb.exe").exists():
         raise RuntimeError("Set PG_BIN to the PostgreSQL bin directory.")
     env = dict(os.environ, PGCLIENTENCODING="UTF8", PGPASSWORD=secrets.token_urlsafe(36))
@@ -219,7 +220,7 @@ def run(postman, retry_review=False, mtls_read=False):
             GRANT SELECT ON test_deposit_approval TO fink_ledger_app;""")
         sql(EXTERNAL, (ROOT / "external-server/src/test/resources/transfer-local-schema.sql").read_text("utf8"))
         proxy = ThreadingHTTPServer((LOCAL, 0), LossProxy)
-        proxy.core, proxy.dropped = core, False
+        proxy.core, proxy.dropped, proxy.posts = core, False, []
         proxy.review_responses = {} if retry_review else None
         threading.Thread(target=proxy.serve_forever, daemon=True).start()
         stack.callback(proxy.server_close)
@@ -276,6 +277,24 @@ def run(postman, retry_review=False, mtls_read=False):
         print(f"New account assertions passed: {new_account_checks}", flush=True)
         if retry_review:
             exercise_retry_review(edge, key, sql, proxy, hold_advisory_lock, postgres_log)
+        if fds:
+            from fds_check import exercise_fds
+
+            def start_fds_edge(port, ai_port):
+                return start(external_cp, "external.transfer.LocalTransferServer", port, EXTERNAL,
+                             "fink_transfer_app", app2,
+                             dict(FINK_LOCAL_CORE_PORT=str(proxy.server_port), FINK_LOCAL_SERVICE_SECRET=credential,
+                                  JWT_SECRET=base64.b64encode(key).decode(), JWT_ACCESS_TOKEN_TIME="15m",
+                                  SMS_API_KEY="fixture", SMS_API_SECRET="fixture", SMS_FROM="000"),
+                             ("--fink.local.fds.use-http=true", f"--ai.base-url=http://{LOCAL}:{ai_port}"))
+
+            customer = {"Authorization": "Bearer " + jwt(key, 7)}
+            service = {"Authorization": "Basic " + base64.b64encode(("fink-external:" + credential).encode()).decode(),
+                       "X-Fink-Member": "7"}
+            assertions = exercise_fds(sql, INTERNAL, EXTERNAL, free_port, start_fds_edge, customer,
+                                      lambda body: http(core, "POST", "/internal/ledger/transfers", body, service),
+                                      http, proxy.posts)
+            print(f"FDS assertions passed: {assertions}", flush=True)
         if mtls_read:
             from mtls_read import exercise_mtls
 
@@ -714,5 +733,6 @@ if __name__ == "__main__":
     parser.add_argument("--postman", action="store_true")
     parser.add_argument("--retry-review", action="store_true")
     parser.add_argument("--mtls-read", action="store_true")
+    parser.add_argument("--fds", action="store_true")
     args = parser.parse_args()
-    run(args.postman, args.retry_review, args.mtls_read)
+    run(args.postman, args.retry_review, args.mtls_read, args.fds)

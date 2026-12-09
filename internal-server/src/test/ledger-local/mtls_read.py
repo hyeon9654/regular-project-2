@@ -57,14 +57,20 @@ def core_request(directory, port, path, member=None, cert="edge", auth=None, bod
     # 인증서 누락과 CA 불일치의 TLS 경고를 핸드셰이크 단계에서 확인한다.
     tls.maximum_version = ssl.TLSVersion.TLSv1_2
     headers = {"Content-Type": "application/json"}
-    if member is not None:
+    if member is not None and not isinstance(member, tuple):
         headers["X-Fink-Member"] = member
     if auth is not None:
         headers["Authorization"] = auth
     conn = HTTPSConnection("localhost", port, context=tls, timeout=12)
     try:
         data = json.dumps(body, ensure_ascii=False).encode() if body is not None else None
-        conn.request("POST" if data else "GET", path, data, headers)
+        if isinstance(member, tuple):
+            conn.putrequest("GET", path)
+            for value in member:
+                conn.putheader("X-Fink-Member", value)
+            conn.endheaders()
+        else:
+            conn.request("POST" if data else "GET", path, data, headers)
         version = conn.sock.version()
         response = conn.getresponse()
         raw = response.read()
@@ -130,7 +136,11 @@ def exercise_mtls(temp, sql, internal, external, free_port, start_core, start_ed
     rejects_handshake("client certificate from untrusted CA", cert="wrong-ca")
     rejects_handshake("Basic alone cannot authenticate", cert=None, auth="Basic dGVzdDp0ZXN0")
     expect(core_get(member="7", cert="wrong-name")[0], 403, "trusted CA but unauthorized client CN")
-    for header, description in ((None, "missing member header"), ("not-a-member", "malformed member header")):
+    for header, description in (
+        (None, "missing member header"), ("not-a-member", "malformed member header"),
+        (("7", "7"), "duplicate member header"), ("7,8", "comma-separated member IDs"),
+        ("0", "zero member ID"), ("-7", "negative member ID"), ("9223372036854775808", "member ID overflow"),
+    ):
         status, body, _ = core_get(member=header)
         expect((status, body.get("code")), (403, "UNTRUSTED_CALLER"), description)
     status, body, _ = core_get(member="7", auth="Basic dGVzdDp0ZXN0")
@@ -144,7 +154,7 @@ def exercise_mtls(temp, sql, internal, external, free_port, start_core, start_ed
     status, body = http(edge_port, "POST", edge_path, request, customer)
     expect((status, body.get("code")), (503, "TRANSFER_STORE_NOT_READY"), "edge writes remain disabled")
     status, body, _ = core_request(directory, core_port, core_path + "/transfers", member="7", body=request)
-    expect((status, body.get("code")), (503, "LEDGER_NOT_READY"), "core write still requires request store")
+    expect((status, body.get("code")), (503, "LEDGER_NOT_READY"), "core writes remain disabled")
     status, body, _ = core_get(core_path + "/accounts/1/requests/RQ-W", member="7")
     expect((status, body.get("code")), (503, "LEDGER_NOT_READY"), "request number lookup still requires request store")
     expect(sql(external, "SELECT count(*) FROM transfer WHERE request_no='RQ-MTLS-BLOCKED'"),
