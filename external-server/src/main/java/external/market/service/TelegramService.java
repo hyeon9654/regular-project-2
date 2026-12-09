@@ -36,7 +36,7 @@ import lombok.extern.slf4j.Slf4j;
         게시 시각 : .tgme_widget_message_date time          datetime 속성값 ( 세계 표준시 )
     [3] 요청 사이마다 기다린다 ( 텔레그램 서버에 부담을 주지 않으려고 , 페이지 2초 , 채널 3초 )
     [4] 읽는 채널 : channel 표에서 수집하는 채널만 ( 관리 화면 T6 에서 켜고 끈다 )
-    [5] 읽는 범위 : 아침 수집 ( 7시 ) 은 앞 거래일 7시부터 , 점심 수집 ( 11시 50분 ) 은 그날 7시부터
+    [5] 읽는 범위 : 아침 수집 ( 7시 ) 은 앞 거래일 7시부터 , 점심 ( 11시 50분 ) · 오후 ( 16시 ) 수집은 그날 7시부터
         월요일 아침이면 금요일 아침부터라 주말 글도 들어간다 ( 이미 모은 글은 MessageService 가 거른다 )
     [6] 설정 파일에 market.telegram.enabled=true 가 있어야 수집한다
         없으면 아무 일도 안 한다 ( 시황 표가 없거나 예시 채널만 있는 팀원 컴퓨터 )
@@ -83,7 +83,7 @@ public class TelegramService {
 
         LocalDate day = scheduledFor.toLocalDate();
 
-    //  1. 점심 수집 ( 11시 50분부터 ) : 그날 아침 7시부터
+    //  1. 점심 · 오후 수집 ( 11시 50분부터 ) : 그날 아침 7시부터
         if( scheduledFor.toLocalTime().isBefore( NOON ) == false ){
             return day.atTime( 7 , 0 );
         }
