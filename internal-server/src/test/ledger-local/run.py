@@ -130,7 +130,7 @@ class LossProxy(BaseHTTPRequestHandler):
         pass
 
 
-def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, copy=False, dispatch=False, balance_copy=False):
+def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, copy=False, dispatch=False, balance_copy=False, sync=False):
     if not (PG / "initdb.exe").exists():
         raise RuntimeError("Set PG_BIN to the PostgreSQL bin directory.")
     env = dict(os.environ, PGCLIENTENCODING="UTF8", PGPASSWORD=secrets.token_urlsafe(36))
@@ -366,7 +366,7 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
             assertions = exercise_balance_copy(edge, customer, other, sql, INTERNAL, EXTERNAL, http,
                                                lambda account: seed_account_copy(sql, account), stop_core)
             print(f"Balance copy assertions passed: {assertions}", flush=True)
-        if mtls_read:
+        if mtls_read or sync:
             from mtls_read import exercise_mtls
 
             if not postman:
@@ -383,11 +383,23 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
                              dict(JWT_SECRET=base64.b64encode(key).decode(), JWT_ACCESS_TOKEN_TIME="15m"), properties)
 
             customer = {"Authorization": "Bearer " + jwt(key, 7)}
-            assertions = exercise_mtls(temp, sql, INTERNAL, EXTERNAL, free_port,
-                                       start_tls_core, start_tls_edge, customer, http)
-            print(f"mTLS read assertions passed: {assertions}", flush=True)
-            print(f"Isolated PostgreSQL time zone: DB1={sql(EXTERNAL, 'SHOW TimeZone')}, "
-                  f"DB2={sql(INTERNAL, 'SHOW TimeZone')}", flush=True)
+            if mtls_read:
+                assertions = exercise_mtls(temp, sql, INTERNAL, EXTERNAL, free_port,
+                                           start_tls_core, start_tls_edge, customer, http)
+                print(f"mTLS read assertions passed: {assertions}", flush=True)
+            if sync:
+                from sync_check import exercise_sync
+                sync_db = "fink_transfer_sync_test"
+                sql("postgres", f"CREATE DATABASE {sync_db}; REVOKE CONNECT ON DATABASE {sync_db} FROM PUBLIC; "
+                                f"GRANT CONNECT ON DATABASE {sync_db} TO fink_transfer_app;")
+                sql(sync_db, (ROOT / "external-server/src/test/resources/transfer-local-schema.sql").read_text("utf8"))
+                def start_sync_edge(port, properties):
+                    return start(external_cp, "external.transfer.LocalMtlsTransferServer", port, sync_db,
+                                 "fink_transfer_app", app2,
+                                 dict(JWT_SECRET=base64.b64encode(key).decode(), JWT_ACCESS_TOKEN_TIME="15m"), properties)
+                assertions = exercise_sync(temp,sql,INTERNAL,sync_db,free_port,start_tls_core,
+                                           start_sync_edge,customer,http,hold_advisory_lock)
+                print(f"Midnight sync assertions passed: {assertions}", flush=True)
         if postman:
             subprocess.run(["clip.exe"], input=jwt(key, 7), text=True, check=True)
             print(f"Postman: http://127.0.0.1:{edge}/api/customer/transfers (customer 7 test JWT on clipboard).")
@@ -815,5 +827,6 @@ if __name__ == "__main__":
     parser.add_argument("--copy", action="store_true")
     parser.add_argument("--dispatch", action="store_true")
     parser.add_argument("--balance-copy", action="store_true")
+    parser.add_argument("--sync", action="store_true")
     args = parser.parse_args()
-    run(args.postman, args.retry_review, args.mtls_read, args.fds, args.history, args.copy, args.dispatch, args.balance_copy)
+    run(args.postman, args.retry_review, args.mtls_read, args.fds, args.history, args.copy, args.dispatch, args.balance_copy, args.sync)

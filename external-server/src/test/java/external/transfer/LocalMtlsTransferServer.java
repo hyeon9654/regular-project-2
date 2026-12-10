@@ -18,7 +18,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 @EnableJpaAuditing
 @ComponentScan(basePackages = {"external.common", "external.security"})
 @Import({InternalClientConfig.class, JwtConfig.class, TransferLedgerConfiguration.class,
-        TransferController.class, TransferService.class})
+        TransferController.class, TransferService.class, LedgerCopySync.class, LedgerCopyBatchStore.class, CopySyncFixture.class})
 public class LocalMtlsTransferServer {
     public static void main(String[] args) {
         SpringApplication.run(LocalMtlsTransferServer.class, args);
