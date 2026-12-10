@@ -5,7 +5,7 @@ import "sample.dart";
 
 // 로그인한 동안 앱이 기억하는 값 ( 기기 번호와 가입 표시만 휴대폰에 저장하고 , 나머지는 앱을 끄면 사라진다 )
 class Session {
-  static String deviceUuid = "";         // 이 휴대폰의 기기 번호 ( 가입할 때 서버1 에 등록하고 , 로그인할 때 보낸다 )
+  static String deviceUuid = const String.fromEnvironment("DEVICE_UUID");
   static bool joined = false;            // 이 휴대폰으로 가입했는지 ( false 면 앱을 켤 때 회원가입부터 )
   static String accessToken = "";        // 서버1 이 준 토큰 ( 15분 동안 쓴다 )
   static String memberName = "";         // 회원 이름

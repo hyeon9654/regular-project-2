@@ -2,30 +2,23 @@ package external.transfer;
 
 import external.common.exception.BusinessException;
 import external.transfer.dto.TransferCreateRequest;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.JsonNode;
 
-import java.net.http.HttpClient;
-import java.time.Duration;
 import java.util.Map;
 
 @Component
 class FdsClient implements TransferRiskCheck {
     private final RestClient client;
 
-    FdsClient(@Value("${ai.base-url:http://127.0.0.1:8000}") String baseUrl) {
-        // AI 전용 클라이언트에는 원장 인증서나 고객 인증 헤더를 연결하지 않는다.
-        HttpClient transport = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
-                .followRedirects(HttpClient.Redirect.NEVER).build();
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(transport);
-        factory.setReadTimeout(Duration.ofSeconds(5));
-        client = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
+    // /predict 호출에 사용할 인증서와 타임아웃은 AI 전용 클라이언트에서 설정한다.
+    FdsClient(@Qualifier("aiClient") RestClient client) {
+        this.client = client;
     }
 
     @Override

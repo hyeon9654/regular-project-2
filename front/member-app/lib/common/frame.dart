@@ -1,5 +1,6 @@
 import "package:flutter/services.dart";
 import "../data/session.dart";
+import "../screens/home/notification_list.dart";
 import "buttons.dart";
 import "colors.dart";
 import "font.dart";
@@ -80,11 +81,9 @@ class AppHeader extends StatelessWidget {
   }
 }
 
-// 홈 머리 : 로고 , 로그아웃 , 알림 ( mark 가 true 이면 새 알림 네모 )
+// 홈 머리 : 로고 , 로그아웃 , 알림
 class HomeHeader extends StatelessWidget {
-  final bool mark;
-
-  const HomeHeader( { super.key, this.mark = false } );
+  const HomeHeader( { super.key } );
 
   @override
   Widget build( BuildContext context ) {
@@ -107,18 +106,13 @@ class HomeHeader extends StatelessWidget {
                   child: Text( "로그아웃", style: font( 14, color: AppColors.sub ) ),
                 ),
               ),
-              // 알림 화면은 67화면에 없어서 눌러도 움직이지 않는다
-              Semantics(
+              Tap(
                 label: "알림",
-                child: SizedBox(
+                onTap: () { Go.to(context, const NotificationListScreen()); },
+                child: const SizedBox(
                   width: 44,
                   height: 44,
-                  child: Stack(
-                    children: [
-                      const Center( child: AppIcon( "bell" ) ),
-                      if( mark ) Positioned( top: 10, right: 11, child: Container( width: 8, height: 8, color: const Color( 0xFFC2410C ) ) ),
-                    ],
-                  ),
+                  child: Center(child: AppIcon("bell")),
                 ),
               ),
             ],
