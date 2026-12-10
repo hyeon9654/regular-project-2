@@ -1,0 +1,5 @@
+# 시황 ( 이슈 묶기 ) 에 더 필요한 라이브러리 , ai-server/requirements.txt 의 -r market/requirements.txt 줄이 함께 읽는다
+# fastapi , uvicorn , python-dotenv 는 ai-server/requirements.txt 에 있다
+httpx
+numpy
+scikit-learn
