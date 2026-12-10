@@ -1,6 +1,6 @@
 # 세션 인수인계
 
-마지막 갱신: 2026-12-09 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
+마지막 갱신: 2026-12-10 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
 
 다음 세션의 Claude는 이 파일과 `CLAUDE.local.md`를 먼저 읽고, 아래 "지금 하던 것"의 첫 `[ ]` 섹션부터 이어서 알려 준다.
 진행 방식(내가 직접 치고, Claude는 한 섹션씩 **짧게**, **부품 먼저**)과 흐름(planner → 이 체크리스트 → 섹션)은 `CLAUDE.local.md`를 따른다.
@@ -31,6 +31,7 @@
 - **공통 예외**(`common/exception/`, 서버1과 같은 모양). `member`는 `BusinessException`. `ledger`는 컨트롤러 안 핸들러 그대로.
 - **패키지 이름(12-07 main)**: 두 서버 모두 `com.bank.external`·`com.bank.internal` → `external`·`internal`. 커밋 안 한 로컬 파일은 직접 옮겨야 함.
 - 로컬 테스트 `OtpStoreTest`·`AuditAspectTest`·`ServerCallerCheckerTest`는 지움(12-07).
+- **Redis 큐 받는 쪽 부품(12-10)**: Redis 의존성·설정, `internal.queue`(`QueueMessage`·`QueueReply.ok/fail`·`QueueTypes`·`QueueHandler`·`QueueJson.read/write`), `member.AddMemberHandler`. 컴파일만 확인(실제로 꺼내는 일꾼은 Q4).
 
 회원 앱 (front/member-app, **프론트 코드는 Claude가 쓴다** 12-07)
 - **서버1 연결(12-09)**: 가입·로그인·계좌 개설만 실제 API(`joinExample=false`), 홈·이체·소명은 예시 그대로. 기기 UUID(shared_preferences), 가입한 기기면 M1, 아니면 M4. M15 셀카는 보내기 전 ML Kit(`common/face_check.dart`: 얼굴 1명·정면 20도·눈 뜸). 원본 `face_check.dart`가 커밋에 빠져 있어서 12-09에 다시 씀(`5905dfb`) → 다른 PC에 원본이 있으면 커밋하지 말고 지우고 pull.
@@ -43,21 +44,22 @@
 
 **서버1 → 서버2 호출을 Redis 큐로 (12-10 결정, 시간이 없어 스레드풀 대신 큐)**
 - 방식: 요청-응답형. 서버1 `LPUSH queue:ledger {id, type, memberId, body(JSON 글자), deadline}` → 서버2 일꾼 N개 `BRPOP` → 그 패키지의 처리기(`QueueHandler`)가 지금 서비스 호출 → `LPUSH reply:id {status, code, message, body}` 30초 → 서버1 `BLPOP` 5초, 넘으면 `LREM`으로 자기 줄 지우고 503. 앱·API 주소·DB는 그대로.
-- 주의: 서버2 서비스가 package-private → 처리기는 각 패키지에. HTTP가 아니라 `@Valid` 없음 → 처리기에서 `Validator`. Boot 4 = Jackson 3(`tools.jackson`). BRPOP 중에도 다른 Redis 명령이 되는지 Q8에서 확인.
-- [ ] Q1 서버2 Redis 연결 (build.gradle·properties)
-- [ ] Q2 서버2 `internal.queue` 모양: `QueueMessage`·`QueueReply`·`QueueTypes`·`QueueHandler`
-- [ ] Q3 `AddMemberHandler`·`SamePersonHandler`
-- [ ] Q4 `QueueWorker` (redis-cli로 넣어서 201·409·deadline 지난 줄 버림 확인)
-- [ ] Q5 `OpenAccountHandler`
+- 주의: 서버2 서비스가 package-private → 처리기는 각 패키지에. HTTP가 아니라 `@Valid` 없음 → `QueueJson.read`가 `Validator`로 검사(DTO 검사 표시는 그대로). Boot 4 = Jackson 3(`tools.jackson`). BRPOP은 연결을 붙잡음 → 일꾼마다 자기 Redis 연결(Q4).
+- [x] Q1 Redis 연결 · [x] Q2 큐 모양 4개 (12-10)
+- 순서(12-10 바꿈): 가입 하나를 처음부터 끝까지 먼저 → 팀 공유 → 나머지 → 지우기는 마지막. RestClient는 서버2용 `internalClient`만 지움(`LedgerClient`·AI·Vision·market은 그대로)
+- [x] Q3 `QueueJson` · `AddMemberHandler` (12-10, `8385eca`)
+- [ ] **Q4 `QueueWorker` ← 다음 (흐름표부터)** (일꾼 수 `queue.worker-count` 기본 4, 일꾼마다 Redis 연결 / redis-cli로 넣어서 201·409·deadline 지난 줄 버림 확인)
 - [ ] Q6 서버1 `external.queue` 모양 + `QueueAnswerException`
 - [ ] Q7 서버1 `LedgerQueue.ask`
 - [ ] Q8 `SignupSendService` 큐로 (서버2 꺼짐 503 → 다시 켜도 회원 안 늘어남, 다음 순서 4번 같이 고칠지)
-- [ ] Q9 `SamePersonSendService` 큐로
-- [ ] Q10 `AccountSendService` 큐로
-- [ ] Q11 서버2 `MemberController`·`AccountController` 지우기 (결정 뒤)
-- [ ] Q12 이체·잔액·원장 조회 (`LedgerClient`, hyeon9654 님 합의 뒤) → 그 뒤 mTLS 설정·`InternalClientConfig` 정리
+- [ ] **팀 공유**: 처리기 하나 + `ask` 한 줄 예시 · 아래 "팀에 알릴 것"
+- [ ] Q3-2 `SamePersonHandler` → Q9 `SamePersonSendService` 큐로
+- [ ] Q5 `OpenAccountHandler` → Q10 `AccountSendService` 큐로
+- [ ] Q11 지우기: 서버2 `MemberController`·`AccountController`, 서버1 `internalClient`(`InternalClientConfig`)
+- [ ] Q12 이체·잔액·원장 조회 (`LedgerClient`, hyeon9654 님 합의 뒤) → 그 뒤 mTLS 설정 정리
 - 팀에 알릴 것: 12-02 "메시지 큐 안 씀" 뒤집음 · 서버2는 받는 포트 없이 Redis로만 → Redis 비공개·AUTH·TLS, 위치는 허유현 님 남은 결정과 같이 · README·CLAUDE.local.md의 mTLS 설명 고치기
 - 안 하는 것: 처리 중 목록(BLMOVE), 다시 시도, 계좌 개설 멱등성, 부하 시험
+- 12-10 다시 봄: 타입 없이 주소 그대로 넘기기(서버2 포트 다시 열어야 함)·RabbitMQ(설치·팀 합의 비용)는 안 함 → Redis + 타입·처리기 그대로. 처리기가 자기 타입을 밝히고 일꾼은 표에서 고름(새 일 = 처리기 파일 하나). RabbitMQ는 이체 큐로 옮길 때·발표 "다음 단계"로
 
 **신분증 사본 저장 마무리** (서버1 `idcard`, 코드는 끝남)
 - [x] B5 `identity` 테이블을 `external-server/src/main/resources/db/init2.sql`에 넣기 (`fb42409`, 팀 공유는 아직 확인 안 함)
@@ -105,6 +107,7 @@
 
 ## 5. 다음 순서
 
+-1. **Redis 큐 Q4 `QueueWorker`부터** (위 "지금 하던 것" 체크리스트 순서대로, 가입 끝까지 → 팀 공유)
 0. 휴대폰에서 M5 카카오 주소 검색 확인 (앱 데이터 삭제하면 회원가입부터 나옴, 대신 기기 UUID도 지워짐)
 1. 직원 로그인 서버1에 만들기 (planner) → 멈춘 "서버1 로그 B5~B7"
 2. 계좌 조회 `GET /api/customer/accounts` 또는 원장→DB1 사본 동기화 (planner, D3 결정 필요)
