@@ -6,6 +6,7 @@ import external.transfer.dto.TransferCreateRequest;
 import external.transfer.dto.TransferCreateResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -18,10 +19,13 @@ public class TransferJournal {
     private final JdbcTemplate jdbc;
     private final TransferRepository repository;
 
-    record Reservation(TransferCreateResponse completed, boolean alreadyPending) {
+    record Reservation(TransferCreateResponse completed, boolean maySend) {
     }
 
-    @Transactional
+    private record Intent(String dispatchStage, String rejection) {
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Reservation reserve(Long member, TransferCreateRequest request) {
         if (repository.countOwnedAccount(request.getAccountId(), member) != 1) {
             throw new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
@@ -33,20 +37,23 @@ public class TransferJournal {
                 """, request.getRequestNo(), request.getAccountId(), request.getRequestType(),
                 request.getAmount(), request.getToAccountNo());
         if (inserted == 1) {
-            jdbc.update("INSERT INTO transfer_intent(request_no, member_id, deposit_reference) VALUES (?, ?, ?)",
-                    request.getRequestNo(), member, request.getDepositReference());
-            return new Reservation(null, false);
+            jdbc.update("""
+                    INSERT INTO transfer_intent(request_no, member_id, deposit_reference, dispatch_stage)
+                    VALUES (?, ?, ?, 'NOT_SENT')
+                    """, request.getRequestNo(), member, request.getDepositReference());
+            return new Reservation(null, true);
         }
         TransferEntity row = repository.findOwnedRequest(request.getRequestNo(), member);
         if (row == null) {
             throw new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
         }
         // 승인 참조도 원 요청의 일부다. transfer와 별도로 승인 참조를 보관하는 로컬 계약이다.
-        Long sameIntent = jdbc.queryForObject("""
-                SELECT count(*) FROM transfer_intent WHERE request_no = ? AND member_id = ?
+        List<Intent> intents = jdbc.query("""
+                SELECT dispatch_stage, rejection FROM transfer_intent WHERE request_no = ? AND member_id = ?
                     AND deposit_reference IS NOT DISTINCT FROM CAST(? AS varchar)
-                """, Long.class, request.getRequestNo(), member, request.getDepositReference());
-        if (sameIntent != 1 || !row.getAccountId().equals(request.getAccountId())
+                """, (rs, index) -> new Intent(rs.getString("dispatch_stage"), rs.getString("rejection")),
+                request.getRequestNo(), member, request.getDepositReference());
+        if (intents.size() != 1 || !row.getAccountId().equals(request.getAccountId())
                 || !row.getRequestType().equals(request.getRequestType())
                 || row.getAmount().compareTo(request.getAmount()) != 0
                 || !Objects.equals(row.getToAccountNo(), request.getToAccountNo())) {
@@ -55,14 +62,30 @@ public class TransferJournal {
         if ("완료".equals(row.getStatus()) && row.getResultTxNo() != null) {
             return new Reservation(new TransferCreateResponse(row), false);
         }
-        // 복구 조회는 원장 전송 횟수를 늘리지 않는다. 최초 전송에 대한 확정 거절 조건을 보존한다.
-        String rejection = jdbc.queryForObject("SELECT rejection FROM transfer_intent WHERE request_no = ?",
-                String.class, request.getRequestNo());
-        if (rejection != null) {
-            throw new BusinessException(TransferErrorCode.valueOf(rejection));
+        Intent intent = intents.get(0);
+        if (intent.rejection() != null) {
+            throw new BusinessException(TransferErrorCode.valueOf(intent.rejection()));
         }
         if (!"처리중".equals(row.getStatus())) throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
-        return new Reservation(null, true);
+        // 단계가 NULL인 기존 요청은 전송 여부를 알 수 없으므로 조회만 허용한다.
+        return new Reservation(null, "NOT_SENT".equals(intent.dispatchStage()));
+    }
+
+    @Transactional
+    public boolean recordFdsFailure(String requestNo, TransferErrorCode reason) {
+        return jdbc.update("""
+                UPDATE transfer_intent SET fds_failure = ?
+                WHERE request_no = ? AND dispatch_stage = 'NOT_SENT' AND rejection IS NULL
+                """, reason.name(), requestNo) == 1;
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean claimDispatch(String requestNo) {
+        // 경쟁 요청 중 한 건만 미전송 단계를 바꾼다. 이 트랜잭션의 커밋 이후에만 원장 POST를 시작한다.
+        return jdbc.update("""
+                UPDATE transfer_intent SET dispatch_stage = 'POSSIBLY_SENT', fds_failure = NULL
+                WHERE request_no = ? AND dispatch_stage = 'NOT_SENT' AND attempts = 1 AND rejection IS NULL
+                """, requestNo) == 1;
     }
 
     @Transactional
@@ -70,7 +93,8 @@ public class TransferJournal {
         // 한 번만 전송했을 때만 이 거절이 최종임을 안다. 앞선 호출이 유실됐으면 확정하지 않는다.
         int confirmed = jdbc.update("""
                 UPDATE transfer_intent SET rejection = ?
-                WHERE request_no = ? AND attempts = 1 AND rejection IS NULL
+                WHERE request_no = ? AND dispatch_stage = 'POSSIBLY_SENT'
+                    AND attempts = 1 AND rejection IS NULL
                 """, reason.name(), requestNo);
         if (confirmed == 0) {
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);

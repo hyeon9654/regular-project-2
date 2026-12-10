@@ -31,7 +31,10 @@ CREATE UNIQUE INDEX uq_transfer_result ON transfer(result_tx_no) WHERE result_tx
 CREATE TABLE transfer_intent(
     request_no varchar(30) PRIMARY KEY REFERENCES transfer(request_no),
     member_id bigint NOT NULL, deposit_reference varchar(100),
-    attempts bigint NOT NULL DEFAULT 1 CHECK (attempts > 0), rejection varchar(40)
+    attempts bigint NOT NULL DEFAULT 1 CHECK (attempts > 0), rejection varchar(40),
+    dispatch_stage varchar(20) CHECK (dispatch_stage IN ('NOT_SENT', 'POSSIBLY_SENT')),
+    fds_failure varchar(40) CHECK (fds_failure IN ('FDS_PENDING', 'FDS_UNAVAILABLE')),
+    CHECK (fds_failure IS NULL OR dispatch_stage IS NOT DISTINCT FROM 'NOT_SENT')
 );
 CREATE TABLE request_log(
     log_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, request_id varchar(36) NOT NULL UNIQUE,
@@ -42,6 +45,6 @@ CREATE TABLE request_log(
 GRANT SELECT ON account, ledger, transfer, transfer_intent TO fink_transfer_app;
 GRANT INSERT ON account, ledger, transfer, transfer_intent, request_log TO fink_transfer_app;
 GRANT SELECT (log_id) ON request_log TO fink_transfer_app;
-GRANT UPDATE (attempts, rejection) ON transfer_intent TO fink_transfer_app;
+GRANT UPDATE (dispatch_stage, fds_failure, rejection) ON transfer_intent TO fink_transfer_app;
 GRANT UPDATE (status, result_tx_no, processed_at) ON transfer TO fink_transfer_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO fink_transfer_app;

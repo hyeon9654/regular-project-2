@@ -5,7 +5,7 @@ import threading
 import time
 
 
-def exercise_fds(sql, internal, external, free_port, start_edge, customer, call_core, http, core_posts):
+def exercise_fds(sql, internal, external, free_port, start_edge, customer, call_core, http, core_posts, approved_edge):
     path = "/api/customer/transfers"
     received = []
     checks = 0
@@ -26,6 +26,11 @@ def exercise_fds(sql, internal, external, free_port, start_edge, customer, call_
         return sql(internal, """
             SELECT (SELECT count(*) FROM ledger), (SELECT count(*) FROM ledger_request_link),
                    (SELECT balance_after FROM ledger WHERE account_id=1 ORDER BY entry_id DESC LIMIT 1)
+            """)
+
+    def dispatch_state(number):
+        return sql(external, f"""
+            SELECT dispatch_stage, coalesce(fds_failure,'NULL') FROM transfer_intent WHERE request_no='{number}'
             """)
 
     class PredictionFixture(BaseHTTPRequestHandler):
@@ -90,20 +95,26 @@ def exercise_fds(sql, internal, external, free_port, start_edge, customer, call_
                 ("TIMEOUT", "FDS_UNAVAILABLE"),
             ):
                 number = "RQ-FDS-" + suffix
+                amount = 2 if suffix == "HOLD" else 100000
                 start = time.monotonic()
-                status, body = post(number)
+                status, body = post(number, amount)
                 expect((status, body.get("code")), (503, code), suffix + " response")
                 if suffix == "TIMEOUT":
                     expect(4.5 <= time.monotonic() - start < 8.5, True, "FDS response timeout")
-                expect(received[-1], ("/predict", {"requestNo": number, "amount": 100000}, pending, None, None),
+                expect(received[-1], ("/predict", {"requestNo": number, "amount": amount}, pending, None, None),
                        suffix + " committed DB1 receipt and exact AI request without auth headers")
                 expect(receipt(number), pending, suffix + " DB1 remains pending")
+                expect(dispatch_state(number), f"NOT_SENT|{code}", suffix + " records failure without dispatch")
                 expect(snapshot(), before, suffix + " DB2 unchanged")
             expect(len(core_posts), base_posts, "no LedgerClient POST on failed or incomplete FDS")
 
-            status, body = post("RQ-FDS-HOLD")
-            expect((status, body.get("code")), (503, "RESULT_UNCONFIRMED"), "pending replay is conservative")
+            count = len(received)
+            status, body = post("RQ-FDS-HOLD", 2)
+            expect((status, body.get("code")), (503, "FDS_PENDING"), "proven unsent request runs FDS again")
+            expect((len(received), received[-1][1]), (count + 1, {"requestNo": "RQ-FDS-HOLD", "amount": 2}),
+                   "same request reaches FDS again")
             expect(receipt("RQ-FDS-HOLD"), pending, "replay leaves pending state")
+            expect(len(core_posts), base_posts, "second FDS hold cannot dispatch")
 
             # 기존 응답 유실처럼 DB2에 이미 거래가 들어간 상태를 만든다.
             number = "RQ-FDS-PRIOR"
@@ -133,6 +144,7 @@ def exercise_fds(sql, internal, external, free_port, start_edge, customer, call_
     status, body = post("RQ-FDS-DOWN")
     expect((status, body.get("code")), (503, "FDS_UNAVAILABLE"), "connection refused")
     expect(receipt("RQ-FDS-DOWN"), pending, "connection refusal leaves DB1 pending")
+    expect(dispatch_state("RQ-FDS-DOWN"), "NOT_SENT|FDS_UNAVAILABLE", "connection failure reason recorded")
     expect(snapshot(), before_prior_retry, "connection refusal leaves DB2 unchanged")
     expect(len(core_posts), base_posts, "connection refusal makes no core POST")
     number = "RQ-FDS-DOWN-RECOVER"
@@ -147,4 +159,12 @@ def exercise_fds(sql, internal, external, free_port, start_edge, customer, call_
     status, body = post(number, 2)
     expect((status, body.get("status")), (200, "완료"), "recover despite connection refused at FDS endpoint")
     expect((snapshot(), len(core_posts)), (after_core, base_posts), "outage recovery adds no DB2 write")
+    # 기존 테스트 전용 승인 구성에서 동일 요청을 승인해 상태 전이와 최초 전송을 확인한다.
+    body = dict(requestNo="RQ-FDS-HOLD", accountId=1, requestType="출금", amount=2)
+    status, response = http(approved_edge, "POST", path, body, customer)
+    expect((status, response.get("status")), (200, "완료"), "same pre-dispatch request can proceed after approval")
+    expect(dispatch_state("RQ-FDS-HOLD"), "POSSIBLY_SENT|NULL", "approval claims dispatch and clears stale reason")
+    expect(len(core_posts), base_posts + 1, "only one financial POST after approval")
+    expect(http(approved_edge, "POST", path, body, customer), (200, response), "completed FDS retry is idempotent")
+    expect(len(core_posts), base_posts + 1, "completed FDS retry cannot send again")
     return checks

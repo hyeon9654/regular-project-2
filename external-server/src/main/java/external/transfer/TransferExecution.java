@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.TransactionSystemException;
 
 import java.sql.SQLException;
@@ -21,23 +22,12 @@ public class TransferExecution {
     private final LedgerClient client;
     private final TransferRiskCheck riskCheck;
 
-    // DB1 접수 커밋 → AI 사전 검사 → 원장 HTTP 요청 → DB1 결과 커밋 순서다.
+    // DB1 접수 커밋 → FDS → 전송 권한 커밋 → 원장 HTTP 요청 → DB1 사본 커밋 순서다.
     public TransferCreateResponse submit(Long member, TransferCreateRequest request) {
         TransferJournal.Reservation reservation = journal.reserve(member, request);
         if (reservation.completed() != null) return reservation.completed();
-        String firstTxNo = null;
-        if (!reservation.alreadyPending()) {
-            riskCheck.requireApproval(request);
-            try {
-                firstTxNo = client.post(member, request);
-            } catch (BusinessException error) {
-                if (error.getErrorCode() instanceof TransferErrorCode reason && reason != TransferErrorCode.RESULT_UNCONFIRMED) {
-                    journal.rejectFirstAttempt(request.getRequestNo(), reason);
-                }
-                throw error;
-            }
-        }
-        // 기존 처리중 요청은 이미 커밋된 결과만 읽는다. FDS나 신규 원장 POST를 다시 호출하지 않는다.
+        String firstTxNo = reservation.maySend() ? postIfUnsent(member, request) : null;
+        // 이미 전송했을 수 있거나 전송 권한을 얻지 못한 요청은 확정 원장만 조회한다.
         LedgerPosting posting = client.readPosting(member, request);
         if (firstTxNo != null && !firstTxNo.equals(posting.primary().txNo())) {
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
@@ -51,6 +41,46 @@ public class TransferExecution {
                     RequestInfo.getRequestId(), error.getClass().getSimpleName(),
                     error.getMostSpecificCause().getClass().getSimpleName(), findSqlState(error));
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+    }
+
+    private String postIfUnsent(Long member, TransferCreateRequest request) {
+        String requestNo = request.getRequestNo();
+        try {
+            riskCheck.requireApproval(request);
+        } catch (BusinessException error) {
+            if (!(error.getErrorCode() instanceof TransferErrorCode reason)
+                    || (reason != TransferErrorCode.FDS_PENDING && reason != TransferErrorCode.FDS_UNAVAILABLE)) {
+                throw error;
+            }
+            try {
+                if (!journal.recordFdsFailure(requestNo, reason)) {
+                    // 다른 호출이 전송 권한을 이미 얻었다면 FDS 실패 응답 대신 확정 결과를 조회한다.
+                    return null;
+                }
+            } catch (DataAccessException | TransactionException persistenceError) {
+                throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+            }
+            throw error;
+        }
+
+        try {
+            if (!journal.claimDispatch(requestNo)) return null;
+        } catch (DataAccessException | TransactionException error) {
+            // 커밋 응답까지 확인하지 못했으면 원장으로 금융 요청을 보내지 않는다.
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+        try {
+            return client.post(member, request);
+        } catch (BusinessException error) {
+            if (error.getErrorCode() instanceof TransferErrorCode reason && reason != TransferErrorCode.RESULT_UNCONFIRMED) {
+                try {
+                    journal.rejectFirstAttempt(requestNo, reason);
+                } catch (DataAccessException | TransactionException persistenceError) {
+                    throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+                }
+            }
+            throw error;
         }
     }
 

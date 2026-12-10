@@ -1,4 +1,4 @@
-"""Windows: python internal-server/src/test/ledger-local/run.py [--postman] [--retry-review] [--mtls-read] [--fds] [--history] [--copy]
+"""Windows: python internal-server/src/test/ledger-local/run.py [--postman] [--retry-review] [--mtls-read] [--fds] [--history] [--copy] [--dispatch]
 격리 PostgreSQL과 테스트 전용 Spring 진입점 두 개를 실행한다. 일반 JAR 검증과 구분한다."""
 import argparse
 import base64
@@ -130,7 +130,7 @@ class LossProxy(BaseHTTPRequestHandler):
         pass
 
 
-def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, copy=False):
+def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, copy=False, dispatch=False):
     if not (PG / "initdb.exe").exists():
         raise RuntimeError("Set PG_BIN to the PostgreSQL bin directory.")
     env = dict(os.environ, PGCLIENTENCODING="UTF8", PGPASSWORD=secrets.token_urlsafe(36))
@@ -262,7 +262,12 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
                    "--spring.datasource.username=" + user, *properties]
             proc = subprocess.Popen(cmd, cwd=temp, env=appenv, stdout=log, stderr=subprocess.STDOUT,
                                     creationflags=subprocess.CREATE_NO_WINDOW)
-            def stop():
+            def stop(expected_exit=None):
+                if expected_exit is not None:
+                    actual = proc.wait(timeout=12)
+                    if actual != expected_exit:
+                        raise AssertionError(f"fixture exited with {actual}, expected {expected_exit}")
+                    return
                 if proc.poll() is None:
                     proc.terminate()
                     proc.wait(timeout=20)
@@ -321,6 +326,20 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
             assertions = exercise_history(history_port, customer, lambda script: sql(history_db, script), http)
             stop_history()
             print(f"Transfer history assertions passed: {assertions}", flush=True)
+        if dispatch:
+            from dispatch_check import exercise_dispatch
+
+            def start_crash_edge(boundary, request_no):
+                port = free_port()
+                stopped = start(external_cp, "external.transfer.LocalTransferServer", port, EXTERNAL,
+                                "fink_transfer_app", app2, edge_env,
+                                (f"--fink.local.crash-point={boundary}", f"--fink.local.crash-request={request_no}"))
+                return port, stopped
+
+            customer = {"Authorization": "Bearer " + jwt(key, 7)}
+            assertions = exercise_dispatch(sql, INTERNAL, EXTERNAL, edge, customer, http, start_crash_edge,
+                                           proxy, lambda account: seed_account_copy(sql, account))
+            print(f"Dispatch stage assertions passed: {assertions}", flush=True)
         if fds:
             from fds_check import exercise_fds
 
@@ -337,7 +356,7 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
                        "X-Fink-Member": "7"}
             assertions = exercise_fds(sql, INTERNAL, EXTERNAL, free_port, start_fds_edge, customer,
                                       lambda body: http(core, "POST", "/internal/ledger/transfers", body, service),
-                                      http, proxy.posts)
+                                      http, proxy.posts, edge)
             print(f"FDS assertions passed: {assertions}", flush=True)
         if mtls_read:
             from mtls_read import exercise_mtls
@@ -441,13 +460,18 @@ def exercise(edge, core, key, credential, sql, proxy):
     expect(replay_status, 200, "replay completed deposit")
     expect(replay, deposit, "replayed success preserves both timestamps and the original result")
     # Both edge requests can reserve the same number. Any retry must converge on the original debit.
+    start_race = threading.Barrier(2)
+    post_count = len(proxy.posts)
+
     def simultaneous():
+        start_race.wait(timeout=5)
         return post("RQ-PARALLEL", "출금", 10)[0]
     with ThreadPoolExecutor(max_workers=2) as pool:
         futures = [pool.submit(simultaneous) for _ in range(2)]
         statuses = [f.result() for f in futures]
     expect(all(status in (200, 503) for status in statuses), True, "parallel edge responses")
     expect(post("RQ-PARALLEL", "출금", 10)[0], 200, "parallel recovery")
+    expect(len(proxy.posts), post_count + 1, "parallel submissions send exactly one core POST")
     expect(sql(INTERNAL, "SELECT count(*) FROM ledger WHERE entry_type='출금' AND amount=10"), "1", "parallel debit once")
     expect(sql(EXTERNAL, "SELECT count(*) FROM transfer WHERE request_no='RQ-PARALLEL' AND status='완료'"),
            "1", "parallel receipt once")
@@ -781,5 +805,6 @@ if __name__ == "__main__":
     parser.add_argument("--fds", action="store_true")
     parser.add_argument("--history", action="store_true")
     parser.add_argument("--copy", action="store_true")
+    parser.add_argument("--dispatch", action="store_true")
     args = parser.parse_args()
-    run(args.postman, args.retry_review, args.mtls_read, args.fds, args.history, args.copy)
+    run(args.postman, args.retry_review, args.mtls_read, args.fds, args.history, args.copy, args.dispatch)

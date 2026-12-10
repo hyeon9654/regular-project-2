@@ -53,7 +53,8 @@ class TransferExecutionTest {
     private TransferCreateRequest successfulLedgerRequest() {
         TransferCreateRequest request = new TransferCreateRequest();
         request.setRequestNo("RQ-TEST");
-        when(journal.reserve(7L, request)).thenReturn(new TransferJournal.Reservation(null, false));
+        when(journal.reserve(7L, request)).thenReturn(new TransferJournal.Reservation(null, true));
+        when(journal.claimDispatch("RQ-TEST")).thenReturn(true);
         when(client.post(7L, request)).thenReturn("TX-TEST");
         when(client.readPosting(7L, request)).thenReturn(posting);
         return request;
@@ -63,13 +64,41 @@ class TransferExecutionTest {
     void pendingRecoveryUsesOnlyCommittedResultEvenIfFdsIsUnavailable() {
         TransferCreateRequest request = new TransferCreateRequest();
         TransferRiskCheck fds = mock(TransferRiskCheck.class);
-        when(journal.reserve(7L, request)).thenReturn(new TransferJournal.Reservation(null, true));
+        when(journal.reserve(7L, request)).thenReturn(new TransferJournal.Reservation(null, false));
         when(client.readPosting(7L, request)).thenReturn(posting);
 
         new TransferExecution(journal, client, fds).submit(7L, request);
 
         verify(client, never()).post(7L, request);
         verify(fds, never()).requireApproval(request);
+        verify(journal).complete(7L, posting);
+    }
+
+    @Test
+    void claimCommitFailureDoesNotCallLedger() {
+        TransferCreateRequest request = new TransferCreateRequest();
+        request.setRequestNo("RQ-TEST");
+        when(journal.reserve(7L, request)).thenReturn(new TransferJournal.Reservation(null, true));
+        when(journal.claimDispatch("RQ-TEST")).thenThrow(new TransactionSystemException("fixture commit failure"));
+
+        BusinessException error = assertThrows(BusinessException.class, () -> execution.submit(7L, request));
+
+        assertEquals(TransferErrorCode.RESULT_UNCONFIRMED, error.getErrorCode());
+        verify(client, never()).post(7L, request);
+        verify(client, never()).readPosting(7L, request);
+    }
+
+    @Test
+    void losingClaimCanOnlyRecoverCommittedPosting() {
+        TransferCreateRequest request = new TransferCreateRequest();
+        request.setRequestNo("RQ-TEST");
+        when(journal.reserve(7L, request)).thenReturn(new TransferJournal.Reservation(null, true));
+        when(journal.claimDispatch("RQ-TEST")).thenReturn(false);
+        when(client.readPosting(7L, request)).thenReturn(posting);
+
+        execution.submit(7L, request);
+
+        verify(client, never()).post(7L, request);
         verify(journal).complete(7L, posting);
     }
 }

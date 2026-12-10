@@ -33,7 +33,9 @@ DB1의 `transfer`는 회원 번호 없이 `account_id`를 저장한다. 현재 D
 
 서버1→서버2 호출에는 일반 고객 JWT를 전달하지 않는다. 서버2 인증 담당자가 `/internal/ledger/**`에서 서비스 신원과 회원 컨텍스트를 검증하고 그 결과를 `LedgerCallerVerifier`로 제공해야 한다. `X-Fink-Member` 헤더는 인증된 서버1이 전달한 경우에만 신뢰한다. 기존 보안 필터나 `LedgerDepositVerifier`는 자동으로 등록되지 않는다. 입금 승인 어댑터는 승인 원본에서 참조번호, 회원, 계좌, 금액, 유효·소비 상태를 확인해야 한다.
 
-`ledger_request_link`는 요청번호, 입금 승인 참조, 원장 거래번호의 유일성과 이체 양쪽 번호의 연결을 보장한다. 원장 INSERT와 같은 트랜잭션으로 처리하며 `ledger`에는 `UPDATE`·`DELETE` 권한이 필요 없다. DB1의 `transfer_intent`는 원 회원, 승인 참조, 전송 횟수와 확정 거절을 보관한다. 현재 쓰기 코드의 상태 변경은 `transfer(status, result_tx_no, processed_at)`와 `transfer_intent(rejection)`에 한정된다. `attempts`는 최초 시도에 대한 확정 거절 보호에 쓰이며 복구 조회로 증가하지 않는다. 대체 스키마를 사용하려면 같은 정보를 보존하는 매핑과 권한을 팀과 합의한다.
+`ledger_request_link`는 요청번호, 입금 승인 참조, 원장 거래번호의 유일성과 이체 양쪽 번호의 연결을 보장한다. 원장 INSERT와 같은 트랜잭션으로 처리하며 `ledger`에는 `UPDATE`·`DELETE` 권한이 필요 없다. DB1의 `transfer_intent`는 원 회원, 승인 참조, 전송 단계, FDS 실패 사유와 확정 거절을 보관한다. 현재 쓰기 코드의 상태 변경은 `transfer(status, result_tx_no, processed_at)`와 `transfer_intent(dispatch_stage, fds_failure, rejection)`에 한정된다. `attempts = 1`은 최초 전송 권한 획득과 확정 거절의 보호 조건으로 유지하며 조회 복구 중 증가하지 않는다.
+
+운영 적용 제안은 DB1 `transfer_intent`에 NULL 허용 `dispatch_stage varchar(20)`와 `fds_failure varchar(40)`를 추가하고, 앱 계정의 읽기·접수 INSERT 및 위 컬럼 UPDATE 권한을 확인하는 것이다. 기존 행의 단계는 NULL로 유지하고 새 접수만 코드에서 명시적으로 `NOT_SENT`로 저장한다. 현재 컬럼·제약 변경은 격리 픽스처에만 있다. 운영 마이그레이션, 요청 저장소와 FDS 승인 계약은 팀 합의가 필요하다.
 
 ## Windows 로컬 실행
 
@@ -88,7 +90,7 @@ py -3.12 -u internal-server/src/test/ledger-local/run.py --postman
 
 1. 서버1의 기존 JWT 필터가 고객 권한과 서명을 확인한다. `TransferController.getMemberId`가 인증 결과의 회원 ID를 양수로 읽는다.
 2. `TransferService.create`와 `TransferEntity.validateRequest`가 요청번호, 거래 유형, 금액, 수신 계좌, 입금 승인 참조를 검사한다. `TransferJournal.reserve`가 DB1 계좌 소유권을 확인하고 요청과 원본 식별 정보를 한 번에 커밋한다. 중복 요청에는 회원·계좌·금액·유형·수신번호·승인 참조를 대조한다.
-3. `LedgerClient.post`가 별도 서비스 자격 증명으로 서버2에 요청을 보낸다. 회원 번호는 서버1이 인증 객체에서 읽은 값이다. 서버2의 테스트 SecurityFilterChain은 서비스 역할을 검증한다. `LedgerCallerVerifier`가 이 인증에 성공한 호출에서만 회원 번호를 꺼낸다. 고객 토큰을 서버2 인증으로 재사용하지 않는다.
+3. `NOT_SENT` 요청은 FDS를 검사한다. 승인된 경우 서버1이 조건부 UPDATE로 `POSSIBLY_SENT`를 독립 트랜잭션에 커밋한다. 이 전이를 커밋한 호출만 `LedgerClient.post`로 요청을 보낸다. 서버2의 `LedgerCallerVerifier`는 인증된 서버1이 전달한 회원 번호를 확인한다.
 4. `LedgerService.create`가 DB2에서 계좌 소유권을 다시 확인하고 이미 처리된 요청인지 검사한다. 입금은 승인된 금액을 더한다. 출금은 잔액에서 금액을 뺀다. 이체는 보내는 계좌에서 빼고 받는 계좌에 더한다. 저장 금액은 세 경우 모두 **양수**다.
 5. `LedgerRepository.insert`가 새 원장 행을 추가한다. 이체는 서로의 계좌번호를 가진 두 행을 추가한다. `JdbcLedgerRequestStore.insert`가 요청번호·거래번호·승인 참조·이체 양쪽 번호를 기록한다. 실패하면 같은 DB2 트랜잭션에서 모두 롤백된다.
 6. 서버1은 서버2 쓰기 응답을 받은 뒤 mTLS `GET /internal/ledger/accounts/{accountId}/requests/{requestNo}/posting`으로 커밋된 원장을 읽는다. 원래 요청번호·회원·계좌·유형·금액·수신 계좌·승인 참조를 대조한다. 이체는 송신과 수신 원장을 함께 읽고 고객에게는 기존 완료 응답만 반환한다.
@@ -102,7 +104,12 @@ py -3.12 -u internal-server/src/test/ledger-local/run.py --postman
 
 ### 결과 유실과 거절
 
-DB2 응답이 유실되거나 DB1 INSERT·UPDATE·커밋에서 오류가 발생하면 `503 RESULT_UNCONFIRMED`를 반환한다. 같은 고객 요청번호와 본문으로 다시 요청하면 서버1은 DB2의 확정 결과를 읽어 DB1 반영만 시도한다. 복구 중 FDS나 원장 POST는 호출하지 않는다. 조회 결과가 없거나 조회가 실패하면 처리중을 유지한다. `--copy`는 격리 PostgreSQL에서 원장과 사본의 일치, 사본 INSERT 실패 및 복구를 확인한다.
+고객 상태 `처리중`에는 내부적으로 두 경로가 있다.
+
+- `NOT_SENT`는 원장 요청이 전송되지 않았다는 뜻이다. FDS 보류·장애 코드만 기록하고 단계는 유지한다. 같은 요청번호와 본문으로 다시 호출하면 FDS부터 다시 검사한다.
+- `POSSIBLY_SENT` 및 단계가 NULL인 기존 요청은 DB2 확정 결과 조회와 DB1 사본 반영만 시도한다. DB2 응답 유실, DB1 INSERT·UPDATE·커밋 실패 뒤에도 같은 경로로 복구한다. 조회할 결과가 없거나 조회가 실패하면 `503 RESULT_UNCONFIRMED`를 반환하고 처리중을 유지한다.
+
+전송 단계 커밋 직후 HTTP 요청 전 서버가 중단되거나 커밋 결과 확인이 유실되면, 실제로 요청이 전송되지 않아도 DB1에 `POSSIBLY_SENT`가 남을 수 있다. DB2에서 확정 링크를 찾을 수 없다는 사실만으로 재전송하거나 거절하지 않는다. 확정 링크가 없는 미결 거래의 판정은 DB2의 영속 실패 기록과 대사 정책으로 별도 설계한다. 격리 실행기의 `--dispatch`는 JVM 중단과 전송 단계 커밋 실패를, `--copy`는 사본 INSERT 실패와 복구를 검증한다.
 
 DB1의 `transfer.processed_at`은 DB1이 완료 또는 거절을 확정한 시각이다. 처리중에는 NULL이고, 재전송이 이미 확정된 시각을 변경하지 않는다. DB2의 `occurredAt`은 원장 행의 발생 시각이다. 이전 로컬 스키마를 사용하는 경우 최신 DB1 컬럼과 권한을 먼저 준비해야 한다. 테스트 후보 테이블 `transfer_intent`에 원 회원, 승인 참조, 전송 횟수와 확인된 거절 사유를 보관한다. `처리중`은 서버1에 접수 기록이 있다는 의미다. 첫 단독 전송에서 서버2가 알려준 잔액 부족·동결·입금 미승인 등은 `거절`로 기록하며, 같은 요청에는 같은 오류를 반환한다. DB 충돌·통신 장애·알 수 없는 응답은 `503 RESULT_UNCONFIRMED`로 반환한다. 동시 전송이나 앞선 응답 유실 때문에 하나의 거절로 최종 상태를 증명할 수 없으면 `처리중`으로 남긴다. 요청 하나의 **최종 거절까지 DB2에서 영속화하는 운영 계약**이나 미결 건 대사 절차는 팀과 정해야 한다. 자동 무한 재시도는 하지 않는다.
 
