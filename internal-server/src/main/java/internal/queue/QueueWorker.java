@@ -1,5 +1,7 @@
 package internal.queue;
 
+import internal.common.exception.BusinessException;
+import internal.common.exception.CommonErrorCode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -32,6 +34,33 @@ public class QueueWorker {
         for (QueueHandler handler : handlerList) {                      // 처리기를 하나씩 보면서
             handlers.put(handler.type(), handler);                      // 자기가 밝힌 종류 글자로 표에 넣음
         }
+    }
+
+    // 꺼낸 요청 한 줄을 처리하고 답을 넣는다
+    private void work(String raw) {
+        QueueMessage message = readMessage(raw);                          // 큐에서 큐메시지 형식으로 꺼내오기
+        if (message == null) {
+            return;
+        }
+        if (System.currentTimeMillis() > message.deadline()) {            // 마감 확인
+            log.warn("마감이 지난 큐 요청 버림 id={}", message.id());
+            return;
+        }
+        QueueHandler handler = handlers.get(message.type());              // 종류 글자로 처리기 찾기
+        if (handler == null) {                                            // 맡은 처리기가 없으면
+            sendReply(message.id(), QueueReply.fail(CommonErrorCode.UNKNOWN_TYPE)); // 400 답
+            return;
+        }
+        QueueReply reply;                                                 // 보낼 답 (아래에서 채움)
+        try {
+            reply = handler.handle(message);                              // 5번: 처리기에 맡김 → 성공 답
+        } catch (BusinessException e) {                                   // 업무 규칙에 걸림 (409 등)
+            reply = QueueReply.fail(e.getErrorCode());                    // 그 에러 코드로 실패 답
+        } catch (Exception e) {                                           // 예상 못 한 에러 (버그, DB 끊김)
+            log.error("큐 요청 처리 중 오류 id={} type={}", message.id(), message.type(), e); // 원인 찾게 로그
+            reply = QueueReply.fail(CommonErrorCode.INTERNAL_ERROR);      // 500 답
+        }
+        sendReply(message.id(), reply);                                   // 6번: 답 넣기
     }
 
     // 답을 reply:id 에 넣고 30초 뒤 지워지게 한다
