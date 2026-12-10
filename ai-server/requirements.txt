@@ -1,3 +1,5 @@
+# 시황(옛 서버4) 라이브러리도 함께 설치: httpx, numpy, scikit-learn
+-r market/requirements.txt
 fastapi
 uvicorn[standard]
 python-dotenv
