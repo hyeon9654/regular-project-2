@@ -130,7 +130,7 @@ class LossProxy(BaseHTTPRequestHandler):
         pass
 
 
-def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, copy=False, dispatch=False):
+def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, copy=False, dispatch=False, balance_copy=False):
     if not (PG / "initdb.exe").exists():
         raise RuntimeError("Set PG_BIN to the PostgreSQL bin directory.")
     env = dict(os.environ, PGCLIENTENCODING="UTF8", PGPASSWORD=secrets.token_urlsafe(36))
@@ -358,6 +358,14 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
                                       lambda body: http(core, "POST", "/internal/ledger/transfers", body, service),
                                       http, proxy.posts, edge)
             print(f"FDS assertions passed: {assertions}", flush=True)
+        if balance_copy:
+            from balance_copy_check import exercise_balance_copy
+
+            customer = {"Authorization": "Bearer " + jwt(key, 7)}
+            other = {"Authorization": "Bearer " + jwt(key, 8)}
+            assertions = exercise_balance_copy(edge, customer, other, sql, INTERNAL, EXTERNAL, http,
+                                               lambda account: seed_account_copy(sql, account), stop_core)
+            print(f"Balance copy assertions passed: {assertions}", flush=True)
         if mtls_read:
             from mtls_read import exercise_mtls
 
@@ -806,5 +814,6 @@ if __name__ == "__main__":
     parser.add_argument("--history", action="store_true")
     parser.add_argument("--copy", action="store_true")
     parser.add_argument("--dispatch", action="store_true")
+    parser.add_argument("--balance-copy", action="store_true")
     args = parser.parse_args()
-    run(args.postman, args.retry_review, args.mtls_read, args.fds, args.history, args.copy, args.dispatch)
+    run(args.postman, args.retry_review, args.mtls_read, args.fds, args.history, args.copy, args.dispatch, args.balance_copy)

@@ -9,6 +9,7 @@ import external.transfer.dto.TransferHistoryResponse;
 import external.transfer.dto.TransferReadResponse;
 import jakarta.validation.Valid;
 import external.transfer.dto.LedgerResult;
+import external.transfer.dto.BalanceCopyResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.ResponseEntity;
@@ -65,6 +66,16 @@ public class TransferController {
     @GetMapping("/accounts/{accountId}/balance")
     public LedgerResult balance(Authentication authentication, @PathVariable("accountId") Long accountId) {
         return transferService.balance(getMemberId(authentication), accountId);
+    }
+
+    @GetMapping("/accounts/{accountId}/balance/copy")
+    public BalanceCopyResponse balanceCopy(Authentication authentication, @PathVariable("accountId") Long accountId) {
+        try {
+            return transferService.balanceCopy(getMemberId(authentication), accountId);
+        } catch (DataAccessException | TransactionException error) {
+            // DB1 실패 시 DB2를 자동 호출하지 않는다. 트랜잭션 시작/종료 실패도 포함한다.
+            throw new BusinessException(TransferErrorCode.BALANCE_COPY_UNAVAILABLE);
+        }
     }
 
     @GetMapping("/accounts/{accountId}/entries")

@@ -8,6 +8,7 @@ import external.transfer.dto.TransferHistoryResponse;
 import external.transfer.dto.TransferReadResponse;
 import lombok.RequiredArgsConstructor;
 import external.transfer.dto.LedgerResult;
+import external.transfer.dto.BalanceCopyResponse;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -95,6 +96,18 @@ public class TransferService {
 
     public LedgerResult balance(Long member, Long accountId) {
         return ledgerForCustomer(member, accountId).balance(member, accountId);
+    }
+
+    @Transactional(readOnly = true)
+    public BalanceCopyResponse balanceCopy(Long memberId, Long accountId) {
+        validateHistoryAccount(memberId, accountId);
+        requireRequestOwnershipSource();
+        TransferRepository.BalanceCopyRow row = transferRepository.findOwnedBalanceCopy(accountId, memberId);
+        // DB1에 없는 계좌와 타인 계좌는 같은 응답으로 존재 여부를 숨긴다.
+        if (row == null) throw new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
+        if (row.getEntryId() == null) throw new BusinessException(TransferErrorCode.LEDGER_COPY_NOT_FOUND);
+        return new BalanceCopyResponse(row.getAccountId(), row.getEntryId(), row.getBalanceAfter(),
+                row.getTxNo(), row.getOccurredAt(), row.getCopiedAt(), "DB1_COPY");
     }
 
     public List<LedgerResult> history(Long member, Long accountId, Long before, int size) {

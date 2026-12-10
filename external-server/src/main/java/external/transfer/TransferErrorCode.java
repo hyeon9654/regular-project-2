@@ -10,6 +10,8 @@ import org.springframework.http.HttpStatus;
 @Getter
 @RequiredArgsConstructor
 public enum TransferErrorCode implements ErrorCode {
+    LEDGER_COPY_NOT_FOUND(HttpStatus.NOT_FOUND, "이 계좌의 원장 사본이 아직 없습니다"),
+    BALANCE_COPY_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "사본 잔액을 현재 조회할 수 없습니다"),
     INVALID_REQUEST_NO(HttpStatus.BAD_REQUEST, "요청번호는 공백이 아닌 30자 이하 문자열이어야 합니다"),
     INVALID_ACCOUNT_ID(HttpStatus.BAD_REQUEST, "계좌 식별자는 양수여야 합니다"),
     INVALID_REQUEST_TYPE(HttpStatus.BAD_REQUEST, "입금, 출금, Fink 계좌 간 이체만 요청할 수 있습니다"),
