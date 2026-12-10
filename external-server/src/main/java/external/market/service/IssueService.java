@@ -36,15 +36,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /*
-    이슈 묶기 ( 서버4 시황 , market-server 와 주고받기 )
+    이슈 묶기 ( 서버3 시황 , ai-server 의 market 과 주고받기 , 12-10 서버4 를 서버3 에 합침 )
 
-    [1] 서버4 연결 설정이 있는지 ( 서버4 주소와 토큰 , 없는 팀원 컴퓨터에서는 07:05 · 11:55 · 16:05 예약이 쉰다 )
+    [1] 서버3 연결 설정이 있는지 ( 서버3 주소와 토큰 , 없는 팀원 컴퓨터에서는 07:05 · 11:55 · 16:05 예약이 쉰다 )
     [2] 묶을 글 주기 : 그 회차 범위에 올라온 텔레그램 글
         범위 규칙은 텔레그램 수집과 같다 ( 아침 회차면 앞 거래일 7시부터 , 점심 · 오후 회차면 그날 7시부터 ) ==>> 거래일 계산은 서버1 에만 있다
-    [3] 결과 저장 : 서버4 가 보낸 결과를 run 1줄 , issue , citation 으로 한 번에 저장한다
-    [4] 묶기 시작 부탁 : 서버4 POST /jobs/issues ( 07:05 · 11:55 · 16:05 예약 , T6 다시 실행 )
-        서버4 는 바로 true 를 돌려주고 뒤에서 묶는다 ( 약 3분 , 끝나면 [3] 을 부른다 )
-        서버4 가 꺼져 있거나 토큰이 틀려서 부탁하지 못하면 이 회차를 실패로 남긴다 ( T6 작업 기록에 보인다 )
+    [3] 결과 저장 : 서버3 이 보낸 결과를 run 1줄 , issue , citation 으로 한 번에 저장한다
+    [4] 묶기 시작 부탁 : 서버3 POST /market/jobs/issues ( 07:05 · 11:55 · 16:05 예약 , T6 다시 실행 )
+        서버3 은 바로 true 를 돌려주고 뒤에서 묶는다 ( 약 3분 , 끝나면 [3] 을 부른다 )
+        서버3 이 꺼져 있거나 토큰이 틀려서 부탁하지 못하면 이 회차를 실패로 남긴다 ( T6 작업 기록에 보인다 )
     [5] T2 이슈 Top 20 조회 : 한 회차의 이슈를 순위 순서로 , 이슈마다 묶은 글을 최근 글부터 ( 맨 앞이 대표 글 )
         회차를 고르지 않으면 가장 최근에 성공한 회차 , 같은 날 회차들과 묶을 범위의 글 수 · 채널 수도 함께 준다
 */
@@ -57,7 +57,7 @@ public class IssueService {
 //  작업 이름 ( run.job )
     public static final String JOB = "이슈 묶기";
 
-//  서버4 가 보낼 수 있는 결과
+//  서버3 이 보낼 수 있는 결과
     private static final List<String> STATUSES = List.of( "성공" , "자료 없음" , "실패" );
 
     private final RunRepository runRepository;
@@ -65,9 +65,10 @@ public class IssueService {
     private final CitationRepository citationRepository;
     private final MessageRepository messageRepository;
     private final TelegramService telegramService;
-    private final RestClient marketClient;              // MarketConfig 의 marketClient ( 서버4 는 바로 답하므로 20초면 넉넉하다 )
+    private final RestClient marketClient;              // MarketConfig 의 marketClient ( 서버3 은 바로 답하므로 20초면 넉넉하다 )
 
-//  서버4 주소 ( 예 : http://127.0.0.1:8001 ) , 서버4 에 보낼 토큰 ( 서버4 .env 의 SERVER4_INBOUND_TOKEN 과 같은 값 )
+//  서버3 주소 ( 예 : http://127.0.0.1:8000 ) , 서버3 에 보낼 토큰 ( 서버3 market/.env 의 MARKET_INBOUND_TOKEN 과 같은 값 )
+//  설정 이름 market.server4.* 와 이 필드 이름은 팀원 설정 파일이 그대로 쓰도록 예전 이름을 둔다
     @Value ("${market.server4.url:}")
     private String server4Url;
 
@@ -75,7 +76,7 @@ public class IssueService {
     private String server4Token;
 
 
-//  [1] 서버4 연결 설정이 있는지
+//  [1] 서버3 연결 설정이 있는지
     public boolean hasServer4(){
         boolean hasUrl = server4Url != null && server4Url.isBlank() == false;
         boolean hasToken = server4Token != null && server4Token.isBlank() == false;
@@ -83,7 +84,7 @@ public class IssueService {
     }
 
 
-//  [2] 묶을 글 ( 서버4 가 부른다 , 올라온 순서대로 )
+//  [2] 묶을 글 ( 서버3 이 부른다 , 올라온 순서대로 )
     public List<MessageDto> findMessages( LocalDateTime scheduledFor ){
 
     //  1. 범위 : 텔레그램 수집과 같은 시작 시각부터 회차 시각 앞까지
@@ -151,16 +152,16 @@ public class IssueService {
     }
 
 
-//  [4] 서버4 에 묶기 시작 부탁 ( 시작했으면 true , 연결 설정이 없거나 이미 묶는 중이거나 부탁을 못 했으면 false )
+//  [4] 서버3 에 묶기 시작 부탁 ( 시작했으면 true , 연결 설정이 없거나 이미 묶는 중이거나 부탁을 못 했으면 false )
     public boolean start( LocalDateTime scheduledFor ){
 
-    //  1. 서버4 연결 설정이 없으면 못 한다
+    //  1. 서버3 연결 설정이 없으면 못 한다
         if( hasServer4() == false ){ return false; }
 
-    //  2. 부탁하기 ( 보내는 값 { scheduledFor } , 서버4 답 true : 시작함 , false : 이미 묶는 중 )
+    //  2. 부탁하기 ( 보내는 값 { scheduledFor } , 서버3 답 true : 시작함 , false : 이미 묶는 중 )
         try{
             Boolean started = marketClient.post()
-                    .uri( server4Url + "/jobs/issues" )
+                    .uri( server4Url + "/market/jobs/issues" )
                     .header( InternalToken.HEADER , server4Token )
                     .contentType( MediaType.APPLICATION_JSON )
                     .body( Map.of( "scheduledFor" , scheduledFor ) )
@@ -168,8 +169,8 @@ public class IssueService {
                     .body( Boolean.class );
             return Boolean.TRUE.equals( started );
         }catch( RestClientException e ){
-        //  3. 서버4 가 꺼져 있거나 토큰이 틀림 ==>> 이 회차를 실패로 남긴다 ( 토큰이 오류 내용에 섞이지 않게 종류만 로그 )
-            log.warn( "서버4 이슈 묶기 부탁 실패 {}" , e.getClass().getSimpleName() );
+        //  3. 서버3 이 꺼져 있거나 토큰이 틀림 ==>> 이 회차를 실패로 남긴다 ( 토큰이 오류 내용에 섞이지 않게 종류만 로그 )
+            log.warn( "서버3 이슈 묶기 부탁 실패 {}" , e.getClass().getSimpleName() );
             runRepository.save( RunEntity.builder()
                     .job( JOB )
                     .scheduledFor( scheduledFor )
@@ -212,7 +213,7 @@ public class IssueService {
             rounds.add( RunDto.from( dayRun , null , false ) );
         }
 
-    //  4. 묶을 범위의 글 수와 채널 수 ( 서버4 에 준 글과 같은 범위 , [2] 를 그대로 쓴다 )
+    //  4. 묶을 범위의 글 수와 채널 수 ( 서버3 에 준 글과 같은 범위 , [2] 를 그대로 쓴다 )
         List<MessageDto> rangeMessages = findMessages( runEntity.getScheduledFor() );
         Set<Long> channelIds = new HashSet<>();
         for( MessageDto messageDto : rangeMessages ){
