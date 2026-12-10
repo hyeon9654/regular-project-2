@@ -6,8 +6,8 @@ import "../data/session.dart";
 
 // 예시 값으로 화면만 보는 상태
 //   true  : 서버에 요청하지 않고 data/sample.dart 의 예시 값을 쓴다
-//   false : 서버1 API 를 부른다 ( api 폴더의 [경로 미정] 자리를 먼저 채운다 )
-const bool isExample = true;
+//   false : 서버1 API 를 부른다 (--dart-define=IS_EXAMPLE=false)
+const bool isExample = bool.fromEnvironment("IS_EXAMPLE", defaultValue: true);
 
 // 서버1 주소
 //   휴대폰 : 10.0.2.2 는 안드로이드 에뮬레이터에서 내 PC 를 부르는 주소
@@ -31,10 +31,15 @@ class Client {
     return await answer( http.get( Uri.parse( baseUrl + path ), headers: headers() ) );
   }
 
-  // 2. 등록 ( 기록을 고치지 않고 새로 더하는 일이라 모두 POST 를 쓴다 )
+  // 2. 등록
   Future<dynamic> post( String path, Map<String, dynamic> body ) async {
     checkPath( path );
     return await answer( http.post( Uri.parse( baseUrl + path ), headers: headers(), body: jsonEncode( body ) ) );
+  }
+
+  Future<void> patch(String path) async {
+    checkPath(path);
+    await answer(http.patch(Uri.parse(baseUrl + path), headers: headers()));
   }
 
   // 3. 아직 정해지지 않은 경로면 보내지 않는다

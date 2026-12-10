@@ -3,7 +3,7 @@ import "sample.dart";
 
 // 로그인한 동안 앱이 기억하는 값 ( 앱을 끄면 사라진다 )
 class Session {
-  static String deviceUuid = "";         // 등록된 기기 번호 ( 휴대폰에 저장하는 방법은 기기 등록 API 와 함께 정한다 )
+  static String deviceUuid = const String.fromEnvironment("DEVICE_UUID");
   static String accessToken = "";        // 서버1 이 준 토큰 ( 15분 동안 쓴다 )
   static String memberName = "";         // 회원 이름
   static bool frozen = false;            // 내 계좌가 동결됐는지
