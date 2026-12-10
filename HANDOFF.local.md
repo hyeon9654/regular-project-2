@@ -48,11 +48,11 @@
 - [x] Q1 Redis 연결 · [x] Q2 큐 모양 4개 (12-10)
 - 순서(12-10 바꿈): 가입 하나를 처음부터 끝까지 먼저 → 팀 공유 → 나머지 → 지우기는 마지막. RestClient는 서버2용 `internalClient`만 지움(`LedgerClient`·AI·Vision·market은 그대로)
 - [x] Q3 `QueueJson` · `AddMemberHandler` (12-10, `8385eca`)
-- [ ] **Q4 `QueueWorker` ← 다음 (흐름표부터)** (일꾼 수 `queue.worker-count` 기본 4, 일꾼마다 Redis 연결 / redis-cli로 넣어서 201·409·deadline 지난 줄 버림 확인)
-- [ ] Q6 서버1 `external.queue` 모양 + `QueueAnswerException`
-- [ ] Q7 서버1 `LedgerQueue.ask`
-- [ ] Q8 `SignupSendService` 큐로 (서버2 꺼짐 503 → 다시 켜도 회원 안 늘어남, 다음 순서 4번 같이 고칠지)
-- [ ] **팀 공유**: 처리기 하나 + `ask` 한 줄 예시 · 아래 "팀에 알릴 것"
+- [x] Q4 `QueueWorker` (12-10): `SmartLifecycle` start/stop, 일꾼 `loop`(BRPOP 2초, 오류 시 1초 쉼) → `work`(풀기·마감·처리기 표·`UNKNOWN_TYPE`·BusinessException→fail) → `sendReply`(30초). `commons-pool2` 넣어야 BRPOP 연결 재사용(없으면 2초마다 새 연결 + `TCP_KEEP...` 경고). redis-cli로 201·200·409·400 답, 마감 지난 줄 버림 확인. 끌 때 `큐 일꾼 멈춤` 확인(12-11)
+- [x] Q6 서버1 `external.queue` (12-10): `QueueTypes`·`QueueMessage`·`QueueReply`(서버2와 칸·글자 같게, ok/fail 없음) · `QueueAnswerException(reply)`(status·code, BusinessException 아님 → 안 잡으면 500으로 드러남)
+- [x] Q7 서버1 `LedgerQueue.ask(type, memberId, request, answerType)` (12-10): UUID → 봉투(마감 지금+5초) → LPUSH → BLPOP 5초 → 없으면 LREM 후 503 `LEDGER_DOWN`, Redis 오류(`DataAccessException`)도 503 → `readJson` 실패 502 → 400 이상이면 `QueueAnswerException` → 성공 body를 DTO로. 서버1에도 `commons-pool2` + `redis.timeout=10s`·`pool.max-active=32`·`max-wait=2s`. 아직 아무도 안 부름(실행 확인은 Q8)
+- [x] Q8 `SignupSendService` 큐로 (12-10): `ask(ADD_MEMBER, null, …)`, `QueueAnswerException` code로 `PHONE_TAKEN`→새 `AuthErrorCode.PHONE_TAKEN` 409·`TRY_AGAIN`→503·그 밖 502. curl 통과: 새 번호 201, 같은 사람 409 `ALREADY_SIGNED_UP`, 남의 번호 409 `PHONE_TAKEN`, 서버2 끔 503 + 줄 0 + 다시 켜도 회원 안 생김. 시험 회원 DB2 4·5번(가짜 번호 0109999000x). PowerShell에서 번호는 따옴표로 (안 하면 앞 0이 빠져 400)
+- [ ] **팀 공유 ← 다음**: 처리기 하나 + `ask` 한 줄 예시 · 아래 "팀에 알릴 것"
 - [ ] Q3-2 `SamePersonHandler` → Q9 `SamePersonSendService` 큐로
 - [ ] Q5 `OpenAccountHandler` → Q10 `AccountSendService` 큐로
 - [ ] Q11 지우기: 서버2 `MemberController`·`AccountController`, 서버1 `internalClient`(`InternalClientConfig`)
@@ -107,12 +107,12 @@
 
 ## 5. 다음 순서
 
--1. **Redis 큐 Q4 `QueueWorker`부터** (위 "지금 하던 것" 체크리스트 순서대로, 가입 끝까지 → 팀 공유)
+-1. **Redis 큐 팀 공유부터** (가입이 큐로 끝까지 돎 → 처리기·`ask` 예시와 "팀에 알릴 것" 정리 → Q3-2/Q9 신분증, Q5/Q10 계좌)
 0. 휴대폰에서 M5 카카오 주소 검색 확인 (앱 데이터 삭제하면 회원가입부터 나옴, 대신 기기 UUID도 지워짐)
 1. 직원 로그인 서버1에 만들기 (planner) → 멈춘 "서버1 로그 B5~B7"
 2. 계좌 조회 `GET /api/customer/accounts` 또는 원장→DB1 사본 동기화 (planner, D3 결정 필요)
 3. refresh 토큰(Redis) · `GlobalExceptionHandler`에 405·415 추가 (지금은 500, 415 = 파일 주소에 JSON 보냄 `HttpMediaTypeNotSupportedException`)
-4. **고치기**: 서버1 `SignupSendService`가 서버2 409(`PHONE_TAKEN`, 다른 사람 번호)도 `ALREADY_SIGNED_UP`("이미 가입된 회원")으로 바꿈 → 안내 메시지 틀림
+4. (12-10 Q8에서 고침: `PHONE_TAKEN` 409 따로)
 5. (선택) 서버1 `InternalErrorCode`의 `LEDGER_DOWN`·`LEDGER_BAD_ANSWER` → `INTERNAL_*`로 이름 바꾸기
 
 ## 6. 로컬 환경
