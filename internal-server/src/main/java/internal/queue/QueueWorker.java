@@ -6,6 +6,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,5 +31,12 @@ public class QueueWorker {
         for (QueueHandler handler : handlerList) {                      // 처리기를 하나씩 보면서
             handlers.put(handler.type(), handler);                      // 자기가 밝힌 종류 글자로 표에 넣음
         }
+    }
+
+    // 답을 reply:id 에 넣고 30초 뒤 지워지게 한다
+    private void sendReply(String id, QueueReply reply) {
+        String key = "reply:" + id;                                             // 답을 넣을 자리 이름 (서버1이 이 이름으로 기다림)
+        redis.opsForList().leftPush(key, jsonMapper.writeValueAsString(reply)); // opsForList: 리스트 명령 모음, leftPush = 줄의 왼쪽 끝에 넣어라, 큐형식
+        redis.expire(key, Duration.ofSeconds(30));                              // 30초 뒤 자동으로 지움 (EXPIRE)
     }
 }
