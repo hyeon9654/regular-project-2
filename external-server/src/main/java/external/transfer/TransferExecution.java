@@ -2,6 +2,7 @@ package external.transfer;
 
 import external.common.exception.BusinessException;
 import external.common.log.RequestInfo;
+import external.transfer.dto.LedgerPosting;
 import external.transfer.dto.TransferCreateRequest;
 import external.transfer.dto.TransferCreateResponse;
 import lombok.RequiredArgsConstructor;
@@ -24,28 +25,26 @@ public class TransferExecution {
     public TransferCreateResponse submit(Long member, TransferCreateRequest request) {
         TransferJournal.Reservation reservation = journal.reserve(member, request);
         if (reservation.completed() != null) return reservation.completed();
-        try {
+        String firstTxNo = null;
+        if (!reservation.alreadyPending()) {
             riskCheck.requireApproval(request);
-        } catch (BusinessException error) {
-            // 기존 처리중 행에는 앞선 원장 호출 여부가 없다. 이번 검사 보류만으로 과거 결과를 단정할 수 없다.
-            if (reservation.alreadyPending()) {
-                throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+            try {
+                firstTxNo = client.post(member, request);
+            } catch (BusinessException error) {
+                if (error.getErrorCode() instanceof TransferErrorCode reason && reason != TransferErrorCode.RESULT_UNCONFIRMED) {
+                    journal.rejectFirstAttempt(request.getRequestNo(), reason);
+                }
+                throw error;
             }
-            throw error;
         }
-        // 응답 유실 후에도 동일한 POST를 보낸다. 서버2가 원래 승인 참조까지 대조한다.
-        String txNo;
-        try {
-            txNo = client.post(member, request);
-        } catch (BusinessException error) {
-            if (error.getErrorCode() instanceof TransferErrorCode reason && reason != TransferErrorCode.RESULT_UNCONFIRMED) {
-                journal.rejectFirstAttempt(request.getRequestNo(), reason);
-            }
-            throw error;
+        // 기존 처리중 요청은 이미 커밋된 결과만 읽는다. FDS나 신규 원장 POST를 다시 호출하지 않는다.
+        LedgerPosting posting = client.readPosting(member, request);
+        if (firstTxNo != null && !firstTxNo.equals(posting.primary().txNo())) {
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
         try {
             // complete()는 @Transactional이므로 메서드 본문 이후의 커밋 오류도 이 호출에서 발생한다.
-            return journal.complete(member, request.getRequestNo(), txNo);
+            return journal.complete(member, posting);
         } catch (DataAccessException | CannotCreateTransactionException | TransactionSystemException error) {
             // DB2 거래는 이미 성공했다. DB1에 거절을 기록하면 같은 요청으로 결과를 복구할 수 없다.
             log.warn("DB1 거래 완료 반영 실패 requestId={} exception={} cause={} sqlState={}",

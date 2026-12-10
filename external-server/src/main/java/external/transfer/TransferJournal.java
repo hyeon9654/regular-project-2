@@ -1,6 +1,7 @@
 package external.transfer;
 
 import external.common.exception.BusinessException;
+import external.transfer.dto.LedgerPosting;
 import external.transfer.dto.TransferCreateRequest;
 import external.transfer.dto.TransferCreateResponse;
 import lombok.RequiredArgsConstructor;
@@ -54,14 +55,10 @@ public class TransferJournal {
         if ("완료".equals(row.getStatus()) && row.getResultTxNo() != null) {
             return new Reservation(new TransferCreateResponse(row), false);
         }
-        // 같은 번호의 동시 전송과 확정 거절이 이 행에서 직렬화된다.
-        int permitted = jdbc.update("""
-                UPDATE transfer_intent SET attempts = attempts + 1
-                WHERE request_no = ? AND rejection IS NULL
-                """, request.getRequestNo());
-        if (permitted == 0) {
-            String rejection = jdbc.queryForObject("SELECT rejection FROM transfer_intent WHERE request_no = ?",
-                    String.class, request.getRequestNo());
+        // 복구 조회는 원장 전송 횟수를 늘리지 않는다. 최초 전송에 대한 확정 거절 조건을 보존한다.
+        String rejection = jdbc.queryForObject("SELECT rejection FROM transfer_intent WHERE request_no = ?",
+                String.class, request.getRequestNo());
+        if (rejection != null) {
             throw new BusinessException(TransferErrorCode.valueOf(rejection));
         }
         if (!"처리중".equals(row.getStatus())) throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
@@ -88,13 +85,29 @@ public class TransferJournal {
     }
 
     @Transactional
-    public TransferCreateResponse complete(Long member, String requestNo, String txNo) {
+    public TransferCreateResponse complete(Long member, LedgerPosting posting) {
+        LedgerPosting.Entry primary = posting.primary();
+        LedgerPosting.Entry recipient = posting.recipient();
+        if (recipient == null) {
+            copyAccount(primary.account());
+            copyEntry(primary);
+        } else {
+            // 반대 방향 동시 이체가 같은 계좌 사본을 추가하더라도 계좌 ID 순서로 처리한다.
+            LedgerPosting.Entry first = primary.account().accountId() < recipient.account().accountId() ? primary : recipient;
+            LedgerPosting.Entry second = first == primary ? recipient : primary;
+            copyAccount(first.account());
+            copyAccount(second.account());
+            copyEntry(first);
+            copyEntry(second);
+        }
+        String requestNo = posting.requestNo();
+        String txNo = primary.txNo();
         // DB1 결과 확정 시각이다. 재시도는 처리중 행만 갱신하므로 최초 확정 시각을 보존한다.
         jdbc.update("""
                 UPDATE transfer SET status = '완료', result_tx_no = ?,
                     processed_at = GREATEST(statement_timestamp()::timestamp, created_at)
-                WHERE request_no = ? AND status = '처리중' AND result_tx_no IS NULL
-                """, txNo, requestNo);
+                WHERE request_no = ? AND account_id = ? AND status = '처리중' AND result_tx_no IS NULL
+                """, txNo, requestNo, primary.account().accountId());
         // 네이티브 UPDATE 직후의 결과는 DB에서 읽는다. JPA 캐시에 남은 '처리중' 값을 반환하지 않는다.
         List<TransferCreateResponse> results = jdbc.query("""
                 SELECT t.created_at, t.processed_at FROM transfer t JOIN account a ON a.account_id = t.account_id
@@ -106,5 +119,41 @@ public class TransferJournal {
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
         return results.get(0);
+    }
+
+    private void copyAccount(LedgerPosting.Account account) {
+        jdbc.update("""
+                INSERT INTO account(account_id, account_no, member_id, created_at)
+                VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING
+                """, account.accountId(), account.accountNo(), account.memberId(), account.createdAt());
+        Boolean matches = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM account WHERE account_id = ? AND account_no = ?
+                    AND member_id = ? AND created_at = ?)
+                """, Boolean.class, account.accountId(), account.accountNo(), account.memberId(), account.createdAt());
+        requireMatchingCopy(matches);
+    }
+
+    private void copyEntry(LedgerPosting.Entry entry) {
+        jdbc.update("""
+                INSERT INTO ledger(entry_id, tx_no, account_id, entry_type, amount, balance_after,
+                                   counterparty_account_no, memo, occurred_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+                """, entry.entryId(), entry.txNo(), entry.account().accountId(), entry.entryType(), entry.amount(),
+                entry.balanceAfter(), entry.counterpartyAccountNo(), entry.memo(), entry.occurredAt());
+        // 같은 PK 또는 거래번호가 있더라도 모든 원본 컬럼이 같을 때만 재사용한다.
+        Boolean matches = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM ledger WHERE entry_id = ? AND tx_no = ? AND account_id = ?
+                    AND entry_type = ? AND amount = ? AND balance_after = ?
+                    AND counterparty_account_no IS NOT DISTINCT FROM CAST(? AS varchar)
+                    AND memo IS NOT DISTINCT FROM CAST(? AS varchar) AND occurred_at = ?)
+                """, Boolean.class, entry.entryId(), entry.txNo(), entry.account().accountId(), entry.entryType(),
+                entry.amount(), entry.balanceAfter(), entry.counterpartyAccountNo(), entry.memo(), entry.occurredAt());
+        requireMatchingCopy(matches);
+    }
+
+    private void requireMatchingCopy(Boolean matches) {
+        if (!Boolean.TRUE.equals(matches)) {
+            throw new BusinessException(TransferErrorCode.LEDGER_COPY_MISMATCH);
+        }
     }
 }

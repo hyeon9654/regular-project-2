@@ -31,6 +31,7 @@ public enum TransferErrorCode implements ErrorCode {
     FDS_PENDING(HttpStatus.SERVICE_UNAVAILABLE, "거래 사전 검사가 끝나지 않아 보류되었습니다"),
     FDS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "거래 사전 검사 결과를 확인할 수 없어 보류되었습니다"),
     RESULT_UNCONFIRMED(HttpStatus.SERVICE_UNAVAILABLE, "거래 결과를 확인하려면 같은 요청번호와 내용으로 다시 요청하세요"),
+    LEDGER_COPY_MISMATCH(HttpStatus.SERVICE_UNAVAILABLE, "원장 사본의 불일치로 거래 결과를 확인 중입니다"),
     TRANSFER_STORE_NOT_READY(HttpStatus.SERVICE_UNAVAILABLE, "거래 요청 저장소의 준비 상태를 확인하세요"),
     HISTORY_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "거래내역을 현재 조회할 수 없습니다"),
     CORE_NOT_CONNECTED(HttpStatus.SERVICE_UNAVAILABLE, "원장 서버 연동 전이므로 입출금 요청을 접수할 수 없습니다");

@@ -1,4 +1,4 @@
-"""Windows: python internal-server/src/test/ledger-local/run.py [--postman] [--retry-review] [--mtls-read] [--fds] [--history]
+"""Windows: python internal-server/src/test/ledger-local/run.py [--postman] [--retry-review] [--mtls-read] [--fds] [--history] [--copy]
 격리 PostgreSQL과 테스트 전용 Spring 진입점 두 개를 실행한다. 일반 JAR 검증과 구분한다."""
 import argparse
 import base64
@@ -57,9 +57,27 @@ def http(port, method, path, body=None, headers=None):
         conn.close()
 
 
+def seed_account_copy(sql, account_id):
+    # 테스트 클러스터의 양쪽 DB에 시작 시점 계좌 사본을 맞춘다. 운영 동기화에는 사용하지 않는다.
+    statement = sql(INTERNAL, f"""
+        SELECT format('INSERT INTO account(account_id, account_no, member_id, created_at) VALUES (%s,%L,%s,%L)',
+                      account_id, account_no, member_id, created_at)
+        FROM account WHERE account_id = {int(account_id)}
+        """)
+    if not statement:
+        raise AssertionError("fixture account missing")
+    sql(EXTERNAL, statement)
+
+
 class LossProxy(BaseHTTPRequestHandler):
     """Drop only the first successful response for RQ-LOST, after consuming the upstream response."""
     def do_GET(self):
+        if self.path == getattr(self.server, "failed_posting", None):
+            self.send_response(503)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b"{}")
+            return
         upstream = HTTPConnection(LOCAL, self.server.core, timeout=10)
         try:
             upstream.request("GET", self.path, headers={k: self.headers[k] for k in ("Authorization", "X-Fink-Member")})
@@ -112,7 +130,7 @@ class LossProxy(BaseHTTPRequestHandler):
         pass
 
 
-def run(postman, retry_review=False, mtls_read=False, fds=False, history=False):
+def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, copy=False):
     if not (PG / "initdb.exe").exists():
         raise RuntimeError("Set PG_BIN to the PostgreSQL bin directory.")
     env = dict(os.environ, PGCLIENTENCODING="UTF8", PGPASSWORD=secrets.token_urlsafe(36))
@@ -219,6 +237,8 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False):
             INSERT INTO test_deposit_approval VALUES ('APPROVAL-LOCAL',7,1,300),('APPROVAL-POSTMAN',7,1,300);
             GRANT SELECT ON test_deposit_approval TO fink_ledger_app;""")
         sql(EXTERNAL, (ROOT / "external-server/src/test/resources/transfer-local-schema.sql").read_text("utf8"))
+        for seed_id in (1, 2, 3):
+            seed_account_copy(sql, seed_id)
         proxy = ThreadingHTTPServer((LOCAL, 0), LossProxy)
         proxy.core, proxy.dropped, proxy.posts = core, False, []
         proxy.review_responses = {} if retry_review else None
@@ -278,6 +298,14 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False):
         print(f"New account assertions passed: {new_account_checks}", flush=True)
         if retry_review:
             exercise_retry_review(edge, key, sql, proxy, hold_advisory_lock, postgres_log)
+        if copy:
+            from copy_check import exercise_copy
+
+            customer = {"Authorization": "Bearer " + jwt(key, 7)}
+            other = {"Authorization": "Bearer " + jwt(key, 8)}
+            assertions = exercise_copy(edge, core, customer, other, credential, sql, INTERNAL, EXTERNAL, http,
+                                       proxy, lambda account: seed_account_copy(sql, account))
+            print(f"Ledger copy assertions passed: {assertions}", flush=True)
         if history:
             from history_check import exercise_history
 
@@ -483,6 +511,8 @@ def exercise_completion_failure(edge, key, sql, review_lookup=None):
                 SELECT t.status, t.result_tx_no IS NULL, i.rejection IS NULL, t.processed_at IS NULL
                 FROM transfer t JOIN transfer_intent i USING (request_no) WHERE request_no = '{number}'
                 """), "처리중|t|t|t", f"{stage} DB1 remains pending with no processed_at")
+            expect(sql(EXTERNAL, f"SELECT count(*) FROM ledger WHERE tx_no='{tx_no}'"), "0",
+                   f"{stage} rolls back the DB1 copy with the receipt")
         finally:
             sql(EXTERNAL, "DROP TRIGGER test_fail_completion ON transfer")
 
@@ -496,6 +526,8 @@ def exercise_completion_failure(edge, key, sql, review_lookup=None):
             """), f"완료|{tx_no}|t", f"{stage} DB1 completion with a valid processed_at")
         expect(counts(), expected_counts, f"{stage} retry adds no ledger entry or link")
         expect(latest_balance(), before - amount, f"{stage} deducted only once")
+        expect(sql(EXTERNAL, f"SELECT amount, balance_after FROM ledger WHERE tx_no='{tx_no}'"),
+               f"{amount}|{before - amount}", f"{stage} recovery writes the original posting")
     sql(EXTERNAL, "DROP FUNCTION test_fail_completion()")
     return checks
 
@@ -517,7 +549,6 @@ def exercise_new_accounts(edge, core, key, credential, sql):
     sql(INTERNAL, """INSERT INTO account(member_id, account_no, password_hash, created_at)
         VALUES (9,'110-4000','fixture',CURRENT_TIMESTAMP);
         INSERT INTO test_deposit_approval VALUES ('APPROVAL-FIRST',9,3,300);""")
-    sql(EXTERNAL, "INSERT INTO account VALUES (4,9)")
     for account in (3, 4):
         status, body = http(edge, "GET", f"{path}/accounts/{account}/balance", headers=owner)
         expect((status, body.get("accountId"), body.get("balanceAfter"), body.get("entryId"), body.get("txNo")),
@@ -616,7 +647,7 @@ def exercise_retry_review(edge, key, sql, proxy, hold_advisory_lock, postgres_lo
             INSERT INTO ledger(tx_no, account_id, entry_type, amount, balance_after, created_at)
             VALUES ('TX-REVIEW-OPEN-{account}', {account}, '입금', 1000, 1000, CURRENT_TIMESTAMP);
             """)
-        sql(EXTERNAL, f"INSERT INTO account VALUES ({account}, 7)")
+        seed_account_copy(sql, account)
         return account
 
     def fund(account, number, amount):
@@ -688,32 +719,30 @@ def exercise_retry_review(edge, key, sql, proxy, hold_advisory_lock, postgres_lo
 
     status, body = post(loser)
     retry_receipt = review_receipt(sql, losing_number)
-    review_expect((status, body.get("code")), (503, "RESULT_UNCONFIRMED"), "insufficient retry at edge")
-    review_expect(proxy.review_responses[losing_number][-1], (409, "INSUFFICIENT_FUNDS", None),
-                  "insufficient retry at core")
-    review_expect(retry_receipt, ["처리중", "2", "NULL", "NULL", "NULL"], "retry leaves receipt pending")
+    review_expect((status, body.get("code")), (503, "RESULT_UNCONFIRMED"), "rollback stays pending on recovery")
+    review_expect(proxy.review_responses[losing_number], [(503, "LEDGER_RETRY", None)],
+                  "recovery made no new core write")
+    review_expect(retry_receipt, first_receipt, "retry leaves receipt pending")
     review_expect((ledger_summary(account), link_count(losing_number)), ("200|1", "0"), "retry added no debit")
     print(f"REVIEW A SQLSTATE=40001 winner={winning_number} edge=200 receipt={winning_receipt} "
           f"loser={losing_number} first={first_receipt} retry={retry_receipt} "
-          f"core=503/LEDGER_RETRY then 409/INSUFFICIENT_FUNDS edge=503/RESULT_UNCONFIRMED balance=200 debits=1",
+          "core=503/LEDGER_RETRY, later read-only recovery, balance=200 debits=1",
           flush=True)
 
     fund(account, "RQ-REVIEW-B-FUND", 700)
     review_expect(ledger_summary(account), "900|1", "balance before another retry")
     status, body = post(loser)
     later_receipt = review_receipt(sql, losing_number)
-    review_expect((status, body.get("status")), (200, "완료"), "pending debit executes after funding")
-    review_expect(later_receipt[:3], ["완료", "3", "NULL"], "late completion receipt")
-    review_expect(later_receipt[3] != "NULL" and later_receipt[4] == body.get("resultTxNo"), True,
-                  "late result persisted")
-    review_expect((ledger_summary(account), link_count(losing_number)), ("100|2", "1"), "late debit only once")
-    print(f"REVIEW B edge=200 from balance=900 to balance=100 debits=2 receipt={later_receipt}", flush=True)
+    review_expect((status, body.get("code")), (503, "RESULT_UNCONFIRMED"), "funding does not authorize recovery debit")
+    review_expect(later_receipt, first_receipt, "lookup cannot complete or reject missing posting")
+    review_expect((ledger_summary(account), link_count(losing_number)), ("900|1", "0"), "no late debit")
+    print(f"REVIEW B balance stays 900 after funding and recovery receipt={later_receipt}", flush=True)
 
     # 기존 유실 검사의 완료 결과를 이후 POST에서도 그대로 돌려주는지 확인한다.
     saved = review_receipt(sql, "RQ-LOST")
     lost_events = proxy.review_responses["RQ-LOST"][:]
-    review_expect(lost_events, [(200, None, saved[4]), (200, None, saved[4])], "same core tx after response loss")
-    review_expect(saved[:3], ["완료", "2", "NULL"], "recovered receipt")
+    review_expect(lost_events, [(200, None, saved[4])], "only one core POST before read-only recovery")
+    review_expect(saved[:3], ["완료", "1", "NULL"], "recovered receipt")
     review_expect(saved[3] != "NULL", True, "first DB1 completion time")
     existing_count = sql(INTERNAL, "SELECT count(*) FROM ledger")
     status, body = post(request("RQ-LOST", 1, 200, "이체", toAccountNo="110-2000"))
@@ -751,5 +780,6 @@ if __name__ == "__main__":
     parser.add_argument("--mtls-read", action="store_true")
     parser.add_argument("--fds", action="store_true")
     parser.add_argument("--history", action="store_true")
+    parser.add_argument("--copy", action="store_true")
     args = parser.parse_args()
-    run(args.postman, args.retry_review, args.mtls_read, args.fds, args.history)
+    run(args.postman, args.retry_review, args.mtls_read, args.fds, args.history, args.copy)

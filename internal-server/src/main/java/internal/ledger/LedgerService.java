@@ -1,6 +1,7 @@
 package internal.ledger;
 
 import internal.ledger.dto.LedgerEntryResponse;
+import internal.ledger.dto.LedgerPosting;
 import internal.ledger.dto.LedgerTransferRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -165,6 +166,22 @@ public class LedgerService {
         return linkedResponse(existingLink, entry);
     }
 
+    // 요청 링크가 보이면 DB2 원장도 이미 함께 커밋된 상태다. 이 경로는 쓰기를 하지 않는다.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public LedgerPosting readPosting(Long memberId, Long accountId, String requestNo) {
+        LedgerRequestStore store = requireRequestStore();
+        if (!validText(requestNo, 30)) {
+            throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
+        }
+        requireOwnedAccount(memberId, accountId);
+        LedgerRequestStore.Link link = store.findByRequestNo(requestNo);
+        LedgerEntry primary = findLinkedEntry(link, memberId, accountId);
+        LedgerEntry incoming = linkedRecipient(link, primary);
+        return new LedgerPosting(requestNo, link.getDepositReference(),
+                new LedgerPosting.Entry(primary, repository.findAccountCopy(accountId)),
+                incoming == null ? null : new LedgerPosting.Entry(incoming, repository.findAccountCopy(incoming.getAccountId())));
+    }
+
     private LedgerEntry findLinkedEntry(LedgerRequestStore.Link existingLink, Long memberId, Long accountId) {
         if (existingLink == null || !memberId.equals(existingLink.getMemberId())
                 || !accountId.equals(existingLink.getAccountId())) {
@@ -178,8 +195,13 @@ public class LedgerService {
     }
 
     private LedgerEntryResponse linkedResponse(LedgerRequestStore.Link link, LedgerEntry entry) {
+        LedgerEntry incoming = linkedRecipient(link, entry);
+        return new LedgerEntryResponse(link.getRequestNo(), entry, incoming == null ? null : incoming.getTxNo());
+    }
+
+    private LedgerEntry linkedRecipient(LedgerRequestStore.Link link, LedgerEntry entry) {
         if (!TRANSFER_OUT.equals(entry.getEntryType())) {
-            return new LedgerEntryResponse(link.getRequestNo(), entry);
+            return null;
         }
         Long recipientAccountId = link.getRecipientAccountId();
         String recipientTxNo = link.getRecipientTxNo();
@@ -187,7 +209,7 @@ public class LedgerService {
                 || entry.getAccountId().equals(recipientAccountId) || entry.getTxNo().equals(recipientTxNo)) {
             throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
         }
-        // 응답 전에 연결된 입금 행을 확인한다. 상대 계좌 잔액은 응답에 포함하지 않는다.
+        // 요청 링크가 가리키는 입금 행의 짝을 확인한다.
         LedgerEntry incoming = repository.findEntry(recipientTxNo, recipientAccountId);
         if (incoming == null || !TRANSFER_IN.equals(incoming.getEntryType()) || entry.getAmount().signum() <= 0
                 || incoming.getAmount().compareTo(entry.getAmount()) != 0
@@ -195,7 +217,7 @@ public class LedgerService {
                 || link.getSenderAccountNo() == null || !link.getSenderAccountNo().equals(incoming.getCounterpartyAccountNo())) {
             throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
         }
-        return new LedgerEntryResponse(link.getRequestNo(), entry, recipientTxNo);
+        return incoming;
     }
 
     private void verifyDeposit(LedgerRequestStore store, Long memberId, LedgerTransferRequest request,

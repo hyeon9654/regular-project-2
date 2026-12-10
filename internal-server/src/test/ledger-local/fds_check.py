@@ -115,9 +115,11 @@ def exercise_fds(sql, internal, external, free_port, start_edge, customer, call_
                 """)
             expect(call_core(request)[0], 200, "prior request committed on core")
             before_prior_retry = snapshot()
+            count = len(received)
             status, body = post(number, 2)
-            expect((status, body.get("code")), (503, "RESULT_UNCONFIRMED"), "do not label old core commit as FDS-only")
-            expect(receipt(number), pending, "prior pending receipt remains unchanged")
+            expect((status, body.get("status")), (200, "완료"), "prior core commit is recovered independently of FDS")
+            expect(receipt(number), "완료|f|f|t", "prior pending receipt completed")
+            expect(len(received), count, "committed result is recovered without FDS")
             expect(snapshot(), before_prior_retry, "prior debit remains exactly as posted")
 
             count = len(received)
@@ -133,4 +135,16 @@ def exercise_fds(sql, internal, external, free_port, start_edge, customer, call_
     expect(receipt("RQ-FDS-DOWN"), pending, "connection refusal leaves DB1 pending")
     expect(snapshot(), before_prior_retry, "connection refusal leaves DB2 unchanged")
     expect(len(core_posts), base_posts, "connection refusal makes no core POST")
+    number = "RQ-FDS-DOWN-RECOVER"
+    sql(external, f"""
+        INSERT INTO transfer(request_no, account_id, request_type, amount, status, created_at)
+        VALUES ('{number}',1,'출금',2,'처리중',CURRENT_TIMESTAMP);
+        INSERT INTO transfer_intent(request_no, member_id) VALUES ('{number}',7);
+        """)
+    expect(call_core(dict(requestNo=number, accountId=1, requestType="출금", amount=2))[0], 200,
+           "fixture prior commit while FDS server is down")
+    after_core = snapshot()
+    status, body = post(number, 2)
+    expect((status, body.get("status")), (200, "완료"), "recover despite connection refused at FDS endpoint")
+    expect((snapshot(), len(core_posts)), (after_core, base_posts), "outage recovery adds no DB2 write")
     return checks
