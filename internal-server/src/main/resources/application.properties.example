@@ -32,4 +32,5 @@ spring.data.redis.host=localhost
 spring.data.redis.port=6379
 # 스프링 제공: Redis 명령을 기다리는 최대 시간. 큐를 2초씩 기다리므로 그보다 길게
 spring.data.redis.timeout=10s
-chore(build.gradle): 서버2에 Redis 추가
+spring.data.redis.repositories.enabled=false
+
