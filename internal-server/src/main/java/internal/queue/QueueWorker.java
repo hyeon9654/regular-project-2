@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
@@ -38,5 +39,20 @@ public class QueueWorker {
         String key = "reply:" + id;                                             // 답을 넣을 자리 이름 (서버1이 이 이름으로 기다림)
         redis.opsForList().leftPush(key, jsonMapper.writeValueAsString(reply)); // opsForList: 리스트 명령 모음, leftPush = 줄의 왼쪽 끝에 넣어라, 큐형식
         redis.expire(key, Duration.ofSeconds(30));                              // 30초 뒤 자동으로 지움 (EXPIRE)
+    }
+
+    // 꺼낸 글자를 QueueMessage 로 푼다. 깨졌거나 id 가 없으면 null (흐름표 2번)
+    private QueueMessage readMessage(String raw) {
+        try {
+            QueueMessage message = jsonMapper.readValue(raw, QueueMessage.class); // 글자 → QueueMessage
+            if (message == null || message.id() == null || message.id().isBlank()) { // 비었거나 답을 넣을 자리(id)를 모르면
+                log.warn("큐 요청에 id 가 없어 버림");                              // 내용은 로그에 안 남김
+                return null;                                                      // 버린다는 뜻
+            }
+            return message;                                                       // 제대로 풀림
+        } catch (JacksonException e) {                                            // JSON 모양이 깨졌거나 칸 타입이 다름
+            log.warn("큐 요청 JSON 이 깨져서 버림");
+            return null;
+        }
     }
 }
