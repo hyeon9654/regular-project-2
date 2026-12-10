@@ -130,16 +130,18 @@ public class LedgerService {
         return new LedgerEntryResponse(request.getRequestNo(), outgoing, incoming.getTxNo());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public LedgerEntryResponse readBalance(Long memberId, Long accountId) {
-        requireRequestStore();
         requireOwnedAccount(memberId, accountId);
-        return new LedgerEntryResponse(null, requireLatest(accountId));
+        LedgerEntry entry = repository.findLatest(accountId);
+        if (entry == null) {
+            return new LedgerEntryResponse(accountId);
+        }
+        return new LedgerEntryResponse(null, entry);
     }
 
     @Transactional(readOnly = true)
     public List<LedgerEntryResponse> readHistory(Long memberId, Long accountId, Long beforeEntryId, int size) {
-        requireRequestStore();
         if ((beforeEntryId != null && beforeEntryId <= 0) || size < 1 || size > 100) {
             throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
         }
@@ -224,17 +226,13 @@ public class LedgerService {
         }
     }
 
-    private LedgerEntry requireLatest(Long accountId) {
-        LedgerEntry entry = repository.findLatest(accountId);
-        if (entry == null) {
-            // 계좌 개설 잔액에 대한 명세가 없으므로 빈 원장을 0원으로 간주하지 않는다.
-            throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
-        }
-        return entry;
-    }
-
     private BigDecimal requireUsableBalance(Long accountId) {
-        BigDecimal balance = requireLatest(accountId).getBalanceAfter();
+        LedgerEntry entry = repository.findLatest(accountId);
+        // 이미 존재를 확인한 계좌의 원장이 비어 있으면 0원에서 시작한다.
+        if (entry == null) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal balance = entry.getBalanceAfter();
         if (balance == null || balance.signum() < 0 || balance.compareTo(MAX_AMOUNT) > 0) {
             throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
         }

@@ -16,6 +16,7 @@ public class LedgerResult {
     private String entryType;
     private BigDecimal amount;
     private BigDecimal balanceAfter;
+    // 원장 행이 없는 계좌의 잔액이 0원일 때만 거래번호가 비어 있을 수 있다.
     private String txNo;
     // 이체의 두 원장 행이 모두 생성되었는지 서버1이 응답을 대조할 때 사용한다.
     private String recipientTxNo;

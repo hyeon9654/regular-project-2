@@ -26,6 +26,8 @@ public enum TransferErrorCode implements ErrorCode {
     TRANSFER_RESTRICTED(HttpStatus.CONFLICT, "이체가 제한된 계좌입니다"),
     INVALID_BALANCE(HttpStatus.CONFLICT, "거래 후 잔액이 원장 범위를 초과합니다"),
     DEPOSIT_NOT_APPROVED(HttpStatus.FORBIDDEN, "입금 승인 정보를 확인하세요"),
+    FDS_PENDING(HttpStatus.SERVICE_UNAVAILABLE, "거래 사전 검사가 끝나지 않아 보류되었습니다"),
+    FDS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "거래 사전 검사 결과를 확인할 수 없어 보류되었습니다"),
     RESULT_UNCONFIRMED(HttpStatus.SERVICE_UNAVAILABLE, "거래 결과를 확인하려면 같은 요청번호와 내용으로 다시 요청하세요"),
     TRANSFER_STORE_NOT_READY(HttpStatus.SERVICE_UNAVAILABLE, "거래 요청 저장소의 준비 상태를 확인하세요"),
     CORE_NOT_CONNECTED(HttpStatus.SERVICE_UNAVAILABLE, "원장 서버 연동 전이므로 입출금 요청을 접수할 수 없습니다");

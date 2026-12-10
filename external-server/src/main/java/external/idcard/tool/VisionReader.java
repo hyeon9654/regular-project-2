@@ -1,5 +1,6 @@
-package external.idcard;
+package external.idcard.tool;
 
+import external.idcard.IdCardErrorCode;
 import external.common.exception.BusinessException;
 import external.idcard.dto.VisionRequest;
 import external.idcard.dto.VisionResponse;
@@ -8,15 +9,17 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.util.List;
+
 // 구글 Vision에 사진을 보내 글자를 받는 곳
 @Component
 @RequiredArgsConstructor
-class VisionReader {
+public class VisionReader {
 
     private final RestClient visionClient;                             // 구글용 클라이언트 (VisionClientConfig, 필드 이름으로 골라짐)
 
-    // 사진 → 구글이 읽은 전체 글자 (글자가 없으면 빈 문자열)
-    String readText(byte[] imageBytes) {
+    // 사진 → 구글이 읽은 글자와 위치 (글자가 없으면 빈 값)
+    public VisionResponse.FullText read(byte[] imageBytes) {
         VisionResponse response;
         try {
             response = visionClient.post()
@@ -35,8 +38,8 @@ class VisionReader {
             throw new BusinessException(IdCardErrorCode.READ_FAILED);  // 502
         }
         if (item.fullTextAnnotation() == null) {                       // 글자가 하나도 없음 (흰 종이)
-            return "";                                                 // 빈 글자 → 파서가 빈 상자 → 서비스가 422
+            return new VisionResponse.FullText("", List.of());         // 빈 글자 → 파서가 빈 상자 → 서비스가 422
         }
-        return item.fullTextAnnotation().text();
+        return item.fullTextAnnotation();                              // 글자 + 위치
     }
 }

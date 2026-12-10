@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 class TransferExecutionTest {
     private final TransferJournal journal = mock(TransferJournal.class);
     private final LedgerClient client = mock(LedgerClient.class);
-    private final TransferExecution execution = new TransferExecution(journal, client);
+    private final TransferExecution execution = new TransferExecution(journal, client, request -> {});
 
     @Test
     void completionTransactionFailureReturnsUnconfirmed() {
@@ -48,6 +48,7 @@ class TransferExecutionTest {
     private TransferCreateRequest successfulLedgerRequest() {
         TransferCreateRequest request = new TransferCreateRequest();
         request.setRequestNo("RQ-TEST");
+        when(journal.reserve(7L, request)).thenReturn(new TransferJournal.Reservation(null, false));
         when(client.post(7L, request)).thenReturn("TX-TEST");
         return request;
     }

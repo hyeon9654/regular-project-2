@@ -1,5 +1,7 @@
-package external.idcard;
+package external.idcard.tool;
 
+import external.idcard.IdCardInfo;
+import external.idcard.IdType;
 import org.springframework.stereotype.Component;
 
 import java.time.DateTimeException;
@@ -11,7 +13,7 @@ import java.util.regex.Pattern;
 
 // 신분증 글자 나누기 (구글이 읽은 글자 → 이름·생년월일·발급일자)
 @Component
-class IdCardParser {
+public class IdCardParser {
 
     // 주민번호 모양: 앞 6자리 - 뒷자리 첫 글자(숫자, 가려졌으면 *)
     private static final Pattern BIRTH_NUMBER = Pattern.compile("(?<![\\d-])(\\d{6})\\s*-\\s*([0-9*])");  // Pattern: 정규식을 미리 준비해 둠
@@ -21,7 +23,7 @@ class IdCardParser {
     private static final Pattern DATE = Pattern.compile("(\\d{4})\\s*\\.\\s*(\\d{1,2})\\s*\\.\\s*(\\d{1,2})");
 
     // 구글이 읽은 글자 → 읽은 값 (필요한 값을 하나라도 못 찾으면 빈 Optional)
-    Optional<IdCardInfo> read(String text, IdType idType) {
+    public Optional<IdCardInfo> read(String text, IdType idType) {
         if (text == null || text.isBlank()) {                       // 글자가 하나도 없음 (흰 종이 등)
             return Optional.empty();
         }

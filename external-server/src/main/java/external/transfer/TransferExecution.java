@@ -18,11 +18,21 @@ import java.sql.SQLException;
 public class TransferExecution {
     private final TransferJournal journal;
     private final LedgerClient client;
+    private final TransferRiskCheck riskCheck;
 
-    // DB1 접수 커밋 → 서버2 HTTP 요청 → DB1 결과 커밋 순서다. 응답 유실 시 접수 번호를 재사용한다.
+    // DB1 접수 커밋 → AI 사전 검사 → 원장 HTTP 요청 → DB1 결과 커밋 순서다.
     public TransferCreateResponse submit(Long member, TransferCreateRequest request) {
-        TransferCreateResponse saved = journal.reserve(member, request);
-        if (saved != null) return saved;
+        TransferJournal.Reservation reservation = journal.reserve(member, request);
+        if (reservation.completed() != null) return reservation.completed();
+        try {
+            riskCheck.requireApproval(request);
+        } catch (BusinessException error) {
+            // 기존 처리중 행에는 앞선 원장 호출 여부가 없다. 이번 검사 보류만으로 과거 결과를 단정할 수 없다.
+            if (reservation.alreadyPending()) {
+                throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+            }
+            throw error;
+        }
         // 응답 유실 후에도 동일한 POST를 보낸다. 서버2가 원래 승인 참조까지 대조한다.
         String txNo;
         try {

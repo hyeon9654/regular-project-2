@@ -44,6 +44,9 @@ spring.ssl.bundle.pem.internal.truststore.certificate=file:/path/to/certs/ca.crt
 # 서버2(원장) 주소
 internal.url=https://localhost:8081
 
+# AI 서버 주소
+ai.base-url=${AI_BASE_URL:http://127.0.0.1:8000}
+
 # 서버2 등 바깥 서버를 부를 때 시간 제한 (연결 3초, 응답 5초)
 spring.http.clients.connect-timeout=3s
 spring.http.clients.read-timeout=5s
@@ -70,3 +73,14 @@ market.server4.token=
 # 업로드 파일 크기 제한 (신분증 사진 1장 5MB, 요청 전체 6MB)
 spring.servlet.multipart.max-file-size=5MB
 spring.servlet.multipart.max-request-size=6MB
+
+# 올린 파일을 임시 폴더에 쓰지 않고 메모리에만 두기 (신분증이 디스크에 안 남게)
+spring.servlet.multipart.file-size-threshold=6MB
+
+# 계좌 개설 때 얼굴 확인 (AWS 키가 없는 개발 PC만 false, 배포는 반드시 true)
+face.check-on=true
+
+# 신분증 사본을 저장할 S3 버킷 이름 (PC·서버마다 다름)
+idcard.bucket=
+# 계좌 개설 때 신분증 사본 저장 (AWS 키가 없는 개발 PC만 false, face.check-on이 false면 이것도 false)
+idcard.copy-on=true

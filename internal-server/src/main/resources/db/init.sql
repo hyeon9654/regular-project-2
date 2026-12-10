@@ -48,8 +48,9 @@ DROP TABLE IF EXISTS public.member;
 -- member 회원
 CREATE TABLE public.member (
     member_id   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    member_uuid UUID         NOT NULL UNIQUE,
-    pin_hash    VARCHAR(60)  NOT NULL,
+    member_no   VARCHAR(20)  UNIQUE,  -- 회원 코드 (서버2 MemberEntity가 쓰는 칸, 시트에 없는 추가 칸)
+    member_uuid UUID         UNIQUE,  -- NOT NULL 뺌: MemberEntity는 이 칸을 채우지 않음
+    pin_hash    VARCHAR(60),          -- NOT NULL 뺌: PIN은 서버1 credential에 저장
     name        VARCHAR(50)  NOT NULL,
     birth_date  DATE         NOT NULL,
     created_at  TIMESTAMP    NOT NULL,
@@ -63,7 +64,7 @@ CREATE TABLE public.profile (
     member_id   BIGINT       NOT NULL,
     version     INTEGER      NOT NULL,
     phone       VARCHAR(20)  NOT NULL,
-    email       VARCHAR(100) NOT NULL,
+    email       VARCHAR(100),  -- NOT NULL 뺌: 시트와 ProfileEntity 모두 이메일은 선택
     address     VARCHAR(200) NOT NULL,
     withdrawn   BOOLEAN      NOT NULL DEFAULT FALSE,
     created_at  TIMESTAMP    NOT NULL,

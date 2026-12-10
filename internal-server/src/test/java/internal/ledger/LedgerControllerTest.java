@@ -89,6 +89,19 @@ class LedgerControllerTest {
         assertEquals("110-2000", request.getValue().getToAccountNo());
     }
 
+    @Test
+    void validCallerCannotWriteWithTheWriteGateDisabled() throws Exception {
+        when(verifier.findTrustedMemberId(caller)).thenReturn(7L);
+        MockMvc readOnly = MockMvcBuilders.standaloneSetup(
+                new LedgerController(service, Optional.of(verifier), false)).build();
+
+        readOnly.perform(post("/internal/ledger/transfers").principal(caller)
+                        .contentType(MediaType.APPLICATION_JSON).content(transferBody()))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("LEDGER_NOT_READY"));
+        verifyNoInteractions(service);
+    }
+
     private String transferBody() {
         return """
                 {"requestNo":"RQ-TRANSFER","accountId":1,"requestType":"이체","amount":300,"toAccountNo":"110-2000"}
@@ -96,6 +109,6 @@ class LedgerControllerTest {
     }
 
     private MockMvc mvc(Optional<LedgerCallerVerifier> callerVerifier) {
-        return MockMvcBuilders.standaloneSetup(new LedgerController(service, callerVerifier)).build();
+        return MockMvcBuilders.standaloneSetup(new LedgerController(service, callerVerifier, true)).build();
     }
 }
