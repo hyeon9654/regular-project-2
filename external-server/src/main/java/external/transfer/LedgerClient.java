@@ -3,6 +3,7 @@ package external.transfer;
 import external.common.exception.BusinessException;
 import external.transfer.dto.TransferCreateRequest;
 import external.transfer.dto.LedgerResult;
+import external.transfer.dto.LedgerPosting;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.ssl.SslBundle;
@@ -22,6 +23,7 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 // 설정에 지정한 서버만 호출하고 리다이렉트를 따라가지 않는다.
 public class LedgerClient {
@@ -102,6 +104,57 @@ public class LedgerClient {
 
     private boolean validNumber(String value) {
         return value != null && !value.isBlank() && value.length() <= 30;
+    }
+
+    public LedgerPosting readPosting(Long member, TransferCreateRequest request) {
+        LedgerPosting result;
+        try {
+            result = successfulBody(http.get()
+                    .uri("/internal/ledger/accounts/{id}/requests/{number}/posting",
+                            request.getAccountId(), request.getRequestNo())
+                    .header("X-Fink-Member", member.toString()).retrieve().toEntity(LedgerPosting.class));
+        } catch (RestClientException error) {
+            // 링크가 아직 없거나 서버가 응답하지 않아도 이전 거래의 실패를 확정할 수 없다.
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+        boolean transfer = TransferEntity.TRANSFER.equals(request.getRequestType());
+        String expectedType = transfer ? "이체출금" : request.getRequestType();
+        if (result == null || !request.getRequestNo().equals(result.requestNo())
+                || !Objects.equals(request.getDepositReference(), result.depositReference())
+                || !validPostingEntry(result.primary()) || !request.getAccountId().equals(result.primary().account().accountId())
+                || !member.equals(result.primary().account().memberId()) || !expectedType.equals(result.primary().entryType())
+                || request.getAmount().compareTo(result.primary().amount()) != 0
+                || !Objects.equals(request.getToAccountNo(), result.primary().counterpartyAccountNo())) {
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+        LedgerPosting.Entry primary = result.primary();
+        LedgerPosting.Entry recipient = result.recipient();
+        if (transfer) {
+            if (!validPostingEntry(recipient) || !"이체입금".equals(recipient.entryType())
+                    || primary.entryId().equals(recipient.entryId()) || primary.txNo().equals(recipient.txNo())
+                    || primary.account().accountId().equals(recipient.account().accountId())
+                    || !request.getToAccountNo().equals(recipient.account().accountNo())
+                    || !primary.account().accountNo().equals(recipient.counterpartyAccountNo())
+                    || primary.amount().compareTo(recipient.amount()) != 0) {
+                throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+            }
+        } else if (recipient != null) {
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+        return result;
+    }
+
+    private boolean validPostingEntry(LedgerPosting.Entry entry) {
+        if (entry == null || entry.entryId() == null || entry.entryId() <= 0 || !validNumber(entry.txNo())
+                || entry.amount() == null || entry.amount().signum() <= 0 || entry.amount().stripTrailingZeros().scale() > 0
+                || entry.balanceAfter() == null || entry.balanceAfter().signum() < 0
+                || entry.balanceAfter().stripTrailingZeros().scale() > 0 || entry.occurredAt() == null) {
+            return false;
+        }
+        LedgerPosting.Account account = entry.account();
+        return account != null && account.accountId() != null && account.accountId() > 0
+                && account.memberId() != null && account.memberId() > 0 && account.createdAt() != null
+                && account.accountNo() != null && !account.accountNo().isBlank() && account.accountNo().length() <= 20;
     }
 
     public LedgerResult balance(Long member, Long accountId) {

@@ -1,11 +1,13 @@
 package internal.ledger;
 
 import internal.ledger.dto.LedgerEntryResponse;
+import internal.ledger.dto.LedgerPosting;
 import internal.ledger.dto.LedgerTransferRequest;
 import jakarta.persistence.PersistenceException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.Authentication;
@@ -65,6 +67,13 @@ public class LedgerController {
     public LedgerEntryResponse readRequest(Authentication authentication, @PathVariable("accountId") Long accountId,
                                            @PathVariable("requestNo") String requestNo) {
         return service.readRequest(requireTrustedMember(authentication), accountId, requestNo);
+    }
+
+    @GetMapping("/accounts/{accountId}/requests/{requestNo}/posting")
+    public ResponseEntity<LedgerPosting> readPosting(Authentication authentication,
+            @PathVariable("accountId") Long accountId, @PathVariable("requestNo") String requestNo) {
+        LedgerPosting posting = service.readPosting(requireTrustedMember(authentication), accountId, requestNo);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(posting);
     }
 
     private Long requireTrustedMember(Authentication authentication) {

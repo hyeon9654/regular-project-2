@@ -2,10 +2,12 @@ package external.transfer;
 
 import external.ExternalApplication;
 import external.config.JwtConfig;
+import external.transfer.dto.TransferCreateRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.AutoConfigurationPackage;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -49,7 +51,8 @@ public class LocalTransferServer {
     }
 
     @Bean
-    LedgerClient ledgerClient() {
+    LedgerClient ledgerClient(@Value("${fink.local.crash-point:}") String crashPoint,
+                              @Value("${fink.local.crash-request:}") String crashRequest) {
         int port = Integer.parseInt(System.getenv("FINK_LOCAL_CORE_PORT"));
         String secret = System.getenv("FINK_LOCAL_SERVICE_SECRET");
         if (port <= 0 || port > 65535 || secret == null || secret.length() < 32) {
@@ -61,10 +64,17 @@ public class LocalTransferServer {
         factory.setReadTimeout(Duration.ofSeconds(5));
         RestClient client = RestClient.builder().baseUrl("http://127.0.0.1:" + port).requestFactory(factory)
                 .defaultHeaders(headers -> headers.setBasicAuth("fink-external", secret)).build();
-        return new LedgerClient(client);
+        return new LedgerClient(client) {
+            @Override
+            public String post(Long member, TransferCreateRequest request) {
+                haltAt("after-claim", crashPoint, crashRequest, request);
+                return super.post(member, request);
+            }
+        };
     }
 
     @Bean
+    @ConditionalOnProperty(name = "fink.local.write-enabled", havingValue = "true", matchIfMissing = true)
     TransferJournal transferJournal(JdbcTemplate jdbc, TransferRepository repository) {
         // 원장을 호출한 뒤에야 DB1 결과 갱신이 불가능하다는 사실을 발견하지 않도록 확인한다.
         if (repository.missingAccountProjection()) {
@@ -74,7 +84,8 @@ public class LocalTransferServer {
                 SELECT has_column_privilege(to_regclass('transfer'), 'status', 'UPDATE')
                    AND has_column_privilege(to_regclass('transfer'), 'result_tx_no', 'UPDATE')
                    AND has_column_privilege(to_regclass('transfer'), 'processed_at', 'UPDATE')
-                   AND has_column_privilege(to_regclass('transfer_intent'), 'attempts', 'UPDATE')
+                   AND has_column_privilege(to_regclass('transfer_intent'), 'dispatch_stage', 'UPDATE')
+                   AND has_column_privilege(to_regclass('transfer_intent'), 'fds_failure', 'UPDATE')
                    AND has_column_privilege(to_regclass('transfer_intent'), 'rejection', 'UPDATE')
                 """, Boolean.class);
         if (!Boolean.TRUE.equals(canRecordOutcome)) {
@@ -84,11 +95,25 @@ public class LocalTransferServer {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "fink.local.write-enabled", havingValue = "true", matchIfMissing = true)
     TransferExecution transferExecution(TransferJournal journal, LedgerClient client, FdsClient fds,
-                                        @Value("${fink.local.fds.use-http:false}") boolean useHttp) {
+                                        @Value("${fink.local.fds.use-http:false}") boolean useHttp,
+                                        @Value("${fink.local.crash-point:}") String crashPoint,
+                                        @Value("${fink.local.crash-request:}") String crashRequest) {
         // 기존 성공 거래 시나리오의 통과 조건은 테스트 진입점에만 둔다.
         TransferRiskCheck riskCheck = useHttp ? fds : request -> {};
-        return new TransferExecution(journal, client, riskCheck);
+        return new TransferExecution(journal, client, request -> {
+            haltAt("after-reserve", crashPoint, crashRequest, request);
+            riskCheck.requireApproval(request);
+            haltAt("after-fds", crashPoint, crashRequest, request);
+        });
+    }
+
+    // 지정한 요청만 격리 JVM에서 즉시 중단해 커밋 경계를 확인한다.
+    private static void haltAt(String boundary, String crashPoint, String crashRequest, TransferCreateRequest request) {
+        if (boundary.equals(crashPoint) && crashRequest.equals(request.getRequestNo())) {
+            Runtime.getRuntime().halt(78);
+        }
     }
 
     public static void main(String[] args) {
