@@ -19,6 +19,9 @@ public class QueueJson {
     // JSON 글자 -> 객체로 풀고 칸 검사까지 (틀리면 400)
     public <T> T read(String body, Class<T> type) {
         T value;
+        if (body == null) {                                         // 본문 칸이 아예 없으면
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        }
         try {
             value = jsonMapper.readValue(body, type);       // 글자를 type 모양 객체로 풂
         } catch (JacksonException e) {                      // JSON 모양이 깨졌거나 칸 타입이 다름
