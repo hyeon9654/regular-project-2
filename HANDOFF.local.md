@@ -41,6 +41,24 @@
 
 ## 2. 지금 하던 것
 
+**서버1 → 서버2 호출을 Redis 큐로 (12-10 결정, 시간이 없어 스레드풀 대신 큐)**
+- 방식: 요청-응답형. 서버1 `LPUSH queue:ledger {id, type, memberId, body(JSON 글자), deadline}` → 서버2 일꾼 N개 `BRPOP` → 그 패키지의 처리기(`QueueHandler`)가 지금 서비스 호출 → `LPUSH reply:id {status, code, message, body}` 30초 → 서버1 `BLPOP` 5초, 넘으면 `LREM`으로 자기 줄 지우고 503. 앱·API 주소·DB는 그대로.
+- 주의: 서버2 서비스가 package-private → 처리기는 각 패키지에. HTTP가 아니라 `@Valid` 없음 → 처리기에서 `Validator`. Boot 4 = Jackson 3(`tools.jackson`). BRPOP 중에도 다른 Redis 명령이 되는지 Q8에서 확인.
+- [ ] Q1 서버2 Redis 연결 (build.gradle·properties)
+- [ ] Q2 서버2 `internal.queue` 모양: `QueueMessage`·`QueueReply`·`QueueTypes`·`QueueHandler`
+- [ ] Q3 `AddMemberHandler`·`SamePersonHandler`
+- [ ] Q4 `QueueWorker` (redis-cli로 넣어서 201·409·deadline 지난 줄 버림 확인)
+- [ ] Q5 `OpenAccountHandler`
+- [ ] Q6 서버1 `external.queue` 모양 + `QueueAnswerException`
+- [ ] Q7 서버1 `LedgerQueue.ask`
+- [ ] Q8 `SignupSendService` 큐로 (서버2 꺼짐 503 → 다시 켜도 회원 안 늘어남, 다음 순서 4번 같이 고칠지)
+- [ ] Q9 `SamePersonSendService` 큐로
+- [ ] Q10 `AccountSendService` 큐로
+- [ ] Q11 서버2 `MemberController`·`AccountController` 지우기 (결정 뒤)
+- [ ] Q12 이체·잔액·원장 조회 (`LedgerClient`, hyeon9654 님 합의 뒤) → 그 뒤 mTLS 설정·`InternalClientConfig` 정리
+- 팀에 알릴 것: 12-02 "메시지 큐 안 씀" 뒤집음 · 서버2는 받는 포트 없이 Redis로만 → Redis 비공개·AUTH·TLS, 위치는 허유현 님 남은 결정과 같이 · README·CLAUDE.local.md의 mTLS 설명 고치기
+- 안 하는 것: 처리 중 목록(BLMOVE), 다시 시도, 계좌 개설 멱등성, 부하 시험
+
 **신분증 사본 저장 마무리** (서버1 `idcard`, 코드는 끝남)
 - [x] B5 `identity` 테이블을 `external-server/src/main/resources/db/init2.sql`에 넣기 (`fb42409`, 팀 공유는 아직 확인 안 함)
 - [x] 작은 정리: `IdCardCopyService` 4줄 import를 `org.springframework.transaction.annotation.Transactional`로 (지금은 jakarta 것, 동작은 함)
@@ -52,7 +70,6 @@
 
 나중 할 것·팀 공유
 - **파일 처리 개선 변화량·트래픽(12-09, 아직 안 정함)**: 무엇을 개선할지, 무엇을 잴지부터 고민. 떠올린 후보(정해진 것 아님): 요청 크기·응답 시간을 전후로 재 보기 · 앱 카메라 화질 · Redis 사진 보관 · S3 직접 올리기
-- **서버 간 속도 차이·대기(12-09, 아직 안 정함)**: 정리는 노션 개념 정리 "서버 간 속도 차이: RestClient · 스레드풀 · 메시지 큐". 생각 중인 순서(확정 아님): ① 원장 앞에 스레드풀(동시 N개 + 대기 줄) 두고 서버2를 동시 1·2·4·8개로 부하 시험해 N 찾기 → ② 결과 보고 큐가 필요한지 판단(Redis 큐 또는 RabbitMQ, 안 만들고 설계로만 발표도 가능). 시작 전에: 이체 코드(`TransferExecution`·`LedgerClient`) 담당자와 이야기, 큐로 가면 "메시지 큐 안 씀"(12-02) 팀 결정 다시 보기
 - 신분증 팀 공유: 앱(Judy)은 사진을 jpg로 보내기(아이폰 heic는 구글이 못 읽음), 5MB 이하, 탭 값 `RESIDENT`/`DRIVER`, 다르면 422 "다시 찍어 주세요", 사진 칸은 `image`(앱은 지금 `photo`)이고 contentType 지정, 개설 때 `pin`도 보내기
 - 계좌 팀 공유: 계좌번호 `110-NNN-NNNNNN` 무작위 · DB2 `account.password_hash`(서버1이 BCrypt) · D3 개설 직후 잔액 조회 503(ledger 줄 없음) · D5 비밀번호 변경 방식 · DB1 account 생기면 `TransferRepository` 경로 바뀜 → hyeon9654
 - 신분증 나중 할 것: 면허 기간 검사(`~` 끝 날짜 < 오늘이면 400 `ID_TIME_OVER`) · 502(구글 실패) 시험 · 앱 연결 때 다른 번호로 가입해 사진→204→201 한 번에 시험
