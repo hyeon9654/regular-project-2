@@ -8,7 +8,7 @@ import "../../common/ui.dart";
 import "../../data/models.dart";
 import "signup_done.dart";
 
-// M9 회원가입 6/7 간편비밀번호 설정
+// M9 회원가입 5/6 간편비밀번호 설정
 class SignupPinScreen extends StatelessWidget {
   final SignupForm form;
 
@@ -18,7 +18,7 @@ class SignupPinScreen extends StatelessWidget {
   Widget build( BuildContext context ) {
     return PinSetScreen(
       title: "회원가입",
-      step: "6 / 7",
+      step: "5 / 6",
       onDone: ( context, pin ) async {
         // 1. 가입 요청
         form.pin = pin;

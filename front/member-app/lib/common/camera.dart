@@ -26,7 +26,7 @@ class AppCamera {
   //      예시 상태에서는 카메라를 켜지 못했어도 찍을 수 있다 ( 크롬으로 보는 PC 에 카메라가 없거나 권한을 막았을 때 )
   bool get ready {
     if( controller != null ){ return true; }
-    return isExample && !starting && error.isNotEmpty;
+    return joinExample && !starting && error.isNotEmpty;
   }
 
   // 1-2. 켜기 ( 처음 켤 때 휴대폰이 카메라 권한을 묻는다 )
@@ -54,7 +54,7 @@ class AppCamera {
       error = "카메라를 켜지 못했어요";       // 카메라가 없는 기기 , 화면 확인용 시험
     }
     // 예시 상태에서는 켜지 못해도 넘어갈 수 있다고 알린다
-    if( isExample && controller == null && error.isNotEmpty ){ error = "카메라를 켜지 못했어요. 예시 상태라 촬영을 누르면 넘어가요"; }
+    if( joinExample && controller == null && error.isNotEmpty ){ error = "카메라를 켜지 못했어요. 예시 상태라 촬영을 누르면 넘어가요"; }
     starting = false;
   }
 

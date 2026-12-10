@@ -13,8 +13,16 @@ dependencies:
   material_ui: ^1.0.0
   # 서버1 에 요청 보내기
   http: ^1.2.0
+  # 사진을 보낼 때 종류 ( image/jpeg ) 표시 ( http 패키지가 함께 쓰는 패키지 )
+  http_parser: ^4.1.2
+  # 기기 번호를 휴대폰에 저장 ( 앱을 껐다 켜도 같은 번호로 로그인 )
+  shared_preferences: ^2.5.6
   # 신분증과 얼굴 촬영 ( Flutter 팀이 만든 카메라 패키지 , 안드로이드에서는 CameraX 를 쓴다 )
   camera: ^0.12.2
+  # 셀카에 얼굴이 한 명 , 정면 , 눈 뜬 상태인지 휴대폰에서 먼저 확인 ( 구글 ML Kit , 안드로이드 · iOS 만 )
+  google_mlkit_face_detection: ^1.0.3
+  # M5 주소 검색 ( 앱 안에 카카오 우편번호 검색 웹페이지를 띄운다 , 안드로이드 · iOS 만 )
+  webview_flutter: ^4.14.1
 
 dev_dependencies:
   flutter_test:

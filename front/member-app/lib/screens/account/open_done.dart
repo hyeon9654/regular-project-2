@@ -7,7 +7,7 @@ import "../../common/parts.dart";
 import "../../common/result.dart";
 import "../../common/ui.dart";
 
-// M18 계좌 개설 8/8 개설 완료
+// M18 계좌 개설 7/7 개설 완료
 class OpenDoneScreen extends StatelessWidget {
   final String no;       // 새 계좌번호
 

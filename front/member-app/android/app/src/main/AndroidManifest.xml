@@ -2,6 +2,8 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- 카메라 패키지가 넣는 마이크 권한은 뺀다 ( 사진만 찍고 녹음은 하지 않는다 ) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+    <!-- 서버1 과 통신 ( debug 에만 있으면 배포 빌드에서 요청이 막힌다 ) -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="Fink!"
         android:name="${applicationName}"

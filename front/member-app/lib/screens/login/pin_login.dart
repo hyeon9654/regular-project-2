@@ -8,6 +8,8 @@ import "../../common/go.dart";
 import "../../common/inputs.dart";
 import "../../common/ui.dart";
 import "../../common/wave.dart";
+import "../../data/session.dart";
+import "../signup/signup_terms.dart";
 import "id_login.dart";
 import "reset_pin.dart";
 import "verify.dart";
@@ -24,6 +26,7 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
 
   String pin = "";         // 지금까지 누른 숫자
   String error = "";       // 서버가 보낸 오류 글
+  bool unknown = false;    // 서버가 이 기기를 모른다고 하면 true ( 회원가입 버튼을 보여 준다 )
 
   // 1. 숫자를 누르면 뒤에 붙이고 , 여섯 자리가 되면 로그인
   void onNumber( String number ) {
@@ -48,10 +51,13 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
       if( !mounted ){ return; }              // 기다리는 동안 화면이 닫혔으면 그만둔다
       Go.home( context );
     } on ApiError catch( e ) {
+      // 가입 기록이 없는 기기 ( 서버 DB 를 비웠을 때 등 ) 면 가입 표시를 지우고 회원가입으로 안내
+      if( e.code == "DEVICE_NOT_REGISTERED" ){ await Session.setJoined( false ); }
       if( !mounted ){ return; }
       setState( () {
         pin = "";
         error = e.message;
+        unknown = e.code == "DEVICE_NOT_REGISTERED";
       } );
     }
   }
@@ -100,6 +106,7 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
                   alignment: WrapAlignment.center,
                   spacing: 8,
                   children: [
+                    if( unknown ) link( "회원가입", () { Go.only( context, const SignupTermsScreen() ); } ),
                     link( "간편비밀번호 재설정", onReset ),
                     link( "아이디로 로그인", () { Go.to( context, const IdLoginScreen() ); } ),
                   ],

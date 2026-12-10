@@ -26,3 +26,11 @@ spring.ssl.bundle.pem.server2.keystore.certificate=file:/path/to/certs/server2.c
 spring.ssl.bundle.pem.server2.keystore.private-key=file:/path/to/certs/server2.key
 # 믿는 CA 목록: fink-ca가 도장 찍은 인증서만 받는다
 spring.ssl.bundle.pem.server2.truststore.certificate=file:/path/to/certs/ca.crt
+
+# Redis 큐 (서버1과 같은 Redis)
+spring.data.redis.host=localhost
+spring.data.redis.port=6379
+# 스프링 제공: Redis 명령을 기다리는 최대 시간. 큐를 2초씩 기다리므로 그보다 길게
+spring.data.redis.timeout=10s
+spring.data.redis.repositories.enabled=false
+

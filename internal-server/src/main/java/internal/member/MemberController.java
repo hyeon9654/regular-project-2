@@ -11,7 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 // 회원 API (서버1만 부름, /internal/** 는 서버1 인증서만 통과)
-@RestController                                   // 📦 스프링 제공: 돌려준 값을 JSON으로 바꿔 응답
+@RestController
 @RequiredArgsConstructor
 @RequestMapping("/internal/members")
 class MemberController {
