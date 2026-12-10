@@ -1,12 +1,12 @@
 // 시황 터미널 화면이 서버1 에 부탁하는 일 모음
-// T6 관리의 조회 4개 , 등록 4개는 서버1 주소가 정해졌다. 나머지는 정해지면 [경로 미정] 자리만 바꾼다
+// T2 이슈 조회 , T6 관리의 조회 4개 , 등록 6개는 서버1 주소가 정해졌다. 나머지는 정해지면 [경로 미정] 자리만 바꾼다
 import client , { EXAMPLE } from "./client";
 import * as data from "../data/marketData";
 
 // 화면마다 받아 올 값 이름 : 주소
 const paths = {
     today : "[경로 미정]" ,          // T1 · T7 오늘
-    issues : "[경로 미정]" ,         // T2 이슈 Top 20
+    issues : "/api/staff/market/issues" ,       // T2 이슈 Top 20 ( 회차를 고르면 ?runId=6 )
     prediction : "[경로 미정]" ,     // T3 · T8 예측
     mid : "[경로 미정]" ,            // T4 장중시황
     review : "[경로 미정]" ,         // T5 채점 · 리뷰

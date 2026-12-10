@@ -3,14 +3,15 @@ import { read , send } from "../../api/marketApi";
 import { EXAMPLE , EXAMPLE_TEXT } from "../../api/client";
 import JobState from "../../components/market/JobState";
 
-// 작업 이름 : 화면에 보일 이름 , 도는 서버
+// 작업 이름 : 화면에 보일 이름 , 도는 서버 , 자료 없음일 때 경고 줄 뒷말
 // 서버1 은 DB 의 작업 이름 ( ECOS , 이슈 묶기 ... ) 을 그대로 보낸다
 // 바깥에서 값을 받아 오는 작업은 서버1 , 표에 없는 작업 ( AI 작업 ) 은 받은 이름 그대로 서버4 로 보여 준다
+// 자료 없음 : ECOS , KRX 는 받으려던 날 값이 아직 없음 , 텔레그램은 새로 넣은 글이 없음 , 이슈 묶기는 묶을 글이 없거나 AI 가 시장과 무관하다고 다 뺌
 const jobs = {
-    "ECOS" : { name : "ECOS 전날 값" , server : "서버1" } ,
-    "KRX" : { name : "KRX 업종 전날 값" , server : "서버1" } ,
-    "텔레그램" : { name : "텔레그램 수집" , server : "서버1" } ,
-    "이슈 묶기" : { name : "이슈 묶기와 AI 요약" , server : "서버4" }
+    "ECOS" : { name : "ECOS 전날 값" , server : "서버1" , empty : "값이 아직 올라오지 않음" } ,
+    "KRX" : { name : "KRX 업종 전날 값" , server : "서버1" , empty : "값이 아직 올라오지 않음" } ,
+    "텔레그램" : { name : "텔레그램 수집" , server : "서버1" , empty : "새로 모은 글이 없음" } ,
+    "이슈 묶기" : { name : "이슈 묶기와 AI 요약" , server : "서버4" , empty : "묶을 글이나 시장 관련 이슈가 없음" }
 };
 
 // 키 이름 : 화면에 보일 이름 , 등록됐을 때 글
@@ -38,11 +39,13 @@ const toDay = ( day ) => {
     return day.substring( 5 , 7 ) + "." + day.substring( 8 , 10 );
 }
 
-// 경고 줄 글 "ECOS 12.01 12:00 · 11.30 값이 아직 올라오지 않아 30분 뒤 다시 확인"
-// 받으려던 거래일 ( tradeDate ) 은 ECOS , KRX 만 오고 , 뒷말은 서버1 이 30분 뒤 다시 확인할 때 ( recheck ) 만 붙인다
+// 경고 줄 글 "ECOS 12.01 12:00 · 11.30 값이 아직 올라오지 않아 30분 뒤 다시 확인" , "텔레그램 12.09 07:00 · 새로 모은 글이 없음"
+// 받으려던 거래일 ( tradeDate ) 과 30분 뒤 다시 확인 ( recheck ) 은 서버1 이 ECOS , KRX 에만 붙인다
+// 나머지는 작업마다 뒷말이 다르다 ( 위 jobs 의 empty , 표에 없는 작업은 값이 아직 올라오지 않음 )
 const toWarn = ( row ) => {
     const day = row.tradeDate ? toDay( row.tradeDate ) + " " : "";
-    const rest = row.recheck ? "값이 아직 올라오지 않아 30분 뒤 다시 확인" : "값이 아직 올라오지 않음";
+    const job = jobs[ row.job ] || { empty : "값이 아직 올라오지 않음" };
+    const rest = row.recheck ? "값이 아직 올라오지 않아 30분 뒤 다시 확인" : job.empty;
     return row.job + " " + toPlan( row.scheduledFor ) + " · " + day + rest;
 }
 
@@ -65,7 +68,7 @@ const readAll = async ( ) => {
 
 // 서버가 false 를 주거나 오류가 났을 때 띄울 글
 const fails = {
-    "다시 실행" : "다시 실행하지 못했습니다. 서버1의 ECOS와 KRX는 키가 있을 때, 텔레그램은 수집을 켰고 지금 수집 중이 아닐 때 다시 실행됩니다." ,
+    "다시 실행" : "다시 실행하지 못했습니다. 서버1의 ECOS와 KRX는 키가 있을 때, 텔레그램은 수집을 켰고 지금 수집 중이 아닐 때, 서버4의 이슈 묶기는 서버1에 서버4 연결 설정이 있고 서버4가 켜져 있으며 지금 묶는 중이 아닐 때 다시 실행됩니다." ,
     "채널 수집 바꾸기" : "채널 수집을 바꾸지 못했습니다." ,
     "채널 추가" : "채널을 더하지 못했습니다. 비어 있거나, 영문·숫자·밑줄로 된 채널 주소가 아니거나, 이미 있는 주소입니다." ,
     "채널 삭제" : "채널을 지우지 못했습니다. 이미 글을 모은 채널은 지울 수 없으니 수집을 꺼 주세요." ,

@@ -14,6 +14,7 @@ import lombok.NoArgsConstructor;
     [1] 수집 : 텔레그램에서 읽은 글 ( DB 에 넣기 전 , 원문 번호 없음 )
         시험 프로젝트 market-crawl 의 { channel , source_key , body , posted_at } 과 같은 모양 ( 채널은 번호로 )
     [2] 이슈 묶기 : 서버4 ( 시황 ) 에 줄 글 ( DB 에서 꺼낸 글 , 원문 번호 있음 )
+    [3] T2 이슈 Top 20 : 이슈마다 묶은 원문 ( [2] 와 같은 모양 , 채널 주소는 sourceKey 의 / 앞 )
 */
 
 @Getter @NoArgsConstructor @AllArgsConstructor @Builder

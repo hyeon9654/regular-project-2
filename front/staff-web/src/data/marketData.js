@@ -66,15 +66,39 @@ export const today = {
     scores : [ { date : "11.26 (목)" , value : "90.0" } , { date : "11.27 (금)" , value : "채점 전" } ]
 };
 
-// T2 이슈 Top 20
+// T2 이슈 Top 20 ( 서버1 GET /api/staff/market/issues 와 같은 모양 , 날짜 모양과 수집 회차 이름은 화면이 바꾼다 )
+// 태그는 쉼표로 이은 글자 , 원문의 sourceKey 는 채널주소/글번호 ( 화면은 / 앞을 채널로 보여 준다 )
+// 이슈 번호 4 , 5 , 6 은 예측 화면 예시의 근거 이슈 번호와 같다
 export const issues = {
-    date : "11.27 (금)" ,
-    note : "텔레그램 공개 채널 22곳 · 글 254건 · 같은 소식끼리 묶고 시장과 무관한 것은 빼서 20개 · 제목, 요약, 태그는 AI · 예시" ,
-    rounds : [ { time : "07:00" , state : "완료" } , { time : "11:50" , state : "예정" } , { time : "16:00" , state : "예정" } ] ,
-    collectedAt : "07:00 수집" ,
-    groupedAt : "07:06" ,
-    total : 20 ,
-    rows : issueRows
+    runId : 3 ,
+    scheduledFor : "2026-11-27T07:05:00" ,
+    status : "성공" ,
+    createdAt : "2026-11-27T07:06:50" ,
+    channelCount : 22 ,
+    messageCount : 254 ,
+    rounds : [
+        { runId : 3 , job : "이슈 묶기" , scheduledFor : "2026-11-27T07:05:00" , status : "성공" , createdAt : "2026-11-27T07:06:50" , tradeDate : null , recheck : false }
+    ] ,
+    issues : [
+        {
+            issueId : 4 , ranking : 1 , title : "미 국채금리 반등, 성장주 부담" , score : 90 ,
+            summary : "미 10년물 금리가 4.4%를 다시 넘음. 성장주와 전기전자 업종에 부담." ,
+            sectors : "전기전자,IT 서비스" , stocks : "" ,
+            messages : [ { messageId : 12 , channelId : 2 , sourceKey : "[채널 B]/12" , body : "미 10년물 금리 4.4% 재돌파, 성장주 부담" , postedAt : "2026-11-27T06:12:00" } ]
+        } ,
+        {
+            issueId : 5 , ranking : 2 , title : "제약사 기술수출 계약 공시 예고" , score : 84 ,
+            summary : "제약사 한 곳이 기술수출 계약 공시를 예고함." ,
+            sectors : "제약" , stocks : "[종목 C]" ,
+            messages : [ { messageId : 15 , channelId : 5 , sourceKey : "[채널 E]/15" , body : "제약사 기술수출 계약 공시 예고" , postedAt : "2026-11-27T06:40:00" } ]
+        } ,
+        {
+            issueId : 6 , ranking : 3 , title : "화학 업황 부진, 중국 증설 부담" , score : 79 ,
+            summary : "중국 증설로 화학 제품 가격 약세가 이어짐." ,
+            sectors : "화학" , stocks : "" ,
+            messages : [ { messageId : 16 , channelId : 6 , sourceKey : "[채널 F]/16" , body : "화학 업황 부진, 중국 증설 부담 이어짐" , postedAt : "2026-11-27T06:48:00" } ]
+        }
+    ]
 };
 
 // T3 · T8 예측 작성 ( leftSeconds : 09:00 잠금까지 남은 초 )

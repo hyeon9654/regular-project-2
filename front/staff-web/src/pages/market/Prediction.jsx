@@ -25,8 +25,9 @@ export default function Prediction( ){
         const 조회 = async ( ) => {
             const response = await read( "prediction" );
             const basis = response.form.basis;
-            // 이슈 화면에서 고른 이슈를 근거 맨 뒤에 더한다 ( 이미 있거나 5개면 그대로 )
-            const newBasis = add && !basis.includes( add ) && basis.length < 5 ? [ ...basis , add ] : basis;
+            // 이슈 화면에서 고른 이슈를 근거 맨 뒤에 더한다 ( 이미 있거나 5개면 그대로 , 이 화면 이슈 목록에 없는 번호도 더하지 않는다 )
+            const known = response.issues.some( ( row ) => { return row.id === add; } );
+            const newBasis = add && known && !basis.includes( add ) && basis.length < 5 ? [ ...basis , add ] : basis;
             setData( response );
             setForm( { ...response.form , basis : newBasis } );
             setLeft( response.leftSeconds );
