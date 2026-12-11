@@ -18,9 +18,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /*
-    작업 회차 ( 관리 화면 T6 작업 기록 )
+    작업 회차 ( 관리 화면 T6 작업 기록 , T1 오늘 작업 )
 
     [1] 최근 회차 10개 조회 ( ECOS , KRX 는 받으려던 거래일과 30분 뒤 다시 확인하는지를 붙인다 )
+        하루 회차 모두 조회 ( T1 오늘 작업 , 붙이는 값은 같다 )
     [2] 다시 실행 : 자료 없음 회차의 작업을 지금 한 번 더 돌린다 ( 새 회차 한 줄이 생긴다 )
         ECOS , KRX , 텔레그램은 서버1 이 바로 돌리고 , 이슈 묶기는 서버4 ( 시황 ) 에 같은 회차 시각으로 다시 부탁한다
         ( 서버4 는 뒤에서 묶고 끝나면 새 회차 줄을 남긴다 , 다른 AI 작업은 아직 없다 )
@@ -47,14 +48,21 @@ public class RunService {
     private final IssueService issueService;
 
 
-//  [1] 최근 회차 10개 ( ECOS , KRX 는 받으려던 거래일과 30분 뒤 다시 확인하는지도 함께 )
+//  [1] 최근 회차 10개 ( T6 작업 기록 , ECOS , KRX 는 받으려던 거래일과 30분 뒤 다시 확인하는지도 함께 )
     public List<RunDto> findRecent(){
+    //  DB 에서 최근 10줄 ==>> DTO
+        return toDtos( runRepository.findTop10ByOrderByRunIdDesc() );
+    }
 
-    //  1. DB 에서 최근 10줄
-        List<RunEntity> runEntities = runRepository.findTop10ByOrderByRunIdDesc();
+//  [1-1] 하루 회차 모두 ( T1 오늘 작업 : 예정 시각이 그날인 회차 , 다시 실행 · 다시 확인으로 생긴 줄도 함께 )
+    public List<RunDto> findDay( LocalDate date ){
+    //  그날 0시부터 다음 날 0시 전까지 ( 최근 것부터 ) ==>> DTO
+        return toDtos( runRepository.findByScheduledForGreaterThanEqualAndScheduledForLessThanOrderByRunIdDesc( date.atStartOfDay() , date.plusDays( 1 ).atStartOfDay() ) );
+    }
 
-    //  2. 엔티티 ==>> DTO
-    //     목록은 최근 것부터라 , 작업마다 처음 나온 줄이 그 작업의 가장 최근 회차다 ( 다시 확인은 가장 최근 회차만 )
+//  [1-2] 엔티티 ==>> DTO ( 받으려던 거래일 , 30분 뒤 다시 확인하는지를 붙인다 )
+//        목록은 최근 것부터라 , 작업마다 처음 나온 줄이 그 작업의 가장 최근 회차다 ( 다시 확인은 가장 최근 회차만 )
+    private List<RunDto> toDtos( List<RunEntity> runEntities ){
         LocalDateTime now = tradeDayService.nowMinute();
         List<String> seenJobs = new ArrayList<>();
         List<RunDto> runDtos = new ArrayList<>();

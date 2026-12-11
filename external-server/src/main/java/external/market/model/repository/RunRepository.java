@@ -17,6 +17,10 @@ public interface RunRepository extends JpaRepository<RunEntity, Long> {
 //  select ... order by run_id desc limit 10
     List<RunEntity> findTop10ByOrderByRunIdDesc();
 
+//  예정 시각이 하루 안인 회차 모두 ( T1 오늘 작업 , 번호가 큰 것 = 나중에 생긴 것부터 )
+//  select ... where scheduled_for >= ? and scheduled_for < ? order by run_id desc
+    List<RunEntity> findByScheduledForGreaterThanEqualAndScheduledForLessThanOrderByRunIdDesc( LocalDateTime start , LocalDateTime end );
+
 //  이 작업의 가장 최근 회차 ( 30분마다 다시 확인할 때 본다 , 회차가 하나도 없으면 빈 Optional )
 //  select ... where job = ? order by run_id desc limit 1
     Optional<RunEntity> findTopByJobOrderByRunIdDesc( String job );
