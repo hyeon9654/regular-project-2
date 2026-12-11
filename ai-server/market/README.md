@@ -1,6 +1,6 @@
 # Fink! 서버3 시황 (이슈 묶기, AI 피드백, AI 도우미)
 
-서버3(ai-server)의 `market` 폴더는 서버1이 모은 텔레그램 시황 글을 비슷한 것끼리 묶어 이슈를 만들고, 채점한 예측에 AI 피드백을 쓰고, 직원 질문에 답하는 AI 도우미를 돌립니다. 따로 있던 서버4(market-server)를 서버3에 합치면서 이 폴더로 옮겼습니다. 서버3의 이상거래 탐지(`/predict`)와 같은 프로세스에서 돌고, 시황 주소는 모두 `/market`으로 시작합니다.
+서버3(ai-server)의 `market` 폴더는 서버1이 모은 텔레그램 시황 글을 비슷한 것끼리 묶어 이슈를 만들고, 채점한 예측에 AI 피드백을 쓰고, 직원 질문에 답하는 AI 도우미를 돌립니다. 서버3의 이상거래 탐지(`/predict`)와 같은 프로세스에서 돌고, 시황 주소는 모두 `/market`으로 시작합니다.
 
 시황은 인터넷, DB 계정, 바깥 키가 없습니다. 글 받기, 임베딩과 AI 질문(Gemini), 결과 저장은 모두 서버1 시황 내부 API(`/internal/market/...`)로 합니다.
 
@@ -30,7 +30,7 @@
 
 | 파일 | 하는 일 |
 |---|---|
-| `controller.py` | `POST /market/jobs/issues`, `/market/jobs/feedback`, `/market/assistant` 주소와 토큰 확인 (서버4 `main.py`를 옮김) |
+| `controller.py` | `POST /market/jobs/issues`, `/market/jobs/feedback`, `/market/assistant` 주소와 토큰 확인 |
 | `issue_service.py` | 글 고르기, HDBSCAN 묶기, 점수, Gemini 요약 |
 | `feedback_service.py` | AI 피드백 질문 만들기, 답 확인, 서버1에 보내기 |
 | `assistant_service.py` | AI 도우미 랭그래프 에이전트와 도구 4개 |
@@ -64,9 +64,9 @@ Invoke-RestMethod http://127.0.0.1:8000/health
 | 서버3 `market/.env` | 서버1 설정 | 방향 |
 |---|---|---|
 | `SERVER1_API_TOKEN` | `market.internal.token` | 서버3 → 서버1 |
-| `MARKET_INBOUND_TOKEN` | `market.server4.token` | 서버1 → 서버3 |
+| `MARKET_INBOUND_TOKEN` | `market.server3.token` | 서버1 → 서버3 |
 
-서버1 설정에는 `market.server4.url`에 서버3 주소(예: `http://127.0.0.1:8000`)와 `market.gemini.api-key`도 넣습니다. 비어 있으면 서버1이 07:05, 16:05 이슈 묶기와 08:40 AI 피드백을 쉬고, AI 도우미는 503을 돌려줍니다. 서버1 설정 이름의 `server4`는 예전 이름 그대로입니다.
+서버1 설정에는 `market.server3.url`에 서버3 주소(예: `http://127.0.0.1:8000`)와 `market.gemini.api-key`도 넣습니다. 비어 있으면 서버1이 07:05, 16:05 이슈 묶기와 08:40 AI 피드백을 쉬고, AI 도우미는 503을 돌려줍니다. 12-11에 서버1 설정 이름을 `market.server4.*`에서 `market.server3.*`로 바꿨습니다. 예전 이름으로 넣어 둔 설정은 새 이름으로 고쳐야 합니다.
 
 ## 데이터와 자격 증명
 
