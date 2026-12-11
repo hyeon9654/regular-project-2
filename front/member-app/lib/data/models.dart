@@ -33,6 +33,9 @@ class CopyBalance {
 // 2. 거래 한 건 ( 목록 , 상세 , 결과 화면에서 함께 쓴다 )
 class Deal {
   final int? accountId;
+  final String? ownerId;
+  final DateTime? createdAt, processedAt;
+  final String queryWarning;
   final String accountNo;       // 내 계좌번호
   final String type;            // 입금 , 출금 , 이체입금 , 이체출금 , 이자
   final String name;            // 목록에 보일 이름
@@ -47,6 +50,10 @@ class Deal {
 
   Deal( {
     this.accountId,
+    this.ownerId,
+    this.createdAt,
+    this.processedAt,
+    this.queryWarning = "",
     required this.accountNo,
     required this.type,
     required this.name,
@@ -61,9 +68,14 @@ class Deal {
   } );
 
   // 결과가 나오면 바뀌는 값만 바꾼 새 거래 만들기
-  Deal copy( { String? status, int? after, String? txNo, String? reason } ) {
+  Deal copy( { String? status, int? after, String? txNo, String? reason,
+    DateTime? at, DateTime? createdAt, DateTime? processedAt, String? queryWarning } ) {
     return Deal(
       accountId: accountId,
+      ownerId: ownerId,
+      createdAt: createdAt ?? this.createdAt,
+      processedAt: processedAt ?? this.processedAt,
+      queryWarning: queryWarning ?? this.queryWarning,
       accountNo: accountNo,
       type: type,
       name: name,
@@ -73,7 +85,7 @@ class Deal {
       status: status ?? this.status,
       txNo: txNo ?? this.txNo,
       requestNo: requestNo,
-      at: at,
+      at: at ?? this.at,
       reason: reason ?? this.reason,
     );
   }

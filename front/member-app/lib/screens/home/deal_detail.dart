@@ -77,6 +77,7 @@ class _DealDetailScreenState extends State<DealDetailScreen> {
           if (error.isNotEmpty) const Text("아래 내용은 이전 목록 조회 결과입니다"),
           if (error.isNotEmpty) TextTap("다시 조회", onTap: load),
           if (deal.accountId != null && deal.status != "완료") const Text("요청 상태입니다. 확정 원장 거래가 아니며 재전송하지 않습니다"),
+          if (deal.accountId != null && deal.status == "처리중" && deal.requestNo.isNotEmpty) TextTap("상태 다시 확인", onTap: () { Go.to(context, PendingScreen(deal: deal, canBack: true)); }),
           // 1. 이름과 금액
           Padding(
             padding: const EdgeInsets.fromLTRB( 0, 8, 0, 4 ),

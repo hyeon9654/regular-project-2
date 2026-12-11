@@ -62,8 +62,8 @@ class Go {
   }
 
   // 7. 거래 내역
-  static void deals( BuildContext context ) {
-    to( context, const DealListScreen() );
+  static void deals( BuildContext context, {Account? account} ) {
+    to( context, DealListScreen(account: account) );
   }
 
   // 8. 출금 ( 동결이면 제한 안내 M39 )

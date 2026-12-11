@@ -1,3 +1,4 @@
+import "../../api/client.dart";
 import "../../api/transfer_api.dart";
 import "../../common/buttons.dart";
 import "../../common/font.dart";
@@ -25,22 +26,32 @@ class TransferCheckScreen extends StatefulWidget {
 
 class _TransferCheckScreenState extends State<TransferCheckScreen> {
 
+  String error = "";
+  bool confirming = false;
   bool sending = false;       // 보내는 중이면 다시 누를 수 없게
 
   // 이체하기 : 계좌 비밀번호 ( M33-1 ) 를 넣고 맞으면 send
-  void onSend() {
-    Go.to( context, PasswordCheckScreen( title: "이체", account: widget.from, onDone: send ) );
+  Future<void> onSend() async {
+    if (sending || confirming || widget.from.readOnly || serverReads || !isExample) return;
+    setState(() { confirming = true; });
+    try { await Go.to(context, PasswordCheckScreen(title: "이체", account: widget.from, onDone: send)); }
+    finally { if (mounted) setState(() { confirming = false; }); }
   }
 
   // 이체 요청 보내기
   Future<void> send() async {
+    if (sending) return;
     setState( () { sending = true; } );
-    final Deal deal = await transferApi.send( account: widget.from, type: "이체", amount: widget.amount, to: widget.to );
-    if( !mounted ){ return; }
-    // 결과에 맞는 화면 ( 완료 M34 , 거절 M35 , 처리중 M40 )
-    if( deal.status == "완료" ){ Go.only( context, TransferDoneScreen( deal: deal ) ); }
-    else if( deal.status == "거절" ){ Go.only( context, TransferFailScreen( deal: deal ) ); }
-    else { Go.only( context, PendingScreen( deal: deal ) ); }
+    try {
+      final Deal deal = await transferApi.send( account: widget.from, type: "이체", amount: widget.amount, to: widget.to );
+      if( !mounted ){ return; }
+      // 결과에 맞는 화면 ( 완료 M34 , 거절 M35 , 처리중 M40 )
+      if( deal.status == "완료" ){ Go.only( context, TransferDoneScreen( deal: deal ) ); }
+      else if( deal.status == "거절" ){ Go.only( context, TransferFailScreen( deal: deal ) ); }
+      else { Go.only( context, PendingScreen( deal: deal ) ); }
+    } on ApiError catch (e) {
+      if (mounted) setState(() { error = e.message; sending = false; });
+    }
   }
 
   @override
@@ -49,6 +60,7 @@ class _TransferCheckScreenState extends State<TransferCheckScreen> {
       header: const AppHeader( "이체", step: "4 / 4" ),
       body: AppBody(
         children: [
+          if (error.isNotEmpty) errorText(error),
           question( "${widget.to.name}님에게\n${won( widget.amount )}을 보낼까요?", digit: true ),
           InfoList( [
             InfoRow( "받는 분", widget.to.name ),
@@ -65,7 +77,7 @@ class _TransferCheckScreenState extends State<TransferCheckScreen> {
           TwoButtons(
             wide: true,
             left: AppButton( "취소", kind: "soft", onTap: () { Navigator.pop( context ); } ),
-            right: AppButton( "이체하기", onTap: sending ? null : onSend ),
+            right: AppButton( "이체하기", onTap: sending || confirming || widget.from.readOnly || serverReads || !isExample ? null : onSend ),
           ),
         ],
       ),

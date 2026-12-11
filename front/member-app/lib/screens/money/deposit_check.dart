@@ -1,3 +1,4 @@
+import "../../api/client.dart";
 import "../../api/transfer_api.dart";
 import "../../common/buttons.dart";
 import "../../common/font.dart";
@@ -24,19 +25,29 @@ class DepositCheckScreen extends StatefulWidget {
 
 class _DepositCheckScreenState extends State<DepositCheckScreen> {
 
+  String error = "";
+  bool confirming = false;
   bool sending = false;       // 보내는 중이면 다시 누를 수 없게
 
   // 입금하기 : 계좌 비밀번호 ( M24-1 ) 를 넣고 맞으면 send
-  void onSend() {
-    Go.to( context, PasswordCheckScreen( title: "입금", account: widget.account, onDone: send ) );
+  Future<void> onSend() async {
+    if (sending || confirming || widget.account.readOnly || serverReads || !isExample) return;
+    setState(() { confirming = true; });
+    try { await Go.to(context, PasswordCheckScreen(title: "입금", account: widget.account, onDone: send)); }
+    finally { if (mounted) setState(() { confirming = false; }); }
   }
 
   // 입금 요청 보내기
   Future<void> send() async {
+    if (sending) return;
     setState( () { sending = true; } );
-    final Deal deal = await transferApi.send( account: widget.account, type: "입금", amount: widget.amount );
-    if( !mounted ){ return; }
-    Go.only( context, depositResult( deal ) );
+    try {
+      final Deal deal = await transferApi.send( account: widget.account, type: "입금", amount: widget.amount );
+      if( !mounted ){ return; }
+      Go.only( context, depositResult( deal ) );
+    } on ApiError catch (e) {
+      if (mounted) setState(() { error = e.message; sending = false; });
+    }
   }
 
   @override
@@ -45,6 +56,7 @@ class _DepositCheckScreenState extends State<DepositCheckScreen> {
       header: const AppHeader( "입금" ),
       body: AppBody(
         children: [
+          if (error.isNotEmpty) errorText(error),
           question( "${won( widget.amount )}을\n입금할까요?", digit: true ),
           // 승인 방식과 승인 번호는 팀에서 협의 중
           InfoList( [
@@ -61,7 +73,7 @@ class _DepositCheckScreenState extends State<DepositCheckScreen> {
           TwoButtons(
             wide: true,
             left: AppButton( "취소", kind: "soft", onTap: () { Navigator.pop( context ); } ),
-            right: AppButton( "입금하기", onTap: sending ? null : onSend ),
+            right: AppButton( "입금하기", onTap: sending || confirming || widget.account.readOnly || serverReads || !isExample ? null : onSend ),
           ),
         ],
       ),

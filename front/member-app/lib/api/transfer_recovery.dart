@@ -1,0 +1,386 @@
+import 'dart:convert';
+import 'dart:math';
+import '../data/models.dart';
+import '../data/session.dart';
+import 'transfer_request.dart';
+import 'account_api.dart';
+import 'client.dart';
+import 'read_mapping.dart';
+
+final TransferRecoveryStore transferRecoveryStore =
+    MemoryTransferRecoveryStore();
+final Expando<Map<String, Future<TransferAttempt>>> _coordinators = Expando();
+
+// 금융 쓰기는 일반 생성자에서 항상 차단한다. 앱 설정/환경변수로 해제하지 않는다.
+class TransferRecovery {
+  final Client connection;
+  final TransferRecoveryStore store;
+  final AccountApi queries;
+  final bool _isolated;
+  // 같은 저장소를 사용하는 화면/서비스가 재생성되어도 한 요청의 작업은 공유한다.
+  Map<String, Future<TransferAttempt>> get _running =>
+      _coordinators[store] ??= {};
+
+  TransferRecovery(
+      {Client? connection, TransferRecoveryStore? store, AccountApi? queries})
+      : connection = connection ?? client,
+        store = store ?? transferRecoveryStore,
+        queries = queries ?? AccountApi(useServer: true),
+        _isolated = false;
+
+  // 테스트 코드에서 명시한 루프백 fixture에만 사용한다. 운영 URL은 허용하지 않는다.
+  TransferRecovery.isolated(
+      {required this.connection, required this.store, AccountApi? queries})
+      : queries =
+            queries ?? AccountApi(useServer: true, connection: connection),
+        _isolated = true {
+    final uri = Uri.parse(connection.url);
+    if (uri.scheme != 'http' ||
+        uri.host != '127.0.0.1' ||
+        uri.port < 1024 ||
+        uri.port == 8080 ||
+        uri.userInfo.isNotEmpty ||
+        uri.path.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      throw ArgumentError('Only a disposable loopback fixture is allowed');
+    }
+  }
+
+  bool get writesAllowed => _isolated;
+  String get owner {
+    final member = Session.customerId;
+    if (member == null) throw ApiError('AUTH_REQUIRED', '같은 회원으로 다시 로그인해 주세요');
+    return '${connection.url}|CUSTOMER:$member';
+  }
+
+  String makeRequestNo() {
+    final random = Random.secure();
+    return 'RQ-${base64Url.encode(List.generate(16, (_) => random.nextInt(256))).replaceAll('=', '')}';
+  }
+
+  Future<TransferAttempt> _locked(
+      String scope, String key, Future<TransferAttempt> Function() action) {
+    if (owner != scope)
+      throw ApiError('SESSION_CHANGED', '회원이 변경되어 작업을 중단했습니다');
+    final lock = '$scope|$key';
+    final previous = _running[lock];
+    if (previous != null) return previous;
+    late Future<TransferAttempt> task;
+    task = Future.sync(action).whenComplete(() {
+      if (identical(_running[lock], task)) _running.remove(lock);
+    });
+    _running[lock] = task;
+    return task;
+  }
+
+  Future<void> _save(TransferAttempt attempt) async {
+    try {
+      await store.save(attempt);
+    } catch (_) {
+      throw ApiError('RECOVERY_STORE_FAILED',
+          '거래 원본 또는 결과를 안전하게 보관하지 못했습니다. 전송을 반복하지 마세요');
+    }
+  }
+
+  void _sameSession(String scope, int epoch) {
+    if (Session.authEpoch != epoch || owner != scope) {
+      throw ApiError('SESSION_CHANGED', '인증 상태가 변경되었습니다. 같은 회원으로 다시 확인해 주세요');
+    }
+  }
+
+  Future<TransferAttempt?> stored(String requestNo) async {
+    validateRequestNo(requestNo);
+    final scope = owner;
+    if (await store.belongsToAnotherOwner(scope, requestNo)) {
+      throw ApiError('MEMBER_MISMATCH', '현재 회원의 요청이 아닙니다');
+    }
+    final result = await store.read(scope, requestNo);
+    if (owner != scope) throw ApiError('SESSION_CHANGED', '회원이 변경되었습니다');
+    return result;
+  }
+
+  Future<List<TransferAttempt>> pending() async {
+    final scope = owner;
+    final rows = await store.list(scope);
+    if (owner != scope) throw ApiError('SESSION_CHANGED', '회원이 변경되었습니다');
+    return rows.where((row) => !row.isFinal).toList();
+  }
+
+  // 화면은 이 결과를 보관하고 submit에 넘긴다. 재진입 시 같은 계좌의 미확정 원본을 재사용한다.
+  Future<TransferAttempt> prepare(
+      {required int accountId,
+      required String requestType,
+      required String amount,
+      String? toAccountNo,
+      String? depositReference}) {
+    final scope = owner;
+    return _locked(scope, 'prepare:$accountId', () async {
+      final epoch = Session.authEpoch;
+      final candidate = TransferOriginal(
+          requestNo: 'validate-only',
+          accountId: accountId,
+          requestType: requestType,
+          amount: amount,
+          toAccountNo: toAccountNo,
+          depositReference: depositReference);
+      final rows = await store.list(scope);
+      _sameSession(scope, epoch);
+      final pending = rows
+          .where((row) => row.accountId == accountId && !row.isFinal)
+          .firstOrNull;
+      if (pending != null) {
+        if (pending.original?.sameContent(candidate) == true) return pending;
+        throw ApiError('UNRESOLVED_TRANSACTION', '이 계좌의 미확정 요청을 먼저 확인해 주세요');
+      }
+      final original = TransferOriginal(
+          requestNo: makeRequestNo(),
+          accountId: accountId,
+          requestType: requestType,
+          amount: amount,
+          toAccountNo: toAccountNo,
+          depositReference: depositReference);
+      final attempt = TransferAttempt(
+          owner: scope,
+          requestNo: original.requestNo,
+          accountId: accountId,
+          original: original);
+      await _save(attempt); // 첫 POST 전에 원본을 보존한다. 저장 실패 시 네트워크를 호출하지 않는다.
+      _sameSession(scope, epoch);
+      return attempt;
+    }).then((row) {
+      final expected = TransferOriginal(
+          requestNo: row.requestNo,
+          accountId: accountId,
+          requestType: requestType,
+          amount: amount,
+          toAccountNo: toAccountNo,
+          depositReference: depositReference);
+      if (row.original?.sameContent(expected) != true) {
+        throw ApiError('UNRESOLVED_TRANSACTION', '이 계좌의 미확정 요청을 먼저 확인해 주세요');
+      }
+      return row;
+    });
+  }
+
+  Future<TransferAttempt> submit(TransferAttempt prepared) {
+    final scope = owner;
+    final epoch = Session.authEpoch;
+    if (prepared.owner != scope)
+      throw ApiError('MEMBER_MISMATCH', '현재 회원의 요청이 아닙니다');
+    return _locked(scope, prepared.requestNo, () async {
+      final row = await stored(prepared.requestNo);
+      _sameSession(scope, epoch);
+      if (row?.original == null ||
+          row!.accountId != prepared.accountId ||
+          row.original!.jsonBody != prepared.original?.jsonBody) {
+        throw ApiError('MISSING_ORIGINAL', '최초 거래 원본이 없어 전송할 수 없습니다');
+      }
+      if (row.isFinal || row.attempted)
+        return row; // 재전송은 recover에서만 명시적으로 수행한다.
+      return _exchange(row, post: true, expectedEpoch: epoch);
+    });
+  }
+
+  Future<TransferAttempt> lookup(String requestNo, {required int accountId}) {
+    final scope = owner;
+    final epoch = Session.authEpoch;
+    return _locked(
+        scope, requestNo, () => _lookup(requestNo, accountId, scope, epoch));
+  }
+
+  Future<TransferAttempt> _lookup(
+      String requestNo, int accountId, String scope, int epoch) async {
+    final row = await stored(requestNo) ??
+        TransferAttempt(
+            owner: scope,
+            requestNo: requestNo,
+            accountId: accountId,
+            attempted: true);
+    _sameSession(scope, epoch);
+    if (row.accountId != accountId)
+      throw ApiError('REQUEST_CONFLICT', '원래 계좌 ID와 다릅니다');
+    if (row.isFinal) return row;
+    return _exchange(row, post: false, expectedEpoch: epoch);
+  }
+
+  bool canRecover(TransferAttempt? row) =>
+      _isolated &&
+      row?.original != null &&
+      row!.attempted &&
+      !row.isFinal &&
+      !row.recoveryBlocked &&
+      row.receipt?.status == '처리중' &&
+      row.issue != TransferIssue.queryFailed &&
+      row.issue != TransferIssue.authentication;
+
+  Future<TransferAttempt> recover(String requestNo, {required int accountId}) {
+    final scope = owner;
+    final epoch = Session.authEpoch;
+    return _locked(scope, requestNo, () async {
+      final original = await stored(requestNo);
+      _sameSession(scope, epoch);
+      if (original?.original == null)
+        throw ApiError('MISSING_ORIGINAL', '최초 거래 원본이 없어 POST 복구를 차단했습니다');
+      if (original!.accountId != accountId)
+        throw ApiError('REQUEST_CONFLICT', '원래 계좌 ID와 다릅니다');
+      if (original.isFinal) return original;
+      if (!_isolated)
+        throw ApiError('READ_ONLY', '실제 금융 거래와 POST 복구는 비활성 상태입니다');
+      final checked = await _lookup(
+          requestNo, accountId, scope, epoch); // GET 자체는 재처리하지 않는다.
+      _sameSession(scope, epoch);
+      if (checked.isFinal || !canRecover(checked)) return checked;
+      return _exchange(checked,
+          post: true, expectedEpoch: epoch); // 최초 body와 요청번호 그대로 보낸다.
+    });
+  }
+
+  Future<TransferAttempt> _exchange(TransferAttempt base,
+      {required bool post, required int expectedEpoch}) async {
+    final epoch = expectedEpoch;
+    _sameSession(base.owner, epoch);
+    var row = base;
+    if (post) {
+      if (!_isolated)
+        throw ApiError('READ_ONLY', '실제 금융 거래와 POST 복구는 비활성 상태입니다');
+      if (row.original == null)
+        throw ApiError('MISSING_ORIGINAL', '최초 거래 원본이 없습니다');
+      row = row.update(attempted: true, issue: TransferIssue.uncertain);
+      await _save(row);
+      _sameSession(row.owner, epoch);
+    }
+    try {
+      final data = post
+          ? await connection.postJson(
+              '/api/customer/transfers', row.original!.jsonBody)
+          : await connection.get(
+              '/api/customer/transfers/${Uri.encodeComponent(row.requestNo)}');
+      _sameSession(row.owner, epoch);
+      if (!post) _verifyRead(data, row);
+      final receipt = TransferReceipt.fromApi(data, row.requestNo);
+      row = row.update(
+          receipt: receipt,
+          attempted: true,
+          issue: receipt.isFinal
+              ? TransferIssue.none
+              : row.recoveryBlocked
+                  ? row.issue
+                  : TransferIssue.processing,
+          recoveryBlocked: receipt.isFinal ? false : row.recoveryBlocked,
+          code: row.recoveryBlocked && !receipt.isFinal ? row.code : '',
+          message: row.recoveryBlocked && !receipt.isFinal
+              ? row.message
+              : receipt.isFinal
+                  ? ''
+                  : '서버에서 처리중인 요청입니다');
+    } on ApiError catch (e) {
+      final issue = _issue(e, post: post);
+      row = row.update(
+          issue: issue,
+          code: e.code,
+          message: e.message,
+          recoveryBlocked: row.recoveryBlocked ||
+              issue == TransferIssue.conflict ||
+              issue == TransferIssue.mismatch);
+    }
+    await _save(row);
+    _sameSession(row.owner, epoch); // 회원 전환/로그아웃 뒤 늦게 온 응답을 화면에 전달하지 않는다.
+    return row;
+  }
+
+  void _verifyRead(dynamic data, TransferAttempt row) {
+    final json = apiMap(data);
+    if (apiInt(json['accountId']) != row.accountId)
+      throw ApiError('REQUEST_CONFLICT', '요청의 계좌 ID가 다릅니다');
+    final original = row.original;
+    if (original != null &&
+        (json['requestType'] != original.requestType ||
+            apiInt(json['amount']).toString() != original.amount ||
+            optionalText(json['toAccountNo']) !=
+                (original.toAccountNo ?? ''))) {
+      throw ApiError('REQUEST_CONFLICT', '조회한 요청과 최초 거래 원본이 다릅니다');
+    }
+  }
+
+  TransferIssue _issue(ApiError error, {required bool post}) {
+    if ([
+          'UNAUTHORIZED',
+          'AUTH_REQUIRED',
+          'SESSION_CHANGED',
+          'MEMBER_MISMATCH',
+          'FORBIDDEN'
+        ].contains(error.code) ||
+        error.statusCode == 401 ||
+        error.statusCode == 403 && error.code != 'DEPOSIT_NOT_APPROVED')
+      return TransferIssue.authentication;
+    if (error.code == 'REQUEST_CONFLICT') return TransferIssue.conflict;
+    if (error.code == 'LEDGER_COPY_MISMATCH') return TransferIssue.mismatch;
+    if (!post) return TransferIssue.queryFailed;
+    if (error.code == 'FDS_PENDING' || error.code == 'FDS_UNAVAILABLE')
+      return TransferIssue.processing;
+    if ([
+      'INSUFFICIENT_FUNDS',
+      'WITHDRAWAL_RESTRICTED',
+      'TRANSFER_RESTRICTED',
+      'INVALID_BALANCE',
+      'DEPOSIT_NOT_APPROVED'
+    ].contains(error.code)) return TransferIssue.business;
+    if (error.code == 'INVALID_RESPONSE' || error.code == 'UNSAFE_NUMBER')
+      return TransferIssue.uncertain;
+    if (error.code.startsWith('INVALID_') ||
+        error.code == 'LEDGER_INVALID_INPUT') return TransferIssue.validation;
+    if (error.code.contains('STORE')) return TransferIssue.storage;
+    return TransferIssue.uncertain;
+  }
+
+  Deal view(TransferAttempt row, Deal context) {
+    if (row.owner != owner ||
+        context.accountId != row.accountId ||
+        context.requestNo != row.requestNo ||
+        context.ownerId != null && context.ownerId != Session.customerId) {
+      throw ApiError('MEMBER_MISMATCH', '현재 회원과 거래 화면이 일치하지 않습니다');
+    }
+    return context.copy(
+        status: row.status,
+        txNo: row.receipt?.resultTxNo ?? '',
+        createdAt: row.receipt?.createdAt,
+        processedAt: row.receipt?.processedAt,
+        reason: row.status == '거절' ? '서버에서 거절 상태가 확정되었습니다' : row.message);
+  }
+
+  // 결과 확정과 화면 조회 실패를 구분한다. 잔액은 해당 tx의 after로 대체하지 않는다.
+  Future<Deal> refreshCompleted(TransferAttempt row, Deal context) async {
+    var deal = view(row, context);
+    if (row.status != '완료') return deal;
+    final epoch = Session.authEpoch;
+    final account = Account(
+        id: row.accountId,
+        no: context.accountNo,
+        name: '계좌',
+        balance: null,
+        readOnly: true);
+    final warnings = <String>[];
+    try {
+      await queries.readBalance(account);
+      if (account.copyBalance == null) warnings.add('사본 잔액을 갱신하지 못했습니다');
+    } on ApiError {
+      warnings.add('사본 잔액 조회에 재인증이 필요할 수 있습니다');
+    }
+    _sameSession(row.owner, epoch);
+    try {
+      await queries.readDeals(account, '전체', 0, 5);
+    } on ApiError {
+      warnings.add('거래내역을 갱신하지 못했습니다');
+    }
+    _sameSession(row.owner, epoch);
+    try {
+      final entry = await queries.readDetail(deal);
+      deal = deal.copy(after: entry.after, at: entry.at);
+    } on ApiError {
+      warnings.add('거래 후 잔액과 원본 거래 시각을 아직 조회하지 못했습니다');
+    }
+    _sameSession(row.owner, epoch);
+    return deal.copy(queryWarning: warnings.join('\n'));
+  }
+}

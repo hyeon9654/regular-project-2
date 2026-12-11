@@ -1,5 +1,6 @@
 import "package:flutter/foundation.dart";
 import "../data/models.dart";
+import "../data/session.dart";
 import "client.dart";
 
 Never invalidResponse() => throw ApiError("INVALID_RESPONSE", "조회 응답 형식을 확인할 수 없습니다");
@@ -31,7 +32,7 @@ DateTime apiDate(dynamic value) {
 
 Deal dealFromApi(dynamic value, int accountId) {
   final row = apiMap(value);
-  return Deal(accountId: accountId, accountNo: apiText(row["accountNo"]),
+  return Deal(accountId: accountId, ownerId: Session.customerId, accountNo: apiText(row["accountNo"]),
       type: apiText(row["type"]), name: apiText(row["name"]),
       otherNo: optionalText(row["otherNo"]), amount: apiInt(row["amount"]),
       after: row["after"] == null ? null : apiInt(row["after"]),

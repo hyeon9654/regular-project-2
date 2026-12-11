@@ -28,7 +28,8 @@ class ApiError implements Exception {
   final String code;
   final String message;
 
-  ApiError( this.code, this.message );
+  final int? statusCode;
+  ApiError( this.code, this.message, {this.statusCode} );
 }
 
 // 서버1 에 요청을 보내는 클래스
@@ -50,8 +51,13 @@ class Client {
 
   // 2. 등록 ( 기록을 고치지 않고 새로 더하는 일이라 모두 POST 를 쓴다 ) , 본문이 없는 요청은 body 를 비운다
   Future<dynamic> post( String path, [ Map<String, dynamic>? body ] ) async {
+    return postJson(path, body == null ? null : jsonEncode(body));
+  }
+
+  // 정수 금액을 JSON 숫자 토큰 그대로 보내는 거래 원본도 같은 인증·시간 제한을 사용한다.
+  Future<dynamic> postJson(String path, String? body) async {
     checkPath( path );
-    return await answer( path, http.post( Uri.parse( baseUrl + path ), headers: headers(), body: body == null ? null : jsonEncode( body ) ) );
+    return await answer(path, transport.post(Uri.parse(url + path), headers: headers(), body: body));
   }
 
   Future<void> patch(String path) async {
@@ -73,12 +79,17 @@ class Client {
 
   // 5. 답 받기
   Future<dynamic> answer( String path, Future<http.Response> request ) async {
+    final int authEpoch = Session.authEpoch;
     // 5-1. 답이 없으면 처리됐는지 알 수 없다 ( 사진은 구글 , AWS 를 거쳐서 오래 걸려 30초까지 기다린다 )
     final http.Response response;
     try {
       response = await request.timeout( const Duration( seconds: 30 ) );
     } catch( e ) {
       throw ApiError( "NO_ANSWER", "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요." );
+    }
+    // 이전 회원 요청의 성공/401 응답이 새 세션의 화면이나 토큰을 변경하지 않게 한다.
+    if (Session.authEpoch != authEpoch) {
+      throw ApiError("SESSION_CHANGED", "인증 상태가 변경되어 이전 요청 응답을 사용하지 않습니다");
     }
     // 5-2. 글자를 값으로 바꾼다 ( utf8 로 읽어야 한글이 깨지지 않는다 )
     dynamic data;
@@ -95,13 +106,13 @@ class Client {
     if( response.statusCode == 401 && !path.startsWith( "/api/auth/" ) ){
       Session.clear();
       onTimeOver?.call();
-      throw ApiError( "UNAUTHORIZED", "로그인 시간이 지났어요. 다시 로그인해 주세요." );
+      throw ApiError( "UNAUTHORIZED", "로그인 시간이 지났어요. 다시 로그인해 주세요.", statusCode: 401 );
     }
     // 5-5. 서버가 보낸 오류 글을 넘긴다
     if( data is Map && data["message"] != null ){
-      throw ApiError( data["code"].toString(), data["message"].toString() );
+      throw ApiError( data["code"].toString(), data["message"].toString(), statusCode: response.statusCode );
     }
-    throw ApiError( "ERROR", "요청을 처리하지 못했어요." );
+    throw ApiError( "ERROR", "요청을 처리하지 못했어요.", statusCode: response.statusCode );
   }
 
   // 6. 사진 보내기 ( M13 신분증 , M15 얼굴 )
