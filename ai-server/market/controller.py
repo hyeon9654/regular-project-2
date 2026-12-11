@@ -1,5 +1,5 @@
 # 시황 ( 이슈 묶기 ) 주소 , 서버3 start.py 가 app.include_router( ) 로 붙인다
-#   POST /market/jobs/issues : 서버1 이 이슈 묶기를 부탁한다 ( 거래일 07:05 · 11:55 · 16:05 예약 , T6 다시 실행 )
+#   POST /market/jobs/issues : 서버1 이 이슈 묶기를 부탁한다 ( 거래일 07:05 · 16:05 예약 , T6 다시 실행 )
 #                              바로 true 를 돌려주고 묶기는 뒤에서 한다 ( 글 250개면 3분쯤 걸려서 )
 # 12-10 서버4 ( market-server ) main.py 를 옮김
 #   켜져 있는지는 서버3 의 GET /health 로 본다 ( 서버4 에 있던 /health 는 서버3 것과 주소가 겹쳐서 뺐다 )
