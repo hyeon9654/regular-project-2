@@ -46,6 +46,7 @@ public class RunService {
     private final TradeDayService tradeDayService;
     private final TelegramService telegramService;
     private final IssueService issueService;
+    private final FeedbackService feedbackService;
 
 
 //  [1] 최근 회차 10개 ( T6 작업 기록 , ECOS , KRX 는 받으려던 거래일과 30분 뒤 다시 확인하는지도 함께 )
@@ -119,6 +120,10 @@ public class RunService {
             if( runEntity.getJob().equals( IssueService.JOB ) && issueService.hasServer4() ){
             //  이슈 묶기는 그 회차와 같은 시각 ( 같은 글 범위 ) 으로 서버4 에 다시 부탁한다 ( 이미 묶는 중이면 false )
                 return issueService.start( runEntity.getScheduledFor() );
+            }
+            if( runEntity.getJob().equals( FeedbackService.JOB ) && issueService.hasServer4() ){
+            //  AI 피드백도 같은 시각으로 서버3 에 다시 부탁한다 ( 그사이 채점된 예측이 있으면 피드백한다 )
+                return feedbackService.start( runEntity.getScheduledFor() );
             }
         }catch( Exception e ){
         //  저장하다 오류 ( 8시 수집과 겹쳐 같은 값을 두 번 넣으려 한 경우 등 )

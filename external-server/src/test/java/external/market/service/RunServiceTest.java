@@ -29,7 +29,8 @@ class RunServiceTest {
     private final TradeDayService tradeDayService = mock( TradeDayService.class );
     private final TelegramService telegramService = mock( TelegramService.class );
     private final IssueService issueService = mock( IssueService.class );
-    private final RunService runService = new RunService( runRepository , ecosService , krxService , tradeDayService , telegramService , issueService );
+    private final FeedbackService feedbackService = mock( FeedbackService.class );
+    private final RunService runService = new RunService( runRepository , ecosService , krxService , tradeDayService , telegramService , issueService , feedbackService );
 
     @BeforeEach
     void setUp(){

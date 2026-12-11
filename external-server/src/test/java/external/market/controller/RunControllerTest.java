@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import external.market.model.entity.RunEntity;
 import external.market.model.repository.RunRepository;
 import external.market.service.EcosService;
+import external.market.service.FeedbackService;
 import external.market.service.IssueService;
 import external.market.service.KrxService;
 import external.market.service.RunService;
@@ -43,8 +44,9 @@ class RunControllerTest {
     private final TradeDayService tradeDayService = mock( TradeDayService.class );
     private final TelegramService telegramService = mock( TelegramService.class );
     private final IssueService issueService = mock( IssueService.class );
+    private final FeedbackService feedbackService = mock( FeedbackService.class );
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
-            new RunController( new RunService( runRepository , ecosService , krxService , tradeDayService , telegramService , issueService ) ) ).build();
+            new RunController( new RunService( runRepository , ecosService , krxService , tradeDayService , telegramService , issueService , feedbackService ) ) ).build();
 
 //  DB 에 있는 회차 한 줄 ( 기록 일시는 BaseTime 이 채우는 값이라 시험에서는 직접 넣는다 )
     private RunEntity run( Long runId , String job , LocalDateTime scheduledFor , String status , LocalDateTime createdAt ){
