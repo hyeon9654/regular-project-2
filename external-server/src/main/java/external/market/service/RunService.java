@@ -111,7 +111,7 @@ public class RunService {
                 return true;
             }
             if( runEntity.getJob().equals( "텔레그램" ) && telegramService.isOn() ){
-            //  텔레그램은 그 회차와 같은 범위를 다시 읽는다 ( 아침 회차면 앞 거래일 7시부터 , 점심 · 오후 회차면 그날 7시부터 )
+            //  텔레그램은 그 회차와 같은 범위를 다시 읽는다 ( 아침 회차면 앞 거래일 7시부터 , 오후 회차면 그날 7시부터 )
                 Map<String,Object> result = telegramService.collect( telegramService.since( runEntity.getScheduledFor() ) );
             //  지금 수집 중이거나 수집하는 채널이 없으면 결과에 status 가 없다 ==>> false
                 return result.containsKey( "status" );

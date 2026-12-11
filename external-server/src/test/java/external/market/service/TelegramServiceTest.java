@@ -211,15 +211,15 @@ class TelegramServiceTest {
     }
 
     @Test
-    @DisplayName ("읽는 범위 : 아침 수집은 앞 거래일 7시부터 , 점심 수집 ( 11시 50분부터 ) 은 그날 7시부터")
+    @DisplayName ("읽는 범위 : 아침 수집은 앞 거래일 7시부터 , 오후 수집 ( 16시부터 ) 은 그날 7시부터")
     void since(){
     //  12월 7일 ( 월 ) 의 앞 거래일은 12월 4일 ( 금 )
         when( tradeDayService.previousTradeDay( LocalDate.of( 2026 , 12 , 7 ) ) ).thenReturn( LocalDate.of( 2026 , 12 , 4 ) );
 
         assertEquals( LocalDateTime.of( 2026 , 12 , 4 , 7 , 0 ) , telegramService.since( LocalDateTime.of( 2026 , 12 , 7 , 7 , 0 ) ) );
-        assertEquals( LocalDateTime.of( 2026 , 12 , 4 , 7 , 0 ) , telegramService.since( LocalDateTime.of( 2026 , 12 , 7 , 11 , 49 ) ) );
-        assertEquals( LocalDateTime.of( 2026 , 12 , 7 , 7 , 0 ) , telegramService.since( LocalDateTime.of( 2026 , 12 , 7 , 11 , 50 ) ) );
-        assertEquals( LocalDateTime.of( 2026 , 12 , 7 , 7 , 0 ) , telegramService.since( LocalDateTime.of( 2026 , 12 , 7 , 15 , 0 ) ) );
+        assertEquals( LocalDateTime.of( 2026 , 12 , 4 , 7 , 0 ) , telegramService.since( LocalDateTime.of( 2026 , 12 , 7 , 15 , 59 ) ) );
+        assertEquals( LocalDateTime.of( 2026 , 12 , 7 , 7 , 0 ) , telegramService.since( LocalDateTime.of( 2026 , 12 , 7 , 16 , 0 ) ) );
+        assertEquals( LocalDateTime.of( 2026 , 12 , 7 , 7 , 0 ) , telegramService.since( LocalDateTime.of( 2026 , 12 , 7 , 16 , 5 ) ) );
     }
 
 }

@@ -74,11 +74,11 @@ class IssueControllerTest {
     @Test
     @DisplayName ("회차를 고르지 않으면 가장 최근에 성공한 회차 : 이슈는 순위 순서 , 이슈마다 묶은 글은 최근 글부터 , 같은 날 회차는 예정 시각마다 가장 최근 줄만")
     void findLatest() throws Exception {
-    //  1. 가장 최근에 성공한 회차 6번 , 같은 7시 5분에 앞서 5번도 성공했고 11시 55분 10번은 자료 없음
+    //  1. 가장 최근에 성공한 회차 6번 , 같은 7시 5분에 앞서 5번도 성공했고 16시 5분 10번은 자료 없음
         RunEntity run6 = run( 6L , JOB , SEVEN5 , "성공" );
         when( runRepository.findTopByJobAndStatusOrderByScheduledForDescRunIdDesc( JOB , "성공" ) ).thenReturn( Optional.of( run6 ) );
         when( runRepository.findByJobAndScheduledForGreaterThanEqualAndScheduledForLessThanOrderByScheduledForAscRunIdDesc( JOB , DAY , DAY.plusDays( 1 ) ) )
-                .thenReturn( List.of( run6 , run( 5L , JOB , SEVEN5 , "성공" ) , run( 10L , JOB , DAY.plusHours( 11 ).plusMinutes( 55 ) , "자료 없음" ) ) );
+                .thenReturn( List.of( run6 , run( 5L , JOB , SEVEN5 , "성공" ) , run( 10L , JOB , DAY.plusHours( 16 ).plusMinutes( 5 ) , "자료 없음" ) ) );
 
     //  2. 이슈 2개 ( 101 번은 글 11 , 12 , 102 번은 글 13 을 묶음 ) , 글은 DB 가 최근 것부터 준다
         when( issueRepository.findByRunIdOrderByRankingAsc( 6L ) ).thenReturn( List.of(
@@ -105,7 +105,7 @@ class IssueControllerTest {
                 .andExpect( jsonPath( "$.rounds.length()" ).value( 2 ) )
                 .andExpect( jsonPath( "$.rounds[0].runId" ).value( 6 ) )
                 .andExpect( jsonPath( "$.rounds[1].runId" ).value( 10 ) )
-                .andExpect( jsonPath( "$.rounds[1].scheduledFor" ).value( "2026-12-09T11:55:00" ) )
+                .andExpect( jsonPath( "$.rounds[1].scheduledFor" ).value( "2026-12-09T16:05:00" ) )
                 .andExpect( jsonPath( "$.rounds[1].status" ).value( "자료 없음" ) )
                 .andExpect( jsonPath( "$.issues.length()" ).value( 2 ) )
                 .andExpect( jsonPath( "$.issues[0].issueId" ).value( 101 ) )
@@ -145,7 +145,7 @@ class IssueControllerTest {
     @Test
     @DisplayName ("자료 없음 회차는 회차 정보와 같은 날 회차만 있고 이슈는 빈 목록 ( 원문 연결은 찾지 않는다 )")
     void findNoData() throws Exception {
-        RunEntity run10 = run( 10L , JOB , DAY.plusHours( 11 ).plusMinutes( 55 ) , "자료 없음" );
+        RunEntity run10 = run( 10L , JOB , DAY.plusHours( 16 ).plusMinutes( 5 ) , "자료 없음" );
         when( runRepository.findById( 10L ) ).thenReturn( Optional.of( run10 ) );
         when( runRepository.findByJobAndScheduledForGreaterThanEqualAndScheduledForLessThanOrderByScheduledForAscRunIdDesc( JOB , DAY , DAY.plusDays( 1 ) ) )
                 .thenReturn( List.of( run( 6L , JOB , SEVEN5 , "성공" ) , run10 ) );

@@ -100,13 +100,15 @@
 .mine dl{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; font-size: 13px; }
 .mine dt{ color: #4B5563; }
 .mine dd{ margin-top: 2px; font-weight: 600; }
+.mine .wide{ grid-column: 1 / -1; }
+.mine .wide dd{ line-height: 1.5; }
 .scores{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; text-align: center; }
 .scores div{ display: flex; flex-direction: column; gap: 2px; padding: 12px 0; background: #F9FAFB; }
 .scores span{ font-size: 12px; color: #4B5563; }
 .scores b{ font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* ----- T2 이슈 Top 20 ----- */
-.rounds{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: #E5E7EB; padding: 3px; }
+.rounds{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #E5E7EB; padding: 3px; }
 .rounds button{ height: 36px; padding: 0 16px; font-size: 13px; color: #374151; display: flex; align-items: center; justify-content: center; }
 .rounds button.on{ background: #FFFFFF; font-weight: 600; color: #111827; }
 .top-list{ padding: 6px 0; }
@@ -146,41 +148,46 @@
 .segment button{ height: 36px; font-size: 13px; font-weight: 600; color: #374151; display: flex; align-items: center; justify-content: center; }
 .segment button.on{ background: #FFFFFF; color: #111827; }
 .segment.s34 button{ height: 34px; }
-.sector-row{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sector-row > b{ width: 56px; font-size: 13px; font-weight: 600; }
-.chip{ height: 34px; padding: 0 12px; display: flex; align-items: center; border: 1.5px solid #0C6B5E; background: #E6F2EF; font-size: 13px; }
-.add-chip{ height: 34px; padding: 0 12px; border: 1px dashed #9CA3AF; background: #FFFFFF; font-size: 13px; color: #374151; appearance: none; field-sizing: content; cursor: pointer; }
-.foreign-row{ display: flex; align-items: center; gap: 16px; padding-top: 12px; border-top: 1px solid #EEF0F2; }
-.foreign-row > b{ font-size: 13px; font-weight: 600; }
-.foreign-row .segment{ width: 200px; }
-.scenario{ display: flex; flex-direction: column; gap: 6px; }
-.scenario span{ font-size: 13px; font-weight: 600; }
-.scenario textarea{ display: block; width: 100%; height: 44px; min-height: 44px; padding: 10px 12px; border: 1px solid #D1D5DB; background: #FFFFFF; font-size: 14px; line-height: 1.55; resize: vertical; }
+.reason{ display: block; width: 100%; min-height: 120px; padding: 12px 14px; border: 1px solid #D1D5DB; background: #FFFFFF; font-size: 14px; line-height: 1.6; resize: vertical; }
+.reason:focus{ border-color: #0C6B5E; }
 .basis li{ display: flex; align-items: center; gap: 10px; min-height: 52px; border-bottom: 1px solid #EEF0F2; font-size: 13px; }
 .basis .issue-no{ width: 20px; }
 .basis .issue-text b{ font-size: 13px; font-weight: 500; }
 .move{ width: 40px; height: 40px; flex-shrink: 0; border: 1px solid #D1D5DB; background: #FFFFFF; display: flex; align-items: center; justify-content: center; color: #374151; }
 .move:disabled{ color: #D1D5DB; }
-.confidence{ display: flex; align-items: center; gap: 10px; }
-.confidence > span{ font-size: 13px; font-weight: 600; }
-.confidence > div{ display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; width: 260px; }
-.confidence button{ height: 38px; border: 1px solid #D1D5DB; background: #FFFFFF; font-size: 14px; }
-.confidence button.on{ border: 0; background: #0C6B5E; color: #FFFFFF; font-weight: 700; }
 .card.rule{ gap: 8px; }
 .rule div{ display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.6; color: #374151; }
 
-/* ----- T4 장중시황 ----- */
-.write-time{ display: flex; align-items: center; gap: 10px; padding: 10px 16px; }
-.write-time b{ font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.card.mid{ padding: 20px; display: flex; flex-direction: column; gap: 14px; }
-.mid textarea, .mid .ai-text{ display: block; width: 100%; height: 180px; padding: 14px 16px; border: 1px solid #D1D5DB; background: #FFFFFF; font-size: 15px; line-height: 1.7; resize: vertical; }
-.mid .ai-text{ background: #F9FAFB; border-color: #E5E7EB; height: auto; min-height: 180px; }
-.mid .ai-text.hide{ color: #4B5563; display: flex; align-items: center; justify-content: center; }
-.mid .sub{ line-height: 1.6; }
-.mid .go-btn{ height: 44px; padding: 0 20px; }
-.mid .between > span{ display: flex; align-items: center; gap: 8px; }
+/* ----- T4 AI 도우미 ----- */
+.two.e{ grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); }
+.card.chat{ display: flex; flex-direction: column; }
+.talk{ flex: 1; min-height: 420px; padding: 20px; display: flex; flex-direction: column; gap: 16px; background: #F9FAFB; }
+.talk .me{ align-self: flex-end; max-width: 75%; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.talk .me p{ padding: 10px 14px; background: #E6F2EF; font-size: 14px; line-height: 1.6; white-space: pre-line; }
+.talk small{ font-size: 11px; color: #4B5563; }
+.talk .ai{ align-self: flex-start; max-width: 85%; display: flex; flex-direction: column; gap: 6px; }
+.talk .ai > b{ font-size: 12px; font-weight: 600; color: #0C6B5E; }
+.talk .ai p{ padding: 12px 14px; background: #FFFFFF; border: 1px solid #E5E7EB; font-size: 14px; line-height: 1.65; white-space: pre-line; }
+.talk .used{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.talk .used span{ font-size: 12px; padding: 1px 8px; color: #374151; background: #F3F4F6; }
+.talk > .gray{ font-size: 14px; }
+.ask{ display: flex; gap: 8px; padding: 14px 20px; border-top: 1px solid #E5E7EB; }
+.ask input{ flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid #D1D5DB; background: #FFFFFF; font-size: 14px; }
+.ask input::placeholder{ color: #6B7280; }
+.ask input:focus{ border-color: #0C6B5E; }
+.ask .go-btn{ height: 44px; padding: 0 20px; }
+.chat .note{ padding: 0 20px 14px; }
+.card.tools{ gap: 0; }
+.tools h2{ margin-bottom: 4px; }
+.tools div{ display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid #EEF0F2; }
+.tools b{ font-size: 14px; font-weight: 600; }
+.tools span{ font-size: 12px; line-height: 1.5; color: #4B5563; }
+.tools p{ margin-top: 14px; font-size: 12px; line-height: 1.6; color: #4B5563; }
 
-/* ----- T5 채점 · 리뷰 ----- */
+/* ----- T5 채점 · AI 피드백 ----- */
+.days{ display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: #E5E7EB; padding: 3px; }
+.days button{ height: 36px; padding: 0 16px; font-size: 13px; color: #374151; font-variant-numeric: tabular-nums; }
+.days button.on{ background: #FFFFFF; font-weight: 600; color: #111827; }
 .mtable{ width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .mtable th{ padding: 10px 12px; font-weight: 500; text-align: left; color: #4B5563; }
 .mtable td{ padding: 11px 12px; border-top: 1px solid #EEF0F2; }
@@ -193,8 +200,10 @@
 .mtable tr.total td{ border-top: 1px solid #D1D5DB; font-weight: 700; }
 .mtable tr.total .point{ font-weight: 700; }
 .total-score{ font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
-.card.eval{ gap: 4px; }
-.eval .between{ padding-bottom: 6px; gap: 6px; }
+.card.eval{ gap: 8px; }
+.eval .between{ gap: 6px; }
+.eval .feedback{ padding: 12px 14px; background: #F0F7F5; font-size: 14px; line-height: 1.65; }
+.eval h3{ margin-top: 8px; font-size: 14px; font-weight: 600; }
 .eval article{ display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-top: 1px solid #EEF0F2; }
 .eval article > b{ font-size: 13px; font-weight: 600; }
 .eval article > b span{ color: #0C6B5E; }
@@ -202,16 +211,8 @@
 .eval article div span{ padding: 1px 8px; color: #374151; background: #F3F4F6; }
 .eval article div span.main{ color: #0C6B5E; background: #E6F2EF; }
 .eval article p{ font-size: 13px; line-height: 1.55; color: #374151; }
-.card.chart{ padding: 18px 20px; display: flex; flex-direction: column; gap: 8px; }
-.chart figcaption{ display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.chart figcaption b{ font-size: 16px; font-weight: 600; }
-.chart svg{ width: 100%; height: auto; }
-.chart text{ font-family: 'IBM Plex Sans KR', sans-serif; }
-.factors{ display: flex; flex-wrap: wrap; gap: 8px; }
-.factors button{ height: 34px; padding: 0 12px; border: 1px solid #D1D5DB; background: #FFFFFF; font-size: 13px; }
-.factors button.on{ border: 1.5px solid #0C6B5E; background: #E6F2EF; font-weight: 600; }
-.memo{ display: block; width: 100%; height: 64px; min-height: 64px; padding: 12px; border: 1px solid #D1D5DB; font-size: 14px; line-height: 1.6; resize: vertical; }
-.memo-save{ height: 40px; }
+.card.reason-box{ gap: 8px; }
+.reason-box p{ font-size: 14px; line-height: 1.6; }
 
 /* ----- T6 관리 ----- */
 .warn-line{ padding: 12px 16px; background: #FFEDD5; border: 1px solid #FDBA74; color: #7C2D12; font-size: 14px; line-height: 1.6; display: flex; gap: 16px; align-items: center; }
@@ -287,18 +288,12 @@
 .phone .box12 .name{ font-size: 14px; font-weight: 600; }
 .phone .box12 .range{ display: flex; align-items: center; gap: 6px; font-size: 13px; color: #4B5563; }
 .phone .box12 .num-box{ flex: 1; min-width: 0; }
-.phone .box12 .foreign{ width: 180px; }
-.phone .sector-row{ gap: 6px; }
-.phone .sector-row > b{ width: 36px; }
-.phone .chip{ height: auto; padding: 6px 10px; }
-.phone .add-chip{ height: 32px; padding: 0 10px; color: #111827; }
+.phone .reason{ min-height: 88px; padding: 10px 12px; line-height: 1.55; }
 .phone .lines{ padding: 4px 12px; }
-.phone .lines label{ min-height: 44px; border-bottom: 1px solid #EEF0F2; display: flex; flex-direction: column; justify-content: center; }
+.phone .lines div{ min-height: 44px; border-bottom: 1px solid #EEF0F2; display: flex; flex-direction: column; justify-content: center; }
 .phone .lines small{ font-size: 12px; font-weight: 600; color: #4B5563; }
-.phone .lines input, .phone .lines a{ font-size: 13px; width: 100%; line-height: normal; }
-.phone .confidence{ justify-content: space-between; min-height: 48px; }
-.phone .confidence > div{ grid-template-columns: repeat(5, 36px); gap: 4px; width: auto; }
-.phone .confidence button{ height: 36px; }
+.phone .lines span{ font-size: 13px; }
+.phone .lines .pick{ min-height: 44px; display: flex; align-items: center; font-size: 13px; color: #0C6B5E; }
 .phone-save{ position: sticky; bottom: 0; flex-shrink: 0; padding: 10px 16px 20px; background: #FFFFFF; border-top: 1px solid #E5E7EB; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
 .phone-save .ln-btn{ height: 50px; font-size: 15px; }
 .phone-save .go-btn{ height: 50px; font-size: 16px; font-weight: 700; }

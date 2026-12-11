@@ -83,20 +83,17 @@ class MarketSchedulerTest {
     }
 
     @Test
-    @DisplayName ("텔레그램 예약 시각은 월~금 아침 7시 , 11시 50분 , 16시 ( 한국 )")
+    @DisplayName ("텔레그램 예약 시각은 월~금 아침 7시 , 16시 ( 한국 )")
     void telegramCron() throws Exception {
         Scheduled morning = MarketScheduler.class.getMethod( "telegramMorning" ).getAnnotation( Scheduled.class );
-        Scheduled noon = MarketScheduler.class.getMethod( "telegramNoon" ).getAnnotation( Scheduled.class );
         Scheduled afternoon = MarketScheduler.class.getMethod( "telegramAfternoon" ).getAnnotation( Scheduled.class );
         assertEquals( "Asia/Seoul" , morning.zone() );
-        assertEquals( "Asia/Seoul" , noon.zone() );
         assertEquals( "Asia/Seoul" , afternoon.zone() );
 
-    //  금요일 12시 다음 아침 수집은 월요일 7시 , 월요일 7시 다음 점심 수집은 그날 11시 50분 , 오후 수집은 그날 16시
+    //  금요일 12시 다음 아침 수집은 월요일 7시 , 월요일 7시 다음 오후 수집은 그날 16시
         ZonedDateTime friday = ZonedDateTime.of( 2026 , 12 , 4 , 12 , 0 , 0 , 0 , TradeDayService.SEOUL );
         assertEquals( ZonedDateTime.of( 2026 , 12 , 7 , 7 , 0 , 0 , 0 , TradeDayService.SEOUL ) , CronExpression.parse( morning.cron() ).next( friday ) );
         ZonedDateTime monday = ZonedDateTime.of( 2026 , 12 , 7 , 7 , 0 , 0 , 0 , TradeDayService.SEOUL );
-        assertEquals( ZonedDateTime.of( 2026 , 12 , 7 , 11 , 50 , 0 , 0 , TradeDayService.SEOUL ) , CronExpression.parse( noon.cron() ).next( monday ) );
         assertEquals( ZonedDateTime.of( 2026 , 12 , 7 , 16 , 0 , 0 , 0 , TradeDayService.SEOUL ) , CronExpression.parse( afternoon.cron() ).next( monday ) );
     }
 
@@ -104,7 +101,6 @@ class MarketSchedulerTest {
     @DisplayName ("텔레그램 수집을 안 켰으면 DB 도 , 텔레그램도 건드리지 않는다")
     void telegramOff(){
         marketScheduler.telegramMorning();
-        marketScheduler.telegramNoon();
         marketScheduler.telegramAfternoon();
 
         verifyNoInteractions( tradeDayService );
@@ -140,20 +136,17 @@ class MarketSchedulerTest {
     }
 
     @Test
-    @DisplayName ("이슈 묶기 예약 시각은 월~금 7시 5분 , 11시 55분 , 16시 5분 ( 한국 , 텔레그램 수집 5분 뒤 )")
+    @DisplayName ("이슈 묶기 예약 시각은 월~금 7시 5분 , 16시 5분 ( 한국 , 텔레그램 수집 5분 뒤 )")
     void issueCron() throws Exception {
         Scheduled morning = MarketScheduler.class.getMethod( "issueMorning" ).getAnnotation( Scheduled.class );
-        Scheduled noon = MarketScheduler.class.getMethod( "issueNoon" ).getAnnotation( Scheduled.class );
         Scheduled afternoon = MarketScheduler.class.getMethod( "issueAfternoon" ).getAnnotation( Scheduled.class );
         assertEquals( "Asia/Seoul" , morning.zone() );
-        assertEquals( "Asia/Seoul" , noon.zone() );
         assertEquals( "Asia/Seoul" , afternoon.zone() );
 
-    //  금요일 8시 다음 아침 회차는 월요일 7시 5분 , 그 다음 점심 회차는 그날 11시 55분 , 오후 회차는 그날 16시 5분
+    //  금요일 8시 다음 아침 회차는 월요일 7시 5분 , 그 다음 오후 회차는 그날 16시 5분
         ZonedDateTime friday = ZonedDateTime.of( 2026 , 12 , 4 , 8 , 0 , 0 , 0 , TradeDayService.SEOUL );
         ZonedDateTime monday75 = ZonedDateTime.of( 2026 , 12 , 7 , 7 , 5 , 0 , 0 , TradeDayService.SEOUL );
         assertEquals( monday75 , CronExpression.parse( morning.cron() ).next( friday ) );
-        assertEquals( ZonedDateTime.of( 2026 , 12 , 7 , 11 , 55 , 0 , 0 , TradeDayService.SEOUL ) , CronExpression.parse( noon.cron() ).next( monday75 ) );
         assertEquals( ZonedDateTime.of( 2026 , 12 , 7 , 16 , 5 , 0 , 0 , TradeDayService.SEOUL ) , CronExpression.parse( afternoon.cron() ).next( monday75 ) );
     }
 
@@ -161,7 +154,6 @@ class MarketSchedulerTest {
     @DisplayName ("서버4 주소와 토큰이 없으면 DB 도 , 서버4 도 건드리지 않는다")
     void issueNoServer4(){
         marketScheduler.issueMorning();
-        marketScheduler.issueNoon();
         marketScheduler.issueAfternoon();
 
         verifyNoInteractions( tradeDayService );

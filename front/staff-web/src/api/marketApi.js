@@ -10,8 +10,8 @@ const paths = {
     jobs : "/api/staff/market/runs" ,           // T1 · T7 오늘 작업 ( T6 작업 기록과 같은 주소에 ?date=2026-11-27 , 그날 회차 모두 )
     issues : "/api/staff/market/issues" ,       // T2 이슈 Top 20 ( 회차를 고르면 ?runId=6 ) , T1 이슈 요약 3개
     prediction : "[경로 미정]" ,     // T3 · T8 예측
-    mid : "[경로 미정]" ,            // T4 장중시황
-    review : "[경로 미정]" ,         // T5 채점 · 리뷰
+    chat : "" ,                     // T4 AI 도우미 예시 대화 ( 대화는 저장하지 않아 서버에는 없고 , 예시 상태에서만 읽는다 )
+    review : "[경로 미정]" ,         // T5 채점 · AI 피드백 ( 최근 채점한 예측 2개 )
     runs : "/api/staff/market/runs" ,           // T6 작업 기록 ( 최근 10회 )
     channels : "/api/staff/market/channels" ,   // T6 텔레그램 채널
     keys : "/api/staff/market/keys" ,           // T6 키 등록 여부
@@ -35,7 +35,7 @@ const sends = {
     "휴장일 삭제" : { method : "delete" , path : "/api/staff/market/holidays" }        // T6 { tradeDate } ==>> 주소 ?tradeDate=2027-01-01
 };
 
-// 2. 등록 ( 예측 저장 · 제출 , 장중시황 저장 , 복기 저장 , 다시 실행 ... )
+// 2. 등록 ( 예측 임시 저장 · 제출 , AI 도우미 질문 , 다시 실행 ... )
 //    T6 등록은 서버1 이 했으면 true , 못 했으면 false 를 돌려준다
 export const send = async ( what , body ) => {
     if( EXAMPLE ){

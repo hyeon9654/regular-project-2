@@ -49,8 +49,8 @@ Node.js 22.13 이상이 필요합니다.
 | T1 오늘, T7 휴대폰 | /market | Today.jsx, TodayMobile.jsx |
 | T2 이슈 Top 20 | /market/issues?id=이슈번호&all=1 | IssueTop.jsx |
 | T3 예측 작성, T8 휴대폰 | /market/predict, /market/predict?add=이슈번호 | Prediction.jsx, PredictionDesk.jsx, PredictionMobile.jsx |
-| T4 장중시황 작성 · AI 비교 | /market/mid | MidReport.jsx |
-| T5 채점 · 리뷰 | /market/review | Review.jsx |
+| T4 AI 도우미 | /market/ai | Assistant.jsx |
+| T5 채점 · AI 피드백 | /market/review?date=2026-11-26 | Review.jsx |
 | T6 관리 | /market/admin | Admin.jsx |
 
 ## 주소에 담는 것
@@ -64,7 +64,7 @@ Node.js 22.13 이상이 필요합니다.
 
 - 화면 안에서 고르기와 더 보기는 뒤로 가기 기록을 늘리지 않습니다. 조회는 조회할 때마다 기록이 남아 뒤로 가기로 앞 조건에 돌아갑니다.
 - 계좌번호는 주소에 넣지 않고 브라우저 기록 칸(`location.state`)에 둡니다. 주소는 방문 기록과 서버 접속 기록에 남기 때문입니다. 새로고침과 뒤로 가기에는 그대로 남습니다.
-- 쓰고 있는 글(판정, 보고서, 예측, 장중시황)은 주소에 넣지 않습니다. 임시 저장으로 서버에 남깁니다.
+- 쓰고 있는 글(판정, 보고서, 예측)은 주소에 넣지 않습니다. 임시 저장으로 서버에 남깁니다. AI 도우미 대화는 저장하지 않아 새로고침하면 지워집니다.
 - 로그인하지 않고 주소를 열면 로그인 뒤 ? 뒤 조건까지 그대로 돌아갑니다.
 - 배포할 때는 서버가 모르는 주소(/alerts/CA-...)에도 index.html을 돌려줘야 새로고침이 됩니다. `npm run dev`는 저절로 됩니다.
 
@@ -100,13 +100,12 @@ T1·T7 오늘은 시장 값 `GET /api/staff/market/indicators`(ECOS 항목마다
 
 원본과 다른 곳
 
-- T4는 저장하면 저장 버튼이 눌리지 않게 바뀝니다.
 - T6 경고 줄은 원본처럼 "ECOS 12.01 12:00 · 11.30 값이 아직 올라오지 않아 30분 뒤 다시 확인"으로 씁니다. 서버1은 ECOS·KRX의 오늘 자료 없음을 17시 30분까지 30분마다 다시 받고, 그 뒤에는 원본에 없는 "값이 아직 올라오지 않음"으로 끝납니다. 자료 없음이 없으면 경고 줄이 나오지 않습니다.
 - T6 경고 줄과 다시 실행 버튼은 그 작업의 가장 최근 회차가 자료 없음일 때만 나옵니다. 다시 실행해서 새 회차가 생기면 앞의 자료 없음 줄에서는 사라집니다.
 - T6 키 교체 버튼은 서버에 기능이 없어서 안내 글만 띄웁니다. 키는 서버1 설정 파일에서 바꿉니다.
 - 로그아웃: PC 화면은 원본처럼 머리글 오른쪽 위에 있습니다. T7(휴대폰 오늘)은 머리글에 자리가 없어서 아래 메뉴의 더보기 안에 더했습니다.
 - 창이 1200px보다 좁으면 본문은 옆으로 밀어서 보고, 머리글은 창 폭에 맞춰 왼쪽에 붙어 있어 로그아웃이 늘 보입니다.
-- T1 오늘 작업은 서버1이 실제로 돌리는 8줄(텔레그램 07:00·11:50·16:00, 이슈 묶기 07:05·11:55·16:05, ECOS·KRX 08:00)입니다. 원본의 AI 근거 평가(08:40)와 AI 장중시황(11:55)은 아직 없는 작업이라 만들 때 줄을 더합니다. 회차가 없으면 예정 시각 전에는 "대기", 지나면 "없음", 토·일·휴장일에는 "휴장"입니다.
+- T1 오늘 작업은 서버1이 실제로 돌리는 6줄(텔레그램 07:00·16:00, 이슈 묶기 07:05·16:05, ECOS·KRX 08:00)입니다. 원본의 AI 피드백(08:40)은 아직 없는 작업이라 만들 때 줄을 더합니다. 회차가 없으면 예정 시각 전에는 "대기", 지나면 "없음", 토·일·휴장일에는 "휴장"입니다.
 - T1 국고채 3년은 ECOS가 주는 소수 셋째 자리까지 보입니다(원본 예시는 둘째 자리). 업종 1위는 같은 날 코스피 값이 아직 없으면 "코스피 비교 전"으로 씁니다.
 - T1·T7 내 예측과 최근 점수는 서버 값과 함께 볼 때 "예시" 표시를 붙입니다(예시 상태에서는 원본처럼).
 
@@ -116,10 +115,10 @@ T1·T7 오늘은 시장 값 `GET /api/staff/market/indicators`(ECOS 항목마다
 |---|---|---|
 | axios.create | api/client.js | 모든 요청에 같은 설정(쿠키, CSRF)을 붙인다 |
 | sessionStorage | api/staffApi.js | 새로고침해도 로그인한 직원을 기억한다. 탭을 닫으면 사라진다 |
-| setInterval, clearInterval | LoginOtp, Prediction, MidReport | 1초마다 남은 시간을 줄이고, 화면이 사라지면 멈춘다 |
+| setInterval, clearInterval | LoginOtp, Prediction | 1초마다 남은 시간을 줄이고, 화면이 사라지면 멈춘다 |
 | 사용자 정의 훅, matchMedia | hooks/useMobile.js | 화면 폭이 휴대폰 크기인지 알려 준다 |
 | canvas | components/staff/SignBox.jsx | 마우스로 서명을 그린다 |
-| useSearchParams | AlertList, SubmitList, EvidenceReview, FreezeRequest, LedgerList, IssueTop, Prediction | 주소의 ? 뒤 값을 읽고(get) 바꾼다. 바꿀 때 `{ replace : true }`면 뒤로 가기 기록을 늘리지 않는다 |
+| useSearchParams | AlertList, SubmitList, EvidenceReview, FreezeRequest, LedgerList, IssueTop, Prediction, Review | 주소의 ? 뒤 값을 읽고(get) 바꾼다. 바꿀 때 `{ replace : true }`면 뒤로 가기 기록을 늘리지 않는다 |
 | location.state | App, Login, LedgerList | 주소에 보이지 않게 화면 사이에 값을 넘긴다. 새로고침해도 남는다 |
 | position: sticky, min( ) | css/staff.css, css/market.css | 옆으로 밀어도 머리글이 창 왼쪽에 붙어 있게 한다. `min( 100% , 100vw )`는 본문 폭과 창 폭 중 작은 값 |
 | find, padStart | api, utils | 조건에 맞는 첫 값을 찾는다, 앞에 0을 채운다 |
