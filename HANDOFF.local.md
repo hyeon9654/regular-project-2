@@ -41,34 +41,50 @@
 
 ## 2. 지금 하던 것
 
-**AWS 배포 (12-11 시작, 내 개인 계정, 서울)**
-- 대상: 서버1·2·3 + 직원 웹(서버1 Nginx가 화면 파일) + 고객 앱(release APK). 서버4(market-server)는 없앰 → 서버1의 서버4 연결 코드·설정 정리는 따로.
-- 구조: 퍼블릭 = 서버1 EC2(Nginx HTTPS + Spring, 탄력적 IP = 솔라피 허용 IP, NAT 없이 밖으로 나감) · 프라이빗 = 서버2·서버3·Redis EC2(설치할 때만 NAT 잠깐) · 프라이빗 DB = RDS DB1(pgvector, 임베딩) + RDS DB2. 직원 VPN은 나중(월 $75).
+**AWS 배포 (12-11 시작, 내 개인 계정, 서울) — 배포는 12-28(팀 일정). D1-4까지 하고 멈춤, 다시 할 때 D1-5부터**
+- 12-28 전에 미리 할 것(며칠 걸릴 수 있음): EC2 vCPU 한도 확인·증가 신청 · 솔라피 허용 IP는 키 주인에게 부탁(탄력적 IP를 먼저 받아 두면 됨) · 도메인 DNS 레코드(퍼지는 데 시간) · 하루 전 리허설 권장. `LedgerClient`(Q12)는 안 바꾸기로 해서 mTLS 넣고 배포(D5 필요).
+- 대상: 서버1·2·3 + 직원 웹(서버1 Nginx가 화면 파일) + 고객 앱(release APK). 서버4는 팀이 서버3(`ai-server/market`)에 합치고 지움(INTEGRATION-14).
+- 구조(EC2 3대): 퍼블릭 = 서버1 EC2(Nginx HTTPS + Spring + **Redis 직접 설치**, 탄력적 IP = 솔라피 허용 IP, NAT 없이 밖으로 나감) · 프라이빗 = 서버2·서버3 EC2(설치할 때만 NAT 잠깐) · 프라이빗 DB = RDS DB1(pgvector, 임베딩) + RDS DB2. 직원 VPN은 나중(월 $75). ElastiCache는 안 씀(멈출 수 없어 24시간 요금).
+- 열 길: 서버2 → 서버1 6379(Redis) · 서버1 → 서버2 8081(mTLS: 자정 사본 동기화·계좌 목록·원장, 아직 HTTP) · 서버1 → 서버3 8000 · 서버3 → 서버1 8080(시황 `SERVER1_API_URL`, 서버3은 인터넷 필요 없음).
+- 시작 전 확인: 요금 상태(크레딧·프리 티어) · EC2 vCPU 한도(t3.small 3대 = 6) · 루트 말고 IAM 사용자 + MFA · 솔라피 허용 IP는 키 주인 계정에 등록.
 - 도메인: 내 도메인의 하위 주소(예 `fink.내도메인`) A 레코드 → 서버1 IP. 새로 안 삼. HTTPS는 Let's Encrypt.
 - 비용: 시연·시험할 때만 켬. 멈춘 RDS는 7일 뒤 저절로 켜짐 → 다시 멈추기. 신분증 S3·IAM은 EC2 역할로(접근 키 안 씀).
-- [ ] D1 앱 준비: jar 빌드, 비밀값 환경변수, 시간대 서울, 직원 웹 빌드 ← 다음
+- [ ] D1 앱 준비: [x] D1-1 jar 빌드 통과 · [x] D1-2 `bootJar`에서 `application.properties` 빼기(`3a00ab8`, 두 jar에 `.example`만 남은 것 확인) · [x] D1-3 배포용 설정 틀 `deploy/`(서버1·2 `.properties` + `server1·2.env.example`, 비밀값은 `${}`, `deploy/*.env`는 gitignore) · [x] D1-4 시간대는 코드 안 고치고 D3·D4·D6에서 · 직원 웹 빌드 ← 다음
+  - `.example`에 없던 것: 서버1 `fink.ledger.client.enabled=true`(없으면 `LedgerClient` 안 만들어져 계좌 목록·이체 안 됨) → 팀에 알리기. DB1은 전체 SQL이 없어 `ddl-auto=update`, DB2는 `validate`.
+  - env 파일은 EC2에서 새로 만들기(윈도우 CRLF면 값 끝에 `\r` 붙음).
 - [ ] D2 VPC·서브넷(가용 영역 2개)·라우팅·보안그룹 + 요금 알림(Budgets)
-- [ ] D3 RDS 2개 + pgvector + 테이블
-- [ ] D4 EC2 4대 + Java·Python·Redis 설치
-- [ ] D5 배포용 인증서(서버2·Redis 사설 주소로 SAN)
-- [ ] D6 서버 올리기 + `systemd`
+- [ ] D3 RDS 2개 + pgvector + 테이블 + **파라미터 그룹 `timezone=Asia/Seoul`**(init2.sql `DEFAULT CURRENT_TIMESTAMP`가 UTC로 안 찍히게)
+- [ ] D4 EC2 3대 + Java·Python 설치, 서버1에 Redis(비밀번호, 6379는 서버2 보안그룹에만) + `timedatectl set-timezone Asia/Seoul`
+- [ ] D5 배포용 인증서(서버2 사설 주소로 SAN, Redis TLS는 서버1 사설 주소로 · 선택)
+  - 12-11 정함: 지금은 mTLS 넣고 배포(가입만 큐, 신분증·개설·계좌 목록·이체·자정 사본은 아직 HTTP). Q9~Q12 다 큐로 바꾸면 → `deploy/*.properties`의 인증서·`internal.url`·`fink.ledger.*`·`server.ssl.*` 줄 삭제, 서버2 8081 닫기, 인증서 삭제
+- [ ] D6 서버 올리기 + `systemd`(java에 `-Duser.timezone=Asia/Seoul`)
 - [ ] D7 도메인 연결 + Nginx + HTTPS + 직원 웹
 - [ ] D8 고객 앱 release APK (`API_URL=https://…`)
 - [ ] D9 처음부터 끝까지 시험 + 켜고 끄는 법 정리
 
-**서버1 → 서버2 호출을 Redis 큐로 (12-10 결정, 가입까지 끝남)**
+**서버1 → 서버2 호출을 Redis 큐로 (12-10 결정, 우리 코드는 12-11에 다 옮김)**
 - 방식: 서버1 `LedgerQueue.ask(type, memberId, request, 답DTO.class)` → `LPUSH queue:ledger {id,type,memberId,body,deadline=지금+5초}` → `BLPOP reply:id` 5초(없으면 `LREM` 후 503 `LEDGER_DOWN`, Redis 오류도 503, 답 깨짐 502, 400 이상이면 `QueueAnswerException(status, code)`) · 서버2 `QueueWorker`(`SmartLifecycle`, 일꾼 `queue.worker-count`=4, `BRPOP` 2초) → `type`으로 처리기 표에서 `QueueHandler` 고름(없으면 400 `UNKNOWN_TYPE`, 마감 지난 줄·깨진 줄은 버림) → `BusinessException`은 실패 답 → `reply:id` 30초.
 - 새 일 붙이기 = 서버2 그 패키지에 `@Component` 처리기 하나(`QueueJson.read`가 `@Valid` 대신 검사) + 서버1에서 `ask` 한 줄 + 두 서버 `QueueTypes` 글자 같게.
 - 두 서버 모두 `commons-pool2` 필수(없으면 BRPOP/BLPOP마다 새 연결 + `TCP_KEEP...` 경고). 서버1 `redis.timeout=10s`·`pool.max-active=32`·`max-wait=2s`, 서버2 `redis.timeout=10s`.
 - [x] Q1~Q8 (12-10~11): 서버2 받는 쪽, 서버1 보내는 쪽, **가입(`SignupSendService`)을 큐로** + `AuthErrorCode.PHONE_TAKEN`(남의 번호 409를 "이미 가입"으로 잘못 알리던 버그 고침). 통과: 새 번호 201, 같은 사람 409 `ALREADY_SIGNED_UP`, 남의 번호 409 `PHONE_TAKEN`, 서버2 끔 503 + 줄 0 + 다시 켜도 회원 안 생김, 일꾼 시작·멈춤 로그.
-- [ ] **팀 공유 ← 다음**: 초안은 12-11 대화에 있음(제안 형식: 왜·어떻게 도나·처리기/`ask` 예시·정할 것 4개). 노션 🗣️ 팀 회의에 올릴지 정하기. "전에는 RestClient의 mTLS가 막던 것을 이제 Redis 설정이 막아야 함" 한 줄 넣기
-- [ ] Q3-2 `SamePersonHandler` → Q9 `SamePersonSendService` 큐로
-- [ ] Q5 `OpenAccountHandler` → Q10 `AccountSendService` 큐로
-- [ ] Q11 지우기: 서버2 `MemberController`·`AccountController`, 서버1 `internalClient`(`InternalClientConfig`) — `LedgerClient`·AI·Vision·market RestClient는 그대로
-- [ ] Q12 이체·잔액·원장 조회 (`LedgerClient`, hyeon9654 님 합의 뒤) → 그 뒤 mTLS 설정 정리(그전엔 인증서·`client-auth=need` 지우지 않음)
+- [ ] **팀 공유**: 초안은 12-11 대화에 있음(제안 형식: 왜·어떻게 도나·처리기/`ask` 예시·정할 것 4개). 노션 🗣️ 팀 회의에 올릴지 정하기. "전에는 RestClient의 mTLS가 막던 것을 이제 Redis 설정이 막아야 함" 한 줄 넣기
+- [x] Q3-2 `SamePersonHandler` → Q9 `SamePersonSendService` 큐로 (12-11 코드 확인, 실행 시험 전)
+- [x] Q5 `OpenAccountHandler` → Q10 `AccountSendService` 큐로 (12-11 코드 확인, 실행 시험 전)
+- [ ] Q10-시험(나중, 컴파일은 통과): 두 서버 켜고 앱으로 신분증 → 맞아요 → 얼굴 → 개설 201, 서버2 끄고 503
+- [x] Q11 지우기(12-11, 컴파일 통과): 서버2 `MemberController`·`AccountController`만 (`AccountReadController`는 hyeon9654 님 것, 그대로). 서버1 `InternalClientConfig`는 우리 코드에선 안 쓰지만 hyeon9654 님 테스트 `LocalMtlsTransferServer`가 `@Import` → 지울지 hyeon9654 님과
+- Q12 `LedgerClient`(이체·잔액·원장, hyeon9654 님 코드)는 **안 바꿈**(12-11 결정: 우리가 만든 것만 큐로) → mTLS는 계속 필요, 배포 D5 그대로 · 인증서·`client-auth=need`·`internal.url` 지우지 않음
 - 팀에 알릴 것: 12-02 "메시지 큐 안 씀" 뒤집음 · 배포 Redis: 프라이빗 서브넷+보안그룹(서버1·2만)·AUTH·TLS 필수, EC2 직접 설치면 `fink-ca`로 Redis mTLS도 가능(ElastiCache는 불가) → 허유현 님 Redis 위치 결정과 같이 · README·CLAUDE.local.md의 mTLS 설명 고치기
 - 안 하는 것: 처리 중 목록(BLMOVE), 다시 시도, 계좌 개설 멱등성, 부하 시험, 기다리는 시간 늘리기(사용자가 기다리는 방식이라 5초 유지). RabbitMQ·"접수 후 나중에 알림" 방식은 이체 큐 때·발표 "다음 단계"로
 - 커밋 실수: `fa490f0`은 HANDOFF만 바꿨는데 메시지가 `feat(SignupSendService)…` (그대로 둠)
+
+**회원정보 수정·탈퇴 (12-11 planner, 추천대로 결정)**
+- 정함: 수정은 PIN 받음 · 연락처는 가입용 문자 인증(`otp:signup:done:`) 재사용 · 이메일 null 허용, 주소 필수 · 바뀐 게 없으면 새 판 없이 200 · 탈퇴 = 모든 계좌 잔액 0 + 동결 없음(진행 중 이체·소명은 팀과) · 재가입은 새 memberNo · 탈퇴 때 DB1 credential·device 지움
+- 서버1 `external.member`: `GET·PUT /api/customer/me`, `PUT /me/phone`, `POST /me/leave`(204, `@Audit`). 큐 `FIND_PROFILE`·`CHANGE_INFO`·`CHANGE_PHONE`·`LEAVE_MEMBER`. DB2는 profile 다음 판 줄만 추가
+- A1 보기·이메일·주소: [x] A1-1~A1-5 서버2 끝(12-11, `5f85667`~`6fbd004`, 컴파일 통과: `makeNext`·`isSameInfo`, `MEMBER_LEFT`, `ProfileResponse`·`InfoChangeRequest`, `findNowProfile`·`toResponse`·`findProfile`·`changeInfo`, `FindProfileHandler`·`ChangeInfoHandler`) · [ ] **A1-6 ← 다음** 서버1 `QueueTypes` 2줄 + 새 패키지 `external/member/dto`(IntelliJ New → Package `member.dto`)에 `MyInfoResponse`·`InfoChangeRequest(pin,email,address)`·`InternalInfoRequest(email,address, from())` · [ ] A1-7 서버1 `MemberSendService` · [ ] A1-8 서버1 서비스·컨트롤러 + curl
+- A2 연락처: [ ] A2-1 `isUsedByOther` 빼기 · [ ] A2-2 서버2 `changePhone`·처리기 · [ ] A2-3 서버1 `PUT /me/phone`
+- B 탈퇴: [ ] B-1 `makeLeft` · [ ] B-2 `HAS_MONEY`·`ACCOUNT_FROZEN` · [ ] B-3 잔액·동결 확인 public 메서드(**hyeon9654 님께 부탁**) · [ ] B-4 서버2 `leave`·처리기(이미 탈퇴면 `newlyLeft:false` 200) · [ ] B-5 서버1 `LeaveSaver.deleteLogin` · [ ] B-6 서버1 보내기 · [ ] B-7 서버1 서비스·컨트롤러
+- 나중(12-11): PIN 변경 `PUT /api/customer/me/pin`(서버1·DB1만, 큐 없음, 지금 PIN 확인 → 새 PIN BCrypt → `credential.changePin`) · PIN 잊음(문자 인증 → 새 PIN)은 기기 변경과 같이
+- 팀에 알릴 것: 탈퇴 회원 계좌로 들어오는 입금 거절(hyeon9654) · 앱 화면은 서버 끝난 뒤 Claude가
 
 **신분증 사본 저장 마무리** (서버1 `idcard`, 코드는 끝남)
 - [x] B5 `identity` 테이블을 `external-server/src/main/resources/db/init2.sql`에 넣기 (`fb42409`, 팀 공유는 아직 확인 안 함)
@@ -116,11 +132,11 @@
 
 ## 5. 다음 순서
 
--1. **Redis 큐 팀 공유부터** (초안 다듬어 올리기 → 합의되면 Q3-2/Q9 신분증, Q5/Q10 계좌)
+-1. **회원정보 수정 A1-6부터** (서버1) → A2 연락처 → B 탈퇴(B-3은 hyeon9654 님께 먼저 부탁) · Redis 큐 팀 공유 · 큐 전환 앱 시험
 0. 휴대폰에서 M5 카카오 주소 검색 확인 (앱 데이터 삭제하면 회원가입부터 나옴, 대신 기기 UUID도 지워짐)
 1. 직원 로그인 서버1에 만들기 (planner) → 멈춘 "서버1 로그 B5~B7"
 2. 계좌 조회 `GET /api/customer/accounts` 또는 원장→DB1 사본 동기화 (planner, D3 결정 필요)
-3. refresh 토큰(Redis) · `GlobalExceptionHandler`에 405·415 추가 (지금은 500, 415 = 파일 주소에 JSON 보냄 `HttpMediaTypeNotSupportedException`)
+3. refresh 토큰은 안 씀(12-11: 15분 지나면 간편비밀번호 다시, 앱 401 처리 있음, 팀원과 확인) · 앱 백그라운드 N분 뒤 다시 잠그기(정할 것) · `GlobalExceptionHandler`에 405·415 추가 (지금은 500, 415 = 파일 주소에 JSON 보냄 `HttpMediaTypeNotSupportedException`)
 5. (선택) 서버1 `InternalErrorCode`의 `LEDGER_DOWN`·`LEDGER_BAD_ANSWER` → `INTERNAL_*`로 이름 바꾸기
 
 ## 6. 로컬 환경
