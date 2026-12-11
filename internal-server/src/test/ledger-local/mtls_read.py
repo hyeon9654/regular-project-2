@@ -80,7 +80,7 @@ def core_request(directory, port, path, member=None, cert="edge", auth=None, bod
         conn.close()
 
 
-def exercise_mtls(temp, sql, internal, external, free_port, start_core, start_edge, customer, http):
+def exercise_mtls(temp, sql, internal, external, free_port, start_core, start_edge, customer, http, identities=None):
     directory = temp / "mtls"
     make_certs(directory)
     empty = int(sql(internal, """
@@ -88,7 +88,7 @@ def exercise_mtls(temp, sql, internal, external, free_port, start_core, start_ed
         VALUES (7, '110-9900', 'fixture', CURRENT_TIMESTAMP) RETURNING account_id;
         """))
     core_port = free_port()
-    start_core(core_port, ("--server.ssl.bundle=server2", "--server.ssl.client-auth=need",
+    stop_core = start_core(core_port, ("--server.ssl.bundle=server2", "--server.ssl.client-auth=need",
                            *bundle(directory, "server2", "core")))
     edge_port = free_port()
     edge_properties = ("--fink.ledger.client.enabled=true", "--fink.ledger.client.journal-enabled=true",
@@ -177,4 +177,12 @@ def exercise_mtls(temp, sql, internal, external, free_port, start_core, start_ed
     start_edge(wrong_host_port, (*edge_properties, f"--internal.url=https://127.0.0.1:{core_port}"))
     status, body = http(wrong_host_port, "GET", edge_path + "/accounts/1/balance", headers=customer)
     expect((status, body.get("code")), (503, "RESULT_UNCONFIRMED"), "Java rejects server certificate hostname mismatch")
+    status, body = http(wrong_host_port, "GET", "/api/customer/accounts", headers=customer)
+    expect((status, body.get("code")), (503, "LEDGER_DOWN"), "account list rejects wrong server hostname")
+    from account_read_check import exercise_accounts
+    read_port = free_port()
+    stop_read = start_edge(read_port, (*edge_properties, f"--internal.url=https://localhost:{core_port}"))
+    checks += exercise_accounts(directory, read_port, core_port, customer, identities, http,
+                                sql, internal, external, stop_core)
+    stop_read()
     return checks

@@ -10,6 +10,12 @@ spring.data.redis.repositories.enabled=true
 # Redis 연결 (인증번호 저장)
 spring.data.redis.host=localhost
 spring.data.redis.port=6379
+# Redis 명령 시간 제한: ask 가 답을 5초 기다리므로 그보다 길게
+spring.data.redis.timeout=10s
+# 연결 풀: 동시에 답을 기다리는 요청 수만큼 연결이 필요함
+spring.data.redis.lettuce.pool.max-active=32
+# 풀이 다 차면 2초만 기다리고 실패 (→ ask 가 503)
+spring.data.redis.lettuce.pool.max-wait=2s
 
 # DB2 (외부망 PostgreSQL)
 spring.datasource.url=jdbc:postgresql://localhost:5432/db2
@@ -88,3 +94,7 @@ face.check-on=true
 idcard.bucket=
 # 계좌 개설 때 신분증 사본 저장 (AWS 키가 없는 개발 PC만 false, face.check-on이 false면 이것도 false)
 idcard.copy-on=true
+# Midnight DB2 -> DB1 copies; keep disabled on development/production until explicitly enabled.
+# Requires fink.ledger.client.enabled=true, internal.url and the internal mTLS bundle.
+fink.ledger.copy-sync.enabled=false
+fink.ledger.copy-sync.page-size=200

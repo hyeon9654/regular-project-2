@@ -34,12 +34,12 @@ def free_port():
         return sock.getsockname()[1]
 
 
-def jwt(secret, member):
+def jwt(secret, member, role="CUSTOMER"):
     def encode(value):
         return base64.urlsafe_b64encode(value).decode().rstrip("=")
 
     header = encode(b'{"alg":"HS256","typ":"JWT"}')
-    claims = encode(json.dumps(dict(sub=str(member), role="CUSTOMER", iat=int(time.time()),
+    claims = encode(json.dumps(dict(sub=str(member), role=role, iat=int(time.time()),
                                     exp=int(time.time()) + 1800)).encode())
     data = (header + "." + claims).encode()
     return data.decode() + "." + encode(hmac.digest(secret, data, hashlib.sha256))
@@ -130,7 +130,7 @@ class LossProxy(BaseHTTPRequestHandler):
         pass
 
 
-def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, copy=False, dispatch=False):
+def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, copy=False, dispatch=False, balance_copy=False, sync=False):
     if not (PG / "initdb.exe").exists():
         raise RuntimeError("Set PG_BIN to the PostgreSQL bin directory.")
     env = dict(os.environ, PGCLIENTENCODING="UTF8", PGPASSWORD=secrets.token_urlsafe(36))
@@ -148,6 +148,10 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
 
     with tempfile.TemporaryDirectory(prefix="fink-ledger-local-") as directory, ExitStack() as stack:
         temp = Path(directory).resolve()
+        # Reserve an isolated, non-listening Redis port. Transfer fixtures must never use development Redis.
+        offline_redis_socket = stack.enter_context(socket.socket())
+        offline_redis_socket.bind((LOCAL, 0))
+        offline_redis_port = offline_redis_socket.getsockname()[1]
         cluster = temp / "pgdata"
         env.update(FINK_LEDGER_TEST_PG_PORT=str(pg), FINK_LEDGER_TEST_ADMIN_PASSWORD=env["PGPASSWORD"],
                    FINK_LEDGER_TEST_APP_PASSWORD=app1, FINK_LEDGER_FIXTURE_ID=str(uuid.uuid4()))
@@ -247,6 +251,8 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
         stack.callback(proxy.shutdown)
 
         def start(cp, main, port, db, user, password, extra, properties=()):
+            properties = (*properties, "--spring.data.redis.host=" + LOCAL,
+                          "--spring.data.redis.port=" + str(offline_redis_port))
             argsfile = temp / f"{db}-{port}.args"
             # Windows Java 17 런처는 인자 파일의 클래스패스를 Windows 코드 페이지로 읽는다.
             argsfile.write_text('-cp\n"' + cp.replace("\\", "/") + '"\n' + main, encoding="mbcs")
@@ -358,7 +364,15 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
                                       lambda body: http(core, "POST", "/internal/ledger/transfers", body, service),
                                       http, proxy.posts, edge)
             print(f"FDS assertions passed: {assertions}", flush=True)
-        if mtls_read:
+        if balance_copy:
+            from balance_copy_check import exercise_balance_copy
+
+            customer = {"Authorization": "Bearer " + jwt(key, 7)}
+            other = {"Authorization": "Bearer " + jwt(key, 8)}
+            assertions = exercise_balance_copy(edge, customer, other, sql, INTERNAL, EXTERNAL, http,
+                                               lambda account: seed_account_copy(sql, account), stop_core)
+            print(f"Balance copy assertions passed: {assertions}", flush=True)
+        if mtls_read or sync:
             from mtls_read import exercise_mtls
 
             if not postman:
@@ -375,11 +389,26 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
                              dict(JWT_SECRET=base64.b64encode(key).decode(), JWT_ACCESS_TOKEN_TIME="15m"), properties)
 
             customer = {"Authorization": "Bearer " + jwt(key, 7)}
-            assertions = exercise_mtls(temp, sql, INTERNAL, EXTERNAL, free_port,
-                                       start_tls_core, start_tls_edge, customer, http)
-            print(f"mTLS read assertions passed: {assertions}", flush=True)
-            print(f"Isolated PostgreSQL time zone: DB1={sql(EXTERNAL, 'SHOW TimeZone')}, "
-                  f"DB2={sql(INTERNAL, 'SHOW TimeZone')}", flush=True)
+            if mtls_read:
+                assertions = exercise_mtls(temp, sql, INTERNAL, EXTERNAL, free_port,
+                                           start_tls_core, start_tls_edge, customer, http,
+                                           {"other": {"Authorization": "Bearer " + jwt(key, 8)},
+                                            "empty": {"Authorization": "Bearer " + jwt(key, 99999)},
+                                            "staff": {"Authorization": "Bearer " + jwt(key, 7, "STAFF")}})
+                print(f"mTLS read assertions passed: {assertions}", flush=True)
+            if sync:
+                from sync_check import exercise_sync
+                sync_db = "fink_transfer_sync_test"
+                sql("postgres", f"CREATE DATABASE {sync_db}; REVOKE CONNECT ON DATABASE {sync_db} FROM PUBLIC; "
+                                f"GRANT CONNECT ON DATABASE {sync_db} TO fink_transfer_app;")
+                sql(sync_db, (ROOT / "external-server/src/test/resources/transfer-local-schema.sql").read_text("utf8"))
+                def start_sync_edge(port, properties):
+                    return start(external_cp, "external.transfer.LocalMtlsTransferServer", port, sync_db,
+                                 "fink_transfer_app", app2,
+                                 dict(JWT_SECRET=base64.b64encode(key).decode(), JWT_ACCESS_TOKEN_TIME="15m"), properties)
+                assertions = exercise_sync(temp,sql,INTERNAL,sync_db,free_port,start_tls_core,
+                                           start_sync_edge,customer,http,hold_advisory_lock)
+                print(f"Midnight sync assertions passed: {assertions}", flush=True)
         if postman:
             subprocess.run(["clip.exe"], input=jwt(key, 7), text=True, check=True)
             print(f"Postman: http://127.0.0.1:{edge}/api/customer/transfers (customer 7 test JWT on clipboard).")
@@ -806,5 +835,7 @@ if __name__ == "__main__":
     parser.add_argument("--history", action="store_true")
     parser.add_argument("--copy", action="store_true")
     parser.add_argument("--dispatch", action="store_true")
+    parser.add_argument("--balance-copy", action="store_true")
+    parser.add_argument("--sync", action="store_true")
     args = parser.parse_args()
-    run(args.postman, args.retry_review, args.mtls_read, args.fds, args.history, args.copy, args.dispatch)
+    run(args.postman, args.retry_review, args.mtls_read, args.fds, args.history, args.copy, args.dispatch, args.balance_copy, args.sync)

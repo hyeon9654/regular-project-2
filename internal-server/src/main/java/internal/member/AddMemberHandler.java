@@ -11,7 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 // 큐 처리기: 회원 추가 (예전 MemberController.addMember 자리)
-@Component                                                          // 스프링이 만들어 둠 → 일꾼이 처리기 목록으로 받아 감
+@Component
 @RequiredArgsConstructor
 class AddMemberHandler implements QueueHandler {                    // 처리기 약속을 지킴
 

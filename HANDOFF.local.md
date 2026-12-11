@@ -1,6 +1,6 @@
 # 세션 인수인계
 
-마지막 갱신: 2026-12-10 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
+마지막 갱신: 2026-12-11 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
 
 다음 세션의 Claude는 이 파일과 `CLAUDE.local.md`를 먼저 읽고, 아래 "지금 하던 것"의 첫 `[ ]` 섹션부터 이어서 알려 준다.
 진행 방식(내가 직접 치고, Claude는 한 섹션씩 **짧게**, **부품 먼저**)과 흐름(planner → 이 체크리스트 → 섹션)은 `CLAUDE.local.md`를 따른다.
@@ -31,7 +31,6 @@
 - **공통 예외**(`common/exception/`, 서버1과 같은 모양). `member`는 `BusinessException`. `ledger`는 컨트롤러 안 핸들러 그대로.
 - **패키지 이름(12-07 main)**: 두 서버 모두 `com.bank.external`·`com.bank.internal` → `external`·`internal`. 커밋 안 한 로컬 파일은 직접 옮겨야 함.
 - 로컬 테스트 `OtpStoreTest`·`AuditAspectTest`·`ServerCallerCheckerTest`는 지움(12-07).
-- **Redis 큐 받는 쪽 부품(12-10)**: Redis 의존성·설정, `internal.queue`(`QueueMessage`·`QueueReply.ok/fail`·`QueueTypes`·`QueueHandler`·`QueueJson.read/write`), `member.AddMemberHandler`. 컴파일만 확인(실제로 꺼내는 일꾼은 Q4).
 
 회원 앱 (front/member-app, **프론트 코드는 Claude가 쓴다** 12-07)
 - **서버1 연결(12-09)**: 가입·로그인·계좌 개설만 실제 API(`joinExample=false`), 홈·이체·소명은 예시 그대로. 기기 UUID(shared_preferences), 가입한 기기면 M1, 아니면 M4. M15 셀카는 보내기 전 ML Kit(`common/face_check.dart`: 얼굴 1명·정면 20도·눈 뜸). 원본 `face_check.dart`가 커밋에 빠져 있어서 12-09에 다시 씀(`5905dfb`) → 다른 PC에 원본이 있으면 커밋하지 말고 지우고 pull.
@@ -42,24 +41,34 @@
 
 ## 2. 지금 하던 것
 
-**서버1 → 서버2 호출을 Redis 큐로 (12-10 결정, 시간이 없어 스레드풀 대신 큐)**
-- 방식: 요청-응답형. 서버1 `LPUSH queue:ledger {id, type, memberId, body(JSON 글자), deadline}` → 서버2 일꾼 N개 `BRPOP` → 그 패키지의 처리기(`QueueHandler`)가 지금 서비스 호출 → `LPUSH reply:id {status, code, message, body}` 30초 → 서버1 `BLPOP` 5초, 넘으면 `LREM`으로 자기 줄 지우고 503. 앱·API 주소·DB는 그대로.
-- 주의: 서버2 서비스가 package-private → 처리기는 각 패키지에. HTTP가 아니라 `@Valid` 없음 → `QueueJson.read`가 `Validator`로 검사(DTO 검사 표시는 그대로). Boot 4 = Jackson 3(`tools.jackson`). BRPOP은 연결을 붙잡음 → 일꾼마다 자기 Redis 연결(Q4).
-- [x] Q1 Redis 연결 · [x] Q2 큐 모양 4개 (12-10)
-- 순서(12-10 바꿈): 가입 하나를 처음부터 끝까지 먼저 → 팀 공유 → 나머지 → 지우기는 마지막. RestClient는 서버2용 `internalClient`만 지움(`LedgerClient`·AI·Vision·market은 그대로)
-- [x] Q3 `QueueJson` · `AddMemberHandler` (12-10, `8385eca`)
-- [ ] **Q4 `QueueWorker` ← 다음 (흐름표부터)** (일꾼 수 `queue.worker-count` 기본 4, 일꾼마다 Redis 연결 / redis-cli로 넣어서 201·409·deadline 지난 줄 버림 확인)
-- [ ] Q6 서버1 `external.queue` 모양 + `QueueAnswerException`
-- [ ] Q7 서버1 `LedgerQueue.ask`
-- [ ] Q8 `SignupSendService` 큐로 (서버2 꺼짐 503 → 다시 켜도 회원 안 늘어남, 다음 순서 4번 같이 고칠지)
-- [ ] **팀 공유**: 처리기 하나 + `ask` 한 줄 예시 · 아래 "팀에 알릴 것"
+**AWS 배포 (12-11 시작, 내 개인 계정, 서울)**
+- 대상: 서버1·2·3 + 직원 웹(서버1 Nginx가 화면 파일) + 고객 앱(release APK). 서버4(market-server)는 없앰 → 서버1의 서버4 연결 코드·설정 정리는 따로.
+- 구조: 퍼블릭 = 서버1 EC2(Nginx HTTPS + Spring, 탄력적 IP = 솔라피 허용 IP, NAT 없이 밖으로 나감) · 프라이빗 = 서버2·서버3·Redis EC2(설치할 때만 NAT 잠깐) · 프라이빗 DB = RDS DB1(pgvector, 임베딩) + RDS DB2. 직원 VPN은 나중(월 $75).
+- 도메인: 내 도메인의 하위 주소(예 `fink.내도메인`) A 레코드 → 서버1 IP. 새로 안 삼. HTTPS는 Let's Encrypt.
+- 비용: 시연·시험할 때만 켬. 멈춘 RDS는 7일 뒤 저절로 켜짐 → 다시 멈추기. 신분증 S3·IAM은 EC2 역할로(접근 키 안 씀).
+- [ ] D1 앱 준비: jar 빌드, 비밀값 환경변수, 시간대 서울, 직원 웹 빌드 ← 다음
+- [ ] D2 VPC·서브넷(가용 영역 2개)·라우팅·보안그룹 + 요금 알림(Budgets)
+- [ ] D3 RDS 2개 + pgvector + 테이블
+- [ ] D4 EC2 4대 + Java·Python·Redis 설치
+- [ ] D5 배포용 인증서(서버2·Redis 사설 주소로 SAN)
+- [ ] D6 서버 올리기 + `systemd`
+- [ ] D7 도메인 연결 + Nginx + HTTPS + 직원 웹
+- [ ] D8 고객 앱 release APK (`API_URL=https://…`)
+- [ ] D9 처음부터 끝까지 시험 + 켜고 끄는 법 정리
+
+**서버1 → 서버2 호출을 Redis 큐로 (12-10 결정, 가입까지 끝남)**
+- 방식: 서버1 `LedgerQueue.ask(type, memberId, request, 답DTO.class)` → `LPUSH queue:ledger {id,type,memberId,body,deadline=지금+5초}` → `BLPOP reply:id` 5초(없으면 `LREM` 후 503 `LEDGER_DOWN`, Redis 오류도 503, 답 깨짐 502, 400 이상이면 `QueueAnswerException(status, code)`) · 서버2 `QueueWorker`(`SmartLifecycle`, 일꾼 `queue.worker-count`=4, `BRPOP` 2초) → `type`으로 처리기 표에서 `QueueHandler` 고름(없으면 400 `UNKNOWN_TYPE`, 마감 지난 줄·깨진 줄은 버림) → `BusinessException`은 실패 답 → `reply:id` 30초.
+- 새 일 붙이기 = 서버2 그 패키지에 `@Component` 처리기 하나(`QueueJson.read`가 `@Valid` 대신 검사) + 서버1에서 `ask` 한 줄 + 두 서버 `QueueTypes` 글자 같게.
+- 두 서버 모두 `commons-pool2` 필수(없으면 BRPOP/BLPOP마다 새 연결 + `TCP_KEEP...` 경고). 서버1 `redis.timeout=10s`·`pool.max-active=32`·`max-wait=2s`, 서버2 `redis.timeout=10s`.
+- [x] Q1~Q8 (12-10~11): 서버2 받는 쪽, 서버1 보내는 쪽, **가입(`SignupSendService`)을 큐로** + `AuthErrorCode.PHONE_TAKEN`(남의 번호 409를 "이미 가입"으로 잘못 알리던 버그 고침). 통과: 새 번호 201, 같은 사람 409 `ALREADY_SIGNED_UP`, 남의 번호 409 `PHONE_TAKEN`, 서버2 끔 503 + 줄 0 + 다시 켜도 회원 안 생김, 일꾼 시작·멈춤 로그.
+- [ ] **팀 공유 ← 다음**: 초안은 12-11 대화에 있음(제안 형식: 왜·어떻게 도나·처리기/`ask` 예시·정할 것 4개). 노션 🗣️ 팀 회의에 올릴지 정하기. "전에는 RestClient의 mTLS가 막던 것을 이제 Redis 설정이 막아야 함" 한 줄 넣기
 - [ ] Q3-2 `SamePersonHandler` → Q9 `SamePersonSendService` 큐로
 - [ ] Q5 `OpenAccountHandler` → Q10 `AccountSendService` 큐로
-- [ ] Q11 지우기: 서버2 `MemberController`·`AccountController`, 서버1 `internalClient`(`InternalClientConfig`)
-- [ ] Q12 이체·잔액·원장 조회 (`LedgerClient`, hyeon9654 님 합의 뒤) → 그 뒤 mTLS 설정 정리
-- 팀에 알릴 것: 12-02 "메시지 큐 안 씀" 뒤집음 · 서버2는 받는 포트 없이 Redis로만 → Redis 비공개·AUTH·TLS, 위치는 허유현 님 남은 결정과 같이 · README·CLAUDE.local.md의 mTLS 설명 고치기
-- 안 하는 것: 처리 중 목록(BLMOVE), 다시 시도, 계좌 개설 멱등성, 부하 시험
-- 12-10 다시 봄: 타입 없이 주소 그대로 넘기기(서버2 포트 다시 열어야 함)·RabbitMQ(설치·팀 합의 비용)는 안 함 → Redis + 타입·처리기 그대로. 처리기가 자기 타입을 밝히고 일꾼은 표에서 고름(새 일 = 처리기 파일 하나). RabbitMQ는 이체 큐로 옮길 때·발표 "다음 단계"로
+- [ ] Q11 지우기: 서버2 `MemberController`·`AccountController`, 서버1 `internalClient`(`InternalClientConfig`) — `LedgerClient`·AI·Vision·market RestClient는 그대로
+- [ ] Q12 이체·잔액·원장 조회 (`LedgerClient`, hyeon9654 님 합의 뒤) → 그 뒤 mTLS 설정 정리(그전엔 인증서·`client-auth=need` 지우지 않음)
+- 팀에 알릴 것: 12-02 "메시지 큐 안 씀" 뒤집음 · 배포 Redis: 프라이빗 서브넷+보안그룹(서버1·2만)·AUTH·TLS 필수, EC2 직접 설치면 `fink-ca`로 Redis mTLS도 가능(ElastiCache는 불가) → 허유현 님 Redis 위치 결정과 같이 · README·CLAUDE.local.md의 mTLS 설명 고치기
+- 안 하는 것: 처리 중 목록(BLMOVE), 다시 시도, 계좌 개설 멱등성, 부하 시험, 기다리는 시간 늘리기(사용자가 기다리는 방식이라 5초 유지). RabbitMQ·"접수 후 나중에 알림" 방식은 이체 큐 때·발표 "다음 단계"로
+- 커밋 실수: `fa490f0`은 HANDOFF만 바꿨는데 메시지가 `feat(SignupSendService)…` (그대로 둠)
 
 **신분증 사본 저장 마무리** (서버1 `idcard`, 코드는 끝남)
 - [x] B5 `identity` 테이블을 `external-server/src/main/resources/db/init2.sql`에 넣기 (`fb42409`, 팀 공유는 아직 확인 안 함)
@@ -107,12 +116,11 @@
 
 ## 5. 다음 순서
 
--1. **Redis 큐 Q4 `QueueWorker`부터** (위 "지금 하던 것" 체크리스트 순서대로, 가입 끝까지 → 팀 공유)
+-1. **Redis 큐 팀 공유부터** (초안 다듬어 올리기 → 합의되면 Q3-2/Q9 신분증, Q5/Q10 계좌)
 0. 휴대폰에서 M5 카카오 주소 검색 확인 (앱 데이터 삭제하면 회원가입부터 나옴, 대신 기기 UUID도 지워짐)
 1. 직원 로그인 서버1에 만들기 (planner) → 멈춘 "서버1 로그 B5~B7"
 2. 계좌 조회 `GET /api/customer/accounts` 또는 원장→DB1 사본 동기화 (planner, D3 결정 필요)
 3. refresh 토큰(Redis) · `GlobalExceptionHandler`에 405·415 추가 (지금은 500, 415 = 파일 주소에 JSON 보냄 `HttpMediaTypeNotSupportedException`)
-4. **고치기**: 서버1 `SignupSendService`가 서버2 409(`PHONE_TAKEN`, 다른 사람 번호)도 `ALREADY_SIGNED_UP`("이미 가입된 회원")으로 바꿈 → 안내 메시지 틀림
 5. (선택) 서버1 `InternalErrorCode`의 `LEDGER_DOWN`·`LEDGER_BAD_ANSWER` → `INTERNAL_*`로 이름 바꾸기
 
 ## 6. 로컬 환경
@@ -121,7 +129,7 @@
 - `application.properties`는 `.gitignore` 대상(항목은 `.example`). 두 서버 모두 mTLS 줄 필요(`C:\fink-certs`). 솔라피 허용 IP는 장소 따라 바뀜(502면 콘솔 IP 추가).
 - **구글 Vision 키**: 서버1 `google.vision.api-key` (콘솔 board-vision → 사용자 인증 정보 → `vision-server`). 결제 계정 연결 확인 필요.
 - **S3 개발용 버킷**: `fink-idcard-dev-4m8t`(내 계정, 서울, SSE-KMS). `fink-face-local` 키로 `idcard/*` 올리기만 됨(보기·지우기는 콘솔). 시험 그림만 올리기.
-- **Redis**: 노트북 = redis-windows(**`start.bat`으로 켜기**: System32에서 켜면 저장 실패 → MISCONF로 쓰기 전부 거절. redis-cli는 그 폴더 안) · 데스크톱 = WSL Ubuntu(창 켜 두기, `redis-cli ping`) · DB `bank_external`을 쓰는 PC = 바탕화면 `Redis` 폴더의 redis-windows(12-08 확인).
+- **Redis**: 이 PC(12-10) = 바탕화면 `Redis-8.12.1-Windows-x64-msys2`(redis-windows, 6379). redis-cli는 PowerShell에서 `& "$env:USERPROFILE\Desktop\Redis-8.12.1-Windows-x64-msys2\redis-cli.exe"`(기본 WSL은 `docker-desktop`이라 거기엔 redis-cli 없음, Ubuntu는 꺼져 있음). 가입 시험은 `otp:signup:done:번호`를 `SET ... EX 600`으로 넣고 `POST /api/auth/customer/signup`(번호는 따옴표로) · 노트북 = redis-windows(**`start.bat`으로 켜기**: System32에서 켜면 저장 실패 → MISCONF로 쓰기 전부 거절. redis-cli는 그 폴더 안) · 데스크톱 = WSL Ubuntu(창 켜 두기, `redis-cli ping`) · DB `bank_external`을 쓰는 PC = 바탕화면 `Redis` 폴더의 redis-windows(12-08 확인).
 - **로컬 테스트 고객**(노트북, 12-05 실제 가입): member_id 1 / 기기 `test-device-1` / PIN `246810` / 계좌 7개 / 이름·생년월일은 가짜(1995-01-01)인데 **내 실제 번호가 묶여 있음** → 이 번호로 실제 이름 재가입 불가. 잠기면 `UPDATE credential SET failed_count=0, locked=NULL WHERE member_id=1`.
 - **집 PC(12-09)**: 경로에 한글 없음 → `subst R:`·`C:\android-sdk` 필요 없음. Flutter `C:\Users\seoka\flutter`, adb `%LOCALAPPDATA%\Android\Sdk\platform-tools`. 예전 회원 1(계좌 7개)은 12-09에 DB1·DB2에서 지우고, 앱으로 실제 정보 회원 2 새로 가입. 앱은 debug APK로 설치: `flutter build apk --debug --dart-define=API_URL=http://localhost:8080` → `adb install -r build\app\outputs\flutter-apk\app-debug.apk`. **`adb reverse tcp:8080 tcp:8080`은 자주 풀림** → "서버 연결 안 됨"이면 다시 걸기. release APK는 http 막혀서 안 됨.
 - **시험용 회원**(DB `bank_external`·`bank_internal`을 쓰는 PC, 12-07): member_id 2 / 회원 코드 M-20261207-3786 / 기기 `desktop-device-1` / PIN은 위와 같음 / 번호(01000000001) 가짜. 12-09에 DB2 이름·생년월일을 실제 값으로 UPDATE → 실제 면허증 confirm 204. 계좌 `110-342-872229`(비번 1234). 서버1 `application.properties`에 `idcard.bucket=fink-idcard-dev-4m8t` 필요.
@@ -129,7 +137,7 @@
 - **curl**: 윈도우 curl은 mTLS PEM을 못 씀(→ `openssl s_client`), 한글 본문은 `--data-binary @파일`(UTF-8)로 보내야 깨지지 않음.
 
 다른 PC에서 처음 할 것
-1. `git pull` → `scripts/make-dev-certs.ps1` 실행 → 두 서버 `application.properties`에 mTLS 줄 + 시간 제한 2줄 + 서버1 구글 키
+1. `git pull` → `scripts/make-dev-certs.ps1` 실행 → 두 서버 `application.properties`에 mTLS 줄 + 시간 제한 2줄 + 서버1 구글 키 + **Redis 큐 줄**(서버2: `spring.data.redis.*` 4줄·`queue.worker-count`, 서버1: `redis.timeout`·`lettuce.pool.*` 2줄, `.example` 보고 옮기기) → Gradle 새로고침(`commons-pool2`)
 2. PostgreSQL에 DB `"external-server"`·`"internal-server"` 만들기, 서버2 `application.properties`를 PostgreSQL로 (Claude에게 부탁). 테스트 고객은 회원가입으로 새로 만들기
 3. AWS 키(얼굴 비교): IAM 사용자 `fink-face-local`에서 **그 PC용 액세스 키를 새로 만들어** `내 사용자 폴더/.aws/credentials`에 `[default]`로 저장 (키는 옮기지 않음, 사용자당 2개까지)
 4. Redis 켜기 → 서버1 실행

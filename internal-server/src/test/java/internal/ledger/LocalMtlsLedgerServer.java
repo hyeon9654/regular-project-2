@@ -14,7 +14,7 @@ import java.util.Map;
 
 // 운영 검증기와 팀의 X.509 필터를 함께 사용한다.
 @TestConfiguration(proxyBeanMethods = false)
-@Import({LedgerController.class, SecurityConfig.class, ServerCallerChecker.class, LocalMtlsLedgerServer.TransportFixture.class})
+@Import({internal.account.AccountReadFixture.class, LedgerCopyController.class, LedgerCopySource.class, LedgerController.class, SecurityConfig.class, ServerCallerChecker.class, LocalMtlsLedgerServer.TransportFixture.class})
 public class LocalMtlsLedgerServer {
     public static void main(String[] args) {
         SpringApplication.run(new Class<?>[]{LedgerTestConfiguration.class, LocalMtlsLedgerServer.class}, args);

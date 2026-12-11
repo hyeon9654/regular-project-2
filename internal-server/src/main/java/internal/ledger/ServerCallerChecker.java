@@ -15,18 +15,21 @@ class ServerCallerChecker implements LedgerCallerVerifier {
     private final HttpServletRequest request;
 
     @Override
-    public Long findTrustedMemberId(Authentication authentication) {
-        // 팀 X.509 필터가 허용한 서버1의 인증서가 현재 TLS 요청에도 있어야 한다.
+    public boolean isTrustedServer(Authentication authentication) {
         if (!(authentication instanceof PreAuthenticatedAuthenticationToken) || !authentication.isAuthenticated()
                 || !"external-server".equals(authentication.getName()) || !request.isUserInRole("SERVER")
                 || request.getHeader("Authorization") != null
                 || !(authentication.getCredentials() instanceof X509Certificate certificate)
                 || !(request.getAttribute("jakarta.servlet.request.X509Certificate") instanceof X509Certificate[] chain)
                 || chain.length == 0 || !certificate.equals(chain[0])) {
-            return null;
+            return false;
         }
+        return true;
+    }
 
-        // 첫 값만 읽으면 중복 헤더를 구분할 수 없다. 쉼표로 합쳐진 값도 숫자 검증에서 거절한다.
+    @Override
+    public Long findTrustedMemberId(Authentication authentication) {
+        if (!isTrustedServer(authentication)) return null;
         Enumeration<String> members = request.getHeaders("X-Fink-Member");
         if (members == null || !members.hasMoreElements()) return null;
         String member = members.nextElement();

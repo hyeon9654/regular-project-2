@@ -12,6 +12,28 @@ import java.util.List;
 // nativeQuery=true는 실제 테이블과 컬럼 이름을 쓰는 SQL이다. @Param이 메서드 인자를 SQL의 :이름에 연결한다.
 public interface TransferRepository extends JpaRepository<TransferEntity, Long> {
 
+    // 계좌 소유권과 최신 사본을 한 SQL 스냅샷에서 읽는다. 원장이 없어도 계좌 행은 남긴다.
+    @Query(value = """
+            SELECT a.account_id AS "accountId", l.entry_id AS "entryId",
+                   l.balance_after AS "balanceAfter", l.tx_no AS "txNo",
+                   l.occurred_at AS "occurredAt", l.created_at AS "copiedAt"
+            FROM account a LEFT JOIN LATERAL (
+                SELECT entry_id, balance_after, tx_no, occurred_at, created_at
+                FROM ledger WHERE account_id = a.account_id ORDER BY entry_id DESC LIMIT 1
+            ) l ON true
+            WHERE a.account_id = :accountId AND a.member_id = :memberId
+            """, nativeQuery = true)
+    BalanceCopyRow findOwnedBalanceCopy(@Param("accountId") Long accountId, @Param("memberId") Long memberId);
+
+    interface BalanceCopyRow {
+        Long getAccountId();
+        Long getEntryId();
+        BigDecimal getBalanceAfter();
+        String getTxNo();
+        LocalDateTime getOccurredAt();
+        LocalDateTime getCopiedAt();
+    }
+
     // PostgreSQL에서 현재 연결로 두 소유권 컬럼을 모두 읽을 수 있는지 확인한다.
     // to_regclass는 테이블이 없으면 NULL이므로 업무 데이터를 읽기 전에 준비 상태를 판단할 수 있다.
     @Query(value = """

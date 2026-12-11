@@ -3,6 +3,7 @@ package external.transfer;
 import external.ExternalApplication;
 import external.ai.AiClientConfiguration;
 import external.config.JwtConfig;
+import external.queue.LedgerQueue;
 import external.transfer.dto.TransferCreateRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
@@ -42,7 +43,8 @@ import static org.mockito.Mockito.when;
 })
 // 새로운 개념: @Import로 JWT 설정과 실제 거래 Bean만 이름을 지정해 등록한다.
 // 로컬 거래 테스트에서도 FdsClient가 사용할 AI 전용 RestClient 빈을 등록한다.
-@Import({JwtConfig.class, TransferController.class, TransferService.class, FdsClient.class, AiClientConfiguration.class})
+@Import({JwtConfig.class, TransferController.class, TransferService.class, FdsClient.class,
+        AiClientConfiguration.class, LedgerQueue.class})
 public class LocalTransferServer {
     @Bean
     RestClient internalClient() {
