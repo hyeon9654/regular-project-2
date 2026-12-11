@@ -57,3 +57,7 @@ dependencies {
 tasks.named('test') {
     useJUnitPlatform()
 }
+
+tasks.named('bootJar') {          //  스프링 부트 플러그인의 "실행용 jar 만들기" 작업을 골라서
+    exclude '**/application.properties'     // 설정 파일(비밀값 들어 있음)은 jar에 넣지 않음
+}
