@@ -23,6 +23,5 @@ load_dotenv( Path( __file__ ).with_name( ".env" ) )
 SERVER1_API_URL      = os.getenv( "SERVER1_API_URL" , "http://127.0.0.1:8080" )
 # 서버3 ==>> 서버1 : 시황이 서버1 을 부를 때 붙이는 토큰 ( 서버1 market.internal.token 과 같은 값 )
 SERVER1_API_TOKEN    = os.getenv( "SERVER1_API_TOKEN" , "" )
-# 서버1 ==>> 서버3 : 서버1 이 이슈 묶기를 부탁할 때 시황이 확인하는 토큰 ( 서버1 market.server4.token 과 같은 값 )
-#   서버4 때 이름은 SERVER4_INBOUND_TOKEN , 서버1 설정 이름 market.server4.token 은 예전 이름 그대로
+# 서버1 ==>> 서버3 : 서버1 이 이슈 묶기 , AI 피드백 , AI 도우미를 부탁할 때 시황이 확인하는 토큰 ( 서버1 market.server3.token 과 같은 값 )
 MARKET_INBOUND_TOKEN = os.getenv( "MARKET_INBOUND_TOKEN" , "" )

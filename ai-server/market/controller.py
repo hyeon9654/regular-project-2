@@ -4,8 +4,7 @@
 #   POST /market/jobs/feedback : 서버1 이 AI 피드백을 부탁한다 ( 거래일 08:40 예약 , 늦게 채점된 예측은 30분마다 ) , 같은 방식
 #   POST /market/assistant     : 서버1 이 직원 질문을 넘긴다 ( T4 AI 도우미 ) , 도구로 자료를 찾아 답할 때까지 기다렸다가 답을 돌려준다
 #   모든 주소는 머리글 X-Market-Token 이 MARKET_INBOUND_TOKEN 과 같아야 한다 ( 서버1 만 부른다 )
-# 12-10 서버4 ( market-server ) main.py 를 옮김
-#   켜져 있는지는 서버3 의 GET /health 로 본다 ( 서버4 에 있던 /health 는 서버3 것과 주소가 겹쳐서 뺐다 )
+# 켜져 있는지는 서버3 의 GET /health 로 본다
 
 # 주소 묶음 만들기 , 머리글 읽기 , 뒤에서 실행 , 오류 응답
 from fastapi import APIRouter , Header , BackgroundTasks , HTTPException
@@ -24,7 +23,7 @@ from market.issue_service import issue_service
 from market.feedback_service import feedback_service
 from market.assistant_service import assistant_service
 
-# APIRouter : 주소 묶음 ( 서버4 때는 app = FastAPI( ) 로 서버를 직접 만들었고 , 지금은 서버3 이 만든 서버에 붙는다 )
+# APIRouter : 주소 묶음 ( app = FastAPI( ) 로 서버를 직접 만들지 않고 , 서버3 이 만든 서버에 붙는다 )
 # prefix = "/market" : 이 파일의 주소는 모두 /market 으로 시작한다 ( 서버3 이상거래 주소 /predict 와 섞이지 않게 )
 router = APIRouter( prefix = "/market" )
 
