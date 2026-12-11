@@ -41,6 +41,21 @@
 
 ## 2. 지금 하던 것
 
+**AWS 배포 (12-11 시작, 내 개인 계정, 서울)**
+- 대상: 서버1·2·3 + 직원 웹(서버1 Nginx가 화면 파일) + 고객 앱(release APK). 서버4(market-server)는 없앰 → 서버1의 서버4 연결 코드·설정 정리는 따로.
+- 구조: 퍼블릭 = 서버1 EC2(Nginx HTTPS + Spring, 탄력적 IP = 솔라피 허용 IP, NAT 없이 밖으로 나감) · 프라이빗 = 서버2·서버3·Redis EC2(설치할 때만 NAT 잠깐) · 프라이빗 DB = RDS DB1(pgvector, 임베딩) + RDS DB2. 직원 VPN은 나중(월 $75).
+- 도메인: 내 도메인의 하위 주소(예 `fink.내도메인`) A 레코드 → 서버1 IP. 새로 안 삼. HTTPS는 Let's Encrypt.
+- 비용: 시연·시험할 때만 켬. 멈춘 RDS는 7일 뒤 저절로 켜짐 → 다시 멈추기. 신분증 S3·IAM은 EC2 역할로(접근 키 안 씀).
+- [ ] D1 앱 준비: jar 빌드, 비밀값 환경변수, 시간대 서울, 직원 웹 빌드 ← 다음
+- [ ] D2 VPC·서브넷(가용 영역 2개)·라우팅·보안그룹 + 요금 알림(Budgets)
+- [ ] D3 RDS 2개 + pgvector + 테이블
+- [ ] D4 EC2 4대 + Java·Python·Redis 설치
+- [ ] D5 배포용 인증서(서버2·Redis 사설 주소로 SAN)
+- [ ] D6 서버 올리기 + `systemd`
+- [ ] D7 도메인 연결 + Nginx + HTTPS + 직원 웹
+- [ ] D8 고객 앱 release APK (`API_URL=https://…`)
+- [ ] D9 처음부터 끝까지 시험 + 켜고 끄는 법 정리
+
 **서버1 → 서버2 호출을 Redis 큐로 (12-10 결정, 가입까지 끝남)**
 - 방식: 서버1 `LedgerQueue.ask(type, memberId, request, 답DTO.class)` → `LPUSH queue:ledger {id,type,memberId,body,deadline=지금+5초}` → `BLPOP reply:id` 5초(없으면 `LREM` 후 503 `LEDGER_DOWN`, Redis 오류도 503, 답 깨짐 502, 400 이상이면 `QueueAnswerException(status, code)`) · 서버2 `QueueWorker`(`SmartLifecycle`, 일꾼 `queue.worker-count`=4, `BRPOP` 2초) → `type`으로 처리기 표에서 `QueueHandler` 고름(없으면 400 `UNKNOWN_TYPE`, 마감 지난 줄·깨진 줄은 버림) → `BusinessException`은 실패 답 → `reply:id` 30초.
 - 새 일 붙이기 = 서버2 그 패키지에 `@Component` 처리기 하나(`QueueJson.read`가 `@Valid` 대신 검사) + 서버1에서 `ask` 한 줄 + 두 서버 `QueueTypes` 글자 같게.
