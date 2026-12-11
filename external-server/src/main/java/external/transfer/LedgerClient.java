@@ -157,6 +157,61 @@ public class LedgerClient {
                 && account.accountNo() != null && !account.accountNo().isBlank() && account.accountNo().length() <= 20;
     }
 
+    public external.transfer.dto.LedgerCopyBounds copyBounds() {
+        var b = copyGet("/bounds", external.transfer.dto.LedgerCopyBounds.class);
+        if (b == null || b.accountUpper() == null || b.entryUpper() == null || b.accountUpper() < 0 || b.entryUpper() < 0) copyInvalid();
+        return b;
+    }
+
+    private <T> T copyGet(String path, Class<T> type) {
+        try {
+            return successfulBody(http.get().uri("/internal/ledger/copies" + path).retrieve().toEntity(type));
+        } catch (RestClientException error) {
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+    }
+
+    public List<LedgerPosting.Account> copyAccounts(long after, long upper, int size) {
+        var rows = copyGet("/accounts?after="+after+"&upper="+upper+"&size="+size, LedgerPosting.Account[].class);
+        if (rows == null || rows.length > size) copyInvalid();
+        long previous = after;
+        for (var a : rows) {
+            if (!validCopyAccount(a) || a.accountId() <= previous || a.accountId() > upper) copyInvalid();
+            previous = a.accountId();
+        }
+        return Arrays.asList(rows);
+    }
+
+    public List<LedgerPosting.Entry> copyEntries(long after, long upper, long accountUpper, int size) {
+        var rows = copyGet("/entries?after="+after+"&upper="+upper+"&size="+size, LedgerPosting.Entry[].class);
+        if (rows == null || rows.length > size) copyInvalid();
+        long previous = after;
+        for (var e : rows) {
+            if (!validPostingEntry(e) || e.entryId() <= previous || e.entryId() > upper
+                    || e.account().accountId() > accountUpper
+                    || !validCopyType(e)) copyInvalid();
+            previous = e.entryId();
+        }
+        return Arrays.asList(rows);
+    }
+
+    private boolean validCopyAccount(LedgerPosting.Account a) {
+        return a != null && a.accountId() != null && a.accountId() > 0 && a.memberId() != null && a.memberId() > 0
+                && a.accountNo() != null && !a.accountNo().isBlank() && a.accountNo().length() <= 20 && a.createdAt() != null;
+    }
+
+    private boolean validCopyType(LedgerPosting.Entry e) {
+        boolean transfer = e.entryType() != null && e.entryType().startsWith("이체");
+        return List.of("입금", "출금", "이체입금", "이체출금").contains(e.entryType() == null ? "" : e.entryType())
+                && (transfer == (e.counterpartyAccountNo() != null))
+                && (e.counterpartyAccountNo() == null || (!e.counterpartyAccountNo().isBlank() && e.counterpartyAccountNo().length() <= 20))
+                && (e.memo() == null || e.memo().length() <= 50)
+                && e.amount().precision() - e.amount().scale() <= 18
+                && e.balanceAfter().precision() - e.balanceAfter().scale() <= 18;
+    }
+
+    private void copyInvalid() { throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED); }
+
     public LedgerResult balance(Long member, Long accountId) {
         try {
             LedgerResult row = successfulBody(http.get().uri("/internal/ledger/accounts/{id}/balance", accountId)

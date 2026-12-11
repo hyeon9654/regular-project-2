@@ -20,6 +20,34 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // MockMvc는 HTTP 요청을 메모리에서 처리한다. 실제 서버, DB, JWT 발급/검증 필터는 실행하지 않는다.
 // principal은 기존 JWT 필터가 인증한 뒤 Controller에 넘기는 회원 정보를 대신한다.
 class TransferControllerTest {
+    @Test
+    void balanceCopyRejectsInvalidIdentityAndAccountBeforeReadingDb() throws Exception {
+        String path = "/api/customer/transfers/accounts/1/balance/copy";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).principal(new UsernamePasswordAuthenticationToken("7", "",
+                        List.of(new SimpleGrantedAuthority("ROLE_STAFF")))))
+                .andExpect(status().isForbidden());
+        for (String id : List.of("0", "-1", "abc", "9223372036854775808")) {
+            mvc.perform(get("/api/customer/transfers/accounts/" + id + "/balance/copy").principal(customer("7")))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void balanceCopyReportsTransactionConnectionFailureWithoutCoreFallback() throws Exception {
+        TransferService service = mock(TransferService.class);
+        when(service.balanceCopy(7L, 1L)).thenThrow(
+                new org.springframework.transaction.CannotCreateTransactionException("fixture connection unavailable"));
+        MockMvc isolated = MockMvcBuilders.standaloneSetup(new TransferController(service))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        isolated.perform(get("/api/customer/transfers/accounts/1/balance/copy").principal(customer("7")))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("BALANCE_COPY_UNAVAILABLE"));
+        verify(service).balanceCopy(7L, 1L);
+        verifyNoMoreInteractions(service);
+    }
+
     private TransferRepository repository;
     private MockMvc mvc;
 
