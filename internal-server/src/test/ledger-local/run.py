@@ -34,12 +34,12 @@ def free_port():
         return sock.getsockname()[1]
 
 
-def jwt(secret, member):
+def jwt(secret, member, role="CUSTOMER"):
     def encode(value):
         return base64.urlsafe_b64encode(value).decode().rstrip("=")
 
     header = encode(b'{"alg":"HS256","typ":"JWT"}')
-    claims = encode(json.dumps(dict(sub=str(member), role="CUSTOMER", iat=int(time.time()),
+    claims = encode(json.dumps(dict(sub=str(member), role=role, iat=int(time.time()),
                                     exp=int(time.time()) + 1800)).encode())
     data = (header + "." + claims).encode()
     return data.decode() + "." + encode(hmac.digest(secret, data, hashlib.sha256))
@@ -391,7 +391,10 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
             customer = {"Authorization": "Bearer " + jwt(key, 7)}
             if mtls_read:
                 assertions = exercise_mtls(temp, sql, INTERNAL, EXTERNAL, free_port,
-                                           start_tls_core, start_tls_edge, customer, http)
+                                           start_tls_core, start_tls_edge, customer, http,
+                                           {"other": {"Authorization": "Bearer " + jwt(key, 8)},
+                                            "empty": {"Authorization": "Bearer " + jwt(key, 99999)},
+                                            "staff": {"Authorization": "Bearer " + jwt(key, 7, "STAFF")}})
                 print(f"mTLS read assertions passed: {assertions}", flush=True)
             if sync:
                 from sync_check import exercise_sync
