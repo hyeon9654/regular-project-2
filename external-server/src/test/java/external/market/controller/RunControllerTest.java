@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import external.market.model.entity.RunEntity;
 import external.market.model.repository.RunRepository;
 import external.market.service.EcosService;
+import external.market.service.IssueService;
 import external.market.service.KrxService;
 import external.market.service.RunService;
 import external.market.service.TelegramService;
@@ -41,8 +42,9 @@ class RunControllerTest {
     private final KrxService krxService = mock( KrxService.class );
     private final TradeDayService tradeDayService = mock( TradeDayService.class );
     private final TelegramService telegramService = mock( TelegramService.class );
+    private final IssueService issueService = mock( IssueService.class );
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
-            new RunController( new RunService( runRepository , ecosService , krxService , tradeDayService , telegramService ) ) ).build();
+            new RunController( new RunService( runRepository , ecosService , krxService , tradeDayService , telegramService , issueService ) ) ).build();
 
 //  DB 에 있는 회차 한 줄 ( 기록 일시는 BaseTime 이 채우는 값이라 시험에서는 직접 넣는다 )
     private RunEntity run( Long runId , String job , LocalDateTime scheduledFor , String status , LocalDateTime createdAt ){
@@ -120,6 +122,41 @@ class RunControllerTest {
     }
 
     @Test
+    @DisplayName ("?date= 를 붙이면 예정 시각이 그날인 회차를 모두 최근 것부터 돌려준다 ( T1 오늘 작업 )")
+    void findDay() throws Exception {
+        LocalDateTime monday0 = LocalDateTime.of( 2026 , 12 , 7 , 0 , 0 );
+    //  12월 7일 0시부터 8일 0시 전까지 , 7시 텔레그램 · 7시 5분 이슈 묶기 · 8시 ECOS
+        when( runRepository.findByScheduledForGreaterThanEqualAndScheduledForLessThanOrderByRunIdDesc( monday0 , monday0.plusDays( 1 ) ) ).thenReturn( List.of(
+                run( 3L , "ECOS" , monday0.plusHours( 8 ) , "성공" , monday0.plusHours( 8 ).plusSeconds( 13 ) ) ,
+                run( 2L , "이슈 묶기" , monday0.plusHours( 7 ).plusMinutes( 5 ) , "성공" , monday0.plusHours( 7 ).plusMinutes( 6 ) ) ,
+                run( 1L , "텔레그램" , monday0.plusHours( 7 ) , "자료 없음" , monday0.plusHours( 7 ).plusMinutes( 1 ) ) ) );
+        when( tradeDayService.nowMinute() ).thenReturn( monday0.plusHours( 9 ) );
+        when( tradeDayService.previousTradeDay( LocalDate.of( 2026 , 12 , 7 ) ) ).thenReturn( LocalDate.of( 2026 , 12 , 4 ) );
+
+        mockMvc.perform( get( "/api/staff/market/runs" ).param( "date" , "2026-12-07" ) )
+                .andExpect( status().isOk() )
+                .andExpect( jsonPath( "$.length()" ).value( 3 ) )
+                .andExpect( jsonPath( "$[0].job" ).value( "ECOS" ) )
+                .andExpect( jsonPath( "$[0].tradeDate" ).value( "2026-12-04" ) )
+                .andExpect( jsonPath( "$[0].recheck" ).value( false ) )
+                .andExpect( jsonPath( "$[1].job" ).value( "이슈 묶기" ) )
+                .andExpect( jsonPath( "$[1].tradeDate" ).isEmpty() )
+                .andExpect( jsonPath( "$[2].job" ).value( "텔레그램" ) )
+                .andExpect( jsonPath( "$[2].scheduledFor" ).value( "2026-12-07T07:00:00" ) )
+                .andExpect( jsonPath( "$[2].status" ).value( "자료 없음" ) );
+        verify( runRepository , never() ).findTop10ByOrderByRunIdDesc();
+    }
+
+    @Test
+    @DisplayName ("?date= 모양이 틀리면 ( 12.07 ) 400 으로 돌려보내고 DB 를 보지 않는다")
+    void findDayWrongDate() throws Exception {
+        mockMvc.perform( get( "/api/staff/market/runs" ).param( "date" , "12.07" ) )
+                .andExpect( status().isBadRequest() );
+        verify( runRepository , never() ).findByScheduledForGreaterThanEqualAndScheduledForLessThanOrderByRunIdDesc( any( LocalDateTime.class ) , any( LocalDateTime.class ) );
+        verify( runRepository , never() ).findTop10ByOrderByRunIdDesc();
+    }
+
+    @Test
     @DisplayName ("ECOS 자료 없음 회차를 다시 실행하면 ECOS 를 다시 받는다")
     void retryEcos() throws Exception {
         when( runRepository.findById( 10L ) ).thenReturn( run8( 10L , "ECOS" , "자료 없음" ) );
@@ -164,7 +201,7 @@ class RunControllerTest {
         when( ecosService.hasKey() ).thenReturn( false );
         when( krxService.hasKey() ).thenReturn( true );
         when( runRepository.findById( 1L ) ).thenReturn( run8( 1L , "KRX" , "성공" ) );
-        when( runRepository.findById( 2L ) ).thenReturn( run8( 2L , "이슈 묶기" , "자료 없음" ) );   // 서버4 작업
+        when( runRepository.findById( 2L ) ).thenReturn( run8( 2L , "이슈 묶기" , "자료 없음" ) );   // 서버4 연결 설정 없음
         when( runRepository.findById( 3L ) ).thenReturn( run8( 3L , "ECOS" , "자료 없음" ) );        // ECOS 키 없음
         when( runRepository.findById( 4L ) ).thenReturn( run8( 4L , "텔레그램" , "자료 없음" ) );    // 텔레그램 수집 안 켬
         when( runRepository.findById( 99L ) ).thenReturn( Optional.empty() );
@@ -178,6 +215,26 @@ class RunControllerTest {
         verify( ecosService , never() ).collect();
         verify( krxService , never() ).collect( any( LocalDate.class ) );
         verify( telegramService , never() ).collect( any( LocalDateTime.class ) );
+        verify( issueService , never() ).start( any( LocalDateTime.class ) );
+    }
+
+    @Test
+    @DisplayName ("이슈 묶기는 그 회차와 같은 시각으로 서버4 에 다시 부탁한다 ( 이미 묶는 중이면 false )")
+    void retryIssue() throws Exception {
+        LocalDateTime seven5 = LocalDateTime.of( 2026 , 12 , 7 , 7 , 5 );
+        RunEntity issueRun = run( 30L , "이슈 묶기" , seven5 , "자료 없음" , seven5.plusSeconds( 3 ) );
+        when( runRepository.findById( 30L ) ).thenReturn( Optional.of( issueRun ) );
+        when( issueService.hasServer4() ).thenReturn( true );
+
+    //  1. 서버4 가 시작했다고 답함 ==>> true
+        when( issueService.start( seven5 ) ).thenReturn( true );
+        retry( 30 ).andExpect( status().isOk() ).andExpect( content().string( "true" ) );
+
+    //  2. 서버4 가 이미 묶는 중이라고 답함 ==>> false
+        when( issueService.start( seven5 ) ).thenReturn( false );
+        retry( 30 ).andExpect( status().isOk() ).andExpect( content().string( "false" ) );
+
+        verify( issueService , times( 2 ) ).start( seven5 );
     }
 
     @Test

@@ -12,8 +12,9 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 
 /*
-    바깥 API 에서 받은 시장 값 한 개 ( DB 에 넣기 전 )
-    파이썬 수집기의 { "code" : 항목 , "trade_date" : 거래일 , "value" : 값 , "source" : 출처 } 와 같은 모양
+    시장 값 한 개
+    1. 바깥 API 에서 받은 값 ( DB 에 넣기 전 , 파이썬 수집기의 { "code" : 항목 , "trade_date" : 거래일 , "value" : 값 , "source" : 출처 } 와 같은 모양 )
+    2. T1 오늘 화면에 보내는 값 ( DB 값 그대로 , 화면 이름 · 숫자 모양 · 앞 거래일보다 바뀐 정도는 직원 웹이 정한다 )
 */
 
 @Getter @NoArgsConstructor @AllArgsConstructor @Builder @ToString
@@ -32,6 +33,16 @@ public class IndicatorDto {
                 .tradeDate( tradeDate )
                 .value( value )
                 .source( source )
+                .build();
+    }
+
+//  엔티티 ==>> DTO ( T1 오늘 화면에 보낼 때 )
+    public static IndicatorDto from( IndicatorEntity indicatorEntity ){
+        return IndicatorDto.builder()
+                .code( indicatorEntity.getCode() )
+                .tradeDate( indicatorEntity.getTradeDate() )
+                .value( indicatorEntity.getValue() )
+                .source( indicatorEntity.getSource() )
                 .build();
     }
 

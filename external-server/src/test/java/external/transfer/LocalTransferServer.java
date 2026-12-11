@@ -1,16 +1,30 @@
 package external.transfer;
 
 import external.ExternalApplication;
+import external.ai.AiClientConfiguration;
 import external.config.JwtConfig;
+import external.queue.LedgerQueue;
+import external.transfer.dto.TransferCreateRequest;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.AutoConfigurationPackage;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
 
-import java.util.Map;
+import java.net.http.HttpClient;
+import java.time.Duration;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @TestConfiguration(proxyBeanMethods = false)
 // 새로운 개념: @EnableAutoConfiguration은 웹 서버와 데이터소스 등 필요한 Boot 설정을 등록한다.
@@ -28,22 +42,92 @@ import java.util.Map;
         "external.sms"
 })
 // 새로운 개념: @Import로 JWT 설정과 실제 거래 Bean만 이름을 지정해 등록한다.
-@Import({JwtConfig.class, TransferLedgerConfiguration.class, TransferController.class, TransferService.class})
+// 로컬 거래 테스트에서도 FdsClient가 사용할 AI 전용 RestClient 빈을 등록한다.
+@Import({JwtConfig.class, TransferController.class, TransferService.class, FdsClient.class,
+        AiClientConfiguration.class, LedgerQueue.class})
 public class LocalTransferServer {
+    @Bean
+    RestClient internalClient() {
+        // 회원가입 서비스의 의존성을 채우고, 격리 거래 테스트에서 회원가입 요청이 전송되지 않도록 한다.
+        RestClient client = mock(RestClient.class);
+        when(client.post()).thenThrow(new ResourceAccessException("격리 거래 테스트에서는 회원가입을 실행하지 않습니다"));
+        return client;
+    }
+
+    @Bean
+    LedgerClient ledgerClient(@Value("${fink.local.crash-point:}") String crashPoint,
+                              @Value("${fink.local.crash-request:}") String crashRequest) {
+        int port = Integer.parseInt(System.getenv("FINK_LOCAL_CORE_PORT"));
+        String secret = System.getenv("FINK_LOCAL_SERVICE_SECRET");
+        if (port <= 0 || port > 65535 || secret == null || secret.length() < 32) {
+            throw new IllegalArgumentException("격리 원장 서버 설정을 확인하세요");
+        }
+        HttpClient transport = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
+                .followRedirects(HttpClient.Redirect.NEVER).build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(transport);
+        factory.setReadTimeout(Duration.ofSeconds(5));
+        RestClient client = RestClient.builder().baseUrl("http://127.0.0.1:" + port).requestFactory(factory)
+                .defaultHeaders(headers -> headers.setBasicAuth("fink-external", secret)).build();
+        return new LedgerClient(client) {
+            @Override
+            public String post(Long member, TransferCreateRequest request) {
+                haltAt("after-claim", crashPoint, crashRequest, request);
+                return super.post(member, request);
+            }
+        };
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "fink.local.write-enabled", havingValue = "true", matchIfMissing = true)
+    TransferJournal transferJournal(JdbcTemplate jdbc, TransferRepository repository) {
+        // 원장을 호출한 뒤에야 DB1 결과 갱신이 불가능하다는 사실을 발견하지 않도록 확인한다.
+        if (repository.missingAccountProjection()) {
+            throw new IllegalStateException("DB1 요청 소유권 확인에 필요한 계좌 사본을 읽을 수 없습니다");
+        }
+        Boolean canRecordOutcome = jdbc.queryForObject("""
+                SELECT has_column_privilege(to_regclass('transfer'), 'status', 'UPDATE')
+                   AND has_column_privilege(to_regclass('transfer'), 'result_tx_no', 'UPDATE')
+                   AND has_column_privilege(to_regclass('transfer'), 'processed_at', 'UPDATE')
+                   AND has_column_privilege(to_regclass('transfer_intent'), 'dispatch_stage', 'UPDATE')
+                   AND has_column_privilege(to_regclass('transfer_intent'), 'fds_failure', 'UPDATE')
+                   AND has_column_privilege(to_regclass('transfer_intent'), 'rejection', 'UPDATE')
+                """, Boolean.class);
+        if (!Boolean.TRUE.equals(canRecordOutcome)) {
+            throw new IllegalStateException("DB1 거래 처리 결과를 저장할 UPDATE 권한을 확인하세요");
+        }
+        return new TransferJournal(jdbc, repository);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "fink.local.write-enabled", havingValue = "true", matchIfMissing = true)
+    TransferExecution transferExecution(TransferJournal journal, LedgerClient client, FdsClient fds,
+                                        @Value("${fink.local.fds.use-http:false}") boolean useHttp,
+                                        @Value("${fink.local.crash-point:}") String crashPoint,
+                                        @Value("${fink.local.crash-request:}") String crashRequest) {
+        // 기존 성공 거래 시나리오의 통과 조건은 테스트 진입점에만 둔다.
+        TransferRiskCheck riskCheck = useHttp ? fds : request -> {};
+        return new TransferExecution(journal, client, request -> {
+            haltAt("after-reserve", crashPoint, crashRequest, request);
+            riskCheck.requireApproval(request);
+            haltAt("after-fds", crashPoint, crashRequest, request);
+        });
+    }
+
+    // 지정한 요청만 격리 JVM에서 즉시 중단해 커밋 경계를 확인한다.
+    private static void haltAt(String boundary, String crashPoint, String crashRequest, TransferCreateRequest request) {
+        if (boundary.equals(crashPoint) && crashRequest.equals(request.getRequestNo())) {
+            Runtime.getRuntime().halt(78);
+        }
+    }
+
     public static void main(String[] args) {
-        // 두 서버의 임시 주소와 자격만 넘기고, 거래용 Bean은 일반 애플리케이션과 같은 설정으로 생성한다.
+        // 거래 쓰기와 HTTP Basic은 격리 회귀 실행기에서만 등록한다.
         // ===== 기존 코드 =====
         // SpringApplication app = new SpringApplication(ExternalApplication.class, LocalTransferServer.class);
         // ===== 변경 이유 =====
         // 운영 진입점의 전체 스캔은 취합된 mTLS 클라이언트까지 읽어 테스트에 없는 URL과 SSL Bundle을 요구한다.
         // ===== 변경된 코드 =====
         // 위에서 등록한 테스트 구성으로 서버1을 시작한다.
-        SpringApplication app = new SpringApplication(LocalTransferServer.class);
-        app.setDefaultProperties(Map.of(
-                "fink.ledger.client.enabled", "true",
-                "fink.ledger.client.journal-enabled", "true",
-                "fink.ledger.client.base-url", "http://127.0.0.1:" + Integer.parseInt(System.getenv("FINK_LOCAL_CORE_PORT")),
-                "fink.ledger.client.service-secret", System.getenv("FINK_LOCAL_SERVICE_SECRET")));
-        app.run(args);
+        SpringApplication.run(LocalTransferServer.class, args);
     }
 }

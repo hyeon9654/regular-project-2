@@ -1,11 +1,13 @@
 package internal.ledger;
 
 import internal.ledger.dto.LedgerEntryResponse;
+import internal.ledger.dto.LedgerPosting;
 import internal.ledger.dto.LedgerTransferRequest;
 import jakarta.persistence.PersistenceException;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.Authentication;
@@ -26,16 +28,26 @@ import java.util.Map;
 import java.util.Optional;
 
 @RestController
-@RequiredArgsConstructor
 @RequestMapping("/internal/ledger")
 public class LedgerController {
     private final LedgerService service;
     private final Optional<LedgerCallerVerifier> callerVerifier;
+    private final boolean writeEnabled;
+
+    public LedgerController(LedgerService service, Optional<LedgerCallerVerifier> callerVerifier,
+                            @Value("${fink.ledger.write.enabled:false}") boolean writeEnabled) {
+        this.service = service;
+        this.callerVerifier = callerVerifier;
+        this.writeEnabled = writeEnabled;
+    }
 
     // 서버1 신원과 전달된 회원을 확인한 뒤에만 원장 서비스에 쓰기 요청을 넘긴다.
     @PostMapping("/transfers")
     public LedgerEntryResponse create(Authentication authentication, @RequestBody LedgerTransferRequest request) {
-        return service.create(requireTrustedMember(authentication), request);
+        Long member = requireTrustedMember(authentication);
+        // 읽기용 인증기 등록이나 요청 저장소 설정만으로는 원장 쓰기를 열지 않는다.
+        if (!writeEnabled) throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
+        return service.create(member, request);
     }
 
     @GetMapping("/accounts/{accountId}/balance")
@@ -55,6 +67,13 @@ public class LedgerController {
     public LedgerEntryResponse readRequest(Authentication authentication, @PathVariable("accountId") Long accountId,
                                            @PathVariable("requestNo") String requestNo) {
         return service.readRequest(requireTrustedMember(authentication), accountId, requestNo);
+    }
+
+    @GetMapping("/accounts/{accountId}/requests/{requestNo}/posting")
+    public ResponseEntity<LedgerPosting> readPosting(Authentication authentication,
+            @PathVariable("accountId") Long accountId, @PathVariable("requestNo") String requestNo) {
+        LedgerPosting posting = service.readPosting(requireTrustedMember(authentication), accountId, requestNo);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(posting);
     }
 
     private Long requireTrustedMember(Authentication authentication) {

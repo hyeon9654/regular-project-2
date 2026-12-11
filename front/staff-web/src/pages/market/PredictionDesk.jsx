@@ -1,8 +1,6 @@
 import { Link } from "react-router-dom";
-import { directions , flows } from "../../data/choices";
+import { directions } from "../../data/choices";
 import { toMinute } from "../../utils/time";
-import Confidence from "../../components/market/Confidence";
-import SectorChips from "../../components/market/SectorChips";
 import Segment from "../../components/market/Segment";
 
 // 지수 한 줄 ( 방향 , 범위 , 점수 안내 )
@@ -16,15 +14,6 @@ function IndexRow( props ){
             <span className="range">범위 <input className="num-box" aria-label={ name + " 범위 아래" } value={form[prefix + "Lo"]} disabled={locked} onChange={ ( e ) => { change( prefix + "Lo" , e.target.value ); } } /> ~ <input className="num-box" aria-label={ name + " 범위 위" } value={form[prefix + "Hi"]} disabled={locked} onChange={ ( e ) => { change( prefix + "Hi" , e.target.value ); } } /> %</span>
             <span className="tiny">{text}</span>
         </div>
-    );
-}
-
-// 시나리오 한 칸
-function Scenario( props ){
-    const { label , name , view } = props;
-    return (
-        <label className="scenario"><span>{label}</span>
-            <textarea value={view.form[name]} disabled={view.locked} onChange={ ( e ) => { view.change( name , e.target.value ); } }></textarea></label>
     );
 }
 
@@ -49,22 +38,14 @@ export default function PredictionDesk( props ){
                         <IndexRow name="코스닥" prefix="kosdaq" text={view.kosdaqText} view={view}></IndexRow>
                     </section>
                     <section className="card pad20">
-                        <h2 className="sm">2. 업종과 코스피 외국인 수급</h2>
-                        <p className="help">KRX 코스피 업종 24개 중에서 강세와 약세를 하나 이상씩 고릅니다. 강세로 고른 업종이 코스피보다 많이 오르면 적중, 약세는 그 반대입니다.</p>
-                        <div className="sector-row"><b className="up">강세</b><SectorChips label="강세 업종" text="업종 추가" list={form.strong} other={form.weak} disabled={locked} onChange={ ( value ) => { change( "strong" , value ); } }></SectorChips></div>
-                        <div className="sector-row"><b className="down">약세</b><SectorChips label="약세 업종" text="업종 추가" list={form.weak} other={form.strong} disabled={locked} onChange={ ( value ) => { change( "weak" , value ); } }></SectorChips></div>
-                        <div className="foreign-row"><b>코스피 외국인</b><Segment label="코스피 외국인" items={flows} value={form.foreign} disabled={locked} onChange={ ( value ) => { change( "foreign" , value ); } }></Segment></div>
-                    </section>
-                    <section className="card pad20">
-                        <h2 className="sm">3. 시나리오 3개</h2>
-                        <Scenario label="기본 (가장 가능성 높음)" name="base" view={view}></Scenario>
-                        <Scenario label="상방" name="upside" view={view}></Scenario>
-                        <Scenario label="하방" name="downside" view={view}></Scenario>
+                        <h2 className="sm">2. 근거 글</h2>
+                        <p className="help">왜 이렇게 봤는지 씁니다. 채점 뒤 AI가 이 글과 근거 이슈를 실제 결과와 견줘 피드백합니다.</p>
+                        <textarea className="reason" aria-label="근거 글" value={form.reason} disabled={locked} onChange={ ( e ) => { change( "reason" , e.target.value ); } }></textarea>
                     </section>
                 </div>
                 <aside className="side s14">
                     <section className="card pad20">
-                        <h2 className="sm">4. 근거 이슈와 확신도</h2>
+                        <h2 className="sm">3. 근거 이슈</h2>
                         <p className="help">이슈 Top 20에서 1~5개를 중요한 순서대로 고릅니다. 1번이 핵심 근거이고, 채점 뒤 AI가 근거마다 실제로 있었던 일인지와 그날 움직임의 이유였는지 평가합니다.</p>
                         <ol className="basis">
                             { basis.map( ( row , index ) => {
@@ -81,16 +62,13 @@ export default function PredictionDesk( props ){
                             } ) }
                         </ol>
                         <Link className="go" to="/market/issues">이슈 Top 20에서 더 고르기</Link>
-                        <Confidence value={form.confidence} disabled={locked} onChange={ ( value ) => { change( "confidence" , value ); } }></Confidence>
                     </section>
                     <section className="card pad rule">
                         <h2 className="sm">채점 방식</h2>
                         <div>
-                            <span>코스피 방향 30, 코스닥 방향 10</span>
-                            <span>코스피 범위 15, 코스닥 범위 10 (폭이 넓을수록 감점)</span>
-                            <span>코스피 외국인 수급 15</span>
-                            <span>업종 20 (맞힌 업종 수에 비례)</span>
-                            <span>다음 거래일 ECOS·KRX 값으로 자동 채점, 업종 값 출처는 한국거래소 통계정보</span>
+                            <span>코스피 방향 30, 코스닥 방향 30</span>
+                            <span>코스피 범위 20, 코스닥 범위 20 (폭이 넓을수록 감점)</span>
+                            <span>다음 거래일 ECOS 값으로 자동 채점하고, 이어서 AI가 근거와 결과를 견줘 피드백</span>
                             <span>09:00 이후에는 고칠 수 없고 기록으로 남음</span>
                         </div>
                     </section>

@@ -47,8 +47,17 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    // Redis (서버1이 넣은 요청을 큐에서 꺼내고 답을 넣음)
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    // Redis 연결을 모아 두고 다시 씀 (큐 일꾼이 2초마다 새 연결을 열지 않게)
+    implementation 'org.apache.commons:commons-pool2'
 }
 
 tasks.named('test') {
     useJUnitPlatform()
+}
+
+tasks.named('bootJar') {          //  스프링 부트 플러그인의 "실행용 jar 만들기" 작업을 골라서
+    exclude '**/application.properties'     // 설정 파일(비밀값 들어 있음)은 jar에 넣지 않음
 }

@@ -57,7 +57,7 @@ class _FrozenHomeScreenState extends State<FrozenHomeScreen> {
   Widget build( BuildContext context ) {
     return AppScreen(
       soft: true,
-      header: const HomeHeader( mark: true ),
+      header: const HomeHeader(),
       body: AppBody.soft(
         children: [
           if( error.isNotEmpty ) errorText( error ),

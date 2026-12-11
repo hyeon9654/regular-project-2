@@ -15,6 +15,7 @@ public enum AuthErrorCode implements ErrorCode {
     OTP_NOT_DONE(HttpStatus.BAD_REQUEST, "문자 인증을 먼저 완료해 주세요"),                       // 400 문자 인증을 안 했거나 10분이 지남
     DEVICE_TAKEN(HttpStatus.CONFLICT, "이미 다른 계정에 등록된 기기입니다"),                       // 409 이 기기를 다른 회원이 쓰고 있음
     ALREADY_SIGNED_UP(HttpStatus.CONFLICT, "이미 가입된 회원입니다"), // 409 이 번호·사람으로 이미 가입함
+    PHONE_TAKEN(HttpStatus.CONFLICT, "다른 회원이 쓰고 있는 연락처입니다"),           // 409 서버2 원장에 이 번호의 주인이 다른 사람으로 있음
     PIN_NOT_FOUND(HttpStatus.UNAUTHORIZED, "간편비밀번호가 없습니다. 다시 가입해 주세요");       // 401 토큰은 있는데 credential 줄이 없음
 
 

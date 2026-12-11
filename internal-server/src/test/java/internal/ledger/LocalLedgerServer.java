@@ -33,7 +33,7 @@ public class LocalLedgerServer {
         // ===== 변경된 코드 =====
         // 원장 테스트 구성과 이 클래스에 정의된 인증·승인 픽스처를 시작한다.
         SpringApplication application = new SpringApplication(LedgerTestConfiguration.class, LocalLedgerServer.class);
-        application.setDefaultProperties(Map.of("fink.ledger.store.enabled", "true"));
+        application.setDefaultProperties(Map.of("fink.ledger.store.enabled", "true", "fink.ledger.write.enabled", "true"));
         application.run(args);
     }
 

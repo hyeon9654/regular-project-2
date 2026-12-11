@@ -21,6 +21,20 @@ public class LedgerEntryResponse {
     private final String channel;
     private final LocalDateTime occurredAt;
 
+    // 원장 행이 없는 계좌의 잔액 조회 응답이다.
+    public LedgerEntryResponse(Long accountId) {
+        this.requestNo = null;
+        this.entryId = null;
+        this.txNo = null;
+        this.recipientTxNo = null;
+        this.accountId = accountId;
+        this.entryType = null;
+        this.amount = null;
+        this.balanceAfter = BigDecimal.ZERO;
+        this.channel = null;
+        this.occurredAt = null;
+    }
+
     public LedgerEntryResponse(String requestNo, LedgerEntry entry) {
         this(requestNo, entry, null);
     }

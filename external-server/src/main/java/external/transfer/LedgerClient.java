@@ -1,10 +1,15 @@
 package external.transfer;
 
 import external.common.exception.BusinessException;
+import external.common.exception.InternalErrorCode;
+import external.account.dto.AccountSummary;
 import external.transfer.dto.TransferCreateRequest;
 import external.transfer.dto.LedgerResult;
+import external.transfer.dto.LedgerPosting;
 import lombok.Getter;
 import lombok.Setter;
+import org.springframework.boot.ssl.SslBundle;
+import org.springframework.boot.ssl.SslOptions;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -12,29 +17,67 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 // 설정에 지정한 서버만 호출하고 리다이렉트를 따라가지 않는다.
 public class LedgerClient {
     private final RestClient http;
 
-    public LedgerClient(String baseUrl, String credential) {
+    public List<AccountSummary> accounts(Long member) {
+        AccountSummary[] rows;
+        try {
+            ResponseEntity<AccountSummary[]> response = http.get().uri("/internal/accounts")
+                    .header("X-Fink-Member", member.toString()).retrieve().toEntity(AccountSummary[].class);
+            if (response.getStatusCode().value() != 200) {
+                throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);
+            }
+            rows = response.getBody();
+        } catch (RestClientException error) {
+            throw new BusinessException(InternalErrorCode.LEDGER_DOWN);
+        }
+        if (rows == null) throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);
+        long previous = 0;
+        for (AccountSummary row : rows) {
+            if (row == null || row.accountId() == null || row.accountId() <= previous
+                    || row.accountNo() == null || row.accountNo().isBlank() || row.accountNo().length() > 20) {
+                throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);
+            }
+            previous = row.accountId();
+        }
+        return Arrays.asList(rows);
+    }
+
+    LedgerClient(String baseUrl, RestClient.Builder builder, SslBundle bundle) {
         URI endpoint = ledgerEndpoint(baseUrl);
-        if (credential == null || credential.isBlank() || credential.length() < 32) {
-            throw new IllegalArgumentException("원장 전용 서비스 인증 정보를 확인하세요");
+        SSLContext tls = bundle.createSslContext();
+        SSLParameters parameters = tls.getDefaultSSLParameters();
+        parameters.setEndpointIdentificationAlgorithm("HTTPS");
+        SslOptions options = bundle.getOptions();
+        if (options.getEnabledProtocols() != null) {
+            parameters.setProtocols(options.getEnabledProtocols());
+        }
+        if (options.getCiphers() != null) {
+            parameters.setCipherSuites(options.getCiphers());
         }
         HttpClient transport = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
+                .sslContext(tls).sslParameters(parameters)
                 .followRedirects(HttpClient.Redirect.NEVER).build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(transport);
         factory.setReadTimeout(Duration.ofSeconds(5));
-        http = RestClient.builder().baseUrl(endpoint.getScheme() + "://" + endpoint.getRawAuthority())
-                .requestFactory(factory)
-                .defaultHeaders(headers -> headers.setBasicAuth("fink-external", credential)).build();
+        http = builder.clone().baseUrl("https://" + endpoint.getRawAuthority()).requestFactory(factory).build();
+    }
+
+    // 격리 회귀 실행기가 제공하는 클라이언트도 같은 요청과 응답 검사를 사용한다.
+    LedgerClient(RestClient http) {
+        this.http = http;
     }
 
     private static URI ledgerEndpoint(String baseUrl) {
@@ -44,13 +87,11 @@ public class LedgerClient {
         } catch (IllegalArgumentException invalid) {
             throw new IllegalArgumentException("원장 서버 주소 형식을 확인하세요");
         }
-        boolean https = "https".equalsIgnoreCase(uri.getScheme());
-        boolean loopbackHttp = "http".equalsIgnoreCase(uri.getScheme()) && "127.0.0.1".equals(uri.getHost());
         String path = uri.getRawPath();
-        if ((!https && !loopbackHttp) || uri.getHost() == null || uri.getPort() == 0 || uri.getPort() > 65535
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getPort() == 0 || uri.getPort() > 65535
                 || uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null
                 || (path != null && !path.isEmpty() && !"/".equals(path))) {
-            throw new IllegalArgumentException("원장 서버 주소에는 HTTPS 또는 로컬 루프백 HTTP의 호스트와 포트만 지정하세요");
+            throw new IllegalArgumentException("원장 서버 주소에는 HTTPS 호스트와 포트만 지정하세요");
         }
         return uri;
     }
@@ -61,10 +102,7 @@ public class LedgerClient {
             ResponseEntity<LedgerResult> response = http.post().uri("/internal/ledger/transfers")
                     .header("X-Fink-Member", member.toString()).contentType(MediaType.APPLICATION_JSON)
                     .body(request).retrieve().toEntity(LedgerResult.class);
-            if (response.getStatusCode().value() != 200) {
-                throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
-            }
-            result = response.getBody();
+            result = successfulBody(response);
         } catch (RestClientResponseException error) {
             throw translate(error);
         } catch (RestClientException error) {
@@ -94,11 +132,117 @@ public class LedgerClient {
         return value != null && !value.isBlank() && value.length() <= 30;
     }
 
+    public LedgerPosting readPosting(Long member, TransferCreateRequest request) {
+        LedgerPosting result;
+        try {
+            result = successfulBody(http.get()
+                    .uri("/internal/ledger/accounts/{id}/requests/{number}/posting",
+                            request.getAccountId(), request.getRequestNo())
+                    .header("X-Fink-Member", member.toString()).retrieve().toEntity(LedgerPosting.class));
+        } catch (RestClientException error) {
+            // 링크가 아직 없거나 서버가 응답하지 않아도 이전 거래의 실패를 확정할 수 없다.
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+        boolean transfer = TransferEntity.TRANSFER.equals(request.getRequestType());
+        String expectedType = transfer ? "이체출금" : request.getRequestType();
+        if (result == null || !request.getRequestNo().equals(result.requestNo())
+                || !Objects.equals(request.getDepositReference(), result.depositReference())
+                || !validPostingEntry(result.primary()) || !request.getAccountId().equals(result.primary().account().accountId())
+                || !member.equals(result.primary().account().memberId()) || !expectedType.equals(result.primary().entryType())
+                || request.getAmount().compareTo(result.primary().amount()) != 0
+                || !Objects.equals(request.getToAccountNo(), result.primary().counterpartyAccountNo())) {
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+        LedgerPosting.Entry primary = result.primary();
+        LedgerPosting.Entry recipient = result.recipient();
+        if (transfer) {
+            if (!validPostingEntry(recipient) || !"이체입금".equals(recipient.entryType())
+                    || primary.entryId().equals(recipient.entryId()) || primary.txNo().equals(recipient.txNo())
+                    || primary.account().accountId().equals(recipient.account().accountId())
+                    || !request.getToAccountNo().equals(recipient.account().accountNo())
+                    || !primary.account().accountNo().equals(recipient.counterpartyAccountNo())
+                    || primary.amount().compareTo(recipient.amount()) != 0) {
+                throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+            }
+        } else if (recipient != null) {
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+        return result;
+    }
+
+    private boolean validPostingEntry(LedgerPosting.Entry entry) {
+        if (entry == null || entry.entryId() == null || entry.entryId() <= 0 || !validNumber(entry.txNo())
+                || entry.amount() == null || entry.amount().signum() <= 0 || entry.amount().stripTrailingZeros().scale() > 0
+                || entry.balanceAfter() == null || entry.balanceAfter().signum() < 0
+                || entry.balanceAfter().stripTrailingZeros().scale() > 0 || entry.occurredAt() == null) {
+            return false;
+        }
+        LedgerPosting.Account account = entry.account();
+        return account != null && account.accountId() != null && account.accountId() > 0
+                && account.memberId() != null && account.memberId() > 0 && account.createdAt() != null
+                && account.accountNo() != null && !account.accountNo().isBlank() && account.accountNo().length() <= 20;
+    }
+
+    public external.transfer.dto.LedgerCopyBounds copyBounds() {
+        var b = copyGet("/bounds", external.transfer.dto.LedgerCopyBounds.class);
+        if (b == null || b.accountUpper() == null || b.entryUpper() == null || b.accountUpper() < 0 || b.entryUpper() < 0) copyInvalid();
+        return b;
+    }
+
+    private <T> T copyGet(String path, Class<T> type) {
+        try {
+            return successfulBody(http.get().uri("/internal/ledger/copies" + path).retrieve().toEntity(type));
+        } catch (RestClientException error) {
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+    }
+
+    public List<LedgerPosting.Account> copyAccounts(long after, long upper, int size) {
+        var rows = copyGet("/accounts?after="+after+"&upper="+upper+"&size="+size, LedgerPosting.Account[].class);
+        if (rows == null || rows.length > size) copyInvalid();
+        long previous = after;
+        for (var a : rows) {
+            if (!validCopyAccount(a) || a.accountId() <= previous || a.accountId() > upper) copyInvalid();
+            previous = a.accountId();
+        }
+        return Arrays.asList(rows);
+    }
+
+    public List<LedgerPosting.Entry> copyEntries(long after, long upper, long accountUpper, int size) {
+        var rows = copyGet("/entries?after="+after+"&upper="+upper+"&size="+size, LedgerPosting.Entry[].class);
+        if (rows == null || rows.length > size) copyInvalid();
+        long previous = after;
+        for (var e : rows) {
+            if (!validPostingEntry(e) || e.entryId() <= previous || e.entryId() > upper
+                    || e.account().accountId() > accountUpper
+                    || !validCopyType(e)) copyInvalid();
+            previous = e.entryId();
+        }
+        return Arrays.asList(rows);
+    }
+
+    private boolean validCopyAccount(LedgerPosting.Account a) {
+        return a != null && a.accountId() != null && a.accountId() > 0 && a.memberId() != null && a.memberId() > 0
+                && a.accountNo() != null && !a.accountNo().isBlank() && a.accountNo().length() <= 20 && a.createdAt() != null;
+    }
+
+    private boolean validCopyType(LedgerPosting.Entry e) {
+        boolean transfer = e.entryType() != null && e.entryType().startsWith("이체");
+        return List.of("입금", "출금", "이체입금", "이체출금").contains(e.entryType() == null ? "" : e.entryType())
+                && (transfer == (e.counterpartyAccountNo() != null))
+                && (e.counterpartyAccountNo() == null || (!e.counterpartyAccountNo().isBlank() && e.counterpartyAccountNo().length() <= 20))
+                && (e.memo() == null || e.memo().length() <= 50)
+                && e.amount().precision() - e.amount().scale() <= 18
+                && e.balanceAfter().precision() - e.balanceAfter().scale() <= 18;
+    }
+
+    private void copyInvalid() { throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED); }
+
     public LedgerResult balance(Long member, Long accountId) {
         try {
-            LedgerResult row = http.get().uri("/internal/ledger/accounts/{id}/balance", accountId)
-                    .header("X-Fink-Member", member.toString()).retrieve().body(LedgerResult.class);
-            requireAccount(accountId, row);
+            LedgerResult row = successfulBody(http.get().uri("/internal/ledger/accounts/{id}/balance", accountId)
+                    .header("X-Fink-Member", member.toString()).retrieve().toEntity(LedgerResult.class));
+            requireAccount(accountId, row, true);
             return row;
         } catch (RestClientResponseException error) {
             throw translate(error);
@@ -113,13 +257,13 @@ public class LedgerClient {
             path += "&beforeEntryId=" + before;
         }
         try {
-            LedgerResult[] rows = http.get().uri(path, accountId).header("X-Fink-Member", member.toString())
-                    .retrieve().body(LedgerResult[].class);
+            LedgerResult[] rows = successfulBody(http.get().uri(path, accountId).header("X-Fink-Member", member.toString())
+                    .retrieve().toEntity(LedgerResult[].class));
             if (rows == null || rows.length > size) {
                 throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
             }
             for (LedgerResult row : rows) {
-                requireAccount(accountId, row);
+                requireAccount(accountId, row, false);
             }
             return Arrays.asList(rows);
         } catch (RestClientResponseException error) {
@@ -129,11 +273,24 @@ public class LedgerClient {
         }
     }
 
-    private void requireAccount(Long accountId, LedgerResult row) {
-        if (row == null || !accountId.equals(row.getAccountId()) || !validNumber(row.getTxNo())
-                || row.getBalanceAfter() == null) {
+    private <T> T successfulBody(ResponseEntity<T> response) {
+        if (response.getStatusCode().value() != 200) {
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
+        return response.getBody();
+    }
+
+    private void requireAccount(Long accountId, LedgerResult row, boolean allowEmptyBalance) {
+        if (row == null || !accountId.equals(row.getAccountId()) || row.getBalanceAfter() == null
+                || (!validNumber(row.getTxNo()) && !(allowEmptyBalance && isEmptyBalance(row)))) {
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+    }
+
+    private boolean isEmptyBalance(LedgerResult row) {
+        return row.getBalanceAfter().signum() == 0 && row.getTxNo() == null && row.getEntryId() == null
+                && row.getRequestNo() == null && row.getRecipientTxNo() == null && row.getEntryType() == null
+                && row.getAmount() == null && row.getOccurredAt() == null;
     }
 
     private BusinessException translate(RestClientResponseException error) {

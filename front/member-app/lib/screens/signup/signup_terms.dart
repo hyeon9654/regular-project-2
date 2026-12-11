@@ -7,7 +7,7 @@ import "../../common/ui.dart";
 import "../../data/models.dart";
 import "signup_info.dart";
 
-// M4 회원가입 1/7 약관 동의
+// M4 회원가입 1/6 약관 동의
 class SignupTermsScreen extends StatefulWidget {
   const SignupTermsScreen( { super.key } );
 
@@ -33,7 +33,7 @@ class _SignupTermsScreenState extends State<SignupTermsScreen> {
   @override
   Widget build( BuildContext context ) {
     return AppScreen(
-      header: const AppHeader( "회원가입", step: "1 / 7" ),
+      header: const AppHeader( "회원가입", step: "1 / 6" ),
       body: AppBody(
         children: [
           question( "약관에 동의해 주세요" ),

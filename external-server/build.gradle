@@ -26,6 +26,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     // 토큰·세션 저장 (아직 사용하지 않음. Redis 를 붙일 때 사용)
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    // Redis 연결을 모아 두고 다시 씀 (ask 가 답을 기다릴 때마다 새 연결을 열지 않게)
+    implementation 'org.apache.commons:commons-pool2'
     // AOP (Boot 4부터 starter-aop 대신 starter-aspectj)
     implementation 'org.springframework.boot:spring-boot-starter-aspectj'
     // DB (DB2 외부망: 회원 복제본, 간편 비밀번호, 기기, 이체 요청 등)
@@ -53,10 +55,22 @@ dependencies {
     // 사진 회전·크기 줄이기
     implementation 'net.coobird:thumbnailator:0.4.21'
 
+    // AWS 라이브러리 버전 맞추기 (아래 AWS 줄에는 버전을 안 적어도 됨)
+    implementation platform('software.amazon.awssdk:bom:2.60.1')
+    // 얼굴 비교 (AWS Rekognition)
+    implementation 'software.amazon.awssdk:rekognition'
+    // 신분증 사본 저장 (AWS S3)
+    implementation 'software.amazon.awssdk:s3'
+
     // 텔레그램 공개 채널 웹 페이지 읽기 (시황 수집, 정적페이지 크롤링 공부 때와 같은 버전)
     implementation 'org.jsoup:jsoup:1.23.2'
+
 }
 
 tasks.named('test') {
     useJUnitPlatform()
+}
+
+tasks.named('bootJar') {          //  스프링 부트 플러그인의 "실행용 jar 만들기" 작업을 골라서
+    exclude '**/application.properties'     // 설정 파일(비밀값 들어 있음)은 jar에 넣지 않음
 }

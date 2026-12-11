@@ -8,14 +8,14 @@ import "../../common/ui.dart";
 import "../../data/models.dart";
 import "open_terms.dart";
 
-// M11 계좌 개설 1/8 상품 안내
+// M11 계좌 개설 1/7 상품 안내
 class OpenProductScreen extends StatelessWidget {
   const OpenProductScreen( { super.key } );
 
   @override
   Widget build( BuildContext context ) {
     return AppScreen(
-      header: const AppHeader( "계좌 개설", step: "1 / 8" ),
+      header: const AppHeader( "계좌 개설", step: "1 / 7" ),
       body: AppBody(
         children: [
           PinkCard(

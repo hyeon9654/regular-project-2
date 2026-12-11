@@ -2,12 +2,14 @@ package external.transfer;
 
 import external.common.exception.BusinessException;
 import external.common.log.RequestInfo;
+import external.transfer.dto.LedgerPosting;
 import external.transfer.dto.TransferCreateRequest;
 import external.transfer.dto.TransferCreateResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.TransactionSystemException;
 
 import java.sql.SQLException;
@@ -18,30 +20,67 @@ import java.sql.SQLException;
 public class TransferExecution {
     private final TransferJournal journal;
     private final LedgerClient client;
+    private final TransferRiskCheck riskCheck;
 
-    // DB1 접수 커밋 → 서버2 HTTP 요청 → DB1 결과 커밋 순서다. 응답 유실 시 접수 번호를 재사용한다.
+    // DB1 접수 커밋 → FDS → 전송 권한 커밋 → 원장 HTTP 요청 → DB1 사본 커밋 순서다.
     public TransferCreateResponse submit(Long member, TransferCreateRequest request) {
-        TransferCreateResponse saved = journal.reserve(member, request);
-        if (saved != null) return saved;
-        // 응답 유실 후에도 동일한 POST를 보낸다. 서버2가 원래 승인 참조까지 대조한다.
-        String txNo;
-        try {
-            txNo = client.post(member, request);
-        } catch (BusinessException error) {
-            if (error.getErrorCode() instanceof TransferErrorCode reason && reason != TransferErrorCode.RESULT_UNCONFIRMED) {
-                journal.rejectFirstAttempt(request.getRequestNo(), reason);
-            }
-            throw error;
+        TransferJournal.Reservation reservation = journal.reserve(member, request);
+        if (reservation.completed() != null) return reservation.completed();
+        String firstTxNo = reservation.maySend() ? postIfUnsent(member, request) : null;
+        // 이미 전송했을 수 있거나 전송 권한을 얻지 못한 요청은 확정 원장만 조회한다.
+        LedgerPosting posting = client.readPosting(member, request);
+        if (firstTxNo != null && !firstTxNo.equals(posting.primary().txNo())) {
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
         try {
             // complete()는 @Transactional이므로 메서드 본문 이후의 커밋 오류도 이 호출에서 발생한다.
-            return journal.complete(member, request.getRequestNo(), txNo);
+            return journal.complete(member, posting);
         } catch (DataAccessException | CannotCreateTransactionException | TransactionSystemException error) {
             // DB2 거래는 이미 성공했다. DB1에 거절을 기록하면 같은 요청으로 결과를 복구할 수 없다.
             log.warn("DB1 거래 완료 반영 실패 requestId={} exception={} cause={} sqlState={}",
                     RequestInfo.getRequestId(), error.getClass().getSimpleName(),
                     error.getMostSpecificCause().getClass().getSimpleName(), findSqlState(error));
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+    }
+
+    private String postIfUnsent(Long member, TransferCreateRequest request) {
+        String requestNo = request.getRequestNo();
+        try {
+            riskCheck.requireApproval(request);
+        } catch (BusinessException error) {
+            if (!(error.getErrorCode() instanceof TransferErrorCode reason)
+                    || (reason != TransferErrorCode.FDS_PENDING && reason != TransferErrorCode.FDS_UNAVAILABLE)) {
+                throw error;
+            }
+            try {
+                if (!journal.recordFdsFailure(requestNo, reason)) {
+                    // 다른 호출이 전송 권한을 이미 얻었다면 FDS 실패 응답 대신 확정 결과를 조회한다.
+                    return null;
+                }
+            } catch (DataAccessException | TransactionException persistenceError) {
+                throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+            }
+            throw error;
+        }
+
+        try {
+            if (!journal.claimDispatch(requestNo)) return null;
+        } catch (DataAccessException | TransactionException error) {
+            // 커밋 응답까지 확인하지 못했으면 원장으로 금융 요청을 보내지 않는다.
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+        try {
+            return client.post(member, request);
+        } catch (BusinessException error) {
+            if (error.getErrorCode() instanceof TransferErrorCode reason && reason != TransferErrorCode.RESULT_UNCONFIRMED) {
+                try {
+                    journal.rejectFirstAttempt(requestNo, reason);
+                } catch (DataAccessException | TransactionException persistenceError) {
+                    throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+                }
+            }
+            throw error;
         }
     }
 

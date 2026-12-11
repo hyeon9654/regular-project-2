@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import external.market.service.EcosService;
+import external.market.service.GeminiService;
 import external.market.service.KeyService;
 import external.market.service.KrxService;
 
@@ -19,14 +20,16 @@ class KeyControllerTest {
 
     private final EcosService ecosService = mock( EcosService.class );
     private final KrxService krxService = mock( KrxService.class );
-    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup( new KeyController( new KeyService( ecosService , krxService ) ) ).build();
+    private final GeminiService geminiService = mock( GeminiService.class );
+    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup( new KeyController( new KeyService( ecosService , krxService , geminiService ) ) ).build();
 
     @Test
     @DisplayName ("키 값은 빼고 ECOS , KRX , LLM 의 등록 여부만 돌려준다")
     void findAll() throws Exception {
-    //  ECOS 키만 넣어 둔 상태
+    //  ECOS 키와 Gemini ( LLM ) 키만 넣어 둔 상태
         when( ecosService.hasKey() ).thenReturn( true );
         when( krxService.hasKey() ).thenReturn( false );
+        when( geminiService.hasKey() ).thenReturn( true );
 
         mockMvc.perform( get( "/api/staff/market/keys" ) )
                 .andExpect( status().isOk() )
@@ -36,7 +39,7 @@ class KeyControllerTest {
                 .andExpect( jsonPath( "$[1].name" ).value( "KRX" ) )
                 .andExpect( jsonPath( "$[1].registered" ).value( false ) )
                 .andExpect( jsonPath( "$[2].name" ).value( "LLM" ) )
-                .andExpect( jsonPath( "$[2].registered" ).value( false ) );
+                .andExpect( jsonPath( "$[2].registered" ).value( true ) );
     }
 
 }

@@ -1,10 +1,13 @@
 package internal.ledger;
 
+import internal.ledger.dto.LedgerPosting;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.Tuple;
 import jakarta.persistence.TypedQuery;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Repository
@@ -37,6 +40,20 @@ public class LedgerRepository {
     String findAccountNumber(Long accountId) {
         return (String) entityManager.createNativeQuery("SELECT account_no FROM account WHERE account_id = :id")
                 .setParameter("id", accountId).getSingleResult();
+    }
+
+    // 사본에 필요한 네 컬럼만 조회한다. 비밀번호 해시는 조회 대상에 넣지 않는다.
+    LedgerPosting.Account findAccountCopy(Long accountId) {
+        List<Tuple> rows = entityManager.createQuery("""
+                SELECT a.accountNo AS accountNo, a.member.memberId AS memberId, a.createdAt AS createdAt
+                FROM AccountEntity a WHERE a.accountId = :id
+                """, Tuple.class).setParameter("id", accountId).getResultList();
+        if (rows.isEmpty()) {
+            throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
+        }
+        Tuple row = rows.get(0);
+        return new LedgerPosting.Account(accountId, row.get("accountNo", String.class),
+                row.get("memberId", Long.class), row.get("createdAt", LocalDateTime.class));
     }
 
     Long findAccountIdByNumber(String accountNo) {

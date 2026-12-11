@@ -39,7 +39,9 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.spa()
                         .ignoringRequestMatchers(request -> request.getHeader(HttpHeaders.AUTHORIZATION) != null)
                         // 고객 로그인 (토큰 받기 전이라 헤더가 없음, 쿠키도 안 씀) 추가
-                        .ignoringRequestMatchers("/api/auth/customer/**"))
+                        .ignoringRequestMatchers("/api/auth/customer/**")
+                        // 서버4(시황) 내부 요청 (쿠키를 안 씀, X-Market-Token은 market 패키지 InternalToken이 확인)
+                        .ignoringRequestMatchers("/internal/market/**"))
 
 
                 // 서버가 로그인 상태를 세션에 기억하지 않기
@@ -56,6 +58,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**", "/csrf", "/error").permitAll() // 로그인, CSRF 쪽지, 에러 응답은 누구나
                         .requestMatchers("/api/customer/**").hasRole("CUSTOMER")            // 고객문
                         .requestMatchers("/api/staff/**").hasRole("STAFF")                  // 직원문
+                        .requestMatchers("/internal/market/**").permitAll()                 // 서버4(시황) 내부문, 토큰은 InternalToken이 확인
                         .anyRequest().denyAll())                                              // 위에 없는 주소는 전부 거절
 
                 // 401, 403을 {code, message} JSON으로 응답

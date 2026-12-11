@@ -147,31 +147,26 @@ class SignupForm {
   bool marketing = false;       // 마케팅 수신 동의
   String name = "";
   String birth = "";            // 1990.05.14
-  String email = "";
-  String loginId = "";
-  String password = "";
+  String email = "";            // 안 적으면 빈칸
+  String address = "";          // 주소
   String phone = "";            // 01012345678
   String pin = "";              // 간편비밀번호
 }
 
 // 10. 계좌 개설할 때 화면을 넘어가며 모으는 값
 class OpenForm {
-  String name = "";             // 정보 확인에서 적은 이름
-  String phone = "";            // 정보 확인에서 적은 휴대폰 번호 ( 01012345678 )
+  String idType = "RESIDENT";   // 찍을 신분증 종류 ( RESIDENT 주민등록증 , DRIVER 운전면허증 , 서버1 이 받는 값 )
   IdCard? card;                 // 신분증에서 읽은 값
-  String idPhoto = "";          // 신분증 사진 파일 ( 휴대폰 안의 위치 )
-  String facePhoto = "";        // 얼굴 사진 파일 ( 휴대폰 안의 위치 )
-  String password = "";         // 계좌 비밀번호
+  String password = "";         // 계좌 비밀번호 ( 4자리 )
+  String pin = "";              // 간편비밀번호 ( 개설할 때 본인 확인 )
 }
 
-// 11. 신분증에서 읽은 값 ( 읽지 못한 칸은 빈칸 )
+// 11. 신분증에서 읽은 값 ( 읽지 못한 칸은 빈칸 , 주민등록번호는 서버가 돌려주지 않는다 )
 class IdCard {
-  final String type;            // 주민등록증 , 운전면허증 ( 신분증 글자를 보고 정한다 )
+  final String type;            // 주민등록증 , 운전면허증
   final String name;
   final String birth;           // 1990.05.14
-  final String rrn;             // 주민등록번호는 앞 6자리와 뒷자리 첫 숫자만 ( 900514-1****** )
-  final String issued;          // 발급일자 ( 운전면허증만 , 2019.07.22 )
-  final bool same;              // 서버1 이 가입 정보와 같다고 보면 true
+  final String issued;          // 발급일자 ( 2019.07.22 )
 
-  IdCard( { required this.type, required this.name, required this.birth, required this.rrn, this.issued = "", this.same = true } );
+  IdCard( { required this.type, required this.name, required this.birth, this.issued = "" } );
 }

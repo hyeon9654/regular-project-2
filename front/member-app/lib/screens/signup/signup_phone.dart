@@ -8,10 +8,10 @@ import "../../common/go.dart";
 import "../../common/inputs.dart";
 import "../../common/ui.dart";
 import "../../data/models.dart";
-import "../login/id_login.dart";
+import "../login/pin_login.dart";
 import "signup_otp.dart";
 
-// M7 회원가입 4/7 휴대폰 인증
+// M7 회원가입 3/6 휴대폰 인증
 class SignupPhoneScreen extends StatefulWidget {
   final SignupForm form;
 
@@ -47,7 +47,7 @@ class _SignupPhoneScreenState extends State<SignupPhoneScreen> {
       widget.form.phone = phone.text;
       Go.to( context, SignupOtpScreen( form: widget.form ) );
     } on ApiError catch( e ) {
-      // 3. 이미 가입한 번호면 로그인으로 안내
+      // 3. 이미 가입한 번호면 간편비밀번호 로그인으로 안내
       if( !mounted ){ return; }
       setState( () {
         error = e.message;
@@ -59,7 +59,7 @@ class _SignupPhoneScreenState extends State<SignupPhoneScreen> {
   @override
   Widget build( BuildContext context ) {
     return AppScreen(
-      header: const AppHeader( "회원가입", step: "4 / 7" ),
+      header: const AppHeader( "회원가입", step: "3 / 6" ),
       body: AppBody(
         children: [
           question( "휴대폰 번호를 입력해 주세요" ),
@@ -76,7 +76,7 @@ class _SignupPhoneScreenState extends State<SignupPhoneScreen> {
       footer: AppFooter(
         children: [
           joined
-              ? AppButton( "로그인하기", onTap: () { Go.overFirst( context, const IdLoginScreen() ); } )
+              ? AppButton( "로그인하기", onTap: () { Go.only( context, const PinLoginScreen() ); } )
               : AppButton( "인증번호 받기", onTap: onSend ),
         ],
       ),

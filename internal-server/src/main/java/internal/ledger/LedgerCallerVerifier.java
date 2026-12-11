@@ -7,4 +7,6 @@ import org.springframework.security.core.Authentication;
 public interface LedgerCallerVerifier {
     // 회원 ID를 신뢰할 근거가 없는 호출은 원장 서비스까지 진행시키지 않는다.
     Long findTrustedMemberId(Authentication authentication);
+
+    default boolean isTrustedServer(Authentication authentication) { return false; }
 }

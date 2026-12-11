@@ -2,6 +2,7 @@ package external.market.controller;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -23,13 +24,15 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import external.market.model.entity.ChannelEntity;
 import external.market.model.repository.ChannelRepository;
+import external.market.model.repository.MessageRepository;
 import external.market.service.ChannelService;
 
 //  텔레그램 채널 API 시험 ( DB 대신 mock 저장소 , MockMvc 로 주소를 부른다 )
 class ChannelControllerTest {
 
     private final ChannelRepository channelRepository = mock( ChannelRepository.class );
-    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup( new ChannelController( new ChannelService( channelRepository ) ) ).build();
+    private final MessageRepository messageRepository = mock( MessageRepository.class );
+    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup( new ChannelController( new ChannelService( channelRepository , messageRepository ) ) ).build();
 
 //  수집 켜고 끄기 요청 ( PUT )
     private ResultActions update( String json ) throws Exception {
@@ -39,6 +42,11 @@ class ChannelControllerTest {
 //  채널 추가 요청 ( POST )
     private ResultActions add( String json ) throws Exception {
         return mockMvc.perform( post( "/api/staff/market/channels" ).contentType( MediaType.APPLICATION_JSON ).content( json ) );
+    }
+
+//  채널 삭제 요청 ( DELETE , 채널 번호는 주소 ? 뒤에 )
+    private ResultActions remove( long channelId ) throws Exception {
+        return mockMvc.perform( delete( "/api/staff/market/channels" ).param( "channelId" , String.valueOf( channelId ) ) );
     }
 
     @Test
@@ -104,6 +112,29 @@ class ChannelControllerTest {
         add( "{ }" ).andExpect( content().string( "false" ) );
 
         verify( channelRepository , never() ).save( any( ChannelEntity.class ) );
+    }
+
+    @Test
+    @DisplayName ("모은 글이 없는 채널은 지운다")
+    void deleteChannel() throws Exception {
+        when( channelRepository.existsById( 23L ) ).thenReturn( true );
+        when( messageRepository.existsByChannelId( 23L ) ).thenReturn( false );
+
+        remove( 23L ).andExpect( status().isOk() ).andExpect( content().string( "true" ) );
+        verify( channelRepository ).deleteById( 23L );
+    }
+
+    @Test
+    @DisplayName ("없는 채널이거나 이미 글을 모은 채널은 지우지 않는다")
+    void deleteRefused() throws Exception {
+        when( channelRepository.existsById( 99L ) ).thenReturn( false );
+        when( channelRepository.existsById( 1L ) ).thenReturn( true );
+        when( messageRepository.existsByChannelId( 1L ) ).thenReturn( true );
+
+        remove( 99L ).andExpect( content().string( "false" ) );
+        remove( 1L ).andExpect( content().string( "false" ) );
+
+        verify( channelRepository , never() ).deleteById( anyLong() );
     }
 
 }

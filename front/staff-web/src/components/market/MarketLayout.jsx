@@ -6,7 +6,7 @@ const menus = [
     { name : "오늘" , to : "/market" } ,
     { name : "이슈" , to : "/market/issues" } ,
     { name : "예측" , to : "/market/predict" } ,
-    { name : "장중시황" , to : "/market/mid" } ,
+    { name : "AI 도우미" , to : "/market/ai" } ,
     { name : "리뷰" , to : "/market/review" } ,
     { name : "관리" , to : "/market/admin" }
 ];

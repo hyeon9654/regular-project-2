@@ -2,6 +2,7 @@ package external.market.controller;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -34,6 +35,11 @@ class HolidayControllerTest {
 //  휴장일 추가 요청 ( POST )
     private ResultActions add( String json ) throws Exception {
         return mockMvc.perform( post( "/api/staff/market/holidays" ).contentType( MediaType.APPLICATION_JSON ).content( json ) );
+    }
+
+//  휴장일 삭제 요청 ( DELETE , 날짜는 주소 ? 뒤에 )
+    private ResultActions remove( String tradeDate ) throws Exception {
+        return mockMvc.perform( delete( "/api/staff/market/holidays" ).param( "tradeDate" , tradeDate ) );
     }
 
     @Test
@@ -86,6 +92,43 @@ class HolidayControllerTest {
         add( "{ \"tradeDate\" : \"12.31\" , \"name\" : \"연말 휴장일\" }" ).andExpect( status().isBadRequest() );
 
         verify( holidayRepository , never() ).save( any( HolidayEntity.class ) );
+    }
+
+    @Test
+    @DisplayName ("잘못 넣은 휴장일을 지운다 ( 오늘 날짜도 지울 수 있다 )")
+    void deleteHoliday() throws Exception {
+    //  오늘은 2026-12-08
+        when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 8 ) );
+        when( holidayRepository.existsById( LocalDate.of( 2027 , 1 , 1 ) ) ).thenReturn( true );
+        when( holidayRepository.existsById( LocalDate.of( 2026 , 12 , 8 ) ) ).thenReturn( true );
+
+        remove( "2027-01-01" ).andExpect( status().isOk() ).andExpect( content().string( "true" ) );
+        remove( "2026-12-08" ).andExpect( status().isOk() ).andExpect( content().string( "true" ) );
+
+        verify( holidayRepository ).deleteById( LocalDate.of( 2027 , 1 , 1 ) );
+        verify( holidayRepository ).deleteById( LocalDate.of( 2026 , 12 , 8 ) );
+    }
+
+    @Test
+    @DisplayName ("휴장일이 아닌 날짜 , 지난 휴장일은 지우지 않는다")
+    void deleteRefused() throws Exception {
+        when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 8 ) );
+    //  12월 1일은 휴장일로 들어 있지만 이미 지난 날짜
+        when( holidayRepository.existsById( LocalDate.of( 2026 , 12 , 1 ) ) ).thenReturn( true );
+
+        remove( "2026-12-30" ).andExpect( content().string( "false" ) );
+        remove( "2026-12-01" ).andExpect( content().string( "false" ) );
+
+        verify( holidayRepository , never() ).deleteById( any( LocalDate.class ) );
+    }
+
+    @Test
+    @DisplayName ("날짜 모양이 틀리거나 ( 12.31 ) 날짜가 없으면 400 으로 돌려보내고 지우지 않는다")
+    void deleteBadDate() throws Exception {
+        remove( "12.31" ).andExpect( status().isBadRequest() );
+        mockMvc.perform( delete( "/api/staff/market/holidays" ) ).andExpect( status().isBadRequest() );
+
+        verify( holidayRepository , never() ).deleteById( any( LocalDate.class ) );
     }
 
 }

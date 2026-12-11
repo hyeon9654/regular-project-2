@@ -1,4 +1,5 @@
 import "dart:io";
+import "package:shared_preferences/shared_preferences.dart";
 import "package:fink_app/common/font.dart";
 import "package:fink_app/common/ui.dart";
 import "package:fink_app/data/models.dart";
@@ -8,9 +9,9 @@ import "package:fink_app/screens/account/open_done.dart";
 import "package:fink_app/screens/account/open_face.dart";
 import "package:fink_app/screens/account/open_id_check.dart";
 import "package:fink_app/screens/account/open_id_photo.dart";
-import "package:fink_app/screens/account/open_info.dart";
 import "package:fink_app/screens/account/open_password.dart";
 import "package:fink_app/api/account_api.dart";
+import "package:fink_app/api/client.dart";
 import "package:fink_app/screens/account/open_product.dart";
 import "package:fink_app/screens/account/open_terms.dart";
 import "package:fink_app/screens/home/account_detail.dart";
@@ -27,7 +28,6 @@ import "package:fink_app/screens/money/deposit_result.dart";
 import "package:fink_app/screens/money/password_check.dart";
 import "package:fink_app/screens/money/withdraw_amount.dart";
 import "package:fink_app/screens/money/withdraw_result.dart";
-import "package:fink_app/screens/signup/signup_account.dart";
 import "package:fink_app/screens/signup/signup_done.dart";
 import "package:fink_app/screens/signup/signup_info.dart";
 import "package:fink_app/screens/signup/signup_otp.dart";
@@ -97,7 +97,11 @@ void main() {
   final SignupForm form = SignupForm();
   final OpenForm openForm = OpenForm();
 
-  setUpAll( loadFont );
+  setUpAll( () async {
+    joinExample = true;          // 시험에서는 서버에 요청하지 않고 예시 값을 쓴다
+    SharedPreferences.setMockInitialValues( { } );      // 휴대폰 저장소 대신 메모리
+    await loadFont();
+  } );
 
   // 화면마다 처음 상태에서 시작한다
   setUp( () {
@@ -106,8 +110,7 @@ void main() {
     Session.frozen = false;
     Session.submitted = false;
     form.phone = Sample.phone;
-    openForm.name = Sample.memberName;
-    openForm.card = IdCard( type: "주민등록증", name: Sample.memberName, birth: Sample.birth, rrn: Sample.rrn );
+    openForm.card = IdCard( type: "주민등록증", name: Sample.memberName, birth: Sample.birth );
   } );
 
   // 동결된 상태로 바꾸기
@@ -127,7 +130,6 @@ void main() {
   testWidgets( "M3 본인인증", ( tester ) async { await open( tester, () { return VerifyScreen( purpose: "새 기기 등록", sentTo: "010-****-5678", onDone: ( context ) { } ); } ); } );
   testWidgets( "M4 약관 동의", ( tester ) async { await open( tester, () { return const SignupTermsScreen(); } ); } );
   testWidgets( "M5 기본 정보", ( tester ) async { await open( tester, () { return SignupInfoScreen( form: form ); } ); } );
-  testWidgets( "M6 아이디와 비밀번호", ( tester ) async { await open( tester, () { return SignupAccountScreen( form: form ); } ); } );
   testWidgets( "M7 휴대폰 인증", ( tester ) async { await open( tester, () { return SignupPhoneScreen( form: form ); } ); } );
   testWidgets( "M8 인증번호 입력", ( tester ) async { await open( tester, () { return SignupOtpScreen( form: form ); } ); } );
   testWidgets( "M9 간편비밀번호 설정", ( tester ) async { await open( tester, () { return SignupPinScreen( form: form ); } ); } );
@@ -136,35 +138,33 @@ void main() {
   // 계좌 개설
   testWidgets( "M11 상품 안내", ( tester ) async { await open( tester, () { return const OpenProductScreen(); } ); } );
   testWidgets( "M12 상품 약관 동의", ( tester ) async { await open( tester, () { return OpenTermsScreen( form: openForm ); } ); } );
-  testWidgets( "M12-1 정보 확인 ( 이름과 휴대폰 번호 )", ( tester ) async { await open( tester, () { return OpenInfoScreen( form: openForm ); } ); } );
   testWidgets( "M13 신분증 촬영", ( tester ) async { await open( tester, () { return OpenIdPhotoScreen( form: openForm ); } ); } );
   testWidgets( "M14 신분증 정보 확인 , 주민등록증", ( tester ) async {
     await open( tester, () { return OpenIdCheckScreen( form: openForm ); }, () async {
-      expect( find.text( "가입 정보와 일치" ), findsOneWidget );
+      expect( find.text( "다시 찍어 주세요" ), findsNothing );
       expect( word( "발급일자" ), findsNothing );         // 주민등록증은 발급일자를 보지 않는다
     } );
   } );
   testWidgets( "M14 신분증 정보 확인 , 운전면허증", ( tester ) async {
-    openForm.card = IdCard( type: "운전면허증", name: Sample.memberName, birth: Sample.birth, rrn: Sample.rrn, issued: "2019.07.22" );
+    openForm.card = IdCard( type: "운전면허증", name: Sample.memberName, birth: Sample.birth, issued: "2019.07.22" );
     await open( tester, () { return OpenIdCheckScreen( form: openForm ); }, () async {
-      expect( find.text( "가입 정보와 일치" ), findsOneWidget );
+      expect( find.text( "다시 찍어 주세요" ), findsNothing );
       expect( word( "2019.07.22" ), findsOneWidget );
     } );
   } );
-  testWidgets( "M14 신분증 정보 확인 , 이름이 다르고 발급일자를 못 읽음", ( tester ) async {
-    openForm.card = IdCard( type: "운전면허증", name: "홍길순", birth: Sample.birth, rrn: Sample.rrn );
+  testWidgets( "M14 신분증 정보 확인 , 발급일자를 못 읽음", ( tester ) async {
+    openForm.card = IdCard( type: "운전면허증", name: Sample.memberName, birth: Sample.birth );
     await open( tester, () { return OpenIdCheckScreen( form: openForm ); }, () async {
-      expect( find.text( "가입 정보와 다름" ), findsOneWidget );
-      expect( word( "신분증의 이름이 입력한 이름과 달라요" ), findsOneWidget );
+      expect( find.text( "다시 찍어 주세요" ), findsOneWidget );
       expect( word( "발급일자를 읽지 못했어요" ), findsOneWidget );
       expect( word( "읽지 못함" ), findsOneWidget );
     } );
   } );
   testWidgets( "M15 얼굴 촬영", ( tester ) async { await open( tester, () { return OpenFaceScreen( form: openForm ); } ); } );
   testWidgets( "M16 계좌 비밀번호 설정", ( tester ) async { await open( tester, () { return OpenPasswordScreen( form: openForm ); } ); } );
-  testWidgets( "M16 계좌 비밀번호를 두 번 같게 넣으면 M18 개설 완료", ( tester ) async {
+  testWidgets( "M16 계좌 비밀번호를 두 번 같게 넣고 간편비밀번호를 넣으면 M18 개설 완료", ( tester ) async {
     await open( tester, () { return OpenPasswordScreen( form: openForm ); }, () async {
-      for( final String number in "25802580".split( "" ) ){
+      for( final String number in "25802580246810".split( "" ) ){
         await tester.tap( find.text( number ) );
         await tester.pump();
       }

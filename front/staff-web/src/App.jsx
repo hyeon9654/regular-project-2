@@ -21,7 +21,7 @@ import PcAndAccess from "./pages/staff/PcAndAccess";
 import Today from "./pages/market/Today";
 import IssueTop from "./pages/market/IssueTop";
 import Prediction from "./pages/market/Prediction";
-import MidReport from "./pages/market/MidReport";
+import Assistant from "./pages/market/Assistant";
 import Review from "./pages/market/Review";
 import Admin from "./pages/market/Admin";
 
@@ -91,7 +91,7 @@ export default function App( ){
                 <Route index element={ <Today onLogout={onLogout}></Today> }></Route>
                 <Route path="issues" element={ <IssueTop></IssueTop> }></Route>
                 <Route path="predict" element={ <Prediction></Prediction> }></Route>
-                <Route path="mid" element={ <MidReport user={user}></MidReport> }></Route>
+                <Route path="ai" element={ <Assistant></Assistant> }></Route>
                 <Route path="review" element={ <Review></Review> }></Route>
                 <Route path="admin" element={ <Admin></Admin> }></Route>
             </Route>

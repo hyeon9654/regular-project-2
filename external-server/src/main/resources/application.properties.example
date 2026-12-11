@@ -10,6 +10,12 @@ spring.data.redis.repositories.enabled=true
 # Redis 연결 (인증번호 저장)
 spring.data.redis.host=localhost
 spring.data.redis.port=6379
+# Redis 명령 시간 제한: ask 가 답을 5초 기다리므로 그보다 길게
+spring.data.redis.timeout=10s
+# 연결 풀: 동시에 답을 기다리는 요청 수만큼 연결이 필요함
+spring.data.redis.lettuce.pool.max-active=32
+# 풀이 다 차면 2초만 기다리고 실패 (→ ask 가 503)
+spring.data.redis.lettuce.pool.max-wait=2s
 
 # DB2 (외부망 PostgreSQL)
 spring.datasource.url=jdbc:postgresql://localhost:5432/db2
@@ -44,6 +50,13 @@ spring.ssl.bundle.pem.internal.truststore.certificate=file:/path/to/certs/ca.crt
 # 서버2(원장) 주소
 internal.url=https://localhost:8081
 
+# AI 서버 주소
+ai.base-url=${AI_BASE_URL:http://127.0.0.1:8000}
+# Nginx mTLS 사용 시 AI_BASE_URL을 https://localhost:443으로 설정하고 아래 PEM 경로를 지정한다.
+# spring.ssl.bundle.pem.ai.keystore.certificate=${AI_CLIENT_CERT}
+# spring.ssl.bundle.pem.ai.keystore.private-key=${AI_CLIENT_KEY}
+# spring.ssl.bundle.pem.ai.truststore.certificate=${AI_SERVER_CA}
+
 # 서버2 등 바깥 서버를 부를 때 시간 제한 (연결 3초, 응답 5초)
 spring.http.clients.connect-timeout=3s
 spring.http.clients.read-timeout=5s
@@ -55,8 +68,17 @@ google.vision.api-key=여기에_키
 market.ecos.api-key=
 market.krx.api-key=
 
-# 시황 텔레그램 공개 채널 수집 (true 로 바꾼 컴퓨터만 거래일 7시, 11시 50분에 수집)
+# 시황 텔레그램 공개 채널 수집 (true 로 바꾼 컴퓨터만 거래일 7시, 16시에 수집)
 market.telegram.enabled=false
+
+# 시황 Gemini 키 (서버3 시황 대신 이슈 임베딩과 요약을 부름, 무료 등급이라 공개 시장 자료만 보냄). 비워 두면 부르지 않음
+market.gemini.api-key=
+# 서버3 시황(ai-server/market) 연결. 비워 두면 거래일 7시 5분, 16시 5분 이슈 묶기를 쉼 (설정 이름은 예전대로 server4)
+# 토큰 만들기: py -c "import secrets; print(secrets.token_hex(32))"
+# internal.token = ai-server/market .env 의 SERVER1_API_TOKEN, server4.token = ai-server/market .env 의 MARKET_INBOUND_TOKEN (같은 값)
+market.internal.token=
+market.server4.url=
+market.server4.token=
 
 # 업로드 파일 크기 제한 (신분증 사진 1장 5MB, 요청 전체 6MB)
 spring.servlet.multipart.max-file-size=5MB
@@ -64,3 +86,15 @@ spring.servlet.multipart.max-request-size=6MB
 
 # 올린 파일을 임시 폴더에 쓰지 않고 메모리에만 두기 (신분증이 디스크에 안 남게)
 spring.servlet.multipart.file-size-threshold=6MB
+
+# 계좌 개설 때 얼굴 확인 (AWS 키가 없는 개발 PC만 false, 배포는 반드시 true)
+face.check-on=true
+
+# 신분증 사본을 저장할 S3 버킷 이름 (PC·서버마다 다름)
+idcard.bucket=
+# 계좌 개설 때 신분증 사본 저장 (AWS 키가 없는 개발 PC만 false, face.check-on이 false면 이것도 false)
+idcard.copy-on=true
+# Midnight DB2 -> DB1 copies; keep disabled on development/production until explicitly enabled.
+# Requires fink.ledger.client.enabled=true, internal.url and the internal mTLS bundle.
+fink.ledger.copy-sync.enabled=false
+fink.ledger.copy-sync.page-size=200

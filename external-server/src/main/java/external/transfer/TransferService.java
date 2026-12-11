@@ -4,9 +4,12 @@ import external.common.exception.BusinessException;
 import external.common.exception.CommonErrorCode;
 import external.transfer.dto.TransferCreateRequest;
 import external.transfer.dto.TransferCreateResponse;
+import external.transfer.dto.TransferHistoryResponse;
 import external.transfer.dto.TransferReadResponse;
 import lombok.RequiredArgsConstructor;
 import external.transfer.dto.LedgerResult;
+import external.transfer.dto.BalanceCopyResponse;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -95,11 +98,80 @@ public class TransferService {
         return ledgerForCustomer(member, accountId).balance(member, accountId);
     }
 
+    @Transactional(readOnly = true)
+    public BalanceCopyResponse balanceCopy(Long memberId, Long accountId) {
+        validateHistoryAccount(memberId, accountId);
+        requireRequestOwnershipSource();
+        TransferRepository.BalanceCopyRow row = transferRepository.findOwnedBalanceCopy(accountId, memberId);
+        // DB1에 없는 계좌와 타인 계좌는 같은 응답으로 존재 여부를 숨긴다.
+        if (row == null) throw new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
+        if (row.getEntryId() == null) throw new BusinessException(TransferErrorCode.LEDGER_COPY_NOT_FOUND);
+        return new BalanceCopyResponse(row.getAccountId(), row.getEntryId(), row.getBalanceAfter(),
+                row.getTxNo(), row.getOccurredAt(), row.getCopiedAt(), "DB1_COPY");
+    }
+
     public List<LedgerResult> history(Long member, Long accountId, Long before, int size) {
         if ((before != null && before <= 0) || size < 1 || size > 100) {
             throw new BusinessException(TransferErrorCode.INVALID_PAGE);
         }
         return ledgerForCustomer(member, accountId).history(member, accountId, before, size);
+    }
+
+    // 소유권 확인과 목록을 DB1의 같은 읽기 스냅샷에서 확인한다.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<TransferHistoryResponse> readHistory(Long memberId, Long accountId, String type, int page, int size) {
+        validateHistoryAccount(memberId, accountId);
+        if (page < 0 || size < 1 || size > 100) {
+            throw new BusinessException(TransferErrorCode.INVALID_PAGE);
+        }
+        if (type == null || !List.of("전체", "입금", "출금", "이체입금", "이체출금").contains(type)) {
+            throw new BusinessException(TransferErrorCode.INVALID_HISTORY_TYPE);
+        }
+        requireRequestOwnershipSource();
+        if (transferRepository.countOwnedAccount(accountId, memberId) == 0) {
+            throw new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
+        }
+        List<TransferHistoryResponse> result = new ArrayList<>();
+        for (TransferRepository.HistoryRow row : transferRepository.findHistory(accountId, memberId, type, size,
+                (long) page * size)) {
+            result.add(toHistoryResponse(row));
+        }
+        return result;
+    }
+
+    @Transactional(readOnly = true)
+    public TransferHistoryResponse readHistoryEntry(Long memberId, Long accountId, String txNo) {
+        validateHistoryAccount(memberId, accountId);
+        if (txNo == null || txNo.isBlank() || txNo.length() > 30) {
+            throw new BusinessException(TransferErrorCode.INVALID_TRANSACTION_NO);
+        }
+        requireRequestOwnershipSource();
+        TransferRepository.HistoryRow row = transferRepository.findHistoryEntry(accountId, memberId, txNo);
+        if (row == null) {
+            throw new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
+        }
+        return toHistoryResponse(row);
+    }
+
+    private void validateHistoryAccount(Long memberId, Long accountId) {
+        validateMemberId(memberId);
+        if (accountId == null || accountId <= 0) {
+            throw new BusinessException(TransferErrorCode.INVALID_ACCOUNT_ID);
+        }
+    }
+
+    private TransferHistoryResponse toHistoryResponse(TransferRepository.HistoryRow row) {
+        String type = row.getType();
+        String accountNo = row.getAccountNo();
+        String otherNo = row.getOtherNo();
+        String memo = row.getMemo();
+        boolean outgoing = "출금".equals(type) || "이체출금".equals(type);
+        String name = memo == null || memo.isBlank() ? type : memo;
+        // 원장·요청에는 양수를 저장한다. 응답의 금액 방향과 송수신 계좌만 바꾼다.
+        return new TransferHistoryResponse(row.getEntryId(), row.getRequestId(), accountNo, type, name, otherNo,
+                outgoing ? accountNo : otherNo, outgoing ? otherNo : accountNo,
+                outgoing ? row.getAmount().negate() : row.getAmount(), row.getBalanceAfter(), row.getStatus(),
+                row.getTxNo(), row.getRequestNo(), row.getAt(), row.getProcessedAt(), null);
     }
 
     // 잔액과 거래내역의 소유권은 서버2가 DB2.account에서 확인한다. DB1 사본 지연에 의존하지 않는다.

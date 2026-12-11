@@ -4,38 +4,37 @@ import external.auth.dto.InternalMemberRequest;
 import external.auth.dto.InternalMemberResponse;
 import external.common.exception.BusinessException;
 import external.common.exception.InternalErrorCode;
+import external.queue.LedgerQueue;
+import external.queue.QueueAnswerException;
+import external.queue.QueueTypes;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
 
-// 서버2에 회원가입을 보내는 곳 (mTLS)
+// 서버2에 회원가입을 보내는 곳 (Redis 큐)
+@Slf4j
 @Service
 @RequiredArgsConstructor
 class SignupSendService {
 
-    private final RestClient internalClient;                         // 서버1 인증서로 서버2에 붙는 클라이언트 (InternalClientConfig)
+    private final LedgerQueue ledgerQueue;                          // 서버2에 묻고 답을 받는 도구
 
     // 서버2에 회원 추가 요청 (새 회원 201, 같은 사람 재전송 200)
     InternalMemberResponse addMember(InternalMemberRequest request) {
         InternalMemberResponse response;
         try {
-            response = internalClient.post()
-                    .uri("/internal/members")
-                    .body(request)                                   // DTO를 JSON으로 바꿔 보냄
-                    .retrieve()                                      // 보내고 응답 받기 (4xx,5xx면 예외)
-                    .body(InternalMemberResponse.class);             // 응답 JSON을 DTO로
-        } catch (RestClientResponseException error) {               //  서버2가 4xx·5xx로 답함
-            if (error.getStatusCode().isSameCodeAs(HttpStatus.CONFLICT)) {
-                throw new BusinessException(AuthErrorCode.ALREADY_SIGNED_UP);  // 409 → 이미 가입
+            response = ledgerQueue.ask(QueueTypes.ADD_MEMBER, null, request, InternalMemberResponse.class); // 가입 전이라 회원 ID는 null
+        } catch (QueueAnswerException error) {                      // 서버2가 실패로 답함
+            if ("PHONE_TAKEN".equals(error.getCode())) {            // 이 번호의 주인이 다른 사람
+                throw new BusinessException(AuthErrorCode.PHONE_TAKEN);        // 409
             }
-            throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);  // 그 밖 → 502
-        } catch (RestClientException error) {                       //  연결 실패·시간 초과로 답을 못 받음
-            throw new BusinessException(InternalErrorCode.LEDGER_DOWN);        // 503
+            if ("TRY_AGAIN".equals(error.getCode())) {              // 서버2가 회원 코드를 계속 못 만듦
+                throw new BusinessException(InternalErrorCode.LEDGER_DOWN);    // 503 잠시 후 다시
+            }
+            log.warn("회원 추가 실패 답: {}", error.getMessage());    // 예상 못 한 코드 (예: "INVALID_INPUT (400)")
+            throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);  // 502
         }
-        if (response == null || response.memberId() == null) {      // 답은 왔는데 내용이 비었음
+        if (response.memberId() == null) {                          // 답은 왔는데 회원 ID가 비었음
             throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);
         }
         return response;
