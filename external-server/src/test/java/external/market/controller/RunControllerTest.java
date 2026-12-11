@@ -122,6 +122,41 @@ class RunControllerTest {
     }
 
     @Test
+    @DisplayName ("?date= 를 붙이면 예정 시각이 그날인 회차를 모두 최근 것부터 돌려준다 ( T1 오늘 작업 )")
+    void findDay() throws Exception {
+        LocalDateTime monday0 = LocalDateTime.of( 2026 , 12 , 7 , 0 , 0 );
+    //  12월 7일 0시부터 8일 0시 전까지 , 7시 텔레그램 · 7시 5분 이슈 묶기 · 8시 ECOS
+        when( runRepository.findByScheduledForGreaterThanEqualAndScheduledForLessThanOrderByRunIdDesc( monday0 , monday0.plusDays( 1 ) ) ).thenReturn( List.of(
+                run( 3L , "ECOS" , monday0.plusHours( 8 ) , "성공" , monday0.plusHours( 8 ).plusSeconds( 13 ) ) ,
+                run( 2L , "이슈 묶기" , monday0.plusHours( 7 ).plusMinutes( 5 ) , "성공" , monday0.plusHours( 7 ).plusMinutes( 6 ) ) ,
+                run( 1L , "텔레그램" , monday0.plusHours( 7 ) , "자료 없음" , monday0.plusHours( 7 ).plusMinutes( 1 ) ) ) );
+        when( tradeDayService.nowMinute() ).thenReturn( monday0.plusHours( 9 ) );
+        when( tradeDayService.previousTradeDay( LocalDate.of( 2026 , 12 , 7 ) ) ).thenReturn( LocalDate.of( 2026 , 12 , 4 ) );
+
+        mockMvc.perform( get( "/api/staff/market/runs" ).param( "date" , "2026-12-07" ) )
+                .andExpect( status().isOk() )
+                .andExpect( jsonPath( "$.length()" ).value( 3 ) )
+                .andExpect( jsonPath( "$[0].job" ).value( "ECOS" ) )
+                .andExpect( jsonPath( "$[0].tradeDate" ).value( "2026-12-04" ) )
+                .andExpect( jsonPath( "$[0].recheck" ).value( false ) )
+                .andExpect( jsonPath( "$[1].job" ).value( "이슈 묶기" ) )
+                .andExpect( jsonPath( "$[1].tradeDate" ).isEmpty() )
+                .andExpect( jsonPath( "$[2].job" ).value( "텔레그램" ) )
+                .andExpect( jsonPath( "$[2].scheduledFor" ).value( "2026-12-07T07:00:00" ) )
+                .andExpect( jsonPath( "$[2].status" ).value( "자료 없음" ) );
+        verify( runRepository , never() ).findTop10ByOrderByRunIdDesc();
+    }
+
+    @Test
+    @DisplayName ("?date= 모양이 틀리면 ( 12.07 ) 400 으로 돌려보내고 DB 를 보지 않는다")
+    void findDayWrongDate() throws Exception {
+        mockMvc.perform( get( "/api/staff/market/runs" ).param( "date" , "12.07" ) )
+                .andExpect( status().isBadRequest() );
+        verify( runRepository , never() ).findByScheduledForGreaterThanEqualAndScheduledForLessThanOrderByRunIdDesc( any( LocalDateTime.class ) , any( LocalDateTime.class ) );
+        verify( runRepository , never() ).findTop10ByOrderByRunIdDesc();
+    }
+
+    @Test
     @DisplayName ("ECOS 자료 없음 회차를 다시 실행하면 ECOS 를 다시 받는다")
     void retryEcos() throws Exception {
         when( runRepository.findById( 10L ) ).thenReturn( run8( 10L , "ECOS" , "자료 없음" ) );

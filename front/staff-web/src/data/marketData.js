@@ -32,29 +32,39 @@ const issueRows = [
     }
 ];
 
-// T1 · T7 오늘 ( change 의 color : up 빨강 , down 파랑 , flat 회색 )
+// 예시 상태의 오늘 ( T1 오늘 화면의 날짜 , 오늘 작업을 받아 올 날짜 )
+export const day = "2026-11-27";
+
+// T1 · T7 시장 값 ( 서버1 GET /api/staff/market/indicators 와 같은 모양 , 화면 이름과 숫자 모양은 화면이 바꾼다 )
+// ECOS 는 항목마다 최근 거래일 2개 ( 늦은 날이 앞 ) , KRX 는 가장 최근 하루치 업종 등락률 ( 높은 순서 , 예시는 24개 중 3개만 )
+// 외국인 순매수는 억 원 , 국고채 3년은 연 % ( 소수 셋째 자리까지 )
+export const indicators = [
+    { code : "KOSPI" , tradeDate : "2026-11-26" , value : 2617.85 , source : "ECOS" } ,
+    { code : "KOSPI" , tradeDate : "2026-11-25" , value : 2598.36 , source : "ECOS" } ,
+    { code : "KOSDAQ" , tradeDate : "2026-11-26" , value : 743.05 , source : "ECOS" } ,
+    { code : "KOSDAQ" , tradeDate : "2026-11-25" , value : 742.09 , source : "ECOS" } ,
+    { code : "FRGN_NET" , tradeDate : "2026-11-26" , value : 1240 , source : "ECOS" } ,
+    { code : "FRGN_NET" , tradeDate : "2026-11-25" , value : -386 , source : "ECOS" } ,
+    { code : "USDKRW" , tradeDate : "2026-11-26" , value : 1381.2 , source : "ECOS" } ,
+    { code : "USDKRW" , tradeDate : "2026-11-25" , value : 1384.5 , source : "ECOS" } ,
+    { code : "KTB3Y" , tradeDate : "2026-11-26" , value : 2.982 , source : "ECOS" } ,
+    { code : "KTB3Y" , tradeDate : "2026-11-25" , value : 3.004 , source : "ECOS" } ,
+    { code : "업종:전기전자" , tradeDate : "2026-11-26" , value : 1.42 , source : "KRX" } ,
+    { code : "업종:제약" , tradeDate : "2026-11-26" , value : 0.91 , source : "KRX" } ,
+    { code : "업종:화학" , tradeDate : "2026-11-26" , value : -0.64 , source : "KRX" }
+];
+
+// T1 · T7 오늘 작업 ( 서버1 GET /api/staff/market/runs?date=2026-11-27 과 같은 모양 , 그날 회차 모두 , 번호 큰 것부터 )
+// 이슈 묶기 3번은 T2 예시 회차와 같다
+export const jobs = [
+    { runId : 5 , job : "KRX" , scheduledFor : "2026-11-27T08:00:00" , status : "성공" , createdAt : "2026-11-27T08:00:10" , tradeDate : "2026-11-26" , recheck : false } ,
+    { runId : 4 , job : "ECOS" , scheduledFor : "2026-11-27T08:00:00" , status : "성공" , createdAt : "2026-11-27T08:00:13" , tradeDate : "2026-11-26" , recheck : false } ,
+    { runId : 3 , job : "이슈 묶기" , scheduledFor : "2026-11-27T07:05:00" , status : "성공" , createdAt : "2026-11-27T07:06:50" , tradeDate : null , recheck : false } ,
+    { runId : 2 , job : "텔레그램" , scheduledFor : "2026-11-27T07:00:00" , status : "성공" , createdAt : "2026-11-27T07:01:03" , tradeDate : null , recheck : false }
+];
+
+// T1 · T7 내 예측 , 최근 점수 ( 예측 · 채점 API 를 만들기 전까지 쓰는 예시 값 )
 export const today = {
-    date : "11.27 (금)" ,
-    now : "08:13" ,
-    quotes : [
-        { name : "코스피" , value : "2,617.85" , change : "+0.75%" , color : "up" , source : "ECOS · 11.26 종가" } ,
-        { name : "코스닥" , value : "743.05" , change : "+0.13%" , color : "up" , source : "ECOS · 11.26 종가" } ,
-        { name : "코스피 외국인" , value : "+1,240억 원" , change : "순매수" , color : "up" , source : "ECOS · 11.26" } ,
-        { name : "원/달러" , value : "1,381.20" , change : "매매기준율" , color : "flat" , source : "ECOS · 11.26" } ,
-        { name : "국고채 3년" , value : "2.98%" , change : "-0.02%p" , color : "down" , source : "ECOS · 11.26" } ,
-        { name : "업종 1위 · 전기전자" , value : "+1.42%" , change : "코스피보다 +0.67%p" , color : "up" , source : "한국거래소 통계정보 · 11.26" }
-    ] ,
-    round : "07:00" ,
-    issues : issueRows ,
-    jobs : [
-        { time : "07:00" , name : "텔레그램 수집" , server : "서버1" , state : "성공" } ,
-        { time : "07:05" , name : "이슈 묶기와 AI 요약" , server : "서버4" , state : "성공" } ,
-        { time : "08:00" , name : "ECOS 11.26 값" , server : "서버1" , state : "성공" } ,
-        { time : "08:00" , name : "KRX 업종 11.26 값" , server : "서버1" , state : "성공" } ,
-        { time : "08:40" , name : "AI 근거 평가" , server : "서버4" , state : "대기" } ,
-        { time : "11:50" , name : "텔레그램 수집" , server : "서버1" , state : "대기" } ,
-        { time : "11:55" , name : "AI 장중시황" , server : "서버4" , state : "대기" }
-    ] ,
     mine : {
         kospi : { direction : "하락" , range : "-1.5 ~ -0.2%" } ,
         kosdaq : { direction : "하락" , range : "-2.0 ~ -0.5%" } ,
