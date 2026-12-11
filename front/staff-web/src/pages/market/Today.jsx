@@ -28,14 +28,12 @@ const items = [
 // 오늘 작업 : 서버1 이 거래일마다 돌리는 작업 ( MarketScheduler 의 시각과 같다 )
 //   time : 예정 시각 , job : DB 의 작업 이름 , from ~ to : 예정 시각이 이 사이인 회차를 이 줄의 결과로 본다
 //   T6 다시 실행 , 30분마다 다시 확인으로 생긴 줄도 이 사이에 들어오므로 가장 최근 줄의 결과를 보여 준다
-//   AI 근거 평가 ( 08:40 ) , AI 장중시황 ( 11:55 ) 은 아직 없는 작업이라 만들 때 줄을 더한다
+//   AI 피드백 ( 08:40 ) 은 아직 없는 작업이라 만들 때 줄을 더한다 ( 12-11 점심 11:50 · 11:55 회차는 뺌 )
 const plans = [
-    { time : "07:00" , job : "텔레그램" , from : "00:00" , to : "11:50" } ,
-    { time : "07:05" , job : "이슈 묶기" , from : "00:00" , to : "11:55" } ,
+    { time : "07:00" , job : "텔레그램" , from : "00:00" , to : "16:00" } ,
+    { time : "07:05" , job : "이슈 묶기" , from : "00:00" , to : "16:05" } ,
     { time : "08:00" , job : "ECOS" , from : "00:00" , to : "24:00" } ,
     { time : "08:00" , job : "KRX" , from : "00:00" , to : "24:00" } ,
-    { time : "11:50" , job : "텔레그램" , from : "11:50" , to : "16:00" } ,
-    { time : "11:55" , job : "이슈 묶기" , from : "11:55" , to : "16:05" } ,
     { time : "16:00" , job : "텔레그램" , from : "16:00" , to : "24:00" } ,
     { time : "16:05" , job : "이슈 묶기" , from : "16:05" , to : "24:00" }
 ];
@@ -49,7 +47,7 @@ const jobs = {
 };
 
 // 이슈 묶기 회차 시각 ==>> 화면에 보일 텔레그램 수집 시각 ( 묶기는 수집 5분 뒤 , T2 와 같다 )
-const slots = { "07:05" : "07:00" , "11:55" : "11:50" , "16:05" : "16:00" };
+const slots = { "07:05" : "07:00" , "16:05" : "16:00" };
 
 // 날짜 "2026-11-26" ==>> "11.26"
 const toShort = ( day ) => {
@@ -288,10 +286,8 @@ export default function Today( props ){
                         <dl>
                             <div><dt>코스피</dt><dd><span className={getColor( mine.kospi.direction )}>{mine.kospi.direction}</span> {mine.kospi.range}</dd></div>
                             <div><dt>코스닥</dt><dd><span className={getColor( mine.kosdaq.direction )}>{mine.kosdaq.direction}</span> {mine.kosdaq.range}</dd></div>
-                            <div><dt>외국인</dt><dd>{mine.foreign}</dd></div>
-                            <div><dt>확신도</dt><dd>{mine.confidence} / 5</dd></div>
-                            <div><dt>업종 강세</dt><dd>{mine.strong.join( ", " )}</dd></div>
-                            <div><dt>업종 약세</dt><dd>{mine.weak.join( ", " )}</dd></div>
+                            <div className="wide"><dt>근거</dt><dd>{mine.reason}</dd></div>
+                            <div className="wide"><dt>근거 이슈</dt><dd>{mine.basisCount}개 · 핵심 {mine.core}</dd></div>
                         </dl>
                         <Link className="go-btn" to="/market/predict">예측 이어서 쓰기</Link>
                     </section>
@@ -303,7 +299,7 @@ export default function Today( props ){
                                 return <div key={row.date}><span>{row.date}</span><b className={ row.value === "채점 전" ? "flat" : "" }>{row.value}</b></div>;
                             } ) }
                         </div>
-                        <span className="mini">다음 거래일 ECOS·KRX 값으로 자동 채점 · 예시</span>
+                        <span className="mini">다음 거래일 ECOS 값으로 자동 채점, 이어서 AI 피드백 · 예시</span>
                     </section>
                 </aside>
             </div>

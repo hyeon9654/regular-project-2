@@ -39,7 +39,7 @@ export default function TodayMobile( props ){
                 </div>
                 <section className="card pad">
                     <div className="between"><h2>내 예측 {notYet}</h2><span className="lock-text">09:00 잠금 · 47분</span></div>
-                    <p>코스피 {mine.kospi.direction} {mine.kospi.range} · 코스닥 {mine.kosdaq.direction} · 외국인 {mine.foreign} · 확신도 {mine.confidence}</p>
+                    <p>코스피 {mine.kospi.direction} {mine.kospi.range} · 코스닥 {mine.kosdaq.direction} {mine.kosdaq.range} · 근거 이슈 {mine.basisCount}개</p>
                     <Link className="go-btn" to="/market/predict">예측 이어서 쓰기</Link>
                 </section>
                 <section className="card phone-issues">
@@ -53,7 +53,7 @@ export default function TodayMobile( props ){
             {/* 더보기를 누르면 남은 메뉴 두 개와 로그아웃 ( 휴대폰 머리글에는 자리가 없어서 여기에 둔다 , 원본 화면에는 없어서 더했다 ) */}
             { more ? (
                 <div className="phone-more">
-                    <Link to="/market/mid">장중시황</Link>
+                    <Link to="/market/ai">AI 도우미</Link>
                     <Link to="/market/admin">관리</Link>
                     <button type="button" className="logout" onClick={props.onLogout}>로그아웃</button>
                 </div>
