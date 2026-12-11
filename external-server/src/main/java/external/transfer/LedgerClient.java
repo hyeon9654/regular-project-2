@@ -1,6 +1,8 @@
 package external.transfer;
 
 import external.common.exception.BusinessException;
+import external.common.exception.InternalErrorCode;
+import external.account.dto.AccountSummary;
 import external.transfer.dto.TransferCreateRequest;
 import external.transfer.dto.LedgerResult;
 import external.transfer.dto.LedgerPosting;
@@ -28,6 +30,30 @@ import java.util.Objects;
 // 설정에 지정한 서버만 호출하고 리다이렉트를 따라가지 않는다.
 public class LedgerClient {
     private final RestClient http;
+
+    public List<AccountSummary> accounts(Long member) {
+        AccountSummary[] rows;
+        try {
+            ResponseEntity<AccountSummary[]> response = http.get().uri("/internal/accounts")
+                    .header("X-Fink-Member", member.toString()).retrieve().toEntity(AccountSummary[].class);
+            if (response.getStatusCode().value() != 200) {
+                throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);
+            }
+            rows = response.getBody();
+        } catch (RestClientException error) {
+            throw new BusinessException(InternalErrorCode.LEDGER_DOWN);
+        }
+        if (rows == null) throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);
+        long previous = 0;
+        for (AccountSummary row : rows) {
+            if (row == null || row.accountId() == null || row.accountId() <= previous
+                    || row.accountNo() == null || row.accountNo().isBlank() || row.accountNo().length() > 20) {
+                throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);
+            }
+            previous = row.accountId();
+        }
+        return Arrays.asList(rows);
+    }
 
     LedgerClient(String baseUrl, RestClient.Builder builder, SslBundle bundle) {
         URI endpoint = ledgerEndpoint(baseUrl);
