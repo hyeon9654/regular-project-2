@@ -148,6 +148,10 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
 
     with tempfile.TemporaryDirectory(prefix="fink-ledger-local-") as directory, ExitStack() as stack:
         temp = Path(directory).resolve()
+        # Reserve an isolated, non-listening Redis port. Transfer fixtures must never use development Redis.
+        offline_redis_socket = stack.enter_context(socket.socket())
+        offline_redis_socket.bind((LOCAL, 0))
+        offline_redis_port = offline_redis_socket.getsockname()[1]
         cluster = temp / "pgdata"
         env.update(FINK_LEDGER_TEST_PG_PORT=str(pg), FINK_LEDGER_TEST_ADMIN_PASSWORD=env["PGPASSWORD"],
                    FINK_LEDGER_TEST_APP_PASSWORD=app1, FINK_LEDGER_FIXTURE_ID=str(uuid.uuid4()))
@@ -247,6 +251,8 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
         stack.callback(proxy.shutdown)
 
         def start(cp, main, port, db, user, password, extra, properties=()):
+            properties = (*properties, "--spring.data.redis.host=" + LOCAL,
+                          "--spring.data.redis.port=" + str(offline_redis_port))
             argsfile = temp / f"{db}-{port}.args"
             # Windows Java 17 런처는 인자 파일의 클래스패스를 Windows 코드 페이지로 읽는다.
             argsfile.write_text('-cp\n"' + cp.replace("\\", "/") + '"\n' + main, encoding="mbcs")
