@@ -14,7 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.client.RestClient;
+import external.ai.AiJobs;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import external.market.model.entity.CitationEntity;
 import external.market.model.entity.IssueEntity;
@@ -45,7 +46,7 @@ class IssueControllerTest {
     private final MessageRepository messageRepository = mock( MessageRepository.class );
     private final TelegramService telegramService = mock( TelegramService.class );
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup( new IssueController(
-            new IssueService( runRepository , issueRepository , citationRepository , messageRepository , telegramService , RestClient.create() ) ) ).build();
+            new IssueService( runRepository , issueRepository , citationRepository , messageRepository , telegramService , mock(AiJobs.class), mock(JdbcTemplate.class) ) ) ).build();
 
 //  회차 한 줄 ( 기록 일시는 BaseTime 이 채우는 값이라 시험에서는 직접 넣는다 : 예정 시각 1분 50초 뒤 )
     private RunEntity run( Long runId , String job , LocalDateTime scheduledFor , String status ){

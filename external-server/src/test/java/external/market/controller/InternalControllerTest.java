@@ -23,7 +23,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestClient;
+import external.ai.AiJobs;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import external.market.InternalToken;
 import external.market.model.entity.CitationEntity;
@@ -64,8 +65,7 @@ class InternalControllerTest {
         InternalToken internalToken = new InternalToken();
         ReflectionTestUtils.setField( internalToken , "token" , TOKEN );
 
-    //  2. 진짜 서비스 + mock 저장소 ( 서버4 를 부르는 RestClient 는 이 시험에서 쓰지 않는다 )
-        IssueService issueService = new IssueService( runRepository , issueRepository , citationRepository , messageRepository , telegramService , RestClient.create() );
+        IssueService issueService = new IssueService( runRepository , issueRepository , citationRepository , messageRepository , telegramService , mock(AiJobs.class), mock(JdbcTemplate.class) );
         mockMvc = MockMvcBuilders.standaloneSetup( new InternalController( issueService , geminiService ) )
                 .addInterceptors( internalToken )
                 .build();

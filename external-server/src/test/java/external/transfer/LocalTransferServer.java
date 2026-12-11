@@ -1,7 +1,7 @@
 package external.transfer;
 
 import external.ExternalApplication;
-import external.ai.AiClientConfiguration;
+import external.ai.AiJobs;
 import external.config.JwtConfig;
 import external.queue.LedgerQueue;
 import external.transfer.dto.TransferCreateRequest;
@@ -42,9 +42,8 @@ import static org.mockito.Mockito.when;
         "external.sms"
 })
 // 새로운 개념: @Import로 JWT 설정과 실제 거래 Bean만 이름을 지정해 등록한다.
-// 로컬 거래 테스트에서도 FdsClient가 사용할 AI 전용 RestClient 빈을 등록한다.
 @Import({JwtConfig.class, TransferController.class, TransferService.class, FdsClient.class,
-        AiClientConfiguration.class, LedgerQueue.class})
+        AiJobs.class, LedgerQueue.class})
 public class LocalTransferServer {
     @Bean
     RestClient internalClient() {
@@ -101,11 +100,11 @@ public class LocalTransferServer {
     @Bean
     @ConditionalOnProperty(name = "fink.local.write-enabled", havingValue = "true", matchIfMissing = true)
     TransferExecution transferExecution(TransferJournal journal, LedgerClient client, FdsClient fds,
-                                        @Value("${fink.local.fds.use-http:false}") boolean useHttp,
+                                        @Value("${fink.local.fds.use-queue:false}") boolean useQueue,
                                         @Value("${fink.local.crash-point:}") String crashPoint,
                                         @Value("${fink.local.crash-request:}") String crashRequest) {
         // 기존 성공 거래 시나리오의 통과 조건은 테스트 진입점에만 둔다.
-        TransferRiskCheck riskCheck = useHttp ? fds : request -> {};
+        TransferRiskCheck riskCheck = useQueue ? fds : request -> {};
         return new TransferExecution(journal, client, request -> {
             haltAt("after-reserve", crashPoint, crashRequest, request);
             riskCheck.requireApproval(request);
