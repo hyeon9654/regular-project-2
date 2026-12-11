@@ -203,7 +203,7 @@ class RunControllerTest {
         when( ecosService.hasKey() ).thenReturn( false );
         when( krxService.hasKey() ).thenReturn( true );
         when( runRepository.findById( 1L ) ).thenReturn( run8( 1L , "KRX" , "성공" ) );
-        when( runRepository.findById( 2L ) ).thenReturn( run8( 2L , "이슈 묶기" , "자료 없음" ) );   // 서버4 연결 설정 없음
+        when( runRepository.findById( 2L ) ).thenReturn( run8( 2L , "이슈 묶기" , "자료 없음" ) );   // 서버3 시황 연결 설정 없음
         when( runRepository.findById( 3L ) ).thenReturn( run8( 3L , "ECOS" , "자료 없음" ) );        // ECOS 키 없음
         when( runRepository.findById( 4L ) ).thenReturn( run8( 4L , "텔레그램" , "자료 없음" ) );    // 텔레그램 수집 안 켬
         when( runRepository.findById( 99L ) ).thenReturn( Optional.empty() );
@@ -221,18 +221,18 @@ class RunControllerTest {
     }
 
     @Test
-    @DisplayName ("이슈 묶기는 그 회차와 같은 시각으로 서버4 에 다시 부탁한다 ( 이미 묶는 중이면 false )")
+    @DisplayName ("이슈 묶기는 그 회차와 같은 시각으로 서버3 시황 에 다시 부탁한다 ( 이미 묶는 중이면 false )")
     void retryIssue() throws Exception {
         LocalDateTime seven5 = LocalDateTime.of( 2026 , 12 , 7 , 7 , 5 );
         RunEntity issueRun = run( 30L , "이슈 묶기" , seven5 , "자료 없음" , seven5.plusSeconds( 3 ) );
         when( runRepository.findById( 30L ) ).thenReturn( Optional.of( issueRun ) );
-        when( issueService.hasServer4() ).thenReturn( true );
+        when( issueService.hasServer3() ).thenReturn( true );
 
-    //  1. 서버4 가 시작했다고 답함 ==>> true
+    //  1. 서버3 시황 이 시작했다고 답함 ==>> true
         when( issueService.start( seven5 ) ).thenReturn( true );
         retry( 30 ).andExpect( status().isOk() ).andExpect( content().string( "true" ) );
 
-    //  2. 서버4 가 이미 묶는 중이라고 답함 ==>> false
+    //  2. 서버3 시황 이 이미 묶는 중이라고 답함 ==>> false
         when( issueService.start( seven5 ) ).thenReturn( false );
         retry( 30 ).andExpect( status().isOk() ).andExpect( content().string( "false" ) );
 

@@ -30,11 +30,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /*
-    서버4 ( 시황 , market-server ) 가 부르는 내부 API
+    서버3 시황 ( ai-server/market ) 이 부르는 내부 API
 
     [1] 주소는 /internal/market/... ( 직원 화면 주소 /api/staff/... 와 따로 둔다 )
         팀 SecurityConfig 는 이 주소를 로그인 없이 열어 두고 , 머리글 X-Market-Token 은 InternalToken 이 확인한다 ( 틀리면 401 )
-        배포 때 Nginx ( 443 ) 는 /internal 을 넘기지 않고 , 서버4 만 서버1 8080 에 닿게 한다
+        배포 때 Nginx ( 443 ) 는 /internal 을 넘기지 않고 , 서버3 시황 만 서버1 8080 에 닿게 한다
     [2] GET  /internal/market/messages?scheduledFor=2026-12-09T07:05:00 : 묶을 글
         POST /internal/market/ai/embeddings { texts }        : Gemini 임베딩 ( 서버1 이 대신 부름 )
         POST /internal/market/ai/answers { prompt , schema } : Gemini 질문 ( 서버1 이 대신 부름 )
@@ -44,7 +44,7 @@ import lombok.extern.slf4j.Slf4j;
         POST /internal/market/ai/chat { system , contents , tools } : Gemini 도구 대화 ( AI 도우미 에이전트 )
         GET  /internal/market/issues?runId=6 , /internal/market/indicators , /internal/market/predictions?userId=1 : AI 도우미 도구가 읽는 자료
     [3] ResponseEntity : 돌려줄 값과 상태 번호 ( 200 , 429 ... ) 를 함께 정할 때 쓴다
-        Gemini 키가 없으면 503 , 한도에 걸리면 429 를 그대로 알려서 서버4 가 1분 기다렸다 다시 부르게 한다 , 그 밖의 Gemini 오류는 502
+        Gemini 키가 없으면 503 , 한도에 걸리면 429 를 그대로 알려서 서버3 시황 이 1분 기다렸다 다시 부르게 한다 , 그 밖의 Gemini 오류는 502
 */
 
 @Slf4j
@@ -169,7 +169,7 @@ public class InternalController {
         return predictionService.findRecent( userId );
     }
 
-//  Gemini 오류 ==>> 서버4 에 알릴 상태 번호 ( 보낸 글이 섞이지 않게 오류 종류만 로그 )
+//  Gemini 오류 ==>> 서버3 시황 에 알릴 상태 번호 ( 보낸 글이 섞이지 않게 오류 종류만 로그 )
     private HttpStatus failedStatus( Exception e ){
         if( e instanceof RestClientResponseException && ( (RestClientResponseException) e ).getStatusCode().value() == 429 ){
             return HttpStatus.TOO_MANY_REQUESTS;      // 429 : 무료 한도 초과

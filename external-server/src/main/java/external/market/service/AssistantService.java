@@ -32,18 +32,18 @@ public class AssistantService {
 
     private final RestClient geminiClient;              // MarketConfig 의 geminiClient ( 답을 2분까지 기다린다 )
 
-//  서버3 주소 , 토큰 ( IssueService 와 같은 설정 )
-    @Value ("${market.server4.url:}")
-    private String server4Url;
+//  서버3 시황 주소 , 토큰 ( IssueService 와 같은 설정 )
+    @Value ("${market.server3.url:}")
+    private String server3Url;
 
-    @Value ("${market.server4.token:}")
-    private String server4Token;
+    @Value ("${market.server3.token:}")
+    private String server3Token;
 
 
 //  [1] 서버3 연결 설정이 있는지
     public boolean hasServer3(){
-        boolean hasUrl = server4Url != null && server4Url.isBlank() == false;
-        boolean hasToken = server4Token != null && server4Token.isBlank() == false;
+        boolean hasUrl = server3Url != null && server3Url.isBlank() == false;
+        boolean hasToken = server3Token != null && server3Token.isBlank() == false;
         return hasUrl && hasToken;
     }
 
@@ -68,8 +68,8 @@ public class AssistantService {
                 .messages( assistantDto.getMessages() )
                 .build();
         return geminiClient.post()
-                .uri( server4Url + "/market/assistant" )
-                .header( InternalToken.HEADER , server4Token )
+                .uri( server3Url + "/market/assistant" )
+                .header( InternalToken.HEADER , server3Token )
                 .contentType( MediaType.APPLICATION_JSON )
                 .body( request )
                 .retrieve()

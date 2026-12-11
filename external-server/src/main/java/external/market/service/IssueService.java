@@ -36,7 +36,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /*
-    이슈 묶기 ( 서버3 시황 , ai-server 의 market 과 주고받기 , 12-10 서버4 를 서버3 에 합침 )
+    이슈 묶기 ( 서버3 시황 , ai-server 의 market 과 주고받기 )
 
     [1] 서버3 연결 설정이 있는지 ( 서버3 주소와 토큰 , 없는 팀원 컴퓨터에서는 07:05 · 16:05 예약이 쉰다 )
     [2] 묶을 글 주기 : 그 회차 범위에 올라온 텔레그램 글
@@ -68,18 +68,17 @@ public class IssueService {
     private final RestClient marketClient;              // MarketConfig 의 marketClient ( 서버3 은 바로 답하므로 20초면 넉넉하다 )
 
 //  서버3 주소 ( 예 : http://127.0.0.1:8000 ) , 서버3 에 보낼 토큰 ( 서버3 market/.env 의 MARKET_INBOUND_TOKEN 과 같은 값 )
-//  설정 이름 market.server4.* 와 이 필드 이름은 팀원 설정 파일이 그대로 쓰도록 예전 이름을 둔다
-    @Value ("${market.server4.url:}")
-    private String server4Url;
+    @Value ("${market.server3.url:}")
+    private String server3Url;
 
-    @Value ("${market.server4.token:}")
-    private String server4Token;
+    @Value ("${market.server3.token:}")
+    private String server3Token;
 
 
 //  [1] 서버3 연결 설정이 있는지
-    public boolean hasServer4(){
-        boolean hasUrl = server4Url != null && server4Url.isBlank() == false;
-        boolean hasToken = server4Token != null && server4Token.isBlank() == false;
+    public boolean hasServer3(){
+        boolean hasUrl = server3Url != null && server3Url.isBlank() == false;
+        boolean hasToken = server3Token != null && server3Token.isBlank() == false;
         return hasUrl && hasToken;
     }
 
@@ -156,13 +155,13 @@ public class IssueService {
     public boolean start( LocalDateTime scheduledFor ){
 
     //  1. 서버3 연결 설정이 없으면 못 한다
-        if( hasServer4() == false ){ return false; }
+        if( hasServer3() == false ){ return false; }
 
     //  2. 부탁하기 ( 보내는 값 { scheduledFor } , 서버3 답 true : 시작함 , false : 이미 묶는 중 )
         try{
             Boolean started = marketClient.post()
-                    .uri( server4Url + "/market/jobs/issues" )
-                    .header( InternalToken.HEADER , server4Token )
+                    .uri( server3Url + "/market/jobs/issues" )
+                    .header( InternalToken.HEADER , server3Token )
                     .contentType( MediaType.APPLICATION_JSON )
                     .body( Map.of( "scheduledFor" , scheduledFor ) )
                     .retrieve()

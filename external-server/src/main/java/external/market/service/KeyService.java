@@ -33,7 +33,7 @@ public class KeyService {
         keyDtos.add( KeyDto.builder().name( "ECOS" ).registered( ecosService.hasKey() ).build() );
         keyDtos.add( KeyDto.builder().name( "KRX" ).registered( krxService.hasKey() ).build() );
 
-    //  2. LLM 키 : 서버1 이 서버4 ( 시황 ) 대신 Gemini 를 부를 때 쓰는 키 ( market.gemini.api-key )
+    //  2. LLM 키 : 서버1 이 서버3 시황 대신 Gemini 를 부를 때 쓰는 키 ( market.gemini.api-key )
         keyDtos.add( KeyDto.builder().name( "LLM" ).registered( geminiService.hasKey() ).build() );
 
         return keyDtos;

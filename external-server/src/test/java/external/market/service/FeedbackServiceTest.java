@@ -145,8 +145,8 @@ class FeedbackServiceTest {
         verify( runRepository , never() ).save( any() );
 
     //  2. 아무도 듣지 않는 주소 ( 1번 포트 ) ==>> 연결 실패
-        ReflectionTestUtils.setField( feedbackService , "server4Url" , "http://127.0.0.1:1" );
-        ReflectionTestUtils.setField( feedbackService , "server4Token" , "test-token" );
+        ReflectionTestUtils.setField( feedbackService , "server3Url" , "http://127.0.0.1:1" );
+        ReflectionTestUtils.setField( feedbackService , "server3Token" , "test-token" );
         assertFalse( feedbackService.start( AT ) );
         ArgumentCaptor<RunEntity> run = ArgumentCaptor.forClass( RunEntity.class );
         verify( runRepository ).save( run.capture() );

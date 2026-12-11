@@ -62,12 +62,12 @@ public class FeedbackService {
     private final GeminiService geminiService;
     private final RestClient marketClient;              // MarketConfig 의 marketClient ( 서버3 은 바로 답하므로 20초면 넉넉하다 )
 
-//  서버3 주소 , 토큰 ( IssueService 와 같은 설정 )
-    @Value ("${market.server4.url:}")
-    private String server4Url;
+//  서버3 시황 주소 , 토큰 ( IssueService 와 같은 설정 )
+    @Value ("${market.server3.url:}")
+    private String server3Url;
 
-    @Value ("${market.server4.token:}")
-    private String server4Token;
+    @Value ("${market.server3.token:}")
+    private String server3Token;
 
 
 //  [1] 결과 저장 ( 저장했으면 true , 결과 모양이 틀리면 false )
@@ -125,15 +125,15 @@ public class FeedbackService {
     public boolean start( LocalDateTime scheduledFor ){
 
     //  1. 서버3 연결 설정이 없으면 못 한다
-        boolean hasUrl = server4Url != null && server4Url.isBlank() == false;
-        boolean hasToken = server4Token != null && server4Token.isBlank() == false;
+        boolean hasUrl = server3Url != null && server3Url.isBlank() == false;
+        boolean hasToken = server3Token != null && server3Token.isBlank() == false;
         if( hasUrl == false || hasToken == false ){ return false; }
 
     //  2. 부탁하기 ( 보내는 값 { scheduledFor } , 서버3 답 true : 시작함 , false : 이미 하는 중 )
         try{
             Boolean started = marketClient.post()
-                    .uri( server4Url + "/market/jobs/feedback" )
-                    .header( InternalToken.HEADER , server4Token )
+                    .uri( server3Url + "/market/jobs/feedback" )
+                    .header( InternalToken.HEADER , server3Token )
                     .contentType( MediaType.APPLICATION_JSON )
                     .body( Map.of( "scheduledFor" , scheduledFor ) )
                     .retrieve()

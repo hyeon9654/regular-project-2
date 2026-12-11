@@ -45,7 +45,7 @@ import external.market.service.IssueService;
 import external.market.service.TelegramService;
 
 /*
-    서버4 ( 시황 ) 내부 API 시험 ( DB , Gemini 대신 mock , 토큰 문지기 InternalToken 은 진짜 )
+    서버3 시황 내부 API 시험 ( DB , Gemini 대신 mock , 토큰 문지기 InternalToken 은 진짜 )
     addInterceptors( ) : MockMvc 에도 MarketConfig 처럼 토큰 문지기를 끼운다
 */
 
@@ -73,7 +73,7 @@ class InternalControllerTest {
         InternalToken internalToken = new InternalToken();
         ReflectionTestUtils.setField( internalToken , "token" , TOKEN );
 
-    //  2. 진짜 서비스 + mock 저장소 ( 서버4 를 부르는 RestClient 는 이 시험에서 쓰지 않는다 )
+    //  2. 진짜 서비스 + mock 저장소 ( 서버3 시황 을 부르는 RestClient 는 이 시험에서 쓰지 않는다 )
         IssueService issueService = new IssueService( runRepository , issueRepository , citationRepository , messageRepository , telegramService , RestClient.create() );
         mockMvc = MockMvcBuilders.standaloneSetup( new InternalController( issueService , geminiService , predictionService , feedbackService , indicatorService ) )
                 .addInterceptors( internalToken )
@@ -164,7 +164,7 @@ class InternalControllerTest {
                 .andExpect( jsonPath( "$.length()" ).value( 2 ) )
                 .andExpect( jsonPath( "$[1][0]" ).value( 0.3 ) );
 
-    //  3. Gemini 무료 한도 초과 ==>> 429 를 그대로 알린다 ( 서버4 가 1분 기다렸다 다시 부른다 )
+    //  3. Gemini 무료 한도 초과 ==>> 429 를 그대로 알린다 ( 서버3 시황 이 1분 기다렸다 다시 부른다 )
     //     doThrow( 오류 ).when( mock ).메소드( ) : 오류를 던지게 다시 정할 때 쓴다
     //     ( when( mock.메소드( ) ) 모양은 정하는 순간 메소드를 한 번 불러서 , 앞에서 정한 오류가 그때 터진다 )
         doThrow( new HttpClientErrorException( HttpStatus.TOO_MANY_REQUESTS ) ).when( geminiService ).embed( anyList() );

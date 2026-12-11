@@ -80,8 +80,8 @@ class AssistantControllerTest {
         ask( QUESTION ).andExpect( status().isServiceUnavailable() );
 
     //  3. 서버3 이 꺼져 있음
-        ReflectionTestUtils.setField( assistantService , "server4Url" , "http://127.0.0.1:1" );
-        ReflectionTestUtils.setField( assistantService , "server4Token" , "test-token" );
+        ReflectionTestUtils.setField( assistantService , "server3Url" , "http://127.0.0.1:1" );
+        ReflectionTestUtils.setField( assistantService , "server3Token" , "test-token" );
         ask( QUESTION ).andExpect( status().isBadGateway() );
 
     //  4. 초대되지 않은 직원

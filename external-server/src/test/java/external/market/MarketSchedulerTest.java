@@ -158,8 +158,8 @@ class MarketSchedulerTest {
     }
 
     @Test
-    @DisplayName ("서버4 주소와 토큰이 없으면 DB 도 , 서버4 도 건드리지 않는다")
-    void issueNoServer4(){
+    @DisplayName ("서버3 시황 주소와 토큰이 없으면 DB 도 , 서버3 시황 도 건드리지 않는다")
+    void issueNoServer3(){
         marketScheduler.issueMorning();
         marketScheduler.issueAfternoon();
 
@@ -170,7 +170,7 @@ class MarketSchedulerTest {
     @Test
     @DisplayName ("휴장일에는 이슈 묶기를 부탁하지 않는다")
     void issueHoliday(){
-        when( issueService.hasServer4() ).thenReturn( true );
+        when( issueService.hasServer3() ).thenReturn( true );
         when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 25 ) );
         when( tradeDayService.isTradeDay( LocalDate.of( 2026 , 12 , 25 ) ) ).thenReturn( false );
 
@@ -180,10 +180,10 @@ class MarketSchedulerTest {
     }
 
     @Test
-    @DisplayName ("거래일 7시 5분에는 지금 시각을 회차 시각으로 서버4 에 묶기를 부탁하고 , 오류가 나도 예약 작업은 멈추지 않는다")
+    @DisplayName ("거래일 7시 5분에는 지금 시각을 회차 시각으로 서버3 시황 에 묶기를 부탁하고 , 오류가 나도 예약 작업은 멈추지 않는다")
     void issueRuns(){
         LocalDateTime monday75 = LocalDateTime.of( 2026 , 12 , 7 , 7 , 5 );
-        when( issueService.hasServer4() ).thenReturn( true );
+        when( issueService.hasServer3() ).thenReturn( true );
         when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 7 ) );
         when( tradeDayService.isTradeDay( LocalDate.of( 2026 , 12 , 7 ) ) ).thenReturn( true );
         when( tradeDayService.nowMinute() ).thenReturn( monday75 );
@@ -237,7 +237,7 @@ class MarketSchedulerTest {
 
     //  2. 설정 있음 , 거래일 , 기다리는 예측 없음 ==>> 부탁 안 함
         LocalDateTime monday840 = LocalDateTime.of( 2026 , 12 , 7 , 8 , 40 );
-        when( issueService.hasServer4() ).thenReturn( true );
+        when( issueService.hasServer3() ).thenReturn( true );
         when( tradeDayService.today() ).thenReturn( monday840.toLocalDate() );
         when( tradeDayService.isTradeDay( monday840.toLocalDate() ) ).thenReturn( true );
         when( tradeDayService.nowMinute() ).thenReturn( monday840 );
@@ -255,7 +255,7 @@ class MarketSchedulerTest {
     void recheckScoreAndFeedback(){
         LocalDateTime monday830 = LocalDateTime.of( 2026 , 12 , 7 , 8 , 30 );
         when( ecosService.hasKey() ).thenReturn( true );
-        when( issueService.hasServer4() ).thenReturn( true );
+        when( issueService.hasServer3() ).thenReturn( true );
         when( tradeDayService.today() ).thenReturn( monday830.toLocalDate() );
         when( tradeDayService.isTradeDay( monday830.toLocalDate() ) ).thenReturn( true );
         when( predictionService.hasPending() ).thenReturn( true );

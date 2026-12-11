@@ -16,7 +16,7 @@ import lombok.NoArgsConstructor;
 /*
     이슈 ( market.issue )
 
-    서버4 ( 시황 , market-server ) 가 텔레그램 글을 비슷한 것끼리 묶은 이슈 한 개가 한 줄이다 ( 회차마다 Top 20 )
+    서버3 시황 ( ai-server/market ) 이 텔레그램 글을 비슷한 것끼리 묶은 이슈 한 개가 한 줄이다 ( 회차마다 Top 20 )
     예 ) 4 | 7 | 1 | 미 국채금리 반등, 성장주 부담 | 미 10년물 금리가 ... | 전기전자,IT 서비스 | | 100 | 2026-12-09 07:06:35
     제목 , 요약 , 업종 , 종목은 Gemini 가 만든다 ( 요약이 실패하면 제목은 대표 글 첫 줄 , 나머지는 빈칸 )
     created_at ( 생성 일시 ) 은 BaseTime 이 채운다

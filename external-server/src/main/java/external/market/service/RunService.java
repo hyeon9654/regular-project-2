@@ -23,8 +23,8 @@ import lombok.extern.slf4j.Slf4j;
     [1] 최근 회차 10개 조회 ( ECOS , KRX 는 받으려던 거래일과 30분 뒤 다시 확인하는지를 붙인다 )
         하루 회차 모두 조회 ( T1 오늘 작업 , 붙이는 값은 같다 )
     [2] 다시 실행 : 자료 없음 회차의 작업을 지금 한 번 더 돌린다 ( 새 회차 한 줄이 생긴다 )
-        ECOS , KRX , 텔레그램은 서버1 이 바로 돌리고 , 이슈 묶기는 서버4 ( 시황 ) 에 같은 회차 시각으로 다시 부탁한다
-        ( 서버4 는 뒤에서 묶고 끝나면 새 회차 줄을 남긴다 , 다른 AI 작업은 아직 없다 )
+        ECOS , KRX , 텔레그램은 서버1 이 바로 돌리고 , 이슈 묶기 , AI 피드백은 서버3 시황 에 같은 회차 시각으로 다시 부탁한다
+        ( 서버3 시황 은 뒤에서 일하고 끝나면 새 회차 줄을 남긴다 , AI 피드백도 같은 방식 )
     [3] 30분마다 다시 확인 : ECOS , KRX 의 가장 최근 회차가 오늘 자료 없음이면 17시 30분까지 다시 받는다 ( MarketScheduler 가 부른다 )
         그대로 자료 없음이고 새 값도 없으면 회차 줄을 남기지 않는다 ( IndicatorService )
 
@@ -117,11 +117,11 @@ public class RunService {
             //  지금 수집 중이거나 수집하는 채널이 없으면 결과에 status 가 없다 ==>> false
                 return result.containsKey( "status" );
             }
-            if( runEntity.getJob().equals( IssueService.JOB ) && issueService.hasServer4() ){
-            //  이슈 묶기는 그 회차와 같은 시각 ( 같은 글 범위 ) 으로 서버4 에 다시 부탁한다 ( 이미 묶는 중이면 false )
+            if( runEntity.getJob().equals( IssueService.JOB ) && issueService.hasServer3() ){
+            //  이슈 묶기는 그 회차와 같은 시각 ( 같은 글 범위 ) 으로 서버3 시황 에 다시 부탁한다 ( 이미 묶는 중이면 false )
                 return issueService.start( runEntity.getScheduledFor() );
             }
-            if( runEntity.getJob().equals( FeedbackService.JOB ) && issueService.hasServer4() ){
+            if( runEntity.getJob().equals( FeedbackService.JOB ) && issueService.hasServer3() ){
             //  AI 피드백도 같은 시각으로 서버3 에 다시 부탁한다 ( 그사이 채점된 예측이 있으면 피드백한다 )
                 return feedbackService.start( runEntity.getScheduledFor() );
             }

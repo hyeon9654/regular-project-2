@@ -9,7 +9,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /*
-    서버4 ( 시황 ) 가 서버1 에 부탁하는 Gemini 일 ( 서버4 는 인터넷과 키가 없어서 서버1 이 키를 붙여 대신 부른다 )
+    서버3 시황 이 서버1 에 부탁하는 Gemini 일 ( 서버3 시황 은 인터넷과 키가 없어서 서버1 이 키를 붙여 대신 부른다 )
 
     [1] 임베딩 : 보내는 값 { texts }            ==>> 받는 값 [ [ 숫자 768개 ] , ... ]
     [2] 질문   : 보내는 값 { prompt , schema }  ==>> 받는 값 { text } ( Gemini 답 , JSON 모양 글자 그대로 )

@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 
 /*
     이슈 묶기 회차 한 개
-    [1] 받을 때 : 서버4 ( 시황 ) 가 묶기를 마치고 서버1 에 보내는 결과
+    [1] 받을 때 : 서버3 시황 이 묶기를 마치고 서버1 에 보내는 결과
         { scheduledFor : "2026-12-09T07:05:00" , status : "성공" , issues : [ 이슈 ... ] }
     [2] 줄 때 : T2 이슈 Top 20 화면 ( GET /api/staff/market/issues )
         회차 번호 , 저장 시각 , 묶을 범위의 글 수와 채널 수 , 같은 날 회차들을 더 채운다

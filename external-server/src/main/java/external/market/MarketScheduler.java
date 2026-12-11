@@ -111,7 +111,7 @@ public class MarketScheduler {
 
     //  ECOS 를 다시 받았으면 채점 , 늦게 채점된 예측은 AI 피드백 부탁
         if( ecosService.hasKey() ){ score(); }
-        if( issueService.hasServer4() == false ){ return; }
+        if( issueService.hasServer3() == false ){ return; }
         LocalTime time = tradeDayService.nowMinute().toLocalTime();
         if( time.isBefore( FEEDBACK_RECHECK_START ) || time.isAfter( RunService.RECHECK_END ) ){ return; }
         feedback();
@@ -170,7 +170,7 @@ public class MarketScheduler {
 //  AI 피드백 부탁 ( 8시 40분 , 30분마다 다시 확인 같은 순서 )
     private void feedback(){
     //  1. 서버3 주소와 토큰이 없으면 쉰다 ( 시황 표가 없는 팀원 DB 도 건드리지 않는다 )
-        if( issueService.hasServer4() == false ){ return; }
+        if( issueService.hasServer3() == false ){ return; }
     //  2. 휴장일이면 쉰다
         if( tradeDayService.isTradeDay( tradeDayService.today() ) == false ){ return; }
     //  3. 피드백을 기다리는 예측이 있을 때만 부탁 ( 회차 시각은 지금 시각 )
@@ -188,7 +188,7 @@ public class MarketScheduler {
     private void issue(){
 
     //  1. 서버3 주소와 토큰이 없으면 쉰다 ( 시황 표가 없는 팀원 DB 도 건드리지 않는다 )
-        if( issueService.hasServer4() == false ){ return; }
+        if( issueService.hasServer3() == false ){ return; }
 
     //  2. 휴장일이면 쉰다
         if( tradeDayService.isTradeDay( tradeDayService.today() ) == false ){ return; }
