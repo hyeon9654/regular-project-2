@@ -6,18 +6,16 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import external.ai.AiJobs;
+import io.lettuce.core.RedisException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
 
-import external.market.InternalToken;
 import external.market.model.dto.IssueDto;
 import external.market.model.dto.IssueRunDto;
 import external.market.model.dto.MessageDto;
@@ -35,20 +33,8 @@ import external.market.model.repository.RunRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/*
-    이슈 묶기 ( 서버3 시황 , ai-server 의 market 과 주고받기 )
-
-    [1] 서버3 연결 설정이 있는지 ( 서버3 주소와 토큰 , 없는 팀원 컴퓨터에서는 07:05 · 16:05 예약이 쉰다 )
-    [2] 묶을 글 주기 : 그 회차 범위에 올라온 텔레그램 글
-        범위 규칙은 텔레그램 수집과 같다 ( 아침 회차면 앞 거래일 7시부터 , 오후 회차면 그날 7시부터 ) ==>> 거래일 계산은 서버1 에만 있다
-    [3] 결과 저장 : 서버3 이 보낸 결과를 run 1줄 , issue , citation 으로 한 번에 저장한다
-    [4] 묶기 시작 부탁 : 서버3 POST /market/jobs/issues ( 07:05 · 16:05 예약 , T6 다시 실행 )
-        서버3 은 바로 true 를 돌려주고 뒤에서 묶는다 ( 약 3분 , 끝나면 [3] 을 부른다 )
-        서버3 이 꺼져 있거나 토큰이 틀려서 부탁하지 못하면 이 회차를 실패로 남긴다 ( T6 작업 기록에 보인다 )
-    [5] T2 이슈 Top 20 조회 : 한 회차의 이슈를 순위 순서로 , 이슈마다 묶은 글을 최근 글부터 ( 맨 앞이 대표 글 )
-        회차를 고르지 않으면 가장 최근에 성공한 회차 , 같은 날 회차들과 묶을 범위의 글 수 · 채널 수도 함께 준다
-*/
-
+// 이슈 등록은 전용 Redis 큐로 보낸다. 서버3 HTTP의 자료 조회·피드백·AI 도우미는 별도 서비스를 유지한다.
+// HTTP 피드백과 이슈 큐의 설정 확인을 분리해 한 전송 방식이 다른 기능을 막지 않도록 한다.
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -65,23 +51,24 @@ public class IssueService {
     private final CitationRepository citationRepository;
     private final MessageRepository messageRepository;
     private final TelegramService telegramService;
-    private final RestClient marketClient;              // MarketConfig 의 marketClient ( 서버3 은 바로 답하므로 20초면 넉넉하다 )
+    private final AiJobs jobs;
+    private final JdbcTemplate jdbc;
 
-//  서버3 주소 ( 예 : http://127.0.0.1:8000 ) , 서버3 에 보낼 토큰 ( 서버3 market/.env 의 MARKET_INBOUND_TOKEN 과 같은 값 )
-    @Value ("${market.server3.url:}")
+    public record MarketJob(long runId, String scheduledFor) {}
+
+    @Value("${market.server3.url:}")
     private String server3Url;
-
-    @Value ("${market.server3.token:}")
+    @Value("${market.server3.token:}")
     private String server3Token;
 
-
-//  [1] 서버3 연결 설정이 있는지
-    public boolean hasServer3(){
-        boolean hasUrl = server3Url != null && server3Url.isBlank() == false;
-        boolean hasToken = server3Token != null && server3Token.isBlank() == false;
-        return hasUrl && hasToken;
+    public boolean hasServer3() {
+        return server3Url != null && !server3Url.isBlank()
+                && server3Token != null && !server3Token.isBlank();
     }
 
+    public boolean hasJobQueue() {
+        return jobs.enabled();
+    }
 
 //  [2] 묶을 글 ( 서버3 이 부른다 , 올라온 순서대로 )
     public List<MessageDto> findMessages( LocalDateTime scheduledFor ){
@@ -105,10 +92,23 @@ public class IssueService {
 //  @Transactional : 회차 , 이슈 , 원문 연결이 모두 들어가거나 , 하나라도 실패하면 모두 되돌린다
     @Transactional
     public boolean save( IssueRunDto issueRunDto ){
+        return save(issueRunDto, null);
+    }
+
+    @Transactional
+    public void applyResult(MarketJob job, IssueRunDto result) {
+        LocalDateTime scheduled = LocalDateTime.parse(job.scheduledFor());
+        if (result != null && scheduled.equals(result.getScheduledFor()) && save(result, job.runId())) {
+            return;
+        }
+        save(IssueRunDto.builder().scheduledFor(scheduled).status("실패").build(), job.runId());
+    }
+
+    private boolean save(IssueRunDto issueRunDto, Long jobRunId) {
 
     //  1. 회차 시각과 결과가 있어야 한다
         if( issueRunDto == null || issueRunDto.getScheduledFor() == null ){ return false; }
-        if( STATUSES.contains( issueRunDto.getStatus() ) == false ){ return false; }
+        if( issueRunDto.getStatus() == null || !STATUSES.contains( issueRunDto.getStatus() ) ){ return false; }
         List<IssueDto> issueDtos = issueRunDto.getIssues();
         if( issueDtos == null ){ issueDtos = new ArrayList<>(); }
 
@@ -120,7 +120,7 @@ public class IssueService {
     //  3. 이슈마다 순위 , 제목 , 점수 , 묶은 글이 있어야 한다
         Set<Long> messageIds = new HashSet<>();
         for( IssueDto issueDto : issueDtos ){
-            if( issueDto.getRanking() == null || issueDto.getScore() == null ){ return false; }
+            if( issueDto == null || issueDto.getRanking() == null || issueDto.getScore() == null ){ return false; }
             if( issueDto.getTitle() == null || issueDto.getTitle().isBlank() ){ return false; }
             if( issueDto.getMessageIds() == null || issueDto.getMessageIds().isEmpty() ){ return false; }
             messageIds.addAll( issueDto.getMessageIds() );
@@ -131,15 +131,27 @@ public class IssueService {
         if( messageRepository.findAllById( messageIds ).size() != messageIds.size() ){ return false; }
 
     //  5. 회차 한 줄 저장 ( 저장하면 run_id 가 정해진다 )
-        RunEntity runEntity = runRepository.save( RunEntity.builder()
-                .job( JOB )
-                .scheduledFor( issueRunDto.getScheduledFor() )
-                .status( issueRunDto.getStatus() )
-                .build() );
+        long runId;
+        if (jobRunId == null) {
+            runId = runRepository.save(RunEntity.builder()
+                    .job(JOB).scheduledFor(issueRunDto.getScheduledFor()).status(issueRunDto.getStatus())
+                    .build()).getRunId();
+        } else {
+            // Replay after a commit and before Redis acknowledgment uses the same primary key.
+            int inserted = jdbc.update("""
+                    INSERT INTO market.run (run_id, job, scheduled_for, status, created_at)
+                    OVERRIDING SYSTEM VALUE VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    ON CONFLICT (run_id) DO NOTHING
+                    """, jobRunId, JOB, issueRunDto.getScheduledFor(), issueRunDto.getStatus());
+            if (inserted == 0) {
+                return true;
+            }
+            runId = jobRunId;
+        }
 
     //  6. 이슈 저장 , 이슈마다 묶은 글과 잇기 ( 같은 글 번호가 두 번 와도 한 줄만 )
         for( IssueDto issueDto : issueDtos ){
-            IssueEntity issueEntity = issueRepository.save( issueDto.toEntity( runEntity.getRunId() ) );
+            IssueEntity issueEntity = issueRepository.save( issueDto.toEntity( runId ) );
             for( Long messageId : new LinkedHashSet<>( issueDto.getMessageIds() ) ){
                 citationRepository.save( CitationEntity.builder()
                         .issueId( issueEntity.getIssueId() )
@@ -151,34 +163,19 @@ public class IssueService {
     }
 
 
-//  [4] 서버3 에 묶기 시작 부탁 ( 시작했으면 true , 연결 설정이 없거나 이미 묶는 중이거나 부탁을 못 했으면 false )
-    public boolean start( LocalDateTime scheduledFor ){
-
-    //  1. 서버3 연결 설정이 없으면 못 한다
-        if( hasServer3() == false ){ return false; }
-
-    //  2. 부탁하기 ( 보내는 값 { scheduledFor } , 서버3 답 true : 시작함 , false : 이미 묶는 중 )
-        try{
-            Boolean started = marketClient.post()
-                    .uri( server3Url + "/market/jobs/issues" )
-                    .header( InternalToken.HEADER , server3Token )
-                    .contentType( MediaType.APPLICATION_JSON )
-                    .body( Map.of( "scheduledFor" , scheduledFor ) )
-                    .retrieve()
-                    .body( Boolean.class );
-            return Boolean.TRUE.equals( started );
-        }catch( RestClientException e ){
-        //  3. 서버3 이 꺼져 있거나 토큰이 틀림 ==>> 이 회차를 실패로 남긴다 ( 토큰이 오류 내용에 섞이지 않게 종류만 로그 )
-            log.warn( "서버3 이슈 묶기 부탁 실패 {}" , e.getClass().getSimpleName() );
-            runRepository.save( RunEntity.builder()
-                    .job( JOB )
-                    .scheduledFor( scheduledFor )
-                    .status( "실패" )
-                    .build() );
+    public boolean start(LocalDateTime scheduledFor) {
+        if (!hasJobQueue()) {
+            return false;
+        }
+        long runId = jdbc.queryForObject(
+                "SELECT nextval(pg_get_serial_sequence('market.run', 'run_id'))", Long.class);
+        try {
+            return jobs.submit("market", "active", new MarketJob(runId, scheduledFor.toString())) == 1;
+        } catch (RedisException error) {
+            log.warn("Could not confirm market job submission ({})", error.getClass().getSimpleName());
             return false;
         }
     }
-
 
 //  [5] T2 이슈 Top 20 ( runId 가 없으면 가장 최근에 성공한 회차 )
 //      이슈 묶기 회차가 아니거나 없는 번호 , 성공한 회차가 아직 없으면 빈 결과 ( runId 는 null , 목록은 비어 있음 )

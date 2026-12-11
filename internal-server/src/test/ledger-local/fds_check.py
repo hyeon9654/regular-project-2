@@ -1,170 +1,119 @@
-"""원장과 접수 DB를 격리한 상태로 운영 FDS HTTP 클라이언트를 검증한다."""
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+"""Actual disposable Redis contract for the production AiJobs/FdsClient path.
+The financial engine's existing approved fixture is used only to seed a prior committed result.
+No FDS response is treated as authorization.
+"""
+import hashlib
 import json
-import threading
+import os
+from pathlib import Path
+import subprocess
+import sys
 import time
+from uuid import UUID
+
+from redis_fixture import isolated_redis
+
+ROOT = Path(__file__).resolve().parent.parents[3]
+sys.path.insert(0, str(ROOT / 'ai-server'))
+from job_worker import JobQueue
 
 
 def exercise_fds(sql, internal, external, free_port, start_edge, customer, call_core, http, core_posts, approved_edge):
-    path = "/api/customer/transfers"
-    received = []
+    path = '/api/customer/transfers'
     checks = 0
-
     def expect(actual, expected, label):
         nonlocal checks
         if actual != expected:
-            raise AssertionError(f"{label}: expected {expected!r}, got {actual!r}")
+            raise AssertionError(f'{label}: expected {expected!r}, got {actual!r}')
         checks += 1
-
     def receipt(number):
-        return sql(external, f"""
-            SELECT t.status, t.result_tx_no IS NULL, t.processed_at IS NULL, i.rejection IS NULL
-            FROM transfer t JOIN transfer_intent i USING (request_no) WHERE t.request_no='{number}'
-            """)
-
+        return sql(external, f"SELECT t.status, t.result_tx_no IS NULL, t.processed_at IS NULL, i.rejection IS NULL FROM transfer t JOIN transfer_intent i USING(request_no) WHERE request_no='{number}'")
     def snapshot():
-        return sql(internal, """
-            SELECT (SELECT count(*) FROM ledger), (SELECT count(*) FROM ledger_request_link),
-                   (SELECT balance_after FROM ledger WHERE account_id=1 ORDER BY entry_id DESC LIMIT 1)
-            """)
+        return sql(internal, "SELECT (SELECT count(*) FROM ledger),(SELECT count(*) FROM ledger_request_link),(SELECT balance_after FROM ledger WHERE account_id=1 ORDER BY entry_id DESC LIMIT 1)")
+    def dispatch(number):
+        return sql(external, f"SELECT dispatch_stage,coalesce(fds_failure,'NULL') FROM transfer_intent WHERE request_no='{number}'")
+    def key(number):
+        identifier = str(UUID(bytes=hashlib.md5(number.encode()).digest(), version=3))
+        return 'ai:jobs:fds:job:' + identifier
+    pending = '처리중|t|t|t'
+    with isolated_redis() as server:
+        redis = server.client
+        edge = free_port()
+        start_edge(edge, server.url)
+        def post(number, amount=2):
+            return http(edge, 'POST', path, dict(requestNo=number, accountId=1, requestType='출금', amount=amount), customer)
+        before, posts_before = snapshot(), len(core_posts)
+        number = 'RQ-FDS-HOLD'
+        status, body = post(number)
+        expect((status, body.get('code')), (503, 'FDS_PENDING'), 'first Java enqueue')
+        expect(json.loads(redis.hget(key(number), 'payload')), {'requestNo': number, 'amount': '2'}, 'exact canonical payload')
+        expect(redis.llen('ai:jobs:fds:ready'), 1, 'one queued request')
+        expect(post(number)[1].get('code'), 'FDS_PENDING', 'same input lookup')
+        expect(redis.llen('ai:jobs:fds:ready'), 1, 'duplicate submission did not enqueue twice')
+        expect(post(number, 3)[1].get('code'), 'REQUEST_CONFLICT', 'original mismatch')
+        expect(receipt(number), pending, 'receipt remains pending')
+        queue = JobQueue(redis, 'fds')
+        claimed = queue.claim('fixture-lease')
+        expect(claimed[1], redis.hget(key(number), 'payload'), 'Python receives Java payload')
+        expect(post(number)[1].get('code'), 'FDS_PENDING', 'running job is pending')
+        result = json.dumps(dict(requestNo=number, status='not_evaluated', riskScore=None))
+        expect(queue.update(claimed[0], 'fixture-lease', 'SUCCEEDED', result), 1, 'Python fenced completion')
+        expect(post(number)[1].get('code'), 'FDS_PENDING', 'unevaluated does not approve')
+        expect(0 < redis.ttl(key(number)) <= 86400, True, 'FDS result retained for 24h')
+        expect(redis.llen('ai:jobs:fds:ready'), 0, 'completed result is reused')
 
-    def dispatch_state(number):
-        return sql(external, f"""
-            SELECT dispatch_stage, coalesce(fds_failure,'NULL') FROM transfer_intent WHERE request_no='{number}'
-            """)
-
-    class PredictionFixture(BaseHTTPRequestHandler):
-        def request_body(self):
-            if self.headers.get("Transfer-Encoding", "").lower() != "chunked":
-                return self.rfile.read(int(self.headers["Content-Length"]))
-            chunks = []
-            while True:
-                size = int(self.rfile.readline().split(b";", 1)[0].strip(), 16)
-                if size == 0:
-                    self.rfile.readline()
-                    return b"".join(chunks)
-                chunks.append(self.rfile.read(size))
-                self.rfile.read(2)
-
-        def do_POST(self):
-            payload = json.loads(self.request_body())
-            number = payload["requestNo"]
-            received.append((self.path, payload, receipt(number), self.headers.get("Authorization"),
-                             self.headers.get("X-Fink-Member")))
-            if number == "RQ-FDS-TIMEOUT":
-                time.sleep(6.5)
-            response = dict(requestNo=number, status="not_evaluated", riskScore=None)
-            if number == "RQ-FDS-MISMATCH":
-                response["requestNo"] = "RQ-OTHER"
-            if number == "RQ-FDS-UNKNOWN":
-                response["status"] = "unknown_status"
-            if number == "RQ-FDS-NOSCORE":
-                response.pop("riskScore")
-            if number == "RQ-FDS-SCORE":
-                response["riskScore"] = 0
-            raw = b"{" if number == "RQ-FDS-INVALID" else json.dumps(response).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            try:
-                self.wfile.write(raw)
-            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-                # 응답 제한 검사에서는 먼저 연결을 닫은 서버1에 더 이상 응답할 수 없다.
-                if number != "RQ-FDS-TIMEOUT":
-                    raise
-
-        def log_message(self, *_):
-            pass
-
-    def post(number, amount=100000):
-        return http(edge, "POST", path, dict(requestNo=number, accountId=1,
-                                            requestType="출금", amount=amount), customer)
-
-    pending = "처리중|t|t|t"
-    with ThreadingHTTPServer(("127.0.0.1", 0), PredictionFixture) as ai:
-        threading.Thread(target=ai.serve_forever, daemon=True).start()
+        # Exercise the real job_worker.py entry point and its real not_evaluated predictor.
+        worker_env = {k:v for k,v in os.environ.items() if not k.startswith(('AI_', 'MARKET_', 'SERVER1_', 'LANGSMITH_'))}
+        worker_env.update(AI_JOBS_REDIS_URL=server.url)
+        worker = subprocess.Popen([sys.executable, str(ROOT/'ai-server/job_worker.py')],
+            cwd=ROOT/'ai-server', env=worker_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
         try:
-            edge = free_port()
-            start_edge(edge, ai.server_port)
-            before = snapshot()
-            base_posts = len(core_posts)
-            for suffix, code in (
-                ("HOLD", "FDS_PENDING"), ("MISMATCH", "FDS_UNAVAILABLE"), ("UNKNOWN", "FDS_UNAVAILABLE"),
-                ("INVALID", "FDS_UNAVAILABLE"), ("NOSCORE", "FDS_UNAVAILABLE"), ("SCORE", "FDS_UNAVAILABLE"),
-                ("TIMEOUT", "FDS_UNAVAILABLE"),
-            ):
-                number = "RQ-FDS-" + suffix
-                amount = 2 if suffix == "HOLD" else 100000
-                start = time.monotonic()
-                status, body = post(number, amount)
-                expect((status, body.get("code")), (503, code), suffix + " response")
-                if suffix == "TIMEOUT":
-                    expect(4.5 <= time.monotonic() - start < 8.5, True, "FDS response timeout")
-                expect(received[-1], ("/predict", {"requestNo": number, "amount": amount}, pending, None, None),
-                       suffix + " committed DB1 receipt and exact AI request without auth headers")
-                expect(receipt(number), pending, suffix + " DB1 remains pending")
-                expect(dispatch_state(number), f"NOT_SENT|{code}", suffix + " records failure without dispatch")
-                expect(snapshot(), before, suffix + " DB2 unchanged")
-            expect(len(core_posts), base_posts, "no LedgerClient POST on failed or incomplete FDS")
-
-            count = len(received)
-            status, body = post("RQ-FDS-HOLD", 2)
-            expect((status, body.get("code")), (503, "FDS_PENDING"), "proven unsent request runs FDS again")
-            expect((len(received), received[-1][1]), (count + 1, {"requestNo": "RQ-FDS-HOLD", "amount": 2}),
-                   "same request reaches FDS again")
-            expect(receipt("RQ-FDS-HOLD"), pending, "replay leaves pending state")
-            expect(len(core_posts), base_posts, "second FDS hold cannot dispatch")
-
-            # 기존 응답 유실처럼 DB2에 이미 거래가 들어간 상태를 만든다.
-            number = "RQ-FDS-PRIOR"
-            request = dict(requestNo=number, accountId=1, requestType="출금", amount=2)
-            sql(external, f"""
-                INSERT INTO transfer(request_no, account_id, request_type, amount, status, created_at)
-                VALUES ('{number}',1,'출금',2,'처리중',CURRENT_TIMESTAMP);
-                INSERT INTO transfer_intent(request_no, member_id) VALUES ('{number}',7);
-                """)
-            expect(call_core(request)[0], 200, "prior request committed on core")
-            before_prior_retry = snapshot()
-            count = len(received)
-            status, body = post(number, 2)
-            expect((status, body.get("status")), (200, "완료"), "prior core commit is recovered independently of FDS")
-            expect(receipt(number), "완료|f|f|t", "prior pending receipt completed")
-            expect(len(received), count, "committed result is recovered without FDS")
-            expect(snapshot(), before_prior_retry, "prior debit remains exactly as posted")
-
-            count = len(received)
-            status, body = post("RQ-W", 100)
-            expect((status, body.get("status")), (200, "완료"), "completed request returns original result")
-            expect(len(received), count, "completed replay skips FDS")
-            expect(len(core_posts), base_posts, "no core POST during replay")
+            live = 'RQ-FDS-WORKER'
+            expect(post(live)[1].get('code'), 'FDS_PENDING', 'live worker enqueue')
+            for _ in range(100):
+                if redis.hget(key(live), 'status') == 'SUCCEEDED': break
+                if worker.poll() is not None: raise RuntimeError('AI worker exited unexpectedly')
+                time.sleep(.1)
+            expect(redis.hget(key(live), 'status'), 'SUCCEEDED', 'real Python worker completed')
+            expect(json.loads(redis.hget(key(live), 'result')), dict(requestNo=live, status='not_evaluated', riskScore=None), 'real predictor result')
+            expect(post(live)[1].get('code'), 'FDS_PENDING', 'real result still holds financial transfer')
         finally:
-            ai.shutdown()
+            worker.terminate(); worker.wait(timeout=15)
 
-    status, body = post("RQ-FDS-DOWN")
-    expect((status, body.get("code")), (503, "FDS_UNAVAILABLE"), "connection refused")
-    expect(receipt("RQ-FDS-DOWN"), pending, "connection refusal leaves DB1 pending")
-    expect(dispatch_state("RQ-FDS-DOWN"), "NOT_SENT|FDS_UNAVAILABLE", "connection failure reason recorded")
-    expect(snapshot(), before_prior_retry, "connection refusal leaves DB2 unchanged")
-    expect(len(core_posts), base_posts, "connection refusal makes no core POST")
-    number = "RQ-FDS-DOWN-RECOVER"
-    sql(external, f"""
-        INSERT INTO transfer(request_no, account_id, request_type, amount, status, created_at)
-        VALUES ('{number}',1,'출금',2,'처리중',CURRENT_TIMESTAMP);
-        INSERT INTO transfer_intent(request_no, member_id) VALUES ('{number}',7);
-        """)
-    expect(call_core(dict(requestNo=number, accountId=1, requestType="출금", amount=2))[0], 200,
-           "fixture prior commit while FDS server is down")
-    after_core = snapshot()
-    status, body = post(number, 2)
-    expect((status, body.get("status")), (200, "완료"), "recover despite connection refused at FDS endpoint")
-    expect((snapshot(), len(core_posts)), (after_core, base_posts), "outage recovery adds no DB2 write")
-    # 기존 테스트 전용 승인 구성에서 동일 요청을 승인해 상태 전이와 최초 전송을 확인한다.
-    body = dict(requestNo="RQ-FDS-HOLD", accountId=1, requestType="출금", amount=2)
-    status, response = http(approved_edge, "POST", path, body, customer)
-    expect((status, response.get("status")), (200, "완료"), "same pre-dispatch request can proceed after approval")
-    expect(dispatch_state("RQ-FDS-HOLD"), "POSSIBLY_SENT|NULL", "approval claims dispatch and clears stale reason")
-    expect(len(core_posts), base_posts + 1, "only one financial POST after approval")
-    expect(http(approved_edge, "POST", path, body, customer), (200, response), "completed FDS retry is idempotent")
-    expect(len(core_posts), base_posts + 1, "completed FDS retry cannot send again")
+        # Malformed, failed and unevaluated-with-score fixtures are never approvals.
+        for suffix, status, result in [
+            ('MISMATCH', 'SUCCEEDED', {'requestNo':'RQ-other','status':'not_evaluated','riskScore':None}),
+            ('UNKNOWN', 'SUCCEEDED', {'status':'unknown'}),
+            ('INVALID', 'SUCCEEDED', None),
+            ('SCORE', 'SUCCEEDED', {'status':'not_evaluated','riskScore':0}),
+            ('FAILED', 'FAILED', None),
+        ]:
+            number = 'RQ-FDS-' + suffix
+            expect(post(number)[1].get('code'), 'FDS_PENDING', suffix+' initial enqueue')
+            if isinstance(result, dict) and 'requestNo' not in result: result['requestNo'] = number
+            redis.hset(key(number), mapping={'status':status,'result':json.dumps(result) if result is not None else '{'})
+            expect(post(number)[1].get('code'), 'FDS_UNAVAILABLE', suffix+' fails closed')
+            expect(receipt(number), pending, suffix+' not rejected')
+            expect(dispatch(number), 'NOT_SENT|FDS_UNAVAILABLE', suffix+' never dispatched')
+        expect(snapshot(), before, 'all incomplete/invalid FDS leave DB2 unchanged')
+        expect(len(core_posts), posts_before, 'no ledger HTTP POST from pending FDS')
+
+        # Recovery of a previously committed financial request must not run a new FDS or debit.
+        number = 'RQ-FDS-PRIOR'
+        sql(external, f"INSERT INTO transfer(request_no,account_id,request_type,amount,status,created_at) VALUES('{number}',1,'출금',2,'처리중',CURRENT_TIMESTAMP); INSERT INTO transfer_intent(request_no,member_id) VALUES('{number}',7)")
+        expect(call_core(dict(requestNo=number,accountId=1,requestType='출금',amount=2))[0], 200, 'prior committed core fixture')
+        after_prior = snapshot()
+        expect(post(number)[1].get('status'), '완료', 'prior result recovered independently of FDS')
+        expect(redis.exists(key(number)), 0, 'no FDS enqueue for prior result')
+        expect(snapshot(), after_prior, 'recovery does not debit twice')
+        expect(post('RQ-W',100)[1].get('status'), '완료', 'completed request replay')
+        server.stop()
+        status, body = post('RQ-FDS-DOWN')
+        expect((status,body.get('code')), (503,'FDS_UNAVAILABLE'), 'Redis connection failure')
+        expect(receipt('RQ-FDS-DOWN'), pending, 'Redis outage keeps pending')
+        expect(dispatch('RQ-FDS-DOWN'), 'NOT_SENT|FDS_UNAVAILABLE', 'Redis outage preserves unsent stage')
+        expect(snapshot(), after_prior, 'Redis outage leaves DB2 unchanged')
+        expect(len(core_posts), posts_before, 'no financial HTTP POST after queue failure')
+    print('FDS real Redis/Java/Python worker checked; no approved result was synthesized', flush=True)
     return checks

@@ -117,7 +117,7 @@ public class RunService {
             //  지금 수집 중이거나 수집하는 채널이 없으면 결과에 status 가 없다 ==>> false
                 return result.containsKey( "status" );
             }
-            if( runEntity.getJob().equals( IssueService.JOB ) && issueService.hasServer3() ){
+            if( runEntity.getJob().equals( IssueService.JOB ) && issueService.hasJobQueue() ){
             //  이슈 묶기는 그 회차와 같은 시각 ( 같은 글 범위 ) 으로 서버3 시황 에 다시 부탁한다 ( 이미 묶는 중이면 false )
                 return issueService.start( runEntity.getScheduledFor() );
             }

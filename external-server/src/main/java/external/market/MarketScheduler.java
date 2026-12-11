@@ -187,8 +187,8 @@ public class MarketScheduler {
 //  이슈 묶기 부탁 ( 아침 , 오후 같은 순서 )
     private void issue(){
 
-    //  1. 서버3 주소와 토큰이 없으면 쉰다 ( 시황 표가 없는 팀원 DB 도 건드리지 않는다 )
-        if( issueService.hasServer3() == false ){ return; }
+    //  1. 전용 이슈 큐 설정이 없으면 쉰다 ( HTTP 피드백 설정과 별개 )
+        if( issueService.hasJobQueue() == false ){ return; }
 
     //  2. 휴장일이면 쉰다
         if( tradeDayService.isTradeDay( tradeDayService.today() ) == false ){ return; }

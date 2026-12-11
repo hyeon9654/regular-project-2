@@ -170,7 +170,7 @@ class MarketSchedulerTest {
     @Test
     @DisplayName ("휴장일에는 이슈 묶기를 부탁하지 않는다")
     void issueHoliday(){
-        when( issueService.hasServer3() ).thenReturn( true );
+        when( issueService.hasJobQueue() ).thenReturn( true );
         when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 25 ) );
         when( tradeDayService.isTradeDay( LocalDate.of( 2026 , 12 , 25 ) ) ).thenReturn( false );
 
@@ -183,7 +183,7 @@ class MarketSchedulerTest {
     @DisplayName ("거래일 7시 5분에는 지금 시각을 회차 시각으로 서버3 시황 에 묶기를 부탁하고 , 오류가 나도 예약 작업은 멈추지 않는다")
     void issueRuns(){
         LocalDateTime monday75 = LocalDateTime.of( 2026 , 12 , 7 , 7 , 5 );
-        when( issueService.hasServer3() ).thenReturn( true );
+        when( issueService.hasJobQueue() ).thenReturn( true );
         when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 7 ) );
         when( tradeDayService.isTradeDay( LocalDate.of( 2026 , 12 , 7 ) ) ).thenReturn( true );
         when( tradeDayService.nowMinute() ).thenReturn( monday75 );

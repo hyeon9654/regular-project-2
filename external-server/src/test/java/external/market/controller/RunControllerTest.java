@@ -226,7 +226,7 @@ class RunControllerTest {
         LocalDateTime seven5 = LocalDateTime.of( 2026 , 12 , 7 , 7 , 5 );
         RunEntity issueRun = run( 30L , "이슈 묶기" , seven5 , "자료 없음" , seven5.plusSeconds( 3 ) );
         when( runRepository.findById( 30L ) ).thenReturn( Optional.of( issueRun ) );
-        when( issueService.hasServer3() ).thenReturn( true );
+        when( issueService.hasJobQueue() ).thenReturn( true );
 
     //  1. 서버3 시황 이 시작했다고 답함 ==>> true
         when( issueService.start( seven5 ) ).thenReturn( true );
