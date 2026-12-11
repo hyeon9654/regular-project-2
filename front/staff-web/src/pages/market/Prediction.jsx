@@ -65,12 +65,12 @@ export default function Prediction( ){
 
     // 6. 제출 ( 빠진 것이 없는지 먼저 확인 )
     const onSubmit = async ( ) => {
-        if( getRangeText( form.kospiLo , form.kospiHi , 15 ).startsWith( "범위" ) || getRangeText( form.kosdaqLo , form.kosdaqHi , 10 ).startsWith( "범위" ) ){
+        if( getRangeText( form.kospiLo , form.kospiHi , 20 ).startsWith( "범위" ) || getRangeText( form.kosdaqLo , form.kosdaqHi , 20 ).startsWith( "범위" ) ){
             setMessage( "등락률 범위를 확인하세요." );
             return;
         }
-        if( form.strong.length === 0 || form.weak.length === 0 ){ setMessage( "강세와 약세 업종을 하나 이상씩 고르세요." ); return; }
-        if( form.base === "" || form.upside === "" || form.downside === "" ){ setMessage( "시나리오 3개를 모두 적으세요." ); return; }
+        if( form.reason.trim( ) === "" ){ setMessage( "근거 글을 적어 주세요." ); return; }
+        if( form.basis.length === 0 ){ setMessage( "근거 이슈를 하나 이상 고르세요." ); return; }
         await send( "예측 제출" , form );
         setMessage( EXAMPLE ? EXAMPLE_TEXT : "제출했습니다. 09:00 전까지 고칠 수 있습니다." );
     }
@@ -79,8 +79,8 @@ export default function Prediction( ){
     const view = {
         data , form , left , savedAt , message , change , move , onSave , onSubmit ,
         locked : left === 0 ,
-        kospiText : getRangeText( form.kospiLo , form.kospiHi , 15 ) ,
-        kosdaqText : getRangeText( form.kosdaqLo , form.kosdaqHi , 10 ) ,
+        kospiText : getRangeText( form.kospiLo , form.kospiHi , 20 ) ,
+        kosdaqText : getRangeText( form.kosdaqLo , form.kosdaqHi , 20 ) ,
         basis : form.basis.map( ( id ) => { return data.issues.find( ( row ) => { return row.id === id; } ); } )
     };
 
