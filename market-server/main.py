@@ -1,6 +1,6 @@
 # 서버4 ( 시황 , market-server ) 주소
 #   GET  /health      : 켜져 있는지 확인
-#   POST /jobs/issues : 서버1 이 이슈 묶기를 부탁한다 ( 거래일 07:05 예약 , T6 다시 실행 )
+#   POST /jobs/issues : 서버1 이 이슈 묶기를 부탁한다 ( 거래일 07:05 · 11:55 · 16:05 예약 , T6 다시 실행 )
 #                       바로 true 를 돌려주고 묶기는 뒤에서 한다 ( 글 250개면 3분쯤 걸려서 )
 # 실행 : market-server 폴더에서
 #   .\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8001

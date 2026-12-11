@@ -5,13 +5,16 @@ import external.common.exception.CommonErrorCode;
 import external.common.exception.ErrorResponse;
 import external.transfer.dto.TransferCreateRequest;
 import external.transfer.dto.TransferCreateResponse;
+import external.transfer.dto.TransferHistoryResponse;
 import external.transfer.dto.TransferReadResponse;
 import jakarta.validation.Valid;
 import external.transfer.dto.LedgerResult;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -69,6 +72,29 @@ public class TransferController {
             @RequestParam(value = "beforeEntryId", required = false) Long before,
             @RequestParam(value = "size", defaultValue = "20") int size) {
         return transferService.history(getMemberId(authentication), accountId, before, size);
+    }
+
+    // 앱 화면의 통합 내역은 DB1 사본을 읽고, 기존 /entries는 DB2 커서 조회를 계속 사용한다.
+    @GetMapping("/accounts/{accountId}/history")
+    public List<TransferHistoryResponse> readHistory(Authentication authentication,
+            @PathVariable("accountId") Long accountId, @RequestParam(value = "type", defaultValue = "전체") String type,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "5") int size) {
+        try {
+            return transferService.readHistory(getMemberId(authentication), accountId, type, page, size);
+        } catch (DataAccessException | TransactionException error) {
+            throw new BusinessException(TransferErrorCode.HISTORY_UNAVAILABLE);
+        }
+    }
+
+    @GetMapping("/accounts/{accountId}/history/entries/{txNo}")
+    public TransferHistoryResponse readHistoryEntry(Authentication authentication,
+            @PathVariable("accountId") Long accountId, @PathVariable("txNo") String txNo) {
+        try {
+            return transferService.readHistoryEntry(getMemberId(authentication), accountId, txNo);
+        } catch (DataAccessException | TransactionException error) {
+            throw new BusinessException(TransferErrorCode.HISTORY_UNAVAILABLE);
+        }
     }
 
     // Authentication에는 Spring Security가 JWT를 확인한 뒤 만든 인증 정보가 들어 있다.

@@ -6,12 +6,14 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 
 from controller import router
+from market.controller import router as market_router  # 시황 이슈 묶기 /market/... (옛 서버4)
 
 
 load_dotenv(Path(__file__).with_name(".env"))
 
 app = FastAPI(title="regular-project-2 ai-server")
 app.include_router(router)
+app.include_router(market_router)
 
 
 if __name__ == "__main__":

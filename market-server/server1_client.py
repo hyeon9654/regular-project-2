@@ -24,7 +24,7 @@ class Server1Client :
         self.headers = { "X-Market-Token" : config.SERVER1_API_TOKEN }
 
     # 1. 묶을 글 받기
-    # scheduled_for : 회차 시각 ( 예 : 2026-12-09 07:05 ) , 글의 범위 ( 앞 거래일 7시부터 ) 는 서버1 이 정한다
+    # scheduled_for : 회차 시각 ( 예 : 2026-12-09 07:05 ) , 글의 범위 ( 아침 회차는 앞 거래일 7시부터 , 점심 · 오후 회차는 그날 7시부터 ) 는 서버1 이 정한다
     # 받는 것 : [ { messageId , channelId , sourceKey , body , postedAt } , ... ]
     def messages( self , scheduled_for ) :
         # params = { 이름 : 값 } : 주소 뒤에 ?scheduledFor=2026-12-09T07:05:00 으로 붙는다

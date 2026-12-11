@@ -10,9 +10,9 @@ import "../data/session.dart";
 //   isExample   : 홈 , 거래 내역 , 입출금 , 이체 , 동결 , 소명 ( 내 계좌 목록 API 가 아직 없다 )
 //   joinExample : 회원가입 , 로그인 , 계좌 개설 ( 서버1 API 와 연결함 )
 //   true  : 서버에 요청하지 않고 data/sample.dart 의 예시 값을 쓴다
-//   false : 서버1 API 를 부른다
+//   false : 서버1 API 를 부른다 (--dart-define=IS_EXAMPLE=false)
 //   joinExample 는 화면 시험 ( flutter test ) 이 서버 없이 돌도록 true 로 바꿀 수 있게 const 가 아니다
-const bool isExample = true;
+const bool isExample = bool.fromEnvironment("IS_EXAMPLE", defaultValue: true);
 bool joinExample = false;
 
 // 서버1 주소 : flutter run --dart-define=API_URL=http://... 로 바꿀 수 있다
@@ -45,6 +45,11 @@ class Client {
   Future<dynamic> post( String path, [ Map<String, dynamic>? body ] ) async {
     checkPath( path );
     return await answer( path, http.post( Uri.parse( baseUrl + path ), headers: headers(), body: body == null ? null : jsonEncode( body ) ) );
+  }
+
+  Future<void> patch(String path) async {
+    checkPath(path);
+    await answer(path, http.patch(Uri.parse(baseUrl + path), headers: headers()));
   }
 
   // 3. 아직 정해지지 않은 경로면 보내지 않는다

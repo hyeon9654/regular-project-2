@@ -1,6 +1,6 @@
 package external.ai;
 
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,9 +17,9 @@ import java.util.Map;
 public class AiHealthController {
     private final RestClient aiClient;
 
-    public AiHealthController(RestClient.Builder builder,
-                              @Value("${ai.base-url:http://127.0.0.1:8000}") String baseUrl) {
-        this.aiClient = builder.clone().baseUrl(baseUrl).build();
+    // 상태 확인도 거래 사전 검사와 같은 AI 전용 클라이언트로 Nginx를 호출한다.
+    public AiHealthController(@Qualifier("aiClient") RestClient aiClient) {
+        this.aiClient = aiClient;
     }
 
     @GetMapping("/health")

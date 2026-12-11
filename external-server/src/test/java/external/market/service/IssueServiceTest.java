@@ -25,14 +25,14 @@ import external.market.model.repository.MessageRepository;
 import external.market.model.repository.RunRepository;
 
 /*
-    서버4 ( 시황 ) 에 이슈 묶기를 부탁하는 시험 ( 진짜 서버4 대신 MockRestServiceServer )
+    서버3 ( 시황 ) 에 이슈 묶기를 부탁하는 시험 ( 진짜 서버3 대신 MockRestServiceServer )
     묶을 글 주기 , 결과 저장은 InternalControllerTest 에서 본다
-    withException( ) : 연결 자체가 안 되는 경우 ( 서버4 가 꺼져 있음 ) 를 흉내 낸다
+    withException( ) : 연결 자체가 안 되는 경우 ( 서버3 이 꺼져 있음 ) 를 흉내 낸다
 */
 
 class IssueServiceTest {
 
-    private static final String SERVER4 = "http://127.0.0.1:8001";
+    private static final String SERVER3 = "http://127.0.0.1:8000";
     private static final String TOKEN = "test-server4-token";
     private static final LocalDateTime SEVEN5 = LocalDateTime.of( 2026 , 12 , 9 , 7 , 5 );
 
@@ -47,13 +47,13 @@ class IssueServiceTest {
 
     @BeforeEach
     void setUp(){
-    //  1. 가짜 서버4 를 끼운 RestClient
+    //  1. 가짜 서버3 을 끼운 RestClient
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo( builder ).build();
 
-    //  2. 서비스 만들고 서버4 주소와 토큰 넣기 ( 시험에는 설정 파일이 없어서 @Value 대신 직접 )
+    //  2. 서비스 만들고 서버3 주소와 토큰 넣기 ( 시험에는 설정 파일이 없어서 @Value 대신 직접 )
         issueService = new IssueService( runRepository , issueRepository , citationRepository , messageRepository , telegramService , builder.build() );
-        ReflectionTestUtils.setField( issueService , "server4Url" , SERVER4 );
+        ReflectionTestUtils.setField( issueService , "server4Url" , SERVER3 );
         ReflectionTestUtils.setField( issueService , "server4Token" , TOKEN );
     }
 
@@ -65,9 +65,9 @@ class IssueServiceTest {
     }
 
     @Test
-    @DisplayName ("서버4 에 토큰을 붙여 회차 시각을 보내고 , 시작했다고 답하면 true ( 회차 줄은 서버4 결과가 올 때 생긴다 )")
+    @DisplayName ("서버3 에 토큰을 붙여 회차 시각을 보내고 , 시작했다고 답하면 true ( 회차 줄은 서버3 결과가 올 때 생긴다 )")
     void start(){
-        server.expect( requestTo( SERVER4 + "/jobs/issues" ) )
+        server.expect( requestTo( SERVER3 + "/market/jobs/issues" ) )
               .andExpect( method( HttpMethod.POST ) )
               .andExpect( header( "X-Market-Token" , TOKEN ) )
               .andExpect( jsonPath( "$.scheduledFor" ).value( "2026-12-09T07:05:00" ) )
@@ -80,9 +80,9 @@ class IssueServiceTest {
     }
 
     @Test
-    @DisplayName ("서버4 가 이미 묶는 중이라고 답하면 false , 회차 줄도 남기지 않는다")
+    @DisplayName ("서버3 이 이미 묶는 중이라고 답하면 false , 회차 줄도 남기지 않는다")
     void startBusy(){
-        server.expect( requestTo( SERVER4 + "/jobs/issues" ) ).andRespond( withSuccess( "false" , MediaType.APPLICATION_JSON ) );
+        server.expect( requestTo( SERVER3 + "/market/jobs/issues" ) ).andRespond( withSuccess( "false" , MediaType.APPLICATION_JSON ) );
 
         assertFalse( issueService.start( SEVEN5 ) );
 
@@ -90,9 +90,9 @@ class IssueServiceTest {
     }
 
     @Test
-    @DisplayName ("서버4 가 꺼져 있으면 이 회차를 실패로 남긴다")
+    @DisplayName ("서버3 이 꺼져 있으면 이 회차를 실패로 남긴다")
     void startServer4Down(){
-        server.expect( requestTo( SERVER4 + "/jobs/issues" ) ).andRespond( withException( new ConnectException( "연결 거부" ) ) );
+        server.expect( requestTo( SERVER3 + "/market/jobs/issues" ) ).andRespond( withException( new ConnectException( "연결 거부" ) ) );
 
         assertFalse( issueService.start( SEVEN5 ) );
 
@@ -103,9 +103,9 @@ class IssueServiceTest {
     }
 
     @Test
-    @DisplayName ("토큰이 틀려 서버4 가 401 로 막아도 이 회차를 실패로 남긴다")
+    @DisplayName ("토큰이 틀려 서버3 이 401 로 막아도 이 회차를 실패로 남긴다")
     void startWrongToken(){
-        server.expect( requestTo( SERVER4 + "/jobs/issues" ) ).andRespond( withUnauthorizedRequest() );
+        server.expect( requestTo( SERVER3 + "/market/jobs/issues" ) ).andRespond( withUnauthorizedRequest() );
 
         assertFalse( issueService.start( SEVEN5 ) );
 
@@ -113,7 +113,7 @@ class IssueServiceTest {
     }
 
     @Test
-    @DisplayName ("서버4 주소나 토큰이 없으면 서버4 도 DB 도 건드리지 않는다")
+    @DisplayName ("서버3 주소나 토큰이 없으면 서버3 도 DB 도 건드리지 않는다")
     void startWithoutSetting(){
         ReflectionTestUtils.setField( issueService , "server4Token" , "" );
         assertFalse( issueService.hasServer4() );
