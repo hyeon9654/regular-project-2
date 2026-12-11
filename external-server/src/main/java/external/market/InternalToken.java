@@ -11,7 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /*
-    서버4 ( 시황 , market-server ) 내부 주소 문지기
+    서버3 시황 ( ai-server/market ) 내부 주소 문지기
 
     [1] /internal/market/** 로 오는 요청마다 머리글 X-Market-Token 이 서버1 설정 market.internal.token 과 같은지 본다
         같으면 컨트롤러로 보내고 , 없거나 다르면 401 로 돌려보낸다
@@ -26,10 +26,10 @@ import jakarta.servlet.http.HttpServletResponse;
 @Component
 public class InternalToken implements HandlerInterceptor {
 
-//  토큰을 담는 머리글 이름 ( 서버1 이 서버4 를 부를 때도 같은 이름을 쓴다 )
+//  토큰을 담는 머리글 이름 ( 서버1 이 서버3 시황 을 부를 때도 같은 이름을 쓴다 )
     public static final String HEADER = "X-Market-Token";
 
-//  서버4 가 보내야 하는 토큰 ( 서버4 .env 의 SERVER1_API_TOKEN 과 같은 값 , 없으면 빈 글자 )
+//  서버3 시황 이 보내야 하는 토큰 ( 서버3 시황 market/.env 의 SERVER1_API_TOKEN 과 같은 값 , 없으면 빈 글자 )
     @Value ("${market.internal.token:}")
     private String token;
 

@@ -29,7 +29,7 @@ import external.market.service.TelegramService;
 
 /*
     이슈 API 시험 ( T2 이슈 Top 20 , DB 대신 mock )
-    서비스는 진짜 IssueService 를 쓰고 저장소와 텔레그램 서비스만 mock ( 읽기만 하므로 서버4 는 부르지 않는다 )
+    서비스는 진짜 IssueService 를 쓰고 저장소와 텔레그램 서비스만 mock ( 읽기만 하므로 서버3 시황 은 부르지 않는다 )
 */
 
 class IssueControllerTest {

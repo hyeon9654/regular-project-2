@@ -20,7 +20,7 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
 //  select ... where channel_id = ?  ==>> 있으면 true
     boolean existsByChannelId( Long channelId );
 
-//  이슈 묶기 회차 범위 안에 올라온 글 ( 서버4 에 줄 글 , 올라온 순서대로 )
+//  이슈 묶기 회차 범위 안에 올라온 글 ( 서버3 시황 에 줄 글 , 올라온 순서대로 )
 //  select ... where posted_at >= ? and posted_at < ? order by posted_at
     List<MessageEntity> findByPostedAtGreaterThanEqualAndPostedAtLessThanOrderByPostedAtAsc( LocalDateTime start , LocalDateTime end );
 

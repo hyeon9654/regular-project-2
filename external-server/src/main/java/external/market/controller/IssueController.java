@@ -13,7 +13,7 @@ import lombok.RequiredArgsConstructor;
 /*
     이슈 API ( 이슈 Top 20 화면 T2 )
     /api/staff/** 주소는 팀 SecurityConfig 에서 직원 ( STAFF ) 로그인만 들어온다
-    이슈는 서버4 ( 시황 , market-server ) 가 묶어서 서버1 에 저장한 것 ( 저장은 InternalController , 여기는 읽기만 )
+    이슈는 서버3 시황 ( ai-server/market ) 이 묶어서 서버1 에 저장한 것 ( 저장은 InternalController , 여기는 읽기만 )
 */
 
 @RestController

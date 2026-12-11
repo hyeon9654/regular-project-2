@@ -1,12 +1,17 @@
 package external.market;
 
+import java.time.LocalTime;
+
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import external.market.service.EcosService;
+import external.market.service.FeedbackService;
 import external.market.service.IssueService;
 import external.market.service.KrxService;
+import external.market.service.PredictionService;
 import external.market.service.RunService;
+import external.market.service.ScoreService;
 import external.market.service.TelegramService;
 import external.market.service.TradeDayService;
 
@@ -26,6 +31,9 @@ import lombok.extern.slf4j.Slf4j;
         "0 0/30 * * * *" ==>> 매일 0분 , 30분 ( 0/30 : 0분부터 30분 간격 ) , 수동 다시 실행이 주말에 남긴 자료 없음도 본다
     [6] 거래일 7시 5분 , 16시 5분에 서버3 시황 ( ai-server 의 market ) 에 이슈 묶기를 부탁한다 ( 텔레그램 수집 5분 뒤 , IssueService )
         서버3 주소와 토큰을 안 넣은 컴퓨터는 쉰다
+    [7] 채점 : 8시 ECOS 수집 뒤 , 30분마다 다시 확인한 뒤 ( 대상일 값이 들어온 예측만 채점 , ScoreService )
+    [8] 거래일 8시 40분 : 채점은 끝났고 AI 피드백이 없는 예측이 있으면 서버3 시황에 AI 피드백을 부탁한다 ( FeedbackService )
+        늦게 채점된 예측은 9시부터 17시 30분까지 30분마다 다시 확인할 때 부탁한다
 */
 
 @Slf4j
@@ -39,6 +47,12 @@ public class MarketScheduler {
     private final TelegramService telegramService;
     private final RunService runService;
     private final IssueService issueService;
+    private final ScoreService scoreService;
+    private final PredictionService predictionService;
+    private final FeedbackService feedbackService;
+
+//  AI 피드백을 30분마다 다시 확인하기 시작하는 시각 ( 8시 40분 예약 뒤 )
+    private static final LocalTime FEEDBACK_RECHECK_START = LocalTime.of( 9 , 0 );
 
 
 //  [1] 거래일 아침 8시 : ECOS , KRX 수집
@@ -58,6 +72,7 @@ public class MarketScheduler {
             }catch( Exception e ){
                 log.warn( "ECOS 저장 실패 {}" , e.getMessage() );
             }
+            score();
         }
 
     //  4. KRX 수집
@@ -85,7 +100,7 @@ public class MarketScheduler {
     }
 
 
-//  [4] 30분마다 : ECOS , KRX 자료 없음 다시 확인 ( 17시 30분까지 , 인증키가 없으면 DB 도 보지 않는다 )
+//  [4] 30분마다 : ECOS , KRX 자료 없음 다시 확인 ( 17시 30분까지 , 인증키가 없으면 DB 도 보지 않는다 ) , 채점 , AI 피드백 다시 확인
     @Scheduled (cron = "0 0/30 * * * *" , zone = "Asia/Seoul")
     public void recheck(){
         try{
@@ -93,7 +108,15 @@ public class MarketScheduler {
         }catch( Exception e ){
             log.warn( "다시 확인 실패 {}" , e.getMessage() );
         }
+
+    //  ECOS 를 다시 받았으면 채점 , 늦게 채점된 예측은 AI 피드백 부탁
+        if( ecosService.hasKey() ){ score(); }
+        if( issueService.hasServer3() == false ){ return; }
+        LocalTime time = tradeDayService.nowMinute().toLocalTime();
+        if( time.isBefore( FEEDBACK_RECHECK_START ) || time.isAfter( RunService.RECHECK_END ) ){ return; }
+        feedback();
     }
+
 
 
 //  [5] 거래일 7시 5분 , 16시 5분 : 서버3 에 이슈 묶기 부탁 ( 텔레그램 수집 5분 뒤 )
@@ -106,6 +129,12 @@ public class MarketScheduler {
     @Scheduled (cron = "0 5 16 * * MON-FRI" , zone = "Asia/Seoul")
     public void issueAfternoon(){
         issue();
+    }
+
+//  [6] 거래일 8시 40분 : AI 피드백 부탁 ( 8시 채점 뒤 )
+    @Scheduled (cron = "0 40 8 * * MON-FRI" , zone = "Asia/Seoul")
+    public void feedbackMorning(){
+        feedback();
     }
 
 
@@ -127,11 +156,39 @@ public class MarketScheduler {
     }
 
 
+//  채점 ( 대상일 값이 들어온 예측만 , 몇 개를 채점했는지 로그 )
+    private void score(){
+        try{
+            int count = scoreService.scorePending();
+            if( count > 0 ){ log.info( "채점 {}개" , count ); }
+        }catch( Exception e ){
+            log.warn( "채점 실패 {}" , e.getMessage() );
+        }
+    }
+
+
+//  AI 피드백 부탁 ( 8시 40분 , 30분마다 다시 확인 같은 순서 )
+    private void feedback(){
+    //  1. 서버3 주소와 토큰이 없으면 쉰다 ( 시황 표가 없는 팀원 DB 도 건드리지 않는다 )
+        if( issueService.hasServer3() == false ){ return; }
+    //  2. 휴장일이면 쉰다
+        if( tradeDayService.isTradeDay( tradeDayService.today() ) == false ){ return; }
+    //  3. 피드백을 기다리는 예측이 있을 때만 부탁 ( 회차 시각은 지금 시각 )
+        try{
+            if( predictionService.hasPending() ){
+                feedbackService.start( tradeDayService.nowMinute() );
+            }
+        }catch( Exception e ){
+            log.warn( "AI 피드백 부탁 실패 {}" , e.getMessage() );
+        }
+    }
+
+
 //  이슈 묶기 부탁 ( 아침 , 오후 같은 순서 )
     private void issue(){
 
     //  1. 서버3 주소와 토큰이 없으면 쉰다 ( 시황 표가 없는 팀원 DB 도 건드리지 않는다 )
-        if( issueService.hasServer4() == false ){ return; }
+        if( issueService.hasServer3() == false ){ return; }
 
     //  2. 휴장일이면 쉰다
         if( tradeDayService.isTradeDay( tradeDayService.today() ) == false ){ return; }

@@ -20,7 +20,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /*
-    KRX ( 한국거래소 ) Open API 수집 ( 파이썬 market-server/krx_service.py 를 옮김 )
+    KRX ( 한국거래소 ) Open API 수집
 
     [1] 코스피 업종 24개의 하루 등락률(%) 을 받아 온다
     [2] 주소 모양 : https://data-dbg.krx.co.kr/svc/apis/idx/kospi_dd_trd?basDd=거래일

@@ -18,3 +18,9 @@ export const getRangeText = ( low , high , max ) => {
     const width = round2( Number( high ) - Number( low ) );
     return `폭 ${width}%p · 맞히면 ${round2( getRangePoint( low , high , max ) )}점`;
 }
+
+// 범위 끝 숫자 ( 0 ==>> "0.0" , -2 ==>> "-2.0" , -1.5 ==>> "-1.5" , 0.25 ==>> "0.25" )
+export const toEdge = ( number ) => {
+    const value = Number( number );
+    return value % 1 === 0 ? value.toFixed( 1 ) : String( value );
+}

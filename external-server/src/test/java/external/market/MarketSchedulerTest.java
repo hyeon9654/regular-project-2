@@ -13,9 +13,12 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
 
 import external.market.service.EcosService;
+import external.market.service.FeedbackService;
 import external.market.service.IssueService;
 import external.market.service.KrxService;
+import external.market.service.PredictionService;
 import external.market.service.RunService;
+import external.market.service.ScoreService;
 import external.market.service.TelegramService;
 import external.market.service.TradeDayService;
 
@@ -32,7 +35,11 @@ class MarketSchedulerTest {
     private final TelegramService telegramService = mock( TelegramService.class );
     private final RunService runService = mock( RunService.class );
     private final IssueService issueService = mock( IssueService.class );
-    private final MarketScheduler marketScheduler = new MarketScheduler( tradeDayService , ecosService , krxService , telegramService , runService , issueService );
+    private final ScoreService scoreService = mock( ScoreService.class );
+    private final PredictionService predictionService = mock( PredictionService.class );
+    private final FeedbackService feedbackService = mock( FeedbackService.class );
+    private final MarketScheduler marketScheduler = new MarketScheduler( tradeDayService , ecosService , krxService , telegramService , runService , issueService ,
+            scoreService , predictionService , feedbackService );
 
     @Test
     @DisplayName ("예약 시각은 월~금 아침 8시 ( 한국 ) : 금요일 9시 다음은 월요일 8시")
@@ -151,8 +158,8 @@ class MarketSchedulerTest {
     }
 
     @Test
-    @DisplayName ("서버4 주소와 토큰이 없으면 DB 도 , 서버4 도 건드리지 않는다")
-    void issueNoServer4(){
+    @DisplayName ("서버3 시황 주소와 토큰이 없으면 DB 도 , 서버3 시황 도 건드리지 않는다")
+    void issueNoServer3(){
         marketScheduler.issueMorning();
         marketScheduler.issueAfternoon();
 
@@ -163,7 +170,7 @@ class MarketSchedulerTest {
     @Test
     @DisplayName ("휴장일에는 이슈 묶기를 부탁하지 않는다")
     void issueHoliday(){
-        when( issueService.hasServer4() ).thenReturn( true );
+        when( issueService.hasServer3() ).thenReturn( true );
         when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 25 ) );
         when( tradeDayService.isTradeDay( LocalDate.of( 2026 , 12 , 25 ) ) ).thenReturn( false );
 
@@ -173,10 +180,10 @@ class MarketSchedulerTest {
     }
 
     @Test
-    @DisplayName ("거래일 7시 5분에는 지금 시각을 회차 시각으로 서버4 에 묶기를 부탁하고 , 오류가 나도 예약 작업은 멈추지 않는다")
+    @DisplayName ("거래일 7시 5분에는 지금 시각을 회차 시각으로 서버3 시황 에 묶기를 부탁하고 , 오류가 나도 예약 작업은 멈추지 않는다")
     void issueRuns(){
         LocalDateTime monday75 = LocalDateTime.of( 2026 , 12 , 7 , 7 , 5 );
-        when( issueService.hasServer4() ).thenReturn( true );
+        when( issueService.hasServer3() ).thenReturn( true );
         when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 7 ) );
         when( tradeDayService.isTradeDay( LocalDate.of( 2026 , 12 , 7 ) ) ).thenReturn( true );
         when( tradeDayService.nowMinute() ).thenReturn( monday75 );
@@ -211,4 +218,63 @@ class MarketSchedulerTest {
         assertDoesNotThrow( () -> marketScheduler.recheck() );
     }
 
+    @Test
+    @DisplayName ("AI 피드백 예약은 월~금 8시 40분 ( 한국 )")
+    void feedbackCron() throws Exception {
+        Scheduled scheduled = MarketScheduler.class.getMethod( "feedbackMorning" ).getAnnotation( Scheduled.class );
+        assertEquals( "Asia/Seoul" , scheduled.zone() );
+        CronExpression cron = CronExpression.parse( scheduled.cron() );
+        ZonedDateTime friday = ZonedDateTime.of( 2026 , 12 , 4 , 9 , 0 , 0 , 0 , TradeDayService.SEOUL );
+        assertEquals( ZonedDateTime.of( 2026 , 12 , 7 , 8 , 40 , 0 , 0 , TradeDayService.SEOUL ) , cron.next( friday ) );
+    }
+
+    @Test
+    @DisplayName ("8시 40분 : 피드백을 기다리는 예측이 있을 때만 서버3 에 부탁 , 서버3 설정이 없으면 DB 도 보지 않는다")
+    void feedbackMorning(){
+    //  1. 서버3 설정 없음
+        marketScheduler.feedbackMorning();
+        verifyNoInteractions( predictionService , feedbackService );
+
+    //  2. 설정 있음 , 거래일 , 기다리는 예측 없음 ==>> 부탁 안 함
+        LocalDateTime monday840 = LocalDateTime.of( 2026 , 12 , 7 , 8 , 40 );
+        when( issueService.hasServer3() ).thenReturn( true );
+        when( tradeDayService.today() ).thenReturn( monday840.toLocalDate() );
+        when( tradeDayService.isTradeDay( monday840.toLocalDate() ) ).thenReturn( true );
+        when( tradeDayService.nowMinute() ).thenReturn( monday840 );
+        marketScheduler.feedbackMorning();
+        verify( feedbackService , never() ).start( any() );
+
+    //  3. 기다리는 예측 있음 ==>> 지금 시각으로 부탁
+        when( predictionService.hasPending() ).thenReturn( true );
+        marketScheduler.feedbackMorning();
+        verify( feedbackService ).start( monday840 );
+    }
+
+    @Test
+    @DisplayName ("30분마다 : ECOS 키가 있으면 채점 , AI 피드백은 9시부터 17시 30분까지만 다시 부탁")
+    void recheckScoreAndFeedback(){
+        LocalDateTime monday830 = LocalDateTime.of( 2026 , 12 , 7 , 8 , 30 );
+        when( ecosService.hasKey() ).thenReturn( true );
+        when( issueService.hasServer3() ).thenReturn( true );
+        when( tradeDayService.today() ).thenReturn( monday830.toLocalDate() );
+        when( tradeDayService.isTradeDay( monday830.toLocalDate() ) ).thenReturn( true );
+        when( predictionService.hasPending() ).thenReturn( true );
+
+    //  1. 8시 30분 : 채점만
+        when( tradeDayService.nowMinute() ).thenReturn( monday830 );
+        marketScheduler.recheck();
+        verify( scoreService ).scorePending();
+        verify( feedbackService , never() ).start( any() );
+
+    //  2. 10시 : 피드백 부탁
+        when( tradeDayService.nowMinute() ).thenReturn( monday830.withHour( 10 ).withMinute( 0 ) );
+        marketScheduler.recheck();
+        verify( feedbackService ).start( monday830.withHour( 10 ).withMinute( 0 ) );
+
+    //  3. 18시 : 쉰다 , 채점이 오류를 내도 멈추지 않는다
+        when( tradeDayService.nowMinute() ).thenReturn( monday830.withHour( 18 ).withMinute( 0 ) );
+        when( scoreService.scorePending() ).thenThrow( new RuntimeException( "DB 오류" ) );
+        assertDoesNotThrow( () -> marketScheduler.recheck() );
+        verify( feedbackService , times( 1 ) ).start( any() );
+    }
 }

@@ -33,7 +33,7 @@ import external.market.model.repository.RunRepository;
 class IssueServiceTest {
 
     private static final String SERVER3 = "http://127.0.0.1:8000";
-    private static final String TOKEN = "test-server4-token";
+    private static final String TOKEN = "test-server3-token";
     private static final LocalDateTime SEVEN5 = LocalDateTime.of( 2026 , 12 , 9 , 7 , 5 );
 
     private final RunRepository runRepository = mock( RunRepository.class );
@@ -53,8 +53,8 @@ class IssueServiceTest {
 
     //  2. 서비스 만들고 서버3 주소와 토큰 넣기 ( 시험에는 설정 파일이 없어서 @Value 대신 직접 )
         issueService = new IssueService( runRepository , issueRepository , citationRepository , messageRepository , telegramService , builder.build() );
-        ReflectionTestUtils.setField( issueService , "server4Url" , SERVER3 );
-        ReflectionTestUtils.setField( issueService , "server4Token" , TOKEN );
+        ReflectionTestUtils.setField( issueService , "server3Url" , SERVER3 );
+        ReflectionTestUtils.setField( issueService , "server3Token" , TOKEN );
     }
 
 //  실패로 남긴 회차 한 줄
@@ -91,7 +91,7 @@ class IssueServiceTest {
 
     @Test
     @DisplayName ("서버3 이 꺼져 있으면 이 회차를 실패로 남긴다")
-    void startServer4Down(){
+    void startServer3Down(){
         server.expect( requestTo( SERVER3 + "/market/jobs/issues" ) ).andRespond( withException( new ConnectException( "연결 거부" ) ) );
 
         assertFalse( issueService.start( SEVEN5 ) );
@@ -115,13 +115,13 @@ class IssueServiceTest {
     @Test
     @DisplayName ("서버3 주소나 토큰이 없으면 서버3 도 DB 도 건드리지 않는다")
     void startWithoutSetting(){
-        ReflectionTestUtils.setField( issueService , "server4Token" , "" );
-        assertFalse( issueService.hasServer4() );
+        ReflectionTestUtils.setField( issueService , "server3Token" , "" );
+        assertFalse( issueService.hasServer3() );
         assertFalse( issueService.start( SEVEN5 ) );
 
-        ReflectionTestUtils.setField( issueService , "server4Token" , TOKEN );
-        ReflectionTestUtils.setField( issueService , "server4Url" , null );
-        assertFalse( issueService.hasServer4() );
+        ReflectionTestUtils.setField( issueService , "server3Token" , TOKEN );
+        ReflectionTestUtils.setField( issueService , "server3Url" , null );
+        assertFalse( issueService.hasServer3() );
         assertFalse( issueService.start( SEVEN5 ) );
 
         server.verify();      // 보낸 요청 없음
