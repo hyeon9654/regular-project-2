@@ -11,7 +11,8 @@ import "deposit_check.dart";
 
 // M23 입금 금액 입력
 class DepositAmountScreen extends StatefulWidget {
-  const DepositAmountScreen( { super.key } );
+  final Account? account;
+  const DepositAmountScreen( { super.key, this.account } );
 
   @override
   State<DepositAmountScreen> createState() { return _DepositAmountScreenState(); }
@@ -37,7 +38,9 @@ class _DepositAmountScreenState extends State<DepositAmountScreen> {
       if( !mounted ){ return; }
       setState( () {
         accounts = list;
-        account = list.isEmpty ? null : list[0];
+        account = widget.account == null ? list.firstOrNull
+            : list.where((row) => row.id == widget.account!.id).firstOrNull;
+        if (widget.account != null && account == null) error = "선택한 계좌를 목록에서 확인할 수 없습니다";
       } );
     } on ApiError catch( e ) {
       if( !mounted ){ return; }
@@ -73,7 +76,7 @@ class _DepositAmountScreenState extends State<DepositAmountScreen> {
             child: AmountArea(
               label: "입금할 금액",
               amount: amount,
-              error: error,
+              error: account?.readOnly == true ? "조회 전용입니다. 실제 금융 거래는 아직 연결하지 않았습니다" : error,
               chips: [
                 AmountChip( "+1만", onTap: () { change( plus( amount, 10000 ) ); } ),
                 AmountChip( "+5만", onTap: () { change( plus( amount, 50000 ) ); } ),
@@ -92,7 +95,7 @@ class _DepositAmountScreenState extends State<DepositAmountScreen> {
       ),
       footer: AppFooter(
         children: [
-          AppButton( "다음", onTap: account == null || amount == 0 ? null : () { Go.to( context, DepositCheckScreen( account: account!, amount: amount ) ); } ),
+          AppButton( "다음", onTap: account == null || account!.readOnly || amount == 0 ? null : () { Go.to( context, DepositCheckScreen( account: account!, amount: amount ) ); } ),
         ],
       ),
     );

@@ -1,9 +1,9 @@
+import "deal_list.dart";
 import "../../api/account_api.dart";
 import "../../api/client.dart";
 import "../../common/buttons.dart";
 import "../../common/colors.dart";
 import "../../common/font.dart";
-import "../../common/format.dart";
 import "../../common/frame.dart";
 import "../../common/go.dart";
 import "../../common/parts.dart";
@@ -17,7 +17,8 @@ import "deal_detail.dart";
 
 // M19 홈
 class HomeScreen extends StatefulWidget {
-  const HomeScreen( { super.key } );
+  final AccountApi? api;
+  const HomeScreen( { super.key, this.api } );
 
   @override
   State<HomeScreen> createState() { return _HomeScreenState(); }
@@ -27,6 +28,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<Account> accounts = [ ];      // 내 통장
   List<Deal> deals = [ ];            // 첫 통장의 최근 거래 네 건
+  AccountApi get api => widget.api ?? accountApi;
+  bool loading = false;
+  int generation = 0;
   String error = "";
 
   // 1. 화면이 열리면 불러오기
@@ -38,18 +42,24 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // 2. 통장과 최근 거래 불러오기
   Future<void> load() async {
+    final ticket = ++generation;
+    setState(() { loading = true; error = ""; });
     try {
-      final List<Account> list = await accountApi.readAccounts();
-      final List<Deal> recent = list.isEmpty ? [ ] : await accountApi.readDeals( list[0].no, "전체", 0, 4 );
-      if( !mounted ){ return; }
+      final List<Account> list = await api.readAccounts();
+      await api.readBalances(list);
+      if (!mounted || ticket != generation) return;
+      setState(() { accounts = list; deals = []; });
+      final List<Deal> recent = list.isEmpty ? [ ] : await api.readDeals( list[0], "전체", 0, 4 );
+      if( !mounted || ticket != generation ){ return; }
       setState( () {
         accounts = list;
         deals = recent;
         error = "";
+        loading = false;
       } );
     } on ApiError catch( e ) {
-      if( !mounted ){ return; }
-      setState( () { error = e.message; } );
+      if( !mounted || ticket != generation ){ return; }
+      setState( () { error = e.message; loading = false; } );
     }
   }
 
@@ -71,24 +81,27 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
+          if( loading ) const Center(child: CircularProgressIndicator()),
           if( error.isNotEmpty ) errorText( error ),
+          if( error.isNotEmpty ) TextTap("다시 조회", onTap: load),
+          if (!loading && error.isEmpty && accounts.isEmpty) const Text("계좌가 없습니다"),
           // 1. 첫 통장은 큰 카드
           if( accounts.isNotEmpty )
             Tap(
-              onTap: () { Go.to( context, AccountDetailScreen( account: accounts[0] ) ); },
+              onTap: () { Go.to( context, AccountDetailScreen( account: accounts[0], api: api ) ); },
               child: WalletCard(
                 account: accounts[0],
-                at: accountApi.balanceAt(),
+                at: api.balanceAt(accounts[0]),
                 onRefresh: load,
-                onDeposit: () { Go.to( context, const DepositAmountScreen() ); },
-                onWithdraw: () { Go.withdraw( context ); },
-                onTransfer: () { Go.transfer( context ); },
+                onDeposit: () { Go.to( context, DepositAmountScreen(account: accounts[0]) ); },
+                onWithdraw: () { Go.withdraw( context, account: accounts[0] ); },
+                onTransfer: () { Go.transfer( context, account: accounts[0] ); },
               ),
             ),
           // 2. 나머지 통장은 한 줄씩
           for( final Account account in accounts.skip( 1 ) )
             Tap(
-              onTap: () { Go.to( context, AccountDetailScreen( account: account ) ); },
+              onTap: () { Go.to( context, AccountDetailScreen( account: account, api: api ) ); },
               child: accountLine( account ),
             ),
           // 3. 최근 거래
@@ -104,12 +117,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text( "최근 거래", style: font( 16, weight: 600 ) ),
-                        TextTap( "전체보기", onTap: () { Go.deals( context ); }, color: AppColors.pink ),
+                        TextTap( "전체보기", onTap: () { Go.to(context, DealListScreen(account: accounts[0], api: api)); }, color: AppColors.pink ),
                       ],
                     ),
                   ),
+                  if (!loading && error.isEmpty && deals.isEmpty) const Text("거래내역이 없습니다"),
                   for( final Deal deal in deals )
-                    DealRow( deal: deal, onTap: () { openDeal( context, deal ); } ),
+                    DealRow( deal: deal, onTap: () { openDeal( context, deal, api: api ); } ),
                 ],
               ),
             ),
@@ -134,7 +148,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
-          Text( won( account.balance ), style: font( 16, weight: 600, digit: true ) ),
+          Text( account.balanceText, style: font( 16, weight: 600, digit: true ) ),
         ],
       ),
     );

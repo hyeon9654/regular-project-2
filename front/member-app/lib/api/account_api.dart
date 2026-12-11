@@ -1,36 +1,97 @@
+import "read_mapping.dart";
 import "../data/models.dart";
 import "../data/sample.dart";
 import "client.dart";
 
 // 통장 , 거래 내역 , 계좌 개설
-// 조회 API 의 주소와 답 모양은 팀이 정하기 전이라 [경로 미정] 으로 두었다
-// 정해지면 주소를 채우고 , 받은 data 를 models.dart 의 클래스로 바꿔서 돌려준다
 class AccountApi {
 
-  // 1. 내 통장 목록 ( M19 , M20 , M30 , M41 , M42 )
+  final Client connection;
+  final bool useServer;
+  final Expando<int> balanceRequests = Expando<int>();
+  AccountApi({Client? connection, this.useServer = serverReads})
+      : connection = connection ?? client;
+
+  // DB2 원본 계좌 목록. GET에서 사본을 생성하지 않는다.
   Future<List<Account>> readAccounts() async {
-    if( isExample ){ return Sample.accounts; }
-    final dynamic data = await client.get( "[경로 미정]" );
-    return data;
+    if (!useServer) return Sample.accounts;
+    final data = await connection.get("/api/customer/accounts");
+    return apiList(data).map((value) {
+      final row = apiMap(value);
+      return Account(id: apiInt(row["accountId"]), no: apiText(row["accountNo"]),
+          name: "계좌", balance: null, readOnly: true);
+    }).toList();
   }
 
-  // 2. 잔액 기준 시각
-  DateTime balanceAt() {
-    return isExample ? Sample.balanceAt : DateTime.now();
-  }
-
-  // 3. 거래 내역 ( M19 , M20 , M21 ) , type : 전체 입금 출금 이체입금 이체출금 , page : 0 부터
-  Future<List<Deal>> readDeals( String accountNo, String type, int page, int size ) async {
-    if( isExample ){
-      // 3-1. 통장과 거래 구분이 맞는 것만
-      final List<Deal> all = Sample.deals.where( ( deal ) {
-        return deal.accountNo == accountNo && ( type == "전체" || deal.type == type );
-      } ).toList();
-      // 3-2. 한 쪽만큼 건너뛰고 size 개
-      return all.skip( page * size ).take( size ).toList();
+  Future<void> readBalance(Account account) async {
+    if (!account.readOnly) return;
+    final ticket = (balanceRequests[account] ?? 0) + 1;
+    balanceRequests[account] = ticket;
+    account.balance = null;
+    account.copyBalance = null;
+    account.balanceState = "조회 중";
+    account.balanceError = "";
+    try {
+      final row = apiMap(await connection.get(
+          "/api/customer/transfers/accounts/${account.id}/balance/copy"));
+      if (balanceRequests[account] != ticket) return;
+      final copy = CopyBalance(accountId: apiInt(row["accountId"]),
+          entryId: apiInt(row["entryId"]), balanceAfter: apiInt(row["balanceAfter"]),
+          txNo: apiText(row["txNo"]), occurredAt: apiDate(row["occurredAt"]),
+          copiedAt: apiDate(row["copiedAt"]), source: apiText(row["source"]));
+      if (copy.accountId != account.id || copy.source != "DB1_COPY") {
+        throw ApiError("INVALID_RESPONSE", "사본 응답의 계좌 또는 출처를 확인할 수 없습니다");
+      }
+      account.copyBalance = copy;
+      account.balance = copy.balanceAfter;
+      account.balanceState = "사본 잔액";
+    } on ApiError catch (e) {
+      if (balanceRequests[account] != ticket) return;
+      account.balanceState = (e.code == "LEDGER_COPY_NOT_FOUND" || e.code == "RESOURCE_NOT_FOUND")
+          ? "사본 없음" : "조회 실패";
+      account.balanceError = e.message;
+      if (e.code == "UNAUTHORIZED") rethrow;
     }
-    final dynamic data = await client.get( "[경로 미정]" );
-    return data;
+  }
+
+  Future<void> readBalances(List<Account> accounts) async {
+    for (var i = 0; i < accounts.length; i += 4) {
+      await Future.wait(accounts.skip(i).take(4).map(readBalance));
+    }
+  }
+
+  DateTime? balanceAt([Account? account]) => account?.readOnly == true
+      ? account?.copyBalance?.occurredAt : useServer ? null : Sample.balanceAt;
+
+  Future<List<Deal>> readDeals(Account account, String type, int page, int size) async {
+    if (!useServer) {
+      return Sample.deals.where((deal) => deal.accountNo == account.no &&
+          (type == "전체" || deal.type == type)).skip(page * size).take(size).toList();
+    }
+    final query = Uri(queryParameters: {"type": type, "page": "$page", "size": "$size"}).query;
+    final data = await connection.get(
+        "/api/customer/transfers/accounts/${account.id}/history?$query");
+    return apiList(data).map((row) {
+      final deal = dealFromApi(row, account.id);
+      if (deal.accountNo != account.no) {
+        throw ApiError("INVALID_RESPONSE", "거래내역 응답의 계좌가 선택한 계좌와 다릅니다");
+      }
+      return deal;
+    }).toList();
+  }
+
+  Future<Deal> readDetail(Deal deal) async {
+    if (!useServer || deal.status != "완료" || deal.accountId == null) return deal;
+    if (deal.txNo.isEmpty) {
+      throw ApiError("INVALID_RESPONSE", "완료 거래의 원본 거래번호가 없습니다");
+    }
+    final row = await connection.get(
+        "/api/customer/transfers/accounts/${deal.accountId}/history/entries/${Uri.encodeComponent(deal.txNo)}");
+    final result = dealFromApi(row, deal.accountId!);
+    if (result.status != "완료" || result.txNo != deal.txNo || result.accountNo != deal.accountNo) {
+      throw ApiError("INVALID_RESPONSE", "거래 상세 응답이 선택한 거래와 다릅니다");
+    }
+    return result;
   }
 
   // 4. 받는 계좌 이름 찾기 ( M31 ) , 없으면 null
@@ -115,6 +176,7 @@ class AccountApi {
   //     확인하는 방식은 팀에서 협의 중 ( 따로 묻는 대신 입금 , 출금 , 이체 요청에 같이 보낼 수도 있다 )
   //     예시 상태에서는 0000 만 틀렸다고 본다 ( 같은 숫자 반복이라 계좌 비밀번호로 정할 수 없는 번호 )
   Future<void> checkPassword( Account account, String password ) async {
+    if (account.readOnly || serverReads) throw ApiError("READ_ONLY", "조회 전용 계좌입니다");
     if( isExample ){
       if( password == "0000" ){ throw ApiError( "WRONG_PASSWORD", "계좌 비밀번호가 맞지 않아요. 다시 입력해 주세요." ); }
       return;

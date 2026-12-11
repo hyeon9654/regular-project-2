@@ -54,7 +54,7 @@ class WithdrawFailScreen extends StatelessWidget {
         InfoRow( "처리 상태", deal.status, child: AppTag.state( deal.status ) ),
         InfoRow( "출금 계좌", deal.accountNo ),
         InfoRow( "출금 금액", deal.money ),
-        if( account != null ) InfoRow( "출금 가능 잔액", won( account!.balance ) ),
+        if( account != null ) InfoRow( "출금 가능 잔액", account!.balanceText ),
         InfoRow( "요청번호", deal.requestNo ),
       ],
       footer: TwoButtons(

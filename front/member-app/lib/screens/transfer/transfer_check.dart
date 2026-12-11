@@ -55,7 +55,7 @@ class _TransferCheckScreenState extends State<TransferCheckScreen> {
             InfoRow( "받는 계좌", "Fink! ${widget.to.no}" ),
             InfoRow( "보내는 계좌", "${widget.from.name} ${widget.from.no}" ),
             InfoRow( "이체 금액", won( widget.amount ) ),
-            InfoRow( "이체 후 예상 잔액", won( widget.from.balance - widget.amount ) ),
+            InfoRow( "이체 후 예상 잔액", widget.from.readOnly || widget.from.balance == null ? "-" : won( widget.from.balance! - widget.amount ) ),
           ] ),
           const WarnBox( "이체한 뒤에는 취소할 수 없어요. 받는 분 이름과 계좌번호를 한 번 더 확인해 주세요." ),
         ],

@@ -13,6 +13,8 @@ import "../data/session.dart";
 //   false : 서버1 API 를 부른다 (--dart-define=IS_EXAMPLE=false)
 //   joinExample 는 화면 시험 ( flutter test ) 이 서버 없이 돌도록 true 로 바꿀 수 있게 const 가 아니다
 const bool isExample = bool.fromEnvironment("IS_EXAMPLE", defaultValue: true);
+// 조회만 서버로 연결한다. 거래·동결·소명 예시 모드와 독립적이다.
+const bool serverReads = bool.fromEnvironment("SERVER_READS", defaultValue: !isExample);
 bool joinExample = false;
 
 // 서버1 주소 : flutter run --dart-define=API_URL=http://... 로 바꿀 수 있다
@@ -31,6 +33,11 @@ class ApiError implements Exception {
 
 // 서버1 에 요청을 보내는 클래스
 class Client {
+  final http.Client transport;
+  final String url;
+
+  Client({http.Client? transport, this.url = baseUrl})
+      : transport = transport ?? http.Client();
 
   // 로그인 시간이 지났을 때 할 일 ( main.dart 가 첫 화면으로 보내는 일을 넣는다 )
   VoidCallback? onTimeOver;
@@ -38,7 +45,7 @@ class Client {
   // 1. 조회
   Future<dynamic> get( String path ) async {
     checkPath( path );
-    return await answer( path, http.get( Uri.parse( baseUrl + path ), headers: headers() ) );
+    return await answer( path, transport.get( Uri.parse( url + path ), headers: headers() ) );
   }
 
   // 2. 등록 ( 기록을 고치지 않고 새로 더하는 일이라 모두 POST 를 쓴다 ) , 본문이 없는 요청은 body 를 비운다

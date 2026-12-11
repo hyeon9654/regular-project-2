@@ -3,7 +3,6 @@ import "../../api/client.dart";
 import "../../common/buttons.dart";
 import "../../common/colors.dart";
 import "../../common/font.dart";
-import "../../common/format.dart";
 import "../../common/frame.dart";
 import "../../common/go.dart";
 import "../../common/inputs.dart";
@@ -13,7 +12,8 @@ import "transfer_to.dart";
 
 // M30 이체 1/4 보내는 계좌 선택
 class TransferFromScreen extends StatefulWidget {
-  const TransferFromScreen( { super.key } );
+  final Account? account;
+  const TransferFromScreen( { super.key, this.account } );
 
   @override
   State<TransferFromScreen> createState() { return _TransferFromScreenState(); }
@@ -38,7 +38,9 @@ class _TransferFromScreenState extends State<TransferFromScreen> {
       if( !mounted ){ return; }
       setState( () {
         accounts = list;
-        account = list.isEmpty ? null : list[0];
+        account = widget.account == null ? list.firstOrNull
+            : list.where((row) => row.id == widget.account!.id).firstOrNull;
+        if (widget.account != null && account == null) error = "선택한 계좌를 목록에서 확인할 수 없습니다";
       } );
     } on ApiError catch( e ) {
       if( !mounted ){ return; }
@@ -53,6 +55,7 @@ class _TransferFromScreenState extends State<TransferFromScreen> {
       body: AppBody(
         children: [
           question( "어느 계좌에서 보낼까요?" ),
+          if (account?.readOnly == true) const Text("조회 전용입니다. 실제 금융 거래는 아직 연결하지 않았습니다"),
           if( error.isNotEmpty ) errorText( error ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -63,7 +66,7 @@ class _TransferFromScreenState extends State<TransferFromScreen> {
       ),
       footer: AppFooter(
         children: [
-          AppButton( "다음", onTap: account == null ? null : () { Go.to( context, TransferToScreen( from: account! ) ); } ),
+          AppButton( "다음", onTap: account == null || account!.readOnly ? null : () { Go.to( context, TransferToScreen( from: account! ) ); } ),
         ],
       ),
     );
@@ -96,7 +99,7 @@ class _TransferFromScreenState extends State<TransferFromScreen> {
                 ],
               ),
             ),
-            Text( won( row.balance ), style: font( 15, weight: 600, digit: true ) ),
+            Text( row.balanceText, style: font( 15, weight: 600, digit: true ) ),
           ],
         ),
       ),

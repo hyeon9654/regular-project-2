@@ -139,7 +139,7 @@ class WhiteBox extends StatelessWidget {
 // 통장 카드 : 분홍 바탕 , 지폐 무늬 , 큰 ₩ , 잔액 , 입금·출금·이체 버튼
 class WalletCard extends StatelessWidget {
   final Account account;
-  final DateTime at;                  // 잔액 기준 시각
+  final DateTime? at;                  // 잔액 기준 시각
   final VoidCallback onRefresh;
   final VoidCallback onDeposit;
   final VoidCallback onWithdraw;
@@ -173,22 +173,22 @@ class WalletCard extends StatelessWidget {
           ),
           const SizedBox( height: 10 ),
           // 2. 잔액
-          Text( won( account.balance ), style: font( 30, weight: 700, color: AppColors.white, digit: true ) ),
+          Text( account.balanceText, style: font( 30, weight: 700, color: AppColors.white, digit: true ) ),
           const SizedBox( height: 6 ),
           // 3. 기준 시각 ( 누르면 다시 조회 )
           Row(
             children: [
-              Tap(
+              Expanded(child: Tap(
                 label: "잔액 다시 조회",
                 onTap: onRefresh,
                 child: Row(
                   spacing: 8,
                   children: [
-                    Text( "${timeText( at )} 기준 잔액", style: font( 13, color: AppColors.white ) ),
+                    Expanded(child: Text( account.readOnly ? account.copyNotice : at == null ? "잔액 기준 시각 없음" : "${timeText( at! )} 기준 잔액", style: font( 13, color: AppColors.white ) )),
                     const AppIcon( "refresh", size: 16, stroke: 2, color: AppColors.white ),
                   ],
                 ),
-              ),
+              )),
             ],
           ),
           const SizedBox( height: 16 ),

@@ -1,3 +1,4 @@
+import "../data/models.dart";
 import "../api/auth_api.dart";
 import "../data/session.dart";
 import "../screens/home/deal_list.dart";
@@ -66,15 +67,15 @@ class Go {
   }
 
   // 8. 출금 ( 동결이면 제한 안내 M39 )
-  static void withdraw( BuildContext context ) {
+  static void withdraw( BuildContext context, {Account? account} ) {
     if( Session.frozen ){ to( context, const BlockedScreen() ); return; }
-    to( context, const WithdrawAmountScreen() );
+    to( context, WithdrawAmountScreen(account: account) );
   }
 
   // 9. 이체 ( 동결이면 제한 안내 M39 )
-  static void transfer( BuildContext context ) {
+  static void transfer( BuildContext context, {Account? account} ) {
     if( Session.frozen ){ to( context, const BlockedScreen() ); return; }
-    to( context, const TransferFromScreen() );
+    to( context, TransferFromScreen(account: account) );
   }
 
   // 10. 서류 ( 소명서류를 냈으면 절차 확인 , 아니면 계좌 상태 확인 )

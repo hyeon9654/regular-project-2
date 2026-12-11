@@ -12,9 +12,10 @@ import "deal_detail.dart";
 
 // M21 거래 내역
 class DealListScreen extends StatefulWidget {
+  final AccountApi? api;
   final Account? account;       // 볼 통장 ( 없으면 첫 통장 )
 
-  const DealListScreen( { super.key, this.account } );
+  const DealListScreen( { super.key, this.account, this.api } );
 
   @override
   State<DealListScreen> createState() { return _DealListScreenState(); }
@@ -30,6 +31,9 @@ class _DealListScreenState extends State<DealListScreen> {
   int page = 0;                // 몇 번째 쪽까지 불러왔는지
   bool more = false;           // 더 있으면 true
   List<Deal> deals = [ ];
+  AccountApi get api => widget.api ?? accountApi;
+  bool loading = false;
+  int generation = 0;
   String error = "";
 
   @override
@@ -40,44 +44,58 @@ class _DealListScreenState extends State<DealListScreen> {
 
   // 1. 처음부터 불러오기 ( 화면을 열거나 거래 구분을 바꿀 때 )
   Future<void> load() async {
+    final ticket = ++generation;
+    setState(() { loading = true; error = ""; deals = []; more = false; });
+    final filter = type;
     try {
       // 1-1. 볼 통장 정하기
       Account? target = widget.account;
       if( target == null ){
-        final List<Account> list = await accountApi.readAccounts();
+        final List<Account> list = await api.readAccounts();
         target = list.isEmpty ? null : list[0];
       }
       // 1-2. 첫 쪽 불러오기 ( 한 건 더 불러서 다음 쪽이 있는지 안다 )
-      final List<Deal> first = target == null ? [ ] : await accountApi.readDeals( target.no, type, 0, size );
-      final List<Deal> next = target == null ? [ ] : await accountApi.readDeals( target.no, type, 1, size );
-      if( !mounted ){ return; }
+      if (!mounted || ticket != generation) return;
+      setState(() { account = target; });
+      if (target != null) await api.readBalance(target);
+      final List<Deal> first = target == null ? [ ] : await api.readDeals( target, filter, 0, size );
+      final List<Deal> next = target == null ? [ ] : await api.readDeals( target, filter, 1, size );
+      if( !mounted || ticket != generation ){ return; }
       setState( () {
         account = target;
         page = 0;
         deals = first;
         more = next.isNotEmpty;
         error = "";
+        loading = false;
       } );
     } on ApiError catch( e ) {
-      if( !mounted ){ return; }
-      setState( () { error = e.message; } );
+      if( !mounted || ticket != generation ){ return; }
+      setState( () { error = e.message; loading = false; } );
     }
   }
 
   // 2. 더 보기
   Future<void> onMore() async {
+    if (loading || account == null) return;
+    final ticket = generation;
+    final filter = type;
+    final nextPage = page + 1;
+    final target = account!;
+    setState(() { loading = true; error = ""; });
     try {
-      final List<Deal> next = await accountApi.readDeals( account!.no, type, page + 1, size );
-      final List<Deal> last = await accountApi.readDeals( account!.no, type, page + 2, size );
-      if( !mounted ){ return; }
+      final List<Deal> next = await api.readDeals( target, filter, nextPage, size );
+      final List<Deal> last = await api.readDeals( target, filter, nextPage + 1, size );
+      if( !mounted || ticket != generation ){ return; }
       setState( () {
-        page++;
+        page = nextPage;
+        loading = false;
         deals = [ ...deals, ...next ];
         more = last.isNotEmpty;
       } );
     } on ApiError catch( e ) {
-      if( !mounted ){ return; }
-      setState( () { error = e.message; } );
+      if( !mounted || ticket != generation ){ return; }
+      setState( () { error = e.message; loading = false; } );
     }
   }
 
@@ -109,9 +127,12 @@ class _DealListScreenState extends State<DealListScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if( loading ) const Center(child: CircularProgressIndicator()),
                   if( error.isNotEmpty ) errorText( error ),
+                  if( error.isNotEmpty ) TextTap("다시 조회", onTap: load),
+                  if (!loading && error.isEmpty && deals.isEmpty) const Text("거래내역이 없습니다"),
                   for( final Deal deal in deals ) dealBox( deal ),
-                  if( more )
+                  if( more && !loading )
                     Tap(
                       onTap: onMore,
                       child: Container(
@@ -141,8 +162,8 @@ class _DealListScreenState extends State<DealListScreen> {
         spacing: 2,
         children: [
           Text( "${account.name} · ${account.no}", style: font( 14, color: AppColors.sub, digit: true ) ),
-          Text( won( account.balance ), style: font( 26, weight: 700, digit: true ) ),
-          Text( "${timeText( accountApi.balanceAt() )} 기준", style: font( 12, color: AppColors.sub, digit: true ) ),
+          Text( account.balanceText, style: font( 26, weight: 700, digit: true ) ),
+          Text( account.readOnly ? account.copyNotice : "${timeText( api.balanceAt(account)! )} 기준", style: font( 12, color: AppColors.sub, digit: true ) ),
         ],
       ),
     );
@@ -172,7 +193,7 @@ class _DealListScreenState extends State<DealListScreen> {
   Widget dealBox( Deal deal ) {
     final TextStyle small = font( 12, color: AppColors.sub, digit: true );
     return Tap(
-      onTap: () { openDeal( context, deal ); },
+      onTap: () { openDeal( context, deal, api: api ); },
       child: Container(
         padding: const EdgeInsets.symmetric( vertical: 9 ),
         decoration: const BoxDecoration( border: Border( top: BorderSide( color: AppColors.line3 ) ) ),

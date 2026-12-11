@@ -33,8 +33,8 @@ class _TransferAmountScreenState extends State<TransferAmountScreen> {
 
   @override
   Widget build( BuildContext context ) {
-    final int balance = widget.from.balance;
-    final bool over = amount > balance;              // 잔액보다 크면 M36
+    final int? balance = widget.from.balance;
+    final bool over = !widget.from.readOnly && balance != null && amount > balance;
     return AppScreen(
       header: const AppHeader( "이체", step: "3 / 4" ),
       body: Column(
@@ -60,7 +60,7 @@ class _TransferAmountScreenState extends State<TransferAmountScreen> {
                 AmountChip( "+1만", onTap: () { change( plus( amount, 10000 ) ); } ),
                 AmountChip( "+5만", onTap: () { change( plus( amount, 50000 ) ); } ),
                 AmountChip( "+10만", onTap: () { change( plus( amount, 100000 ) ); } ),
-                AmountChip( "전액", onTap: () { change( balance ); } ),
+                AmountChip( "전액", onTap: () { if (balance != null && !widget.from.readOnly) change( balance ); } ),
               ],
             ),
           ),
@@ -72,8 +72,8 @@ class _TransferAmountScreenState extends State<TransferAmountScreen> {
             child: Column(
               children: [
                 SmallInfo( "보내는 계좌", widget.from.no ),
-                SmallInfo( "이체 가능 잔액", won( balance ) ),
-                SmallInfo( "이체 후 예상 잔액", over ? "-" : won( balance - amount ) ),
+                SmallInfo( widget.from.readOnly ? "사본 잔액 (출금 가능 금액 아님)" : "이체 가능 잔액", widget.from.balanceText ),
+                SmallInfo( "이체 후 예상 잔액", over || balance == null || widget.from.readOnly ? "-" : won( balance - amount ) ),
               ],
             ),
           ),
@@ -89,7 +89,7 @@ class _TransferAmountScreenState extends State<TransferAmountScreen> {
         children: [
           AppButton(
             "다음",
-            onTap: over || amount == 0 ? null : () { Go.to( context, TransferCheckScreen( from: widget.from, to: widget.to, amount: amount ) ); },
+            onTap: widget.from.readOnly || balance == null || over || amount == 0 ? null : () { Go.to( context, TransferCheckScreen( from: widget.from, to: widget.to, amount: amount ) ); },
           ),
         ],
       ),

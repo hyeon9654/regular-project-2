@@ -21,6 +21,9 @@ class TransferApi {
   // 2. 보내기 : POST /api/customer/transfers
   //    type : 입금 , 출금 , 이체
   Future<Deal> send( { required Account account, required String type, required int amount, Receiver? to } ) async {
+    if (account.readOnly || serverReads) {
+      throw ApiError("READ_ONLY", "조회 전용입니다. 실제 금융 거래는 아직 연결하지 않았습니다");
+    }
     // 2-1. 답을 못 받아도 보여 줄 수 있게 거래를 먼저 만들어 둔다
     final Deal deal = Deal(
       accountNo: account.no,

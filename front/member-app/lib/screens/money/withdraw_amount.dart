@@ -2,7 +2,6 @@ import "../../api/account_api.dart";
 import "../../api/client.dart";
 import "../../api/transfer_api.dart";
 import "../../common/buttons.dart";
-import "../../common/format.dart";
 import "../../common/frame.dart";
 import "../../common/go.dart";
 import "../../common/inputs.dart";
@@ -45,8 +44,9 @@ class _WithdrawAmountScreenState extends State<WithdrawAmountScreen> {
       if( !mounted ){ return; }
       setState( () {
         accounts = list;
-        account = widget.account;
-        if( account == null && list.isNotEmpty ){ account = list[0]; }
+        account = widget.account == null ? list.firstOrNull
+            : list.where((row) => row.id == widget.account!.id).firstOrNull;
+        if (widget.account != null && account == null) error = "선택한 계좌를 목록에서 확인할 수 없습니다";
       } );
     } on ApiError catch( e ) {
       if( !mounted ){ return; }
@@ -96,7 +96,7 @@ class _WithdrawAmountScreenState extends State<WithdrawAmountScreen> {
                     accounts: accounts,
                     onChanged: ( row ) { setState( () { account = row; } ); },
                   ),
-                  SmallInfo( "출금 가능 잔액", won( account!.balance ) ),
+                  SmallInfo( account!.readOnly ? "사본 잔액 (출금 가능 금액 아님)" : "출금 가능 잔액", account!.balanceText ),
                 ],
               ),
             ),
@@ -105,12 +105,12 @@ class _WithdrawAmountScreenState extends State<WithdrawAmountScreen> {
             child: AmountArea(
               label: "출금할 금액",
               amount: amount,
-              error: error,
+              error: account?.readOnly == true ? "조회 전용입니다. 실제 금융 거래는 아직 연결하지 않았습니다" : error,
               chips: [
                 AmountChip( "+1만", onTap: () { change( plus( amount, 10000 ) ); } ),
                 AmountChip( "+5만", onTap: () { change( plus( amount, 50000 ) ); } ),
                 AmountChip( "+10만", onTap: () { change( plus( amount, 100000 ) ); } ),
-                AmountChip( "전액", onTap: () { if( account != null ){ change( account!.balance ); } } ),
+                AmountChip( "전액", onTap: () { if( account?.readOnly == false && account?.balance != null ){ change( account!.balance! ); } } ),
               ],
             ),
           ),
@@ -124,7 +124,7 @@ class _WithdrawAmountScreenState extends State<WithdrawAmountScreen> {
       ),
       footer: AppFooter(
         children: [
-          AppButton( "출금하기", onTap: account == null || amount == 0 || sending ? null : onSend ),
+          AppButton( "출금하기", onTap: account == null || account!.readOnly || amount == 0 || sending ? null : onSend ),
         ],
       ),
     );
