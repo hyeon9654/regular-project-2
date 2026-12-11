@@ -50,6 +50,8 @@ dependencies {
 
     // Redis (서버1이 넣은 요청을 큐에서 꺼내고 답을 넣음)
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    // Redis 연결을 모아 두고 다시 씀 (큐 일꾼이 2초마다 새 연결을 열지 않게)
+    implementation 'org.apache.commons:commons-pool2'
 }
 
 tasks.named('test') {

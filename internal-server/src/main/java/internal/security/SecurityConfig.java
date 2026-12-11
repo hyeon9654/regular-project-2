@@ -33,7 +33,7 @@ public class SecurityConfig {
                 // 요청마다 인증서로 확인하므로 세션(JSESSIONID)을 만들지 않는다
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
-                // 📦 스프링 제공 X.509 필터: 인증서에서 CN을 꺼내 serverList에서 찾고, 있으면 로그인시킨다
+                // X.509 필터: 인증서에서 CN을 꺼내 serverList에서 찾고, 있으면 로그인시킨다
                 .x509(Customizer.withDefaults())
                 .authorizeHttpRequests(auth -> auth
                         // 원장 API는 ROLE_SERVER(서버1)만 통과

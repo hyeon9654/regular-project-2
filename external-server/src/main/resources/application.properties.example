@@ -10,6 +10,12 @@ spring.data.redis.repositories.enabled=true
 # Redis 연결 (인증번호 저장)
 spring.data.redis.host=localhost
 spring.data.redis.port=6379
+# Redis 명령 시간 제한: ask 가 답을 5초 기다리므로 그보다 길게
+spring.data.redis.timeout=10s
+# 연결 풀: 동시에 답을 기다리는 요청 수만큼 연결이 필요함
+spring.data.redis.lettuce.pool.max-active=32
+# 풀이 다 차면 2초만 기다리고 실패 (→ ask 가 503)
+spring.data.redis.lettuce.pool.max-wait=2s
 
 # DB2 (외부망 PostgreSQL)
 spring.datasource.url=jdbc:postgresql://localhost:5432/db2
