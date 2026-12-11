@@ -1,12 +1,14 @@
 // 시황 터미널 화면이 서버1 에 부탁하는 일 모음
-// T2 이슈 조회 , T6 관리의 조회 4개 , 등록 6개는 서버1 주소가 정해졌다. 나머지는 정해지면 [경로 미정] 자리만 바꾼다
+// T1 오늘의 시장 값 · 오늘 작업 , T2 이슈 조회 , T6 관리의 조회 4개 , 등록 6개는 서버1 주소가 정해졌다. 나머지는 정해지면 [경로 미정] 자리만 바꾼다
 import client , { EXAMPLE } from "./client";
 import * as data from "../data/marketData";
 
 // 화면마다 받아 올 값 이름 : 주소
 const paths = {
-    today : "[경로 미정]" ,          // T1 · T7 오늘
-    issues : "/api/staff/market/issues" ,       // T2 이슈 Top 20 ( 회차를 고르면 ?runId=6 )
+    today : "[경로 미정]" ,          // T1 · T7 내 예측 , 최근 점수 ( T3 예측 , T5 채점을 만들 때 정한다 )
+    indicators : "/api/staff/market/indicators" ,   // T1 · T7 시장 값 ( ECOS 항목마다 최근 2개 , KRX 업종 값이 가장 최근에 온 하루치 )
+    jobs : "/api/staff/market/runs" ,           // T1 · T7 오늘 작업 ( T6 작업 기록과 같은 주소에 ?date=2026-11-27 , 그날 회차 모두 )
+    issues : "/api/staff/market/issues" ,       // T2 이슈 Top 20 ( 회차를 고르면 ?runId=6 ) , T1 이슈 요약 3개
     prediction : "[경로 미정]" ,     // T3 · T8 예측
     mid : "[경로 미정]" ,            // T4 장중시황
     review : "[경로 미정]" ,         // T5 채점 · 리뷰
@@ -59,4 +61,11 @@ export const getClock = ( path ) => {
     if( EXAMPLE && data.clocks[path] ){ return data.clocks[path]; }
     const now = new Date( );
     return String( now.getHours( ) ).padStart( 2 , "0" ) + ":" + String( now.getMinutes( ) ).padStart( 2 , "0" );
+}
+
+// 4. 오늘 날짜 "2026-12-11" ( 예시 상태에서는 예시 값의 날짜 )
+export const getDay = ( ) => {
+    if( EXAMPLE ){ return data.day; }
+    const now = new Date( );
+    return now.getFullYear( ) + "-" + String( now.getMonth( ) + 1 ).padStart( 2 , "0" ) + "-" + String( now.getDate( ) ).padStart( 2 , "0" );
 }

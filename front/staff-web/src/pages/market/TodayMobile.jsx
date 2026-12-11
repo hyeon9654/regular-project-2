@@ -1,12 +1,17 @@
 import { useState } from "react";
 import { Link , NavLink } from "react-router-dom";
+import { EXAMPLE } from "../../api/client";
 
-// T7 오늘 ( 휴대폰 )
+// T7 오늘 ( 휴대폰 , 화면에 보일 값은 Today.jsx 가 서버 값으로 만들어 넘긴다 )
 export default function TodayMobile( props ){
 
     const data = props.data;
     const mine = data.mine;
     const [ more , setMore ] = useState( false );   // 더보기를 눌렀는지
+
+    // 예시 표시 : 서버 값은 예시 상태에서만 붙이고 , 내 예측은 아직 예시라서 서버 값과 함께 볼 때 붙인다 ( 예시 상태에서는 원본처럼 )
+    const ex = EXAMPLE ? <span className="ex">예시</span> : null;
+    const notYet = EXAMPLE ? null : <span className="ex">예시</span>;
 
     // 아래 메뉴 한 칸의 class
     const getClass = ( { isActive } ) => { return isActive ? "on" : ""; }
@@ -24,7 +29,7 @@ export default function TodayMobile( props ){
                     { data.quotes.slice( 0 , 4 ).map( ( row ) => {
                         return (
                             <div className="quote" key={row.name}>
-                                <span className="name">{row.name} <span className="ex">예시</span></span>
+                                <span className="name">{row.name} {ex}</span>
                                 <span className="value">{row.value.replace( "억 원" , "억" )}</span>
                                 <span className={ "change " + row.color }>{row.change}</span>
                                 <span className="mini">{row.source}</span>
@@ -33,12 +38,13 @@ export default function TodayMobile( props ){
                     } ) }
                 </div>
                 <section className="card pad">
-                    <div className="between"><h2>내 예측</h2><span className="lock-text">09:00 잠금 · 47분</span></div>
+                    <div className="between"><h2>내 예측 {notYet}</h2><span className="lock-text">09:00 잠금 · 47분</span></div>
                     <p>코스피 {mine.kospi.direction} {mine.kospi.range} · 코스닥 {mine.kosdaq.direction} · 외국인 {mine.foreign} · 확신도 {mine.confidence}</p>
                     <Link className="go-btn" to="/market/predict">예측 이어서 쓰기</Link>
                 </section>
                 <section className="card phone-issues">
-                    <div className="between"><h2>이슈 Top 3 · {data.round}</h2><Link className="go" to="/market/issues">전체</Link></div>
+                    <div className="between"><h2>이슈 Top 3{ data.round ? " · " + data.round : "" }</h2><Link className="go" to="/market/issues">전체</Link></div>
+                    { data.issues.length === 0 ? <div><span className="gray">묶은 이슈가 없습니다.</span></div> : null }
                     { data.issues.slice( 0 , 3 ).map( ( row ) => {
                         return <div key={row.id}><span className="issue-no">{row.no}</span><span className="title">{row.title}</span><span className="issue-point">{row.score}</span></div>;
                     } ) }
