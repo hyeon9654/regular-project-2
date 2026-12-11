@@ -9,7 +9,7 @@ export const getRangePoint = ( low , high , max ) => {
     return max * ( 6 - width ) / 5;
 }
 
-// 범위 옆에 보여 줄 글 ( max : 코스피 15 , 코스닥 10 )
+// 범위 옆에 보여 줄 글 ( max : 범위 배점 , 코스피 20 , 코스닥 20 )
 export const getRangeText = ( low , high , max ) => {
     // 숫자가 아니거나 아래쪽이 더 크면
     if( low === "" || high === "" || isNaN( low ) || isNaN( high ) || Number( low ) > Number( high ) ){
