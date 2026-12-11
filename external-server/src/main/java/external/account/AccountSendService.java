@@ -4,39 +4,36 @@ import external.account.dto.InternalAccountRequest;
 import external.account.dto.InternalAccountResponse;
 import external.common.exception.BusinessException;
 import external.common.exception.InternalErrorCode;
+import external.queue.LedgerQueue;
+import external.queue.QueueAnswerException;
+import external.queue.QueueTypes;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
 
-// 서버2에 계좌 개설을 보내는 곳 (mTLS)
+// 서버2에 계좌 개설을 보내는 곳 (Redis 큐)
+@Slf4j
 @Service
 @RequiredArgsConstructor
 class AccountSendService {
 
-    private final RestClient internalClient;
+    private final LedgerQueue ledgerQueue;                                     // 서버2에 묻고 답을 받는 도구
 
     // 서버2에 계좌 추가 요청 (항상 201)
-    InternalAccountResponse addAccount(InternalAccountRequest request) {   // addAccount = 계좌 추가
+    InternalAccountResponse addAccount(InternalAccountRequest request) {       // addAccount = 계좌 추가
         InternalAccountResponse response;
         try {
-            response = internalClient.post()
-                    .uri("/internal/accounts")                       // 서버2 계좌 개설 주소
-                    .body(request)                                   // DTO를 JSON으로 바꿔 보냄
-                    .retrieve()                                      // 보내고 응답 받기 (4xx·5xx면 예외)
-                    .body(InternalAccountResponse.class);            // 응답 JSON을 DTO로
-        } catch (RestClientResponseException error) {               // 서버2가 4xx·5xx로 답함
-            if (error.getStatusCode().isSameCodeAs(HttpStatus.SERVICE_UNAVAILABLE)) {
-                throw new BusinessException(InternalErrorCode.LEDGER_DOWN);        // 503 (번호 겹침) → 잠시 후 다시
+            response = ledgerQueue.ask(QueueTypes.OPEN_ACCOUNT, request.memberId(),
+                    request, InternalAccountResponse.class);                   // 회원 ID는 큐 칸에도, 본문에도 들어감
+        } catch (QueueAnswerException error) {                                 // 서버2가 실패로 답함
+            if ("TRY_AGAIN".equals(error.getCode())) {                         // 서버2가 계좌번호를 계속 못 만듦
+                throw new BusinessException(InternalErrorCode.LEDGER_DOWN);    // 503 잠시 후 다시
             }
-            throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);      // 그 밖(404 등) → 502
-        } catch (RestClientException error) {                       // 연결 실패·시간 초과
-            throw new BusinessException(InternalErrorCode.LEDGER_DOWN);            // 503
+            log.warn("계좌 개설 실패 답: {}", error.getMessage());              // 예상 못 한 코드는 로그로
+            throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);  // 502
         }
-        if (response == null || response.accountNo() == null) {     // 답은 왔는데 내용이 비었음
-            throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);      // 502
+        if (response == null || response.accountNo() == null) {               // 답은 왔는데 내용이 비었음
+            throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);  // 502
         }
         return response;
     }
