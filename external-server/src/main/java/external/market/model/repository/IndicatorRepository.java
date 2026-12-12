@@ -17,6 +17,10 @@ public interface IndicatorRepository extends JpaRepository<IndicatorEntity, Long
 //  메소드 이름으로 SQL 을 만들어 준다 : select ... where code = ? and trade_date = ?  ==>> 있으면 true
     boolean existsByCodeAndTradeDate( String code , LocalDate tradeDate );
 
+//  이 항목의 이 거래일 값 한 줄 ( 채점 : 그날 종가와 앞 거래일 종가 , 없으면 빈 Optional )
+//  select ... where code = ? and trade_date = ?
+    Optional<IndicatorEntity> findByCodeAndTradeDate( String code , LocalDate tradeDate );
+
 //  이 항목의 최근 값 2개 ( 거래일이 늦은 것부터 , T1 오늘 : 앞 거래일보다 얼마나 바뀌었는지 )
 //  select ... where code = ? order by trade_date desc limit 2
     List<IndicatorEntity> findTop2ByCodeOrderByTradeDateDesc( String code );

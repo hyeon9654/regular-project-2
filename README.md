@@ -182,8 +182,7 @@ mindmap
 |---|---|---|---|
 | `external-server` | **서버1, 관문** (Spring Boot) | 회원과 직원 API, 인터넷과 이어지는 유일한 서버. 바깥 API 키도 여기만 가짐 | 8080 |
 | `internal-server` | **서버2, 원장** (Spring Boot) | 입출금과 이체 처리, 동결과 해제 등록. 서버1의 요청만 mTLS로 받음 | 8081 |
-| `ai-server` | **서버3, 분석** (FastAPI) | 신분증 OCR, 셀카 비교, 이상거래 위험 점수, 09시 일일 리포트 | 8000 |
-| `market-server` | **서버4, 시황** (FastAPI) | 시황 글 수집, 임베딩으로 이슈 묶기, Top 20, AI 요약 | 8001 |
+| `ai-server` | **서버3, 분석** (FastAPI) | 신분증 OCR, 셀카 비교, 이상거래 위험 점수, 09시 일일 리포트. `market/`은 시황 이슈 묶기, AI 피드백, AI 도우미 | 8000 |
 | `infra` | AWS | VPC, 서브넷, 라우팅, 피어링 문서 | |
 
 <p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
@@ -194,7 +193,7 @@ mindmap
 > **원칙 세 가지**
 > 1. 인터넷과 이어지는 서버는 **서버1 하나**입니다. 바깥 통신과 API 키도 서버1에만 둡니다.
 > 2. 원장(서버2, DB2)은 **인터넷 게이트웨이가 없는 별도 VPC**에 두고, 서버1의 요청만 VPC 피어링과 mTLS로 받습니다.
-> 3. 분석 서버(서버3, 서버4)는 **DB 계정도 인터넷 길도 없이** 서버1의 API로만 주고받습니다.
+> 3. 분석 서버(서버3, 시황 포함)는 **DB 계정도 인터넷 길도 없이** 서버1의 API로만 주고받습니다.
 
 ```mermaid
 flowchart LR
@@ -209,9 +208,8 @@ flowchart LR
             S1[서버1 관문<br/>Nginx 443<br/>Spring Boot]
         end
         subgraph PRI[사설 서브넷, 인터넷 길 없음]
-            S3[서버3 분석<br/>FastAPI<br/>OCR, 이상거래 탐지]
-            S4[서버4 시황<br/>FastAPI<br/>이슈 묶기, AI 요약]
-            DB1[(DB1 서비스 25개<br/>시황 DB 15개)]
+            S3[서버3 분석<br/>FastAPI<br/>OCR, 이상거래 탐지,<br/>시황 이슈 묶기와 AI]
+            DB1[(DB1 서비스 25개<br/>시황 DB 12개)]
         end
     end
 
@@ -228,8 +226,8 @@ flowchart LR
     S1 <-->|바깥 통신과 키는 여기만| EXT
     S1 --> DB1
     S1 -->|OCR, 탐지 요청| S3
-    S1 -->|묶기 요청, 다시 실행| S4
-    S4 -->|AI 요청, 결과 등록| S1
+    S1 -->|시황 묶기, 피드백, 도우미 요청| S3
+    S3 -->|시황 AI 요청, 결과 등록| S1
     S1 ==>|VPC 피어링 + mTLS| S2
     S2 --> DB2
     S2 -. 1분마다 새 거래 사본, 00시 대사 .-> S1
@@ -337,7 +335,7 @@ stateDiagram-v2
 
 ## 📈 시황 분석과 예측 트레이닝
 
-직원이 장 시작 전에 그날 시장을 예측해 내면, 장이 끝난 뒤 실제 지수와 수급으로 자동 채점합니다. 예측의 근거가 될 오늘의 이슈는 텔레그램 공개 채널의 시황 글을 AI로 묶어 보여 줍니다.
+직원이 장 시작 전에 그날 코스피와 코스닥을 근거와 함께 예측해 내면, 다음 거래일 아침 한국은행 ECOS 종가로 자동 채점하고 AI가 결과와 근거를 견줘 피드백합니다. 예측의 근거가 될 오늘의 이슈는 텔레그램 공개 채널의 시황 글을 임베딩으로 묶어 중요도 Top 20으로 보여 주고, 예측과 트레이닝을 돕는 AI 도우미 챗봇이 도구로 자료를 찾아 답합니다.
 
 ```mermaid
 flowchart LR
@@ -346,48 +344,51 @@ flowchart LR
         EC[한국은행 ECOS<br/>지수, 외국인 순매수,<br/>환율, 국고채 3년]
         KX[KRX Open API<br/>업종 24개 등락률]
     end
-    subgraph 분석[2. 서버4 분석]
+    subgraph 분석[2. 서버3 시황 분석]
         EM[Gemini 임베딩]
         HD[HDBSCAN<br/>비슷한 글 묶기]
         SC[이슈 점수<br/>Top 20]
         SM[AI 제목, 요약,<br/>업종과 종목 태그]
     end
     subgraph 트레이닝[3. 시황 터미널]
-        PR[장 전 예측<br/>09시 잠금]
-        AU[자동 채점]
-        RV[복기, AI 근거 평가]
+        PR[장 전 예측과 근거<br/>09시 잠금]
+        AU[다음 거래일<br/>자동 채점]
+        FB[AI 피드백,<br/>근거 이슈 평가]
+        AS[AI 도우미<br/>랭그래프 도구 4개]
     end
     TG --> EM --> HD --> SC --> SM --> PR
     EC --> AU
-    KX --> AU
-    PR --> AU --> RV
+    KX --> FB
+    PR --> AU --> FB
+    SM --> AS
 ```
 
-### ⏰ 하루 시간표 (설계 기준)
+### ⏰ 하루 시간표 (거래일)
 
 | 시각 | 하는 일 | 서버 |
 |:---:|---|:---:|
-| 07:00 | 텔레그램 공개 채널 22곳의 시황 글 수집 | 서버1 |
-| 07:05 | 비슷한 글을 이슈로 묶고 AI 요약, 오늘의 이슈 Top 20 | 서버4 |
-| 08:00 | ECOS와 KRX에서 전날 지수, 외국인 수급, 업종 등락률 받기 | 서버1 |
-| 08:40 | 채점이 끝난 예측의 근거 이슈를 AI가 평가 | 서버4 |
+| 07:00 | 텔레그램 공개 채널의 시황 글 수집 (앞 거래일 07:00부터) | 서버1 |
+| 07:05 | 비슷한 글을 이슈로 묶고 AI 요약, 오늘의 이슈 Top 20 | 서버3 시황 |
+| 08:00 | ECOS와 KRX에서 전날 지수, 외국인 수급, 업종 등락률 받기, 이어서 예측 자동 채점 | 서버1 |
+| 08:40 | 채점이 끝난 예측에 AI 피드백과 근거 이슈 평가 | 서버3 시황 |
 | 09:00 | 오늘 예측 잠금 | 서버1 |
-| 11:50 | 오전 글 다시 수집 | 서버1 |
-| 11:55 | AI 장중 시황 작성 (직원이 자기 시황을 저장해야 보임) | 서버4 |
+| 09:00 ~ 17:30 | 30분마다 늦게 온 ECOS, KRX 값을 다시 받고, 채점과 AI 피드백을 다시 확인 | 서버1 |
+| 16:00 | 텔레그램 시황 글 다시 수집 (그날 07:00부터) | 서버1 |
+| 16:05 | 장 마감 뒤 이슈 다시 묶기 (AI 피드백의 그날 이슈로 씀) | 서버3 시황 |
 
 ### 🔎 오늘의 이슈 Top 20은 이렇게 고릅니다
 
 1. 링크만 있는 글, 20자보다 짧은 글, 1,500자보다 긴 여러 주제 요약 글은 뺍니다.
 2. 글마다 Gemini 임베딩(768차원, 묶기용 작업 유형)을 만들고 길이를 1로 맞춥니다.
 3. HDBSCAN(`min_cluster_size=2`, `min_samples=1`)으로 비슷한 글을 이슈로 묶습니다.
-4. 이슈마다 아래 점수를 매깁니다. 많이 본 글일수록, 최근 글일수록, 여러 채널에 걸친 이슈일수록 높습니다.
+4. 이슈마다 아래 점수를 매깁니다. 글이 많을수록, 최근 글일수록, 여러 채널에 걸친 이슈일수록 높습니다. 조회수는 모으지 않아 넣지 않습니다.
 
 $$
-\text{reach}_p = 1 + \frac{\log_{10}(1+\text{views}_p)}{2} + \log_{10}(1+\text{forwards}_p), \qquad \text{recency}_p = 0.5^{ h_p/12}
+\text{recency}_p = 0.5^{ h_p/12}
 $$
 
 $$
-\text{score}(I) = \Bigl(\sum_{p \in I} \text{reach}_p \cdot \text{recency}_p\Bigr) \times \bigl(1 + 0.5 (c_I - 1)\bigr)
+\text{score}(I) = \Bigl(\sum_{p \in I} \text{recency}_p\Bigr) \times \bigl(1 + 0.5 (c_I - 1)\bigr)
 $$
 
 $h_p$는 글이 올라온 뒤 지난 시간, $c_I$는 이슈에 들어간 채널 수입니다. 글의 무게는 12시간마다 절반이 됩니다.
@@ -421,7 +422,7 @@ xychart-beta
 - 위 세 모델의 차이는 통계적으로 의미가 없었습니다. Gemini에서 KURE를 뺀 AUC 차이는 −0.014, 95% 구간은 −0.093 ~ +0.090입니다.
 - KURE는 불러오는 데만 605.9초, 메모리 3.42GB가 들어 서버에 올리기 부담스럽습니다. ko-sroberta는 약 0.9GB입니다.
 - 글 210개 중 126개가 128토큰에서 잘렸지만, 긴 글이 낀 89쌍에서도 128토큰(0.89)이 나눠 평균(0.76)보다 나았습니다.
-- 최종 모델은 아직 정하지 않았습니다.
+- 최종 모델은 아직 정하지 않았습니다. 코랩에서 튜닝한 뒤 ONNX로 바꿔 서버3 시황 안에서 돌릴 계획이고, 그 전까지는 서버1을 거쳐 Gemini 임베딩을 씁니다.
 
 </details>
 
@@ -431,20 +432,16 @@ xychart-beta
 pie showData
     title 예측 채점 배점 (100점)
     "코스피 방향" : 30
-    "업종 강세와 약세" : 20
-    "코스피 범위" : 15
-    "외국인 수급 방향" : 15
-    "코스닥 방향" : 10
-    "코스닥 범위" : 10
+    "코스피 범위" : 20
+    "코스닥 방향" : 30
+    "코스닥 범위" : 20
 ```
 
 | 항목 | 맞힌 것으로 보는 기준 |
 |---|---|
-| 방향 | 등락률의 절댓값이 0.20%보다 작으면 보합. 등락률은 ECOS 종가로 계산해 소수 둘째 자리로 맞춤 |
-| 범위 | 실제 등락률이 낸 범위 안에 들면, 범위가 좁을수록 점수가 큼 (아래 식) |
-| 외국인 수급 | 순매수인지 순매도인지 부호만 봄 |
-| 업종 | 강세로 고른 업종이 코스피보다 많이 오르면 맞힘. 맞힌 수 ÷ 판정한 수 × 20점 |
-| 빠진 항목 | 값이 없는 항목은 빼고 나머지로 100점 만점을 다시 맞춤 (소수 첫째 자리 반올림) |
+| 방향 | 등락률의 절댓값이 0.20%보다 작으면 보합. 등락률은 앞 거래일과 대상일의 ECOS 종가로 계산해 소수 둘째 자리로 맞춤 |
+| 범위 | 실제 등락률이 낸 범위 안(끝 포함)에 들면, 범위가 좁을수록 점수가 큼 (아래 식) |
+| 총점 | 네 항목의 합, 소수 첫째 자리 반올림. 대상일 ECOS 값이 오면 채점함 |
 
 $$
 P_{\text{range}} = P_{\max} \times \frac{6 - \min(\max(w, 1), 6)}{6 - 1}
@@ -452,8 +449,9 @@ $$
 
 $w$는 범위 폭(%p)입니다. 폭이 1%p 이하면 만점, 6%p 이상이면 0점입니다. 두 기준은 써 보면서 조정할 임시 값입니다.
 
-- **입력 규칙**: 범위는 ±30% 안, 상승을 고르면 위쪽 끝이 +0.20 이상, 하락을 고르면 아래쪽 끝이 −0.20 이하, 보합은 0을 포함해야 합니다. 강세와 약세 업종을 하나 이상씩, 근거 이슈는 1 ~ 5개(1번이 핵심 근거), 확신도 1 ~ 5, 시나리오 3개를 냅니다.
-- **복기**: 근거 이슈마다 AI가 실제로 일어났는지(일어남, 안 일어남, 알 수 없음)와 결과에 얼마나 영향을 줬는지(주원인, 일부, 무관)를 평가합니다. 100점과는 따로 봅니다. 직원은 놓친 요인을 12가지 중에서 고르고 한 줄 메모를 남깁니다.
+- **입력 규칙**: 코스피와 코스닥마다 방향(상승, 보합, 하락)과 등락률 범위(±30% 안, 아래 ≤ 위)를 내고, 근거 글(2,000자까지)과 근거 이슈 1 ~ 5개(1번이 핵심 근거)를 고릅니다. 대상일 09시 전까지는 다시 제출해 고칠 수 있습니다.
+- **AI 피드백**: 채점 뒤 AI가 예측과 실제 결과를 견준 피드백 글을 쓰고, 근거 이슈마다 실제로 일어났는지(일어남, 안 일어남, 알 수 없음)와 결과에 얼마나 영향을 줬는지(주원인, 일부, 무관)를 평가합니다. 100점과는 따로 봅니다.
+- **AI 도우미**: 이슈 찾기, 시장 값 보기, 내 예측과 피드백, 채점 규칙 4개 도구로 자료를 찾아 답합니다. 방향과 범위를 대신 정해 주지 않고, 종목을 사고팔라는 질문에는 답하지 않습니다. 대화는 저장하지 않습니다.
 
 > [!NOTE]
 > 업종 등락률은 한국거래소 통계정보(KRX Open API)입니다. 이용 약관에 따라 회원 앱에는 내보내지 않고 직원 화면에서만 씁니다.
@@ -461,12 +459,13 @@ $w$는 범위 폭(%p)입니다. 폭이 1%p 이하면 만점, 6%p 이상이면 0�
 **진행 상황**
 
 - [x] ECOS, KRX, 텔레그램 수집기 시험 (공개 채널 22곳에서 하루 약 280개 글)
-- [x] Gemini 임베딩과 HDBSCAN 이슈 묶기, Top 20 점수, AI 요약 (서버4 모듈, main에 합침)
+- [x] Gemini 임베딩과 HDBSCAN 이슈 묶기, Top 20 점수, AI 요약
 - [x] 임베딩 모델 4개 비교 실험
-- [ ] 수집을 서버1로 옮기고 서버4는 인터넷 없이 돌리기
-- [ ] 서버1 시황 내부 API와 채점 스케줄러
-- [ ] AI 장중 시황과 근거 평가
-- [ ] 임베딩 모델 확정
+- [x] 수집을 서버1로 옮기고, 시황 분석은 서버3(`ai-server/market`)에서 인터넷 없이 돌리기
+- [x] 서버1 시황 내부 API와 채점 스케줄러
+- [x] 예측 제출과 자동 채점, AI 피드백과 근거 평가
+- [x] AI 도우미 챗봇 (랭그래프 에이전트, 도구 4개)
+- [ ] 임베딩 모델 확정 (코랩 튜닝, ONNX)
 
 <p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
 
@@ -565,7 +564,7 @@ erDiagram
 | 분야 | 사용 기술 |
 |---|---|
 | 서버1, 서버2 | ![Java](https://img.shields.io/badge/Java_17-007396?style=flat-square&logo=openjdk&logoColor=white) ![Spring Boot](https://img.shields.io/badge/Spring_Boot_4.2-6DB33F?style=flat-square&logo=springboot&logoColor=white) ![Spring Security](https://img.shields.io/badge/Spring_Security-6DB33F?style=flat-square&logo=springsecurity&logoColor=white) ![JPA](https://img.shields.io/badge/Spring_Data_JPA-59666C?style=flat-square&logo=hibernate&logoColor=white) ![JWT](https://img.shields.io/badge/JWT-000000?style=flat-square&logo=jsonwebtokens&logoColor=white) ![mTLS](https://img.shields.io/badge/mTLS-4B5563?style=flat-square) |
-| 서버3, 서버4 | ![Python](https://img.shields.io/badge/Python_3.12-3776AB?style=flat-square&logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white) ![scikit-learn](https://img.shields.io/badge/scikit--learn_HDBSCAN-F7931E?style=flat-square&logo=scikitlearn&logoColor=white) ![Telethon](https://img.shields.io/badge/Telethon-26A5E4?style=flat-square&logo=telegram&logoColor=white) ![Gemini](https://img.shields.io/badge/Gemini-8E75B2?style=flat-square&logo=googlegemini&logoColor=white) |
+| 서버3 | ![Python](https://img.shields.io/badge/Python_3.12-3776AB?style=flat-square&logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white) ![scikit-learn](https://img.shields.io/badge/scikit--learn_HDBSCAN-F7931E?style=flat-square&logo=scikitlearn&logoColor=white) ![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?style=flat-square&logo=langchain&logoColor=white) ![Gemini](https://img.shields.io/badge/Gemini-8E75B2?style=flat-square&logo=googlegemini&logoColor=white) |
 | 데이터 | ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white) ![Redis](https://img.shields.io/badge/Redis-DC382D?style=flat-square&logo=redis&logoColor=white) |
 | 앱과 웹 | ![Flutter](https://img.shields.io/badge/Flutter-02569B?style=flat-square&logo=flutter&logoColor=white) ![React](https://img.shields.io/badge/React_19-61DAFB?style=flat-square&logo=react&logoColor=black) ![Vite](https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white) |
 | 인프라 | ![AWS](https://img.shields.io/badge/AWS_VPC_EC2_RDS_S3-FF9900?style=flat-square) ![Nginx](https://img.shields.io/badge/Nginx-009639?style=flat-square&logo=nginx&logoColor=white) |
@@ -600,7 +599,8 @@ timeline
 - [x] 감사 로그 AOP, 요청 기록 필터 (`X-Request-Id`)
 - [x] 입출금과 이체 API, 서버2 원장 API (SERIALIZABLE, 요청 번호로 중복 방지, 추가만 하는 원장, 동결 계좌 출금 차단)
 - [x] 서버1과 서버2 사이 mTLS, 개발용 인증서 만드는 스크립트
-- [x] 서버4 시황 수집과 이슈 묶기 모듈
+- [x] 시황 수집(서버1)과 이슈 묶기(서버3 시황)
+- [x] 시황 예측과 자동 채점, AI 피드백, AI 도우미
 - [x] AWS VPC, 서브넷 6개, 라우팅 표 3개, 인터넷 게이트웨이
 
 **각자 브랜치에서 진행 중**
@@ -647,7 +647,8 @@ cp internal-server/src/main/resources/application.properties.example internal-se
 | 서버1 | `spring.datasource.*`, `spring.data.redis.host/port`, `jwt.secret`, `sms.api-key`, `sms.api-secret`, `sms.from`, `spring.ssl.bundle.pem.internal.*`, `internal.url` |
 | 서버2 | `spring.datasource.*` (기본은 H2), `server.ssl.bundle`, `server.ssl.client-auth=need`, `spring.ssl.bundle.pem.server2.*` |
 | 이체 기능 | `fink.ledger.client.enabled`, `fink.ledger.client.base-url`, `fink.ledger.client.service-secret`, `fink.ledger.store.enabled` |
-| 서버4 `.env` | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `ECOS_API_KEY`, `KRX_API_KEY`, `LLM_MODEL`, `LLM_API_KEY`, `EMBEDDING_MODEL`, `SERVER1_API_URL`, `SERVER1_API_TOKEN`, `DRY_RUN` |
+| 서버1 시황 | `market.ecos.api-key`, `market.krx.api-key`, `market.telegram.enabled`, `market.gemini.api-key`, `market.internal.token`, `market.server3.url`, `market.server3.token` |
+| 서버3 시황 `market/.env` | `SERVER1_API_URL`, `SERVER1_API_TOKEN`, `MARKET_INBOUND_TOKEN` |
 
 </details>
 
@@ -660,11 +661,11 @@ cd external-server && ./gradlew bootRun    # 서버1 http://localhost:8080
 ```
 
 ```powershell
-# 서버4 시황
-cd market-server
+# 서버3 분석 (시황 포함) http://127.0.0.1:8000
+cd ai-server
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8001
+.\.venv\Scripts\python.exe start.py
 ```
 
 **4. 원장 통합 시험** (임시 PostgreSQL을 띄워 두 서버의 테스트를 돌리고 서버까지 켜 봄)
@@ -685,13 +686,13 @@ regular-project-2/
 │     ├─ security/             JWT, Spring Security
 │     ├─ transfer/             입출금과 이체, 원장 호출
 │     ├─ config/               서버2로 가는 mTLS 클라이언트
+│     ├─ market/               시황 수집, 예측과 채점, 서버3 시황 연결
 │     └─ common/               감사 로그, 요청 기록, 오류 코드
 ├─ internal-server/      서버2 원장 (Spring Boot)
 │  ├─ src/main/java/internal/{ledger,member,security}
 │  ├─ src/main/resources/db/init.sql    원장 DB 표와 샘플 데이터
 │  └─ LEDGER-API.md                      원장 API 설계와 실행 안내
-├─ ai-server/            서버3 분석 (FastAPI)
-├─ market-server/        서버4 시황 (FastAPI, 수집기와 이슈 묶기)
+├─ ai-server/            서버3 분석 (FastAPI, market/ 은 시황 분석)
 ├─ infra/                AWS 망 문서
 └─ scripts/              개발용 인증서 만드는 스크립트
 ```

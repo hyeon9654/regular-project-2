@@ -349,13 +349,14 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
         if fds:
             from fds_check import exercise_fds
 
-            def start_fds_edge(port, ai_port):
+            def start_fds_edge(port, redis_url):
                 return start(external_cp, "external.transfer.LocalTransferServer", port, EXTERNAL,
                              "fink_transfer_app", app2,
                              dict(FINK_LOCAL_CORE_PORT=str(proxy.server_port), FINK_LOCAL_SERVICE_SECRET=credential,
                                   JWT_SECRET=base64.b64encode(key).decode(), JWT_ACCESS_TOKEN_TIME="15m",
-                                  SMS_API_KEY="fixture", SMS_API_SECRET="fixture", SMS_FROM="000"),
-                             ("--fink.local.fds.use-http=true", f"--ai.base-url=http://{LOCAL}:{ai_port}"))
+                                  SMS_API_KEY="fixture", SMS_API_SECRET="fixture", SMS_FROM="000",
+                                  AI_JOBS_REDIS_URL=redis_url),
+                             ("--fink.local.fds.use-queue=true",))
 
             customer = {"Authorization": "Bearer " + jwt(key, 7)}
             service = {"Authorization": "Basic " + base64.b64encode(("fink-external:" + credential).encode()).decode(),

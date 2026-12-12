@@ -1,4 +1,6 @@
 import "dart:math";
+import "dart:convert";
+import "package:flutter/foundation.dart";
 import "package:shared_preferences/shared_preferences.dart";
 import "../api/client.dart";
 import "sample.dart";
@@ -7,7 +9,33 @@ import "sample.dart";
 class Session {
   static String deviceUuid = const String.fromEnvironment("DEVICE_UUID");
   static bool joined = false;            // 이 휴대폰으로 가입했는지 ( false 면 앱을 켤 때 회원가입부터 )
-  static String accessToken = "";        // 서버1 이 준 토큰 ( 15분 동안 쓴다 )
+  static String _accessToken = "";
+  static final ValueNotifier<int> authenticationChanges = ValueNotifier(0);
+  static int get authEpoch => authenticationChanges.value;
+  static String get accessToken => _accessToken;
+  static set accessToken(String value) {
+    _accessToken = value;
+    authenticationChanges.value++;
+  }
+
+  // 서버가 발급한 JWT의 sub/role은 앱 내 분리에만 사용한다.
+  // 서명·권한·계좌 소유권의 실제 검증은 서버가 수행한다. 이름/기기 번호를 회원 키로 쓰지 않는다.
+  static String? get customerId {
+    try {
+      final parts = accessToken.split('.');
+      if (parts.length != 3) return null;
+      final value = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      if (value is! Map || value['role'] != 'CUSTOMER') return null;
+      final sub = value['sub'];
+      final exp = value['exp'];
+      if (sub is! String || !RegExp(r'^[1-9][0-9]*$').hasMatch(sub) ||
+          BigInt.parse(sub) > BigInt.parse('9223372036854775807') ||
+          exp is! num || !exp.isFinite || exp <= DateTime.now().millisecondsSinceEpoch ~/ 1000) return null;
+      return sub;
+    } catch (_) {
+      return null;
+    }
+  }
   static String memberName = "";         // 회원 이름
   static bool frozen = false;            // 내 계좌가 동결됐는지
   static bool submitted = false;         // 소명서류를 냈는지
@@ -50,6 +78,7 @@ class Session {
   }
 
   // 로그아웃 : 로그인한 동안 기억한 값을 지운다 ( 기기 번호는 남겨서 다음에도 간편비밀번호로 로그인한다 )
+  // 미확정 원본은 별도의 회원별 메모리에만 남는다. 같은 회원 재인증 시 조회하며 앱 종료 시 소멸한다.
   static void clear() {
     accessToken = "";
     memberName = "";

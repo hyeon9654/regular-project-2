@@ -138,6 +138,15 @@ class IssueService :
     # 전체 실행 : 글 받기 ==>> 묶기 ==>> 서버1 에 결과 보내기
     # scheduled_for : 회차 시각 ( 서버1 이 보낸 값 , 예 : 2026-12-09 07:05 )
     def collect( self , scheduled_for ) :
+        result = self.build_result(scheduled_for)
+        try :
+            saved = server1_client.send_issues(scheduled_for, result["status"], result["issues"])
+            print("Market result saved:", saved)
+        except Exception as error :
+            print("Market result delivery failed:", type(error).__name__)
+        return result["status"]
+
+    def build_result(self, scheduled_for, retry_errors=False):
         issue_list = [ ]
         status = "성공"
         try :
@@ -198,6 +207,8 @@ class IssueService :
                         issue['sectors'] = ",".join( sectors ) if sectors else None
                         issue['stocks'] = ",".join( stocks )[0:200] if stocks else None
         except Exception as e :
+            if retry_errors:
+                raise
             print( "이슈 묶기 실패 :" , e )
             status = "실패"
 
@@ -215,13 +226,7 @@ class IssueService :
                     "messageIds" : [ m['messageId'] for m in issue['messages'] ]
                 } )
 
-        # 서버1 에 보내기 ( 서버1 이 꺼져 있으면 기록이 남지 않고 이 로그만 남는다 )
-        try :
-            saved = server1_client.send_issues( scheduled_for , status , result_list )
-            print( "이슈 묶기" , scheduled_for , ":" , status , "이슈" , len( result_list ) , "개 , 서버1 저장" , saved )
-        except Exception as e :
-            print( "이슈 묶기 결과 보내기 실패 :" , type( e ).__name__ )
-        return status
+        return {"scheduledFor": scheduled_for.isoformat(), "status": status, "issues": result_list}
 
 
 #----------------------------------------------------------------

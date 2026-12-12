@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { directions } from "../../data/choices";
-import { toMinute } from "../../utils/time";
+import { toLeft , toStamp } from "../../utils/time";
 import Segment from "../../components/market/Segment";
 
 // 지수 한 줄 ( 방향 , 범위 , 점수 안내 )
@@ -23,11 +23,16 @@ export default function PredictionDesk( props ){
     const view = props.view;
     const { data , form , left , savedAt , message , change , move , locked , basis } = view;
 
+    // 머리글 앞말 : 임시 저장한 시각 , 없으면 제출한 시각
+    let saved = "";
+    if( savedAt ){ saved = "임시 저장 " + savedAt + " · "; }
+    else if( data.submittedAt ){ saved = "제출 " + toStamp( data.submittedAt ) + " · "; }
+
     return (
         <main className="market-main">
             <div className="head-line">
-                <div><h1>{data.date} 예측</h1><span className="sub">임시 저장 {savedAt} · 09:00 전까지 고칠 수 있고, 09:00에 잠깁니다</span></div>
-                <span className="lock-time">{ locked ? "잠김" : "잠금까지 " + toMinute( left ) }</span>
+                <div><h1>{data.date} 예측</h1><span className="sub">{saved}09:00 전까지 고칠 수 있고, 09:00에 잠깁니다</span></div>
+                <span className="lock-time">{ locked ? "잠김" : "잠금까지 " + toLeft( left ) }</span>
             </div>
             <div className="two a">
                 <div className="side s14">

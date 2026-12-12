@@ -1,49 +1,63 @@
 package external.transfer;
 
+import external.ai.AiJobs;
 import external.common.exception.BusinessException;
 import external.transfer.dto.TransferCreateRequest;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.UUID;
 
 @Component
+@RequiredArgsConstructor
 class FdsClient implements TransferRiskCheck {
-    private final RestClient client;
+    private final AiJobs jobs;
+    private final JsonMapper json;
 
-    // /predict 호출에 사용할 인증서와 타임아웃은 AI 전용 클라이언트에서 설정한다.
-    FdsClient(@Qualifier("aiClient") RestClient client) {
-        this.client = client;
-    }
+    private record Prediction(String requestNo, String amount) {}
 
     @Override
     public void requireApproval(TransferCreateRequest request) {
-        ResponseEntity<JsonNode> response;
+        TransferErrorCode outcome = TransferErrorCode.FDS_UNAVAILABLE;
         try {
-            response = client.post().uri("/predict").contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("requestNo", request.getRequestNo(),
-                            "amount", request.getAmount().toBigIntegerExact()))
-                    .retrieve().toEntity(JsonNode.class);
-        } catch (RestClientException error) {
+            if (jobs.enabled()) {
+                outcome = check(request);
+            }
+        } catch (RuntimeException error) {
             throw new BusinessException(TransferErrorCode.FDS_UNAVAILABLE);
         }
+        throw new BusinessException(outcome);
+    }
 
-        JsonNode body = response.getBody();
-        if (response.getStatusCode().value() == 200 && body != null && body.isObject()
-                && body.path("requestNo").isString()
-                && request.getRequestNo().equals(body.path("requestNo").asString())
-                && body.path("status").isString()
-                && "not_evaluated".equals(body.path("status").asString())
-                && body.path("riskScore").isNull()) {
-            throw new BusinessException(TransferErrorCode.FDS_PENDING);
+    private TransferErrorCode check(TransferCreateRequest request) {
+        String requestNo = request.getRequestNo();
+        String id = UUID.nameUUIDFromBytes(requestNo.getBytes(StandardCharsets.UTF_8)).toString();
+        Prediction payload = new Prediction(requestNo, request.getAmount().toBigIntegerExact().toString());
+        long submitted = jobs.submit("fds", id, payload);
+        if (submitted > 0) {
+            return TransferErrorCode.FDS_PENDING;
         }
-
-        // 승인 상태와 승인 기준이 확정되기 전에는 어떤 다른 응답도 원장 쓰기를 허가하지 않는다.
-        throw new BusinessException(TransferErrorCode.FDS_UNAVAILABLE);
+        if (submitted < 0) {
+            return TransferErrorCode.FDS_UNAVAILABLE;
+        }
+        Map<String, String> job = jobs.read("fds", id);
+        String status = job.get("status");
+        if ("QUEUED".equals(status) || "RUNNING".equals(status)) {
+            return TransferErrorCode.FDS_PENDING;
+        }
+        if ("SUCCEEDED".equals(status)) {
+            JsonNode result = json.readTree(job.get("result"));
+            if (result != null && result.isObject()
+                    && result.path("requestNo").isString() && requestNo.equals(result.path("requestNo").asString())
+                    && result.path("status").isString() && "not_evaluated".equals(result.path("status").asString())
+                    && result.path("riskScore").isNull()) {
+                return TransferErrorCode.FDS_PENDING;
+            }
+        }
+        return TransferErrorCode.FDS_UNAVAILABLE;
     }
 }

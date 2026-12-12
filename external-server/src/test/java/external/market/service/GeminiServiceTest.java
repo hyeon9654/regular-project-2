@@ -87,7 +87,7 @@ class GeminiServiceTest {
     }
 
     @Test
-    @DisplayName ("무료 한도 초과 ( 429 ) 는 오류로 알린다 ( InternalController 가 서버4 에 429 로 넘긴다 )")
+    @DisplayName ("무료 한도 초과 ( 429 ) 는 오류로 알린다 ( InternalController 가 서버3 시황 에 429 로 넘긴다 )")
     void tooManyRequests(){
         server.expect( requestTo( BASE + "gemini-embedding-2:batchEmbedContents" ) ).andRespond( withStatus( HttpStatus.TOO_MANY_REQUESTS ) );
 

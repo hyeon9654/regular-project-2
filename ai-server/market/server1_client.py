@@ -1,11 +1,14 @@
 # 서버1 연결 서비스 ( 서버3 은 인터넷이 없어서 서버1 시황 내부 API 만 부른다 )
-# 하는 일 4가지
+# 하는 일
 #   1. messages( )    : 이번 회차에 묶을 텔레그램 글 받기
 #   2. embed( )       : 글을 숫자 목록 ( 벡터 ) 으로 바꾸기 , 서버1 이 Gemini 를 대신 부른다
 #   3. ask_json( )    : 질문을 보내고 JSON 으로 답 받기 , 서버1 이 Gemini 를 대신 부른다
 #   4. send_issues( ) : 묶은 결과 보내기 ==>> 서버1 이 run , issue , citation 표에 한 번에 저장한다
+#   5. feedback_targets( ) , send_feedback( ) : AI 피드백을 기다리는 예측 받기 , 피드백 결과 보내기
+#   6. chat( )        : 도구 대화 ( AI 도우미 에이전트 ) , 서버1 이 Gemini 를 대신 부른다
+#   7. issues( ) , indicators( ) , predictions( ) : AI 도우미 도구가 읽는 자료 ( 이슈 , 시장 값 , 그 직원의 최근 예측 )
 # 요청마다 머리글 ( headers ) X-Market-Token 에 토큰을 담는다 ( 없거나 틀리면 서버1 이 401 로 막는다 )
-# *** Gemini 무료 등급은 보낸 내용을 구글이 서비스 개선에 쓸 수 있다 ==>> 공개된 시장 자료만 보낸다 ***
+# *** Gemini 무료 등급은 보낸 내용을 구글이 서비스 개선에 쓸 수 있다 ==>> 공개된 시장 자료와 직원이 쓴 예측 · 질문만 보내고 , 사번 · 이름은 보내지 않는다 ***
 
 # 외부 API 통신 라이브러리
 import httpx
@@ -109,6 +112,54 @@ class Server1Client :
         response = httpx.post( self.base_url + "/issues" , headers = self.headers , json = body , timeout = 30 )
         response.raise_for_status()
         return response.json() is True
+
+    # 5-1. AI 피드백을 기다리는 예측 ( 채점은 끝났고 피드백이 없는 예측 , 대상일이 이른 것부터 )
+    # 받는 것 : [ { predictionId , targetDate , kospiDir , kospiLo , kospiHi , ... , reason , basis , scores , totalScore ,
+    #              kospiChange , kosdaqChange , dayIssues , sectors } , ... ]
+    def feedback_targets( self ) :
+        response = httpx.get( self.base_url + "/feedback" , headers = self.headers , timeout = 30 )
+        response.raise_for_status()
+        return response.json()
+
+    # 5-2. 피드백 결과 보내기 ( status : 성공 / 자료 없음 / 실패 , 성공일 때만 예측마다 { predictionId , feedback , basis } )
+    def send_feedback( self , scheduled_for , status , prediction_list ) :
+        body = {
+            "scheduledFor" : scheduled_for.isoformat() ,
+            "status"       : status ,
+            "predictions"  : prediction_list
+        }
+        response = httpx.post( self.base_url + "/feedback" , headers = self.headers , json = body , timeout = 30 )
+        response.raise_for_status()
+        return response.json() is True
+
+    # 6. 도구 대화 : 지금까지 대화 ( Gemini 모양 ) + 도구 설명 ==>> 모델의 답 한 칸 { role , parts }
+    # 직원이 화면에서 기다리므로 1분씩 기다렸다 다시 하지 않고 , 한도 초과 ( 429 ) 나 오류면 바로 알린다
+    def chat( self , system , contents , tools ) :
+        body = { "system" : system , "contents" : contents , "tools" : tools }
+        response = httpx.post( self.base_url + "/ai/chat" , headers = self.headers , json = body , timeout = 150 )
+        if response.status_code == 429 :
+            raise Exception( "Gemini 무료 한도 초과 ( 429 )" )
+        response.raise_for_status()
+        return response.json()['content']
+
+    # 7-1. 이슈 Top 20 ( run_id 가 None 이면 가장 최근에 성공한 회차 )
+    def issues( self , run_id = None ) :
+        params = { } if run_id is None else { "runId" : run_id }
+        response = httpx.get( self.base_url + "/issues" , headers = self.headers , params = params , timeout = 30 )
+        response.raise_for_status()
+        return response.json()
+
+    # 7-2. 시장 값 ( ECOS 항목마다 최근 2개 , KRX 업종은 가장 최근 하루치 )
+    def indicators( self ) :
+        response = httpx.get( self.base_url + "/indicators" , headers = self.headers , timeout = 30 )
+        response.raise_for_status()
+        return response.json()
+
+    # 7-3. 그 직원의 최근 예측 5개 ( user_id : 서버1 이 AI 도우미 부탁에 넣어 보낸 시황 사용자 번호 )
+    def predictions( self , user_id ) :
+        response = httpx.get( self.base_url + "/predictions" , headers = self.headers , params = { "userId" : user_id } , timeout = 30 )
+        response.raise_for_status()
+        return response.json()
 
 
 #----------------------------------------------------------------

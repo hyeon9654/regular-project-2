@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -23,9 +24,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestClient;
+import external.ai.AiJobs;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import external.market.InternalToken;
+import external.market.model.dto.IndicatorDto;
+import external.market.model.dto.PredictionDto;
 import external.market.model.entity.CitationEntity;
 import external.market.model.entity.IssueEntity;
 import external.market.model.entity.MessageEntity;
@@ -34,12 +38,15 @@ import external.market.model.repository.CitationRepository;
 import external.market.model.repository.IssueRepository;
 import external.market.model.repository.MessageRepository;
 import external.market.model.repository.RunRepository;
+import external.market.service.FeedbackService;
 import external.market.service.GeminiService;
+import external.market.service.IndicatorService;
+import external.market.service.PredictionService;
 import external.market.service.IssueService;
 import external.market.service.TelegramService;
 
 /*
-    서버4 ( 시황 ) 내부 API 시험 ( DB , Gemini 대신 mock , 토큰 문지기 InternalToken 은 진짜 )
+    서버3 시황 내부 API 시험 ( DB , Gemini 대신 mock , 토큰 문지기 InternalToken 은 진짜 )
     addInterceptors( ) : MockMvc 에도 MarketConfig 처럼 토큰 문지기를 끼운다
 */
 
@@ -55,6 +62,9 @@ class InternalControllerTest {
     private final MessageRepository messageRepository = mock( MessageRepository.class );
     private final TelegramService telegramService = mock( TelegramService.class );
     private final GeminiService geminiService = mock( GeminiService.class );
+    private final PredictionService predictionService = mock( PredictionService.class );
+    private final FeedbackService feedbackService = mock( FeedbackService.class );
+    private final IndicatorService indicatorService = mock( IndicatorService.class );
 
     private MockMvc mockMvc;
 
@@ -64,9 +74,8 @@ class InternalControllerTest {
         InternalToken internalToken = new InternalToken();
         ReflectionTestUtils.setField( internalToken , "token" , TOKEN );
 
-    //  2. 진짜 서비스 + mock 저장소 ( 서버4 를 부르는 RestClient 는 이 시험에서 쓰지 않는다 )
-        IssueService issueService = new IssueService( runRepository , issueRepository , citationRepository , messageRepository , telegramService , RestClient.create() );
-        mockMvc = MockMvcBuilders.standaloneSetup( new InternalController( issueService , geminiService ) )
+        IssueService issueService = new IssueService( runRepository , issueRepository , citationRepository , messageRepository , telegramService , mock(AiJobs.class), mock(JdbcTemplate.class) );
+        mockMvc = MockMvcBuilders.standaloneSetup( new InternalController( issueService , geminiService , predictionService , feedbackService , indicatorService ) )
                 .addInterceptors( internalToken )
                 .build();
     }
@@ -155,7 +164,7 @@ class InternalControllerTest {
                 .andExpect( jsonPath( "$.length()" ).value( 2 ) )
                 .andExpect( jsonPath( "$[1][0]" ).value( 0.3 ) );
 
-    //  3. Gemini 무료 한도 초과 ==>> 429 를 그대로 알린다 ( 서버4 가 1분 기다렸다 다시 부른다 )
+    //  3. Gemini 무료 한도 초과 ==>> 429 를 그대로 알린다 ( 서버3 시황 이 1분 기다렸다 다시 부른다 )
     //     doThrow( 오류 ).when( mock ).메소드( ) : 오류를 던지게 다시 정할 때 쓴다
     //     ( when( mock.메소드( ) ) 모양은 정하는 순간 메소드를 한 번 불러서 , 앞에서 정한 오류가 그때 터진다 )
         doThrow( new HttpClientErrorException( HttpStatus.TOO_MANY_REQUESTS ) ).when( geminiService ).embed( anyList() );
@@ -305,4 +314,56 @@ class InternalControllerTest {
                 .andExpect( content().string( "false" ) );
     }
 
+    @Test
+    @DisplayName ("AI 피드백 : 기다리는 예측은 PredictionService 에 , 결과 저장은 FeedbackService 에 맡기고 저장 오류는 false")
+    void feedback() throws Exception {
+        when( predictionService.findPending() ).thenReturn( List.of( PredictionDto.builder().predictionId( 3L ).build() ) );
+        mockMvc.perform( get( "/internal/market/feedback" ).header( "X-Market-Token" , TOKEN ) )
+                .andExpect( status().isOk() )
+                .andExpect( jsonPath( "$[0].predictionId" ).value( 3 ) );
+
+        when( feedbackService.save( any() ) ).thenReturn( true );
+        postJson( "/internal/market/feedback" , "{ \"scheduledFor\" : \"2026-11-30T08:40:00\" , \"status\" : \"자료 없음\" }" )
+                .andExpect( content().string( "true" ) );
+
+        when( feedbackService.save( any() ) ).thenThrow( new RuntimeException( "DB 오류" ) );
+        postJson( "/internal/market/feedback" , "{ \"scheduledFor\" : \"2026-11-30T08:40:00\" , \"status\" : \"자료 없음\" }" )
+                .andExpect( content().string( "false" ) );
+    }
+
+    @Test
+    @DisplayName ("도구 대화 : 모델의 답 한 칸을 { content } 로 , 대화가 없으면 400 , 키가 없으면 503 , 한도 초과는 429")
+    void chat() throws Exception {
+        String json = "{ \"system\" : \"시황 도우미\" , \"contents\" : [ { \"role\" : \"user\" , \"parts\" : [ { \"text\" : \"오늘 이슈\" } ] } ] , \"tools\" : [ ] }";
+
+        postJson( "/internal/market/ai/chat" , json ).andExpect( status().isServiceUnavailable() );
+
+        when( geminiService.hasKey() ).thenReturn( true );
+        postJson( "/internal/market/ai/chat" , "{ \"system\" : \"시황 도우미\" , \"contents\" : [ ] }" ).andExpect( status().isBadRequest() );
+
+        when( geminiService.chat( any() , any() , any() ) ).thenReturn( Map.of( "role" , "model" , "parts" , List.of( Map.of( "functionCall" , Map.of( "name" , "find_issues" ) ) ) ) );
+        postJson( "/internal/market/ai/chat" , json )
+                .andExpect( status().isOk() )
+                .andExpect( jsonPath( "$.content.parts[0].functionCall.name" ).value( "find_issues" ) );
+
+        when( geminiService.chat( any() , any() , any() ) ).thenThrow( HttpClientErrorException.create( HttpStatus.TOO_MANY_REQUESTS , "한도" , null , null , null ) );
+        postJson( "/internal/market/ai/chat" , json ).andExpect( status().isTooManyRequests() );
+    }
+
+    @Test
+    @DisplayName ("AI 도우미 도구 자료 : 이슈 , 시장 값 , 그 사람 최근 예측 ( 토큰이 있어야 한다 )")
+    void toolData() throws Exception {
+        when( indicatorService.findRecent() ).thenReturn( List.of( IndicatorDto.builder().code( "KOSPI" ).build() ) );
+        mockMvc.perform( get( "/internal/market/indicators" ).header( "X-Market-Token" , TOKEN ) )
+                .andExpect( jsonPath( "$[0].code" ).value( "KOSPI" ) );
+
+        when( predictionService.findRecent( 1L ) ).thenReturn( List.of( PredictionDto.builder().predictionId( 3L ).build() ) );
+        mockMvc.perform( get( "/internal/market/predictions" ).param( "userId" , "1" ).header( "X-Market-Token" , TOKEN ) )
+                .andExpect( jsonPath( "$[0].predictionId" ).value( 3 ) );
+        mockMvc.perform( get( "/internal/market/predictions" ).param( "userId" , "1" ) ).andExpect( status().isUnauthorized() );
+
+        mockMvc.perform( get( "/internal/market/issues" ).header( "X-Market-Token" , TOKEN ) )
+                .andExpect( status().isOk() )
+                .andExpect( jsonPath( "$.issues" ).isEmpty() );
+    }
 }

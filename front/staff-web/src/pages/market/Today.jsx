@@ -4,6 +4,8 @@ import { read , getClock , getDay } from "../../api/marketApi";
 import { EXAMPLE } from "../../api/client";
 import useMobile from "../../hooks/useMobile";
 import JobState from "../../components/market/JobState";
+import { toDayName } from "../../utils/time";
+import { toEdge } from "../../utils/score";
 import TodayMobile from "./TodayMobile";
 
 // 요일 ( Date 의 getDay( ) 가 0 일요일 ~ 6 토요일 )
@@ -28,12 +30,13 @@ const items = [
 // 오늘 작업 : 서버1 이 거래일마다 돌리는 작업 ( MarketScheduler 의 시각과 같다 )
 //   time : 예정 시각 , job : DB 의 작업 이름 , from ~ to : 예정 시각이 이 사이인 회차를 이 줄의 결과로 본다
 //   T6 다시 실행 , 30분마다 다시 확인으로 생긴 줄도 이 사이에 들어오므로 가장 최근 줄의 결과를 보여 준다
-//   AI 피드백 ( 08:40 ) 은 아직 없는 작업이라 만들 때 줄을 더한다 ( 12-11 점심 11:50 · 11:55 회차는 뺌 )
+//   AI 피드백은 8시 40분 , 늦게 채점된 예측은 9시부터 30분마다 부탁해서 08:40 부터 하루 끝까지 ( 12-11 점심 11:50 · 11:55 회차는 뺌 )
 const plans = [
     { time : "07:00" , job : "텔레그램" , from : "00:00" , to : "16:00" } ,
     { time : "07:05" , job : "이슈 묶기" , from : "00:00" , to : "16:05" } ,
     { time : "08:00" , job : "ECOS" , from : "00:00" , to : "24:00" } ,
     { time : "08:00" , job : "KRX" , from : "00:00" , to : "24:00" } ,
+    { time : "08:40" , job : "AI 피드백" , from : "08:40" , to : "24:00" } ,
     { time : "16:00" , job : "텔레그램" , from : "16:00" , to : "24:00" } ,
     { time : "16:05" , job : "이슈 묶기" , from : "16:05" , to : "24:00" }
 ];
@@ -43,7 +46,8 @@ const jobs = {
     "텔레그램" : { name : "텔레그램 수집" , server : "서버1" } ,
     "이슈 묶기" : { name : "이슈 묶기와 AI 요약" , server : "서버3" } ,
     "ECOS" : { name : "ECOS" , server : "서버1" } ,
-    "KRX" : { name : "KRX 업종" , server : "서버1" }
+    "KRX" : { name : "KRX 업종" , server : "서버1" } ,
+    "AI 피드백" : { name : "AI 피드백" , server : "서버3" }
 };
 
 // 이슈 묶기 회차 시각 ==>> 화면에 보일 텔레그램 수집 시각 ( 묶기는 수집 5분 뒤 , T2 와 같다 )
@@ -187,6 +191,35 @@ const toJobs = ( runs , now , tradeDay ) => {
     } );
 }
 
+// 6. 내 예측 ( 서버1 이 준 지금 쓰는 예측 ==>> 화면 값 , 아직 제출하지 않았으면 null )
+const toMine = ( now ) => {
+    if( !now || !now.predictionId ){ return null; }
+    return {
+        kospi : { direction : now.kospiDir , range : toEdge( now.kospiLo ) + " ~ " + toEdge( now.kospiHi ) + "%" } ,
+        kosdaq : { direction : now.kosdaqDir , range : toEdge( now.kosdaqLo ) + " ~ " + toEdge( now.kosdaqHi ) + "%" } ,
+        reason : now.reason ,
+        basisCount : now.basis.length ,
+        core : now.basis.length > 0 ? now.basis[0].title : ""
+    };
+}
+
+// 7. 잠금 글 ( 오늘 9시에 잠기면 남은 분 , 다른 날이면 그 날짜 , 지났으면 잠김 )
+const toLock = ( now , day , clock ) => {
+    if( !now ){ return ""; }
+    const lockDay = now.lockAt.substring( 0 , 10 );
+    if( lockDay !== day ){ return toDayName( lockDay ) + " 09:00 잠금"; }
+    const minutes = 9 * 60 - ( Number( clock.substring( 0 , 2 ) ) * 60 + Number( clock.substring( 3 , 5 ) ) );
+    if( minutes <= 0 ){ return "잠김"; }
+    return "09:00 잠금 · " + minutes + "분 남음";
+}
+
+// 8. 최근 점수 2개 ( 서버1 은 대상일이 늦은 것부터 준다 ==>> 앞의 2개를 이른 날부터 )
+const toScores = ( predictions ) => {
+    return predictions.slice( 0 , 2 ).reverse( ).map( ( row ) => {
+        return { date : toDayName( row.targetDate ) , value : row.totalScore === null ? "채점 전" : Number( row.totalScore ).toFixed( 1 ) };
+    } );
+}
+
 // T1 오늘 ( 휴대폰이면 T7 , 휴대폰 화면은 머리글이 없어서 로그아웃을 넘겨 준다 )
 export default function Today( props ){
 
@@ -200,8 +233,16 @@ export default function Today( props ){
             const issues = await read( "issues" );                  // 가장 최근에 성공한 이슈 묶기 회차
             const runs = await read( "jobs" , { date : day } );     // 오늘 회차 모두
             const holidays = await read( "holidays" );              // 오늘부터 앞으로 올 휴장일
-            const sample = await read( "today" );                   // 내 예측 , 최근 점수 ( 예측 · 채점을 연결하기 전까지 예시 )
-            setData( { day , indicators , issues , runs , holidays , sample } );
+            // 내 예측 , 최근 점수 ( 시황에 초대되지 않은 직원은 403 ==>> 비워 둔다 )
+            let now = null;
+            let predictions = [ ];
+            try{
+                now = await read( "predictionNow" );
+                predictions = await read( "predictions" );
+            }catch( e ){
+                console.log( "내 예측 조회 실패" , e.message );
+            }
+            setData( { day , indicators , issues , runs , holidays , now , predictions } );
         };
         조회( );
     } , [ ] );
@@ -210,22 +251,24 @@ export default function Today( props ){
 
     // 화면에 보일 값 ( 휴대폰 화면도 같은 값을 받는다 )
     const now = getClock( "/market" );
+    const tradeDay = isTradeDay( data.day , data.holidays );
     const view = {
         date : toShort( data.day ) + " (" + days[ toDay( data.day ).getDay( ) ] + ")" ,
         now : now ,
         quotes : toQuotes( data.indicators ) ,
         round : toRound( data.issues , data.day ) ,
         issues : toIssues( data.issues ) ,
-        jobs : toJobs( data.runs , now , isTradeDay( data.day , data.holidays ) ) ,
-        mine : data.sample.mine ,
-        scores : data.sample.scores
+        jobs : toJobs( data.runs , now , tradeDay ) ,
+        tradeDay : tradeDay ,
+        mine : toMine( data.now ) ,
+        lock : toLock( data.now , data.day , now ) ,
+        scores : toScores( data.predictions )
     };
     if( mobile ){ return <TodayMobile data={view} onLogout={props.onLogout}></TodayMobile>; }
 
     const mine = view.mine;
-    // 예시 표시 : 서버 값은 예시 상태에서만 붙이고 , 내 예측 · 최근 점수는 아직 예시라서 서버 값과 함께 볼 때 붙인다 ( 예시 상태에서는 원본처럼 )
+    // 예시 표시 : 예시 상태에서만 서버 값 옆에 붙인다 ( 내 예측 · 최근 점수는 원본처럼 붙이지 않는다 )
     const ex = EXAMPLE ? <span className="ex">예시</span> : null;
-    const notYet = EXAMPLE ? null : <span className="ex">예시</span>;
 
     return (
         <main className="market-main wide">
@@ -282,24 +325,27 @@ export default function Today( props ){
                 <aside className="side">
                     {/* 4. 내 예측 */}
                     <section className="card pad mine">
-                        <div className="between"><h2>내 예측 {notYet}</h2><span className="lock">09:00 잠금 · 47분 남음</span></div>
-                        <dl>
-                            <div><dt>코스피</dt><dd><span className={getColor( mine.kospi.direction )}>{mine.kospi.direction}</span> {mine.kospi.range}</dd></div>
-                            <div><dt>코스닥</dt><dd><span className={getColor( mine.kosdaq.direction )}>{mine.kosdaq.direction}</span> {mine.kosdaq.range}</dd></div>
-                            <div className="wide"><dt>근거</dt><dd>{mine.reason}</dd></div>
-                            <div className="wide"><dt>근거 이슈</dt><dd>{mine.basisCount}개 · 핵심 {mine.core}</dd></div>
-                        </dl>
-                        <Link className="go-btn" to="/market/predict">예측 이어서 쓰기</Link>
+                        <div className="between"><h2>내 예측</h2>{ view.lock ? <span className="lock">{view.lock}</span> : null }</div>
+                        { mine === null ? <p className="gray">아직 제출한 예측이 없습니다.</p> : (
+                            <dl>
+                                <div><dt>코스피</dt><dd><span className={getColor( mine.kospi.direction )}>{mine.kospi.direction}</span> {mine.kospi.range}</dd></div>
+                                <div><dt>코스닥</dt><dd><span className={getColor( mine.kosdaq.direction )}>{mine.kosdaq.direction}</span> {mine.kosdaq.range}</dd></div>
+                                <div className="wide"><dt>근거</dt><dd>{mine.reason}</dd></div>
+                                <div className="wide"><dt>근거 이슈</dt><dd>{mine.basisCount}개 · 핵심 {mine.core}</dd></div>
+                            </dl>
+                        ) }
+                        <Link className="go-btn" to="/market/predict">{ mine === null ? "예측 쓰기" : "예측 이어서 쓰기" }</Link>
                     </section>
                     {/* 5. 최근 점수 */}
                     <section className="card pad">
-                        <div className="between"><h2>최근 점수 {notYet}</h2><Link className="go" to="/market/review">리뷰</Link></div>
+                        <div className="between"><h2>최근 점수</h2><Link className="go" to="/market/review">리뷰</Link></div>
                         <div className="scores">
+                            { view.scores.length === 0 ? <span className="gray">아직 예측이 없습니다.</span> : null }
                             { view.scores.map( ( row ) => {
                                 return <div key={row.date}><span>{row.date}</span><b className={ row.value === "채점 전" ? "flat" : "" }>{row.value}</b></div>;
                             } ) }
                         </div>
-                        <span className="mini">다음 거래일 ECOS 값으로 자동 채점, 이어서 AI 피드백 · 예시</span>
+                        <span className="mini">다음 거래일 ECOS 값으로 자동 채점, 이어서 AI 피드백{ EXAMPLE ? " · 예시" : "" }</span>
                     </section>
                 </aside>
             </div>

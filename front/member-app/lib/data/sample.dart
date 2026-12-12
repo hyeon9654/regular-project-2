@@ -171,10 +171,10 @@ class Sample {
       return deal.copy( status: "거절", reason: "이상거래 확인 필요" );
     }
     // 13-2. 잔액이 모자라면 거절
-    if( account.balance + deal.amount < 0 ){ return deal.copy( status: "거절", reason: "잔액 부족" ); }
+    if( account.balance! + deal.amount < 0 ){ return deal.copy( status: "거절", reason: "잔액 부족" ); }
     // 13-3. 잔액을 바꾸고 거래를 남긴다
     count++;
-    account.balance += deal.amount;
+    account.balance = account.balance! + deal.amount;
     balanceAt = now;
     final String day = dayText( now ).replaceAll( ".", "" );
     final Deal done = deal.copy( status: "완료", after: account.balance, txNo: "TX-$day-${count.toString().padLeft( 6, "0" )}" );

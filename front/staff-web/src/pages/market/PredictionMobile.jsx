@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { directions } from "../../data/choices";
-import { toMinute } from "../../utils/time";
+import { toLeft } from "../../utils/time";
 import Segment from "../../components/market/Segment";
 
 // 지수 한 상자
@@ -30,7 +30,7 @@ export default function PredictionMobile( props ){
                     {/* 11.27 (금) 에서 요일은 뺀다 */}
                     <h1>{data.date.split( " " )[0]} 예측</h1>
                 </div>
-                <span className="lock">{ locked ? "잠김" : "잠금까지 " + toMinute( left ) }</span>
+                <span className="lock">{ locked ? "잠김" : "잠금까지 " + toLeft( left ) }</span>
             </header>
             <main className="phone-main s10">
                 <IndexBox name="코스피" prefix="kospi" text={view.kospiText} view={view}></IndexBox>

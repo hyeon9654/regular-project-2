@@ -7,14 +7,35 @@ class Account {
   final int id;             // 원장의 계좌 번호 값 ( 서버에 보낼 때 accountId )
   final String no;          // 계좌번호
   final String name;        // 통장 이름
-  int balance;              // 잔액
+  int? balance;             // null은 잔액 미확인 (0원과 구분)
   bool frozen;              // 동결이면 true
+  final bool readOnly;
+  CopyBalance? copyBalance;
+  String balanceState = "조회 전";
+  String balanceError = "";
 
-  Account( { required this.id, required this.no, required this.name, required this.balance, this.frozen = false } );
+  Account( { required this.id, required this.no, required this.name, required this.balance, this.frozen = false, this.readOnly = false } );
+
+  String get balanceText => balance == null ? balanceState : won(balance!);
+  String get copyNotice => !readOnly ? "" : copyBalance == null
+      ? "DB1 사본 잔액 · $balanceState${balanceError.isEmpty ? '' : ' · $balanceError'}"
+      : "DB1 사본 · ${copyBalance!.occurredAt} 기준\n사본 저장 ${copyBalance!.copiedAt}\n최신 잔액·출금 가능 금액을 보장하지 않습니다";
+}
+
+class CopyBalance {
+  final int accountId, entryId, balanceAfter;
+  final String txNo, source;
+  final DateTime occurredAt, copiedAt;
+  CopyBalance({required this.accountId, required this.entryId, required this.balanceAfter,
+    required this.txNo, required this.occurredAt, required this.copiedAt, required this.source});
 }
 
 // 2. 거래 한 건 ( 목록 , 상세 , 결과 화면에서 함께 쓴다 )
 class Deal {
+  final int? accountId;
+  final String? ownerId;
+  final DateTime? createdAt, processedAt;
+  final String queryWarning;
   final String accountNo;       // 내 계좌번호
   final String type;            // 입금 , 출금 , 이체입금 , 이체출금 , 이자
   final String name;            // 목록에 보일 이름
@@ -28,6 +49,11 @@ class Deal {
   final String reason;          // 거절 이유
 
   Deal( {
+    this.accountId,
+    this.ownerId,
+    this.createdAt,
+    this.processedAt,
+    this.queryWarning = "",
     required this.accountNo,
     required this.type,
     required this.name,
@@ -42,8 +68,14 @@ class Deal {
   } );
 
   // 결과가 나오면 바뀌는 값만 바꾼 새 거래 만들기
-  Deal copy( { String? status, int? after, String? txNo, String? reason } ) {
+  Deal copy( { String? status, int? after, String? txNo, String? reason,
+    DateTime? at, DateTime? createdAt, DateTime? processedAt, String? queryWarning } ) {
     return Deal(
+      accountId: accountId,
+      ownerId: ownerId,
+      createdAt: createdAt ?? this.createdAt,
+      processedAt: processedAt ?? this.processedAt,
+      queryWarning: queryWarning ?? this.queryWarning,
       accountNo: accountNo,
       type: type,
       name: name,
@@ -53,7 +85,7 @@ class Deal {
       status: status ?? this.status,
       txNo: txNo ?? this.txNo,
       requestNo: requestNo,
-      at: at,
+      at: at ?? this.at,
       reason: reason ?? this.reason,
     );
   }

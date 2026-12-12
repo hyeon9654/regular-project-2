@@ -66,4 +66,18 @@ public class TradeDayService {
         return before;
     }
 
+
+//  [5] 이 날 바로 다음 거래일 ( 금요일이면 월요일 , 휴장일 앞날이면 휴장일 다음 거래일 )
+//      예측 대상일 : 오늘 9시가 지났거나 오늘이 휴장일이면 다음 거래일
+    public LocalDate nextTradeDay( LocalDate day ){
+
+        LocalDate after = day.plusDays( 1 );
+
+    //  거래일이 나올 때까지 하루씩 앞으로
+        while( isTradeDay( after ) == false ){
+            after = after.plusDays( 1 );
+        }
+        return after;
+    }
+
 }

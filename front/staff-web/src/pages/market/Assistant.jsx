@@ -34,15 +34,21 @@ export default function Assistant( ){
         setMessage( "" );
         setWaiting( true );
         try{
-            const answer = await send( "AI 도우미 질문" , { question : text } );
+            // 대화는 서버에 없어서 지금까지 대화를 함께 보낸다 ( 최근 20줄 , 맨 끝이 이번 질문 )
+            const lines = list.map( ( row ) => { return { who : row.who , text : row.text }; } ).slice( -20 );
+            const answer = await send( "AI 도우미 질문" , { messages : lines } );
             if( EXAMPLE ){
                 setMessage( EXAMPLE_TEXT );
             }else{
                 setMessages( [ ...list , { who : "ai" , text : answer.text , tools : answer.tools , at : getNow( ) } ] );
             }
         }catch( e ){
+            // 403 : 시황에 초대되지 않은 직원 , 503 : 서버1 에 서버3 연결 설정이 없음 , 502 : 서버3 이나 Gemini 가 답하지 못함
             console.log( "AI 도우미 질문 실패" , e.message );
-            setMessage( "답을 받지 못했습니다. 잠시 뒤 다시 물어 주세요." );
+            const status = e.response ? e.response.status : 0;
+            if( status === 403 ){ setMessage( "시황 터미널에 초대된 직원만 쓸 수 있습니다." ); }
+            else if( status === 503 ){ setMessage( "AI 도우미 서버(서버3) 연결 설정이 없습니다. 관리자에게 알려 주세요." ); }
+            else{ setMessage( "답을 받지 못했습니다. 잠시 뒤 다시 물어 주세요." ); }
         }
         setWaiting( false );
     }
@@ -72,7 +78,7 @@ export default function Assistant( ){
                         { waiting ? <p className="gray">답을 찾는 중입니다.</p> : null }
                     </div>
                     <form className="ask" onSubmit={ ( e ) => { e.preventDefault( ); onAsk( ); } }>
-                        <input aria-label="질문" placeholder="질문을 입력하세요" value={question} onChange={ ( e ) => { setQuestion( e.target.value ); } } />
+                        <input aria-label="질문" placeholder="질문을 입력하세요" maxLength={1000} value={question} onChange={ ( e ) => { setQuestion( e.target.value ); } } />
                         <button type="submit" className="go-btn" disabled={waiting}>보내기</button>
                     </form>
                     { message ? <p className="tiny note">{message}</p> : null }

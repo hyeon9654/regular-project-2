@@ -1,17 +1,18 @@
 // 시황 터미널 화면이 서버1 에 부탁하는 일 모음
-// T1 오늘의 시장 값 · 오늘 작업 , T2 이슈 조회 , T6 관리의 조회 4개 , 등록 6개는 서버1 주소가 정해졌다. 나머지는 정해지면 [경로 미정] 자리만 바꾼다
+// 시황 화면 8개의 조회 · 등록 주소가 모두 정해졌다 ( 12-11 예측 , 채점 · AI 피드백 , AI 도우미 연결 )
 import client , { EXAMPLE } from "./client";
 import * as data from "../data/marketData";
 
 // 화면마다 받아 올 값 이름 : 주소
 const paths = {
-    today : "[경로 미정]" ,          // T1 · T7 내 예측 , 최근 점수 ( T3 예측 , T5 채점을 만들 때 정한다 )
+    predictionNow : "/api/staff/market/predictions/now" ,   // T1 · T7 내 예측 , T3 · T8 예측 작성 ( 지금 쓰는 예측 , 제출했으면 그 값 )
+    predictions : "/api/staff/market/predictions" ,         // T1 · T7 최근 점수 ( 내 최근 예측 5개 , 대상일이 늦은 것부터 )
+    draft : "" ,                    // T3 · T8 임시 저장 ( 브라우저에만 두어 서버에는 없고 , 예시 상태에서만 읽는다 )
     indicators : "/api/staff/market/indicators" ,   // T1 · T7 시장 값 ( ECOS 항목마다 최근 2개 , KRX 업종 값이 가장 최근에 온 하루치 )
     jobs : "/api/staff/market/runs" ,           // T1 · T7 오늘 작업 ( T6 작업 기록과 같은 주소에 ?date=2026-11-27 , 그날 회차 모두 )
     issues : "/api/staff/market/issues" ,       // T2 이슈 Top 20 ( 회차를 고르면 ?runId=6 ) , T1 이슈 요약 3개
-    prediction : "[경로 미정]" ,     // T3 · T8 예측
     chat : "" ,                     // T4 AI 도우미 예시 대화 ( 대화는 저장하지 않아 서버에는 없고 , 예시 상태에서만 읽는다 )
-    review : "[경로 미정]" ,         // T5 채점 · AI 피드백 ( 최근 채점한 예측 2개 )
+    review : "/api/staff/market/predictions" ,              // T5 채점 · AI 피드백 ( T1 과 같은 주소 , 화면이 채점한 예측 2개를 고른다 )
     runs : "/api/staff/market/runs" ,           // T6 작업 기록 ( 최근 10회 )
     channels : "/api/staff/market/channels" ,   // T6 텔레그램 채널
     keys : "/api/staff/market/keys" ,           // T6 키 등록 여부
@@ -25,8 +26,10 @@ export const read = async ( name , params ) => {
     return response.data;
 }
 
-// 등록할 일 : 보내는 방식 , 주소 ( 표에 없는 일은 아직 [경로 미정] )
+// 등록할 일 : 보내는 방식 , 주소
 const sends = {
+    "예측 제출" : { method : "post" , path : "/api/staff/market/predictions" } ,      // T3 · T8 { targetDate , kospiDir , kospiLo , ... , reason , issueIds }
+    "AI 도우미 질문" : { method : "post" , path : "/api/staff/market/assistant" } ,   // T4 { messages : [ { who , text } ] } ==>> { text , tools }
     "다시 실행" : { method : "post" , path : "/api/staff/market/runs" } ,              // T6 { runId }
     "채널 수집 바꾸기" : { method : "put" , path : "/api/staff/market/channels" } ,     // T6 { channelId , active }
     "채널 추가" : { method : "post" , path : "/api/staff/market/channels" } ,          // T6 { handle }
@@ -35,14 +38,14 @@ const sends = {
     "휴장일 삭제" : { method : "delete" , path : "/api/staff/market/holidays" }        // T6 { tradeDate } ==>> 주소 ?tradeDate=2027-01-01
 };
 
-// 2. 등록 ( 예측 임시 저장 · 제출 , AI 도우미 질문 , 다시 실행 ... )
+// 2. 등록 ( 예측 제출 , AI 도우미 질문 , 다시 실행 ... )
 //    T6 등록은 서버1 이 했으면 true , 못 했으면 false 를 돌려준다
 export const send = async ( what , body ) => {
     if( EXAMPLE ){
         console.log( "예시 : 서버에 보내지 않음" , what , body );
         return true;
     }
-    const target = sends[ what ] || { method : "post" , path : "[경로 미정]" };
+    const target = sends[ what ];
     // 고치는 일은 put , 지우는 일은 delete ( 값을 주소 ? 뒤에 붙인다 ) , 새로 만드는 일은 post
     if( target.method === "put" ){
         const response = await client.put( target.path , body );

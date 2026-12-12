@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 
 /*
     이슈 한 개
-    [1] 받을 때 : 서버4 ( 시황 ) 가 묶어서 보낸 것 ( 묶은 글은 번호만 messageIds )
+    [1] 받을 때 : 서버3 시황 이 묶어서 보낸 것 ( 묶은 글은 번호만 messageIds )
     [2] 줄 때 : T2 이슈 Top 20 화면 ( 이슈 번호 issueId 와 묶은 글 messages 를 더 채운다 )
         태그는 DB 처럼 쉼표로 이은 글자 그대로 보내고 , 나누기는 직원 웹이 한다
     순위 , 점수를 int 가 아니라 Integer 로 둔 까닭 : JSON 에 칸이 빠지면 400 대신 null 로 받아서 서비스가 false 로 돌려보낸다

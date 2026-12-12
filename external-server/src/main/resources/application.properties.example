@@ -71,14 +71,16 @@ market.krx.api-key=
 # 시황 텔레그램 공개 채널 수집 (true 로 바꾼 컴퓨터만 거래일 7시, 16시에 수집)
 market.telegram.enabled=false
 
-# 시황 Gemini 키 (서버3 시황 대신 이슈 임베딩과 요약을 부름, 무료 등급이라 공개 시장 자료만 보냄). 비워 두면 부르지 않음
+# 시황 Gemini 키 (서버3 시황 대신 이슈 임베딩·요약, AI 피드백, AI 도우미를 부름, 무료 등급이라 공개 시장 자료와 직원 예측·질문만 보내고 사번·이름은 보내지 않음). 비워 두면 부르지 않음
 market.gemini.api-key=
-# 서버3 시황(ai-server/market) 연결. 비워 두면 거래일 7시 5분, 16시 5분 이슈 묶기를 쉼 (설정 이름은 예전대로 server4)
+# 서버3 시황 HTTP 연결. 비워 두면 AI 피드백을 쉬고 AI 도우미는 503. 이슈 묶기 등록은 아래 전용 Redis를 사용
 # 토큰 만들기: py -c "import secrets; print(secrets.token_hex(32))"
-# internal.token = ai-server/market .env 의 SERVER1_API_TOKEN, server4.token = ai-server/market .env 의 MARKET_INBOUND_TOKEN (같은 값)
+# internal.token = ai-server/market .env 의 SERVER1_API_TOKEN, server3.token = ai-server/market .env 의 MARKET_INBOUND_TOKEN (같은 값)
 market.internal.token=
-market.server4.url=
-market.server4.token=
+market.server3.url=
+market.server3.token=
+# Dedicated Redis for Python jobs. Set AI_JOBS_REDIS_URL in the process environment.
+ai.jobs.redis.url=${AI_JOBS_REDIS_URL:}
 
 # 업로드 파일 크기 제한 (신분증 사진 1장 5MB, 요청 전체 6MB)
 spring.servlet.multipart.max-file-size=5MB

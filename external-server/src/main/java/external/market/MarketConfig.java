@@ -17,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 
     [1] @EnableScheduling : @Scheduled 가 붙은 메소드를 정해진 시각에 저절로 실행하게 켠다 ( MarketScheduler )
         서버1 전체에 걸리는 설정이라 , 다른 팀원도 @Scheduled 를 붙이면 같이 돌아간다
-    [2] marketClient : ECOS , KRX 같은 바깥 시장 자료 API 와 서버4 ( 시황 ) 를 부를 때 쓰는 클라이언트
+    [2] marketClient : ECOS , KRX 같은 바깥 시장 자료 API 와 서버3 시황 을 부를 때 쓰는 클라이언트
         서버1 공통 설정은 응답을 5초만 기다리지만 , 시장 자료는 파이썬 수집기처럼 20초까지 기다린다
     [3] geminiClient : Gemini 를 부를 때 쓰는 클라이언트 ( 질문 답은 수십 초 걸릴 수 있어서 2분까지 기다린다 )
     [4] WebMvcConfigurer : 스프링 MVC 설정에 우리 것을 더할 때 붙인다
@@ -53,7 +53,7 @@ public class MarketConfig implements WebMvcConfigurer {
         return builder.requestFactory( factory ).build();
     }
 
-//  서버4 내부 주소에 토큰 문지기 세우기
+//  서버3 시황 내부 주소에 토큰 문지기 세우기
     @Override
     public void addInterceptors( InterceptorRegistry registry ){
         registry.addInterceptor( internalToken ).addPathPatterns( "/internal/market/**" );

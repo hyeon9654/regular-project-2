@@ -41,4 +41,13 @@ class TradeDayServiceTest {
         assertEquals( LocalDate.of( 2026 , 12 , 24 ) , tradeDayService.previousTradeDay( LocalDate.of( 2026 , 12 , 28 ) ) );
     }
 
+    @Test
+    @DisplayName ("다음 거래일 : 금요일 다음은 월요일 , 휴장일 ( 12.25 ) 앞날 다음은 휴장일 다음 날")
+    void nextTradeDay(){
+        when( holidayRepository.existsById( LocalDate.of( 2026 , 12 , 25 ) ) ).thenReturn( true );
+
+        assertEquals( LocalDate.of( 2026 , 12 , 8 ) , tradeDayService.nextTradeDay( LocalDate.of( 2026 , 12 , 7 ) ) );
+        assertEquals( LocalDate.of( 2026 , 12 , 7 ) , tradeDayService.nextTradeDay( LocalDate.of( 2026 , 12 , 4 ) ) );
+        assertEquals( LocalDate.of( 2026 , 12 , 28 ) , tradeDayService.nextTradeDay( LocalDate.of( 2026 , 12 , 24 ) ) );
+    }
 }

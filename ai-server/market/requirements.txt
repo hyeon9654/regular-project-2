@@ -1,5 +1,8 @@
-# 시황 ( 이슈 묶기 ) 에 더 필요한 라이브러리 , ai-server/requirements.txt 의 -r market/requirements.txt 줄이 함께 읽는다
+# 시황 ( 이슈 묶기 , AI 도우미 ) 에 더 필요한 라이브러리 , ai-server/requirements.txt 의 -r market/requirements.txt 줄이 함께 읽는다
 # fastapi , uvicorn , python-dotenv 는 ai-server/requirements.txt 에 있다
 httpx
 numpy
 scikit-learn
+# AI 도우미 에이전트 ( 랭그래프 , 랭체인 도구 · 메세지 , 12-11 langgraph 1.3.2 · langchain-core 1.9.4 로 확인 )
+langgraph
+langchain-core

@@ -20,7 +20,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /*
-    ECOS ( 한국은행 경제통계 ) 수집 ( 파이썬 market-server/ecos_service.py 를 옮김 )
+    ECOS ( 한국은행 경제통계 ) 수집
 
     [1] 코스피 · 코스닥 종가 , 코스피 외국인 순매수 , 원/달러 환율 , 국고채 3년 값을 받아 온다
     [2] 주소 모양

@@ -37,6 +37,10 @@
 -- 1) credential, device, audit, request_log, identity 테이블을 추가했습니다. 시드 데이터는 없습니다.
 -- 2) audit에 request_id, source_ip, method_name 칸을, request_log에 created_at 칸을 시트 칸에 더했습니다.
 -- 3) 새 테이블 5개와 시퀀스 4개를 fink_service_app 권한에 추가했습니다.
+--
+-- ** 2026.12.11 변경 내용 (시황 터미널) **
+-- 1) fink_service_app에 employee 조회 권한을 추가했습니다. 로그인한 직원 번호를 사번으로 바꿔 시황 초대 직원(market.analyst)인지 확인합니다.
+--    추가·수정·삭제 권한은 부여하지 않습니다.
 ----------------------------------------------------------
 BEGIN;
 SET LOCAL TIME ZONE 'Asia/Seoul';
@@ -1506,6 +1510,8 @@ GRANT USAGE ON SCHEMA public TO fink_service_app;
 REVOKE ALL ON public.account,public.ledger,public.restriction,public.transfer,public.incident,public.credential,public.device,public.audit,public.request_log,public.identity FROM fink_service_app;
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.account,public.ledger,public.restriction,public.transfer,public.incident,public.credential,public.device,public.audit,public.request_log,public.identity TO fink_service_app;
 GRANT USAGE,SELECT ON SEQUENCE public.transfer_request_id_seq,public.incident_case_id_seq,public.device_device_id_seq,public.audit_log_id_seq,public.request_log_log_id_seq,public.identity_identity_id_seq TO fink_service_app;
+-- 시황 터미널: 직원 번호로 사번만 읽습니다(조회 전용).
+GRANT SELECT ON public.employee TO fink_service_app;
 
 
 ELSE RAISE NOTICE 'fink_service_app does not exist; permissions skipped'; END IF;

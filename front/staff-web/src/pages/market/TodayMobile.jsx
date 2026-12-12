@@ -9,9 +9,15 @@ export default function TodayMobile( props ){
     const mine = data.mine;
     const [ more , setMore ] = useState( false );   // 더보기를 눌렀는지
 
-    // 예시 표시 : 서버 값은 예시 상태에서만 붙이고 , 내 예측은 아직 예시라서 서버 값과 함께 볼 때 붙인다 ( 예시 상태에서는 원본처럼 )
+    // 예시 표시 : 예시 상태에서만 서버 값 옆에 붙인다
     const ex = EXAMPLE ? <span className="ex">예시</span> : null;
-    const notYet = EXAMPLE ? null : <span className="ex">예시</span>;
+
+    // 장 상태 ( 09:00 개장 , 15:30 마감 , 거래일이 아니면 휴장 )
+    const minutes = Number( data.now.substring( 0 , 2 ) ) * 60 + Number( data.now.substring( 3 , 5 ) );
+    let market = { name : "close" , text : "장 마감" };
+    if( !data.tradeDay ){ market = { name : "close" , text : "휴장" }; }
+    else if( minutes < 540 ){ market = { name : "before" , text : "장 전 · 개장 " + ( 540 - minutes ) + "분 전" }; }
+    else if( minutes < 930 ){ market = { name : "open" , text : "장중" }; }
 
     // 아래 메뉴 한 칸의 class
     const getClass = ( { isActive } ) => { return isActive ? "on" : ""; }
@@ -20,7 +26,7 @@ export default function TodayMobile( props ){
         <div className="phone">
             <header className="phone-head">
                 <span className="logo"><img src="/fink-logo.png" alt="Fink!" /><span>시황 터미널</span></span>
-                <span className="badge before">장 전 · 개장 47분 전</span>
+                <span className={ "badge " + market.name }>{market.text}</span>
             </header>
             <main className="phone-main">
                 <div className="between base"><h1>오늘 · {data.date}</h1><span className="tiny">{data.now} 기준</span></div>
@@ -38,9 +44,10 @@ export default function TodayMobile( props ){
                     } ) }
                 </div>
                 <section className="card pad">
-                    <div className="between"><h2>내 예측 {notYet}</h2><span className="lock-text">09:00 잠금 · 47분</span></div>
-                    <p>코스피 {mine.kospi.direction} {mine.kospi.range} · 코스닥 {mine.kosdaq.direction} {mine.kosdaq.range} · 근거 이슈 {mine.basisCount}개</p>
-                    <Link className="go-btn" to="/market/predict">예측 이어서 쓰기</Link>
+                    <div className="between"><h2>내 예측</h2>{ data.lock ? <span className="lock-text">{data.lock.replace( " 남음" , "" )}</span> : null }</div>
+                    { mine === null ? <p className="gray">아직 제출한 예측이 없습니다.</p>
+                        : <p>코스피 {mine.kospi.direction} {mine.kospi.range} · 코스닥 {mine.kosdaq.direction} {mine.kosdaq.range} · 근거 이슈 {mine.basisCount}개</p> }
+                    <Link className="go-btn" to="/market/predict">{ mine === null ? "예측 쓰기" : "예측 이어서 쓰기" }</Link>
                 </section>
                 <section className="card phone-issues">
                     <div className="between"><h2>이슈 Top 3{ data.round ? " · " + data.round : "" }</h2><Link className="go" to="/market/issues">전체</Link></div>

@@ -22,7 +22,9 @@ class TransferDoneScreen extends StatelessWidget {
       strong: deal.money,
       rows: [
         InfoRow( "처리 상태", deal.status, child: AppTag.state( deal.status ) ),
-        InfoRow( "거래 일시", fullText( deal.at ) ),
+        InfoRow( deal.createdAt == null ? "거래 일시" : "요청 일시", fullText( deal.createdAt ?? deal.at ) ),
+        if (deal.processedAt != null) InfoRow("처리 확정 일시", fullText(deal.processedAt!)),
+        if (deal.queryWarning.isNotEmpty) InfoRow("조회 안내", deal.queryWarning),
         InfoRow( "보내는 계좌", deal.accountNo ),
         InfoRow( "받는 계좌", deal.otherNo ),
         InfoRow( "이체 금액", deal.money ),
@@ -31,7 +33,7 @@ class TransferDoneScreen extends StatelessWidget {
         InfoRow( "요청번호", deal.requestNo ),
       ],
       footer: TwoButtons(
-        left: AppButton( "거래 내역 보기", kind: "soft", onTap: () { Go.deals( context ); } ),
+        left: AppButton( "거래 내역 보기", kind: "soft", onTap: () { Go.deals( context, account: deal.accountId == null ? null : Account(id: deal.accountId!, no: deal.accountNo, name: "계좌", balance: null, readOnly: true) ); } ),
         right: AppButton( "확인", onTap: () { Go.home( context ); } ),
       ),
     );

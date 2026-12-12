@@ -15,9 +15,10 @@ import "deal_list.dart";
 
 // M20 계좌 상세
 class AccountDetailScreen extends StatefulWidget {
+  final AccountApi? api;
   final Account account;
 
-  const AccountDetailScreen( { super.key, required this.account } );
+  const AccountDetailScreen( { super.key, required this.account, this.api } );
 
   @override
   State<AccountDetailScreen> createState() { return _AccountDetailScreenState(); }
@@ -26,6 +27,9 @@ class AccountDetailScreen extends StatefulWidget {
 class _AccountDetailScreenState extends State<AccountDetailScreen> {
 
   List<Deal> deals = [ ];       // 최근 거래 네 건
+  AccountApi get api => widget.api ?? accountApi;
+  bool loading = false;
+  int generation = 0;
   String error = "";
 
   @override
@@ -36,16 +40,20 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
 
   // 최근 거래 불러오기
   Future<void> load() async {
+    final ticket = ++generation;
+    setState(() { loading = true; error = ""; deals = []; });
     try {
-      final List<Deal> recent = await accountApi.readDeals( widget.account.no, "전체", 0, 4 );
-      if( !mounted ){ return; }
+      await api.readBalance(widget.account);
+      final List<Deal> recent = await api.readDeals( widget.account, "전체", 0, 4 );
+      if( !mounted || ticket != generation ){ return; }
       setState( () {
         deals = recent;
         error = "";
+        loading = false;
       } );
     } on ApiError catch( e ) {
-      if( !mounted ){ return; }
-      setState( () { error = e.message; } );
+      if( !mounted || ticket != generation ){ return; }
+      setState( () { error = e.message; loading = false; } );
     }
   }
 
@@ -60,11 +68,11 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
           // 1. 통장 카드
           WalletCard(
             account: account,
-            at: accountApi.balanceAt(),
+            at: api.balanceAt(account),
             onRefresh: load,
-            onDeposit: () { Go.to( context, const DepositAmountScreen() ); },
-            onWithdraw: () { Go.withdraw( context ); },
-            onTransfer: () { Go.transfer( context ); },
+            onDeposit: () { Go.to( context, DepositAmountScreen(account: account) ); },
+            onWithdraw: () { Go.withdraw( context, account: account ); },
+            onTransfer: () { Go.transfer( context, account: account ); },
           ),
           // 2. 계좌 상태
           WhiteBox(
@@ -75,12 +83,13 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                 spacing: 10,
                 children: [
                   Expanded( child: Text( "계좌 상태", style: font( 14, color: AppColors.sub ) ) ),
-                  AppTag.state( account.frozen ? "동결" : "정상" ),
-                  TextTap( "상태 확인", onTap: () { Go.to( context, const AccountStatusScreen() ); }, color: AppColors.pink ),
+                  AppTag.state( account.readOnly ? "미확인" : account.frozen ? "동결" : "정상" ),
+                  TextTap( "상태 확인", onTap: account.readOnly ? null : () { Go.to( context, const AccountStatusScreen() ); }, color: AppColors.pink ),
                 ],
               ),
             ),
           ),
+          if( loading ) const Center(child: CircularProgressIndicator()),
           if( error.isNotEmpty ) errorText( error ),
           // 3. 최근 거래
           WhiteBox(
@@ -92,8 +101,9 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                   height: 44,
                   child: Align( alignment: Alignment.centerLeft, child: Text( "최근 거래 내역", style: font( 16, weight: 600 ) ) ),
                 ),
-                for( final Deal deal in deals )
-                  DealRow( deal: deal, onTap: () { openDeal( context, deal ); } ),
+                if (!loading && error.isEmpty && deals.isEmpty) const Text("거래내역이 없습니다"),
+                  for( final Deal deal in deals )
+                  DealRow( deal: deal, onTap: () { openDeal( context, deal, api: api ); } ),
               ],
             ),
           ),
@@ -102,7 +112,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
       footer: AppFooter(
         top: 0,
         children: [
-          AppButton( "전체 거래 내역 보기", kind: "line", onTap: () { Go.to( context, DealListScreen( account: account ) ); } ),
+          AppButton( "전체 거래 내역 보기", kind: "line", onTap: () { Go.to( context, DealListScreen( account: account, api: api ) ); } ),
         ],
       ),
     );

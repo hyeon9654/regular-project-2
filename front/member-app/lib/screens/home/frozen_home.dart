@@ -147,7 +147,7 @@ class _FrozenHomeScreenState extends State<FrozenHomeScreen> {
                   ],
                 ),
                 const SizedBox( height: 8 ),
-                Text( won( account.balance ), style: font( 26, weight: 700, digit: true ) ),
+                Text( account.balanceText, style: font( 26, weight: 700, digit: true ) ),
                 const SizedBox( height: 16 ),
                 // 입금만 할 수 있다
                 Row(
