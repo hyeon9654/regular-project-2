@@ -4,12 +4,14 @@ import external.common.exception.BusinessException;
 import external.common.exception.InternalErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.connection.stream.RecordId;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
 
 // 서버2에 일을 맡기고 답을 기다리는 곳 (Redis 큐로 묻고 답 받기)
@@ -17,7 +19,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class LedgerQueue {
 
-    private static final String QUEUE_KEY = "queue:ledger";         // 요청 줄 이름 (서버2와 같아야 함)
+    private static final String STREAM_KEY = "stream:ledger";       // 요청 스트림 이름 (서버2와 같아야 함)
     private static final String REPLY_KEY = "reply:";               // 답 자리 이름 앞부분 (뒤에 요청 번호를 붙임)
     private static final Duration WAIT = Duration.ofSeconds(5);
 
@@ -33,10 +35,10 @@ public class LedgerQueue {
         String raw = jsonMapper.writeValueAsString(message);                        // 봉투 → 글자 (Redis는 글자만 저장)
         String answer;                                                              // 받은 답 글자 (아래에서 채움)
         try {
-            redis.opsForList().leftPush(QUEUE_KEY, raw);                            // 2. 요청 줄 왼쪽에 넣기 (LPUSH)
+            RecordId recordId = redis.opsForStream().add(STREAM_KEY, Map.of("message", raw)); // 2. 장부에 한 줄 쓰고 번호표 받기 (XADD)
             answer = redis.opsForList().leftPop(REPLY_KEY + id, WAIT);          // 3. 내 답 자리에서 꺼내기, 없으면 5초까지 기다림 (BLPOP)
             if (answer == null) {                                                   // 4. 5초 안에 답이 안 옴
-                redis.opsForList().remove(QUEUE_KEY, 1, raw);                 // 내 요청이 아직 줄에 있으면 1개 빼기 (LREM)
+                redis.opsForStream().delete(STREAM_KEY, recordId);              // 내 요청을 장부에서 지우기 (XDEL)
                 throw new BusinessException(InternalErrorCode.LEDGER_DOWN);
             }
         } catch (DataAccessException e) {                                           // Redis·DB 연결 실패를 묶은 예외
