@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.domain.Range;
 import org.springframework.data.redis.connection.stream.*;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -33,6 +34,7 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
     private final Map<String, QueueHandler> handlers = new HashMap<>(); // 종류 글자 → 그 일을 맡은 처리기
     private static final String STREAM_KEY = "stream:ledger";         // 요청 스트림 이름 (서버1과 같아야 함)
     private static final String GROUP = "ledger-workers";             // 일꾼 그룹 이름
+    private static final Duration TOO_LONG = Duration.ofSeconds(30);  // 맡은 지 이만큼 지나면 하다 만 것으로 봄
     private volatile boolean running = false;                         // 일꾼들이 계속 일할지 (끌 때 false)
     private ExecutorService pool;                                     // 일꾼 스레드 모음 (start때 만듦)
 
@@ -54,10 +56,26 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
         redis.opsForStream().delete(STREAM_KEY, recordId);               // XDEL: 내용도 지우기 (비밀번호 해시가 안 남게)
     }
 
+    // 다른 일꾼이 하다 만 요청을 하나 가져와 처리한다 (takeOld = 오래된 것 가져오기)
+    private void takeOld(String name) {
+        PendingMessages olds = redis.opsForStream().pending(              // XPENDING: 처리 중 목록 보기
+                STREAM_KEY, GROUP, Range.unbounded(), 1, TOO_LONG);       // 전체에서, 30초 넘은 것 1개만
+        if (olds.isEmpty()) {                                             // 하다 만 것이 없으면
+            return;
+        }
+        List<MapRecord<String, Object, Object>> records = redis.opsForStream().claim( // XCLAIM: 이제 내가 맡을게요
+                STREAM_KEY, GROUP, name, TOO_LONG, olds.get(0).getId());  // 다른 일꾼이 먼저 가져갔으면 빈 목록
+        for (MapRecord<String, Object, Object> record : records) {        // 가져온 것이 있으면
+            work((String) record.getValue().get("message"));              // 처리하고
+            finish(record.getId());                                       // 끝내기
+        }
+    }
+
     // 일꾼 한 명이 하는 일: 꺼내고 → 처리하고 → 다시 꺼내기 (흐름표 1번)
     private void loop(String name) {
         while (running) {                                              // 끄라고 할 때까지 반복
             try {
+                takeOld(name);                       // 하다 만 것부터 챙기고
                 List<MapRecord<String, Object, Object>> records = redis.opsForStream().read( // XREADGROUP: 그룹 이름으로 꺼내기
                         Consumer.from(GROUP, name),                                  // 어느 팀의 누가 맡는지
                         StreamReadOptions.empty().count(1).block(Duration.ofSeconds(2)), // 한 개만, 없으면 2초 기다림
