@@ -7,12 +7,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.dao.DataAccessException;
-import org.springframework.data.redis.connection.stream.ReadOffset;
+import org.springframework.data.redis.connection.stream.*;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
-
+import org.springframework.data.redis.connection.stream.Consumer;
+import org.springframework.data.redis.connection.stream.StreamOffset;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -21,7 +22,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-// 큐 일꾼: queue:ledger 에서 요청을 꺼내 처리기에 맡기고 답을 reply:id 에 넣는다
+// 큐 일꾼: stream:ledger 에서 요청을 꺼내 처리기에 맡기고 답을 reply:id 에 넣는다
 @Slf4j
 @Component                                                              // 스프링이 만들어 둠
 public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 뒤 start(), 꺼질 때 stop() 을 불러 줌
@@ -30,7 +31,6 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
     private final JsonMapper jsonMapper;                                // 꺼낸 글자 → QueueMessage, 답 → 글자
     private final int workerCount;                                      // 일꾼 몇 개를 띄울지
     private final Map<String, QueueHandler> handlers = new HashMap<>(); // 종류 글자 → 그 일을 맡은 처리기
-    private static final String QUEUE_KEY = "queue:ledger";           // 요청 줄 이름 (서버1과 같아야 함)
     private static final String STREAM_KEY = "stream:ledger";         // 요청 스트림 이름 (서버1과 같아야 함)
     private static final String GROUP = "ledger-workers";             // 일꾼 그룹 이름
     private volatile boolean running = false;                         // 일꾼들이 계속 일할지 (끌 때 false)
@@ -48,14 +48,25 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
         }
     }
 
+    // 처리 끝난 요청을 "끝났어요" 표시하고 스트림에서 지운다
+    private void finish(RecordId recordId) {                             // 스트림 안의 요청 번호표
+        redis.opsForStream().acknowledge(STREAM_KEY, GROUP, recordId);   // XACK: 처리 중 목록에서 빼기
+        redis.opsForStream().delete(STREAM_KEY, recordId);               // XDEL: 내용도 지우기 (비밀번호 해시가 안 남게)
+    }
+
     // 일꾼 한 명이 하는 일: 꺼내고 → 처리하고 → 다시 꺼내기 (흐름표 1번)
-    private void loop() {
+    private void loop(String name) {
         while (running) {                                              // 끄라고 할 때까지 반복
             try {
-                String raw = redis.opsForList().rightPop(QUEUE_KEY, Duration.ofSeconds(2)); // BRPOP: 오른쪽에서 꺼냄, 비었으면 2초 기다림
-                if (raw != null) {                                     // 2초 안에 꺼낸 게 있으면
-                    work(raw);                                         // 처리하고 답 넣기
-                }                                                      // 없으면(null) 다시 while 처음으로
+                List<MapRecord<String, Object, Object>> records = redis.opsForStream().read( // XREADGROUP: 그룹 이름으로 꺼내기
+                        Consumer.from(GROUP, name),                                  // 어느 팀의 누가 맡는지
+                        StreamReadOptions.empty().count(1).block(Duration.ofSeconds(2)), // 한 개만, 없으면 2초 기다림
+                        StreamOffset.create(STREAM_KEY, ReadOffset.lastConsumed())); // 아직 아무도 안 맡은 요청부터
+                if (records != null && !records.isEmpty()) {                         // 2초 안에 꺼낸 게 있으면
+                    MapRecord<String, Object, Object> record = records.get(0);       // 요청 한 줄 (번호표 + 칸들)
+                    work((String) record.getValue().get("message"));                 // "message" 칸의 글자를 꺼내 처리하고 답 넣기
+                    finish(record.getId());                                          // 다 끝난 뒤에만 지우기
+                }                                             // 없으면(null) 다시 while 처음으로
             } catch (Exception e) {                                    // Redis가 꺼졌을 때 등
                 log.error("큐에서 꺼내다 오류, 1초 쉬고 다시 시도", e);
                 try {
@@ -122,7 +133,7 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
         try {
             redis.opsForStream().createGroup(STREAM_KEY, ReadOffset.from("0"), GROUP); // 그룹 만들기, "0" = 맨 처음 요청부터 읽음
             log.info("큐 그룹 만듦 {}", GROUP);
-        } catch (DataAccessException e) {                                  // edis·DB 오류를 묶은 예외
+        } catch (DataAccessException e) {                                  // Redis·DB 오류를 묶은 예외
             if (e.getMostSpecificCause() instanceof RedisBusyException) {  // Lettuce 제공: "그룹이 이미 있음" 오류
                 return;                                                    // 두 번째 켤 때부터는 이게 정상
             }
@@ -136,7 +147,8 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
         running = true;     // 서버시작
         pool = Executors.newFixedThreadPool(workerCount);       // 스레드 N개 만들어 두고 일을 나눠주는 도구
         for (int i = 0; i < workerCount; i++) {
-            pool.submit(() -> loop());                           // 스레드 하나에 loop를 맡김(각자 따로 돎)
+            String name = "worker-" + (i + 1);   // 일꾼 이름 (worker-1 ~ worker-4)
+            pool.submit(() -> loop(name));       // 이름을 주고 일 시키기
         }
         log.info("큐 일꾼 {}명 시작", workerCount);
     }
