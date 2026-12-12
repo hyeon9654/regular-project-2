@@ -2,9 +2,12 @@ package internal.queue;
 
 import internal.common.exception.BusinessException;
 import internal.common.exception.CommonErrorCode;
+import io.lettuce.core.RedisBusyException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.connection.stream.ReadOffset;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -28,6 +31,8 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
     private final int workerCount;                                      // 일꾼 몇 개를 띄울지
     private final Map<String, QueueHandler> handlers = new HashMap<>(); // 종류 글자 → 그 일을 맡은 처리기
     private static final String QUEUE_KEY = "queue:ledger";           // 요청 줄 이름 (서버1과 같아야 함)
+    private static final String STREAM_KEY = "stream:ledger";         // 요청 스트림 이름 (서버1과 같아야 함)
+    private static final String GROUP = "ledger-workers";             // 일꾼 그룹 이름
     private volatile boolean running = false;                         // 일꾼들이 계속 일할지 (끌 때 false)
     private ExecutorService pool;                                     // 일꾼 스레드 모음 (start때 만듦)
 
@@ -112,8 +117,22 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
         }
     }
 
+    // 스트림에 일꾼 그룹을 만든다 (이미 있으면 넘어감)
+    private void makeGroup() {
+        try {
+            redis.opsForStream().createGroup(STREAM_KEY, ReadOffset.from("0"), GROUP); // 그룹 만들기, "0" = 맨 처음 요청부터 읽음
+            log.info("큐 그룹 만듦 {}", GROUP);
+        } catch (DataAccessException e) {                                  // edis·DB 오류를 묶은 예외
+            if (e.getMostSpecificCause() instanceof RedisBusyException) {  // Lettuce 제공: "그룹이 이미 있음" 오류
+                return;                                                    // 두 번째 켤 때부터는 이게 정상
+            }
+            log.error("큐 그룹 만들기 실패", e);                             // Redis가 꺼져 있을 때 등
+        }
+    }
+
     @Override
     public void start() {
+        makeGroup();
         running = true;     // 서버시작
         pool = Executors.newFixedThreadPool(workerCount);       // 스레드 N개 만들어 두고 일을 나눠주는 도구
         for (int i = 0; i < workerCount; i++) {
