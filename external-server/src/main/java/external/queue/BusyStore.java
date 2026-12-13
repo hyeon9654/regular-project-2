@@ -18,7 +18,7 @@ public class BusyStore {
 
     // 쪽지가 없을 때만 요청번호를 적는다. 처음이면 true, 이미 있으면 false
     public boolean start(String type, Long memberId, String requestId) {
-        Boolean first = redis.opsForValue().setIfAbsent(key(type, memberId), requestId, KEEP_TIME); // 📦 스프링 제공 setIfAbsent: 없을 때만 적기 (SET ... NX EX)
+        Boolean first = redis.opsForValue().setIfAbsent(key(type, memberId), requestId, KEEP_TIME); // setIfAbsent: 없을 때만 적기 (SET ... NX EX)
         return Boolean.TRUE.equals(first);                             // 결과가 null일 수도 있어서 true인지만 봄
     }
 
