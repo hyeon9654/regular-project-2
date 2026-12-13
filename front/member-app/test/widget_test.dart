@@ -10,6 +10,7 @@ import "package:fink_app/screens/account/open_face.dart";
 import "package:fink_app/screens/account/open_id_check.dart";
 import "package:fink_app/screens/account/open_id_photo.dart";
 import "package:fink_app/screens/account/open_password.dart";
+import "package:fink_app/screens/account/open_wait.dart";
 import "package:fink_app/api/account_api.dart";
 import "package:fink_app/api/client.dart";
 import "package:fink_app/screens/account/open_product.dart";
@@ -173,6 +174,7 @@ void main() {
     } );
   } );
   testWidgets( "M18 개설 완료", ( tester ) async { await open( tester, () { return const OpenDoneScreen( no: Sample.a1 ); } ); } );
+  testWidgets( "M18-1 개설 접수됨", ( tester ) async { await open( tester, () { return const OpenWaitScreen(); } ); } );
 
   // 홈과 거래 내역
   testWidgets( "M19 홈", ( tester ) async { await open( tester, () { return const HomeScreen(); } ); } );
@@ -197,7 +199,7 @@ void main() {
     } );
   } );
   testWidgets( "개설하면 홈에 새 통장이 한 줄 더 보인다", ( tester ) async {
-    final String no = await accountApi.openAccount( openForm );
+    final String no = ( await accountApi.openAccount( openForm ) )!;      // 예시 상태는 항상 바로 만들어진다
     await open( tester, () { return const HomeScreen(); }, () async {
       expect( find.text( no ), findsOneWidget );
     } );

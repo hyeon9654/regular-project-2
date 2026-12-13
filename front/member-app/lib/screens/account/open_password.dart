@@ -8,6 +8,7 @@ import "../../common/ui.dart";
 import "../../data/models.dart";
 import "../signup/signup_pin.dart";
 import "open_done.dart";
+import "open_wait.dart";
 
 // M16 계좌 개설 6/7 계좌 비밀번호 설정
 //   출금과 이체할 때 쓰는 비밀번호를 두 번 같게 넣으면 , 본인 확인으로 간편비밀번호 6자리를 받고 계좌를 연다
@@ -81,14 +82,22 @@ class _OpenPasswordScreenState extends State<OpenPasswordScreen> {
     } );
   }
 
-  // 4. 계좌 개설 : 새 계좌번호를 받으면 완료 화면 ( 뒤로 돌아올 수 없다 ) , 안 되면 간편비밀번호를 다시 입력
+  // 4. 계좌 개설 : 새 계좌번호를 받으면 완료 화면 ( 뒤로 돌아올 수 없다 ) , 접수만 됐으면 접수 화면 , 안 되면 간편비밀번호를 다시 입력
   Future<void> openAccount() async {
     try {
-      final String no = await accountApi.openAccount( widget.form );
+      final String? no = await accountApi.openAccount( widget.form );
       if( !mounted ){ return; }
+      if( no == null ){                                            // 202 : 원장 서버가 늦어 접수만 됨
+        Go.only( context, const OpenWaitScreen() );
+        return;
+      }
       Go.only( context, OpenDoneScreen( no: no ) );
     } on ApiError catch( e ) {
       if( !mounted ){ return; }
+      if( e.code == "OPEN_IN_PROGRESS" ){                          // 앞서 접수한 개설이 아직 처리 중 → 그 개설을 기다리는 화면
+        Go.only( context, const OpenWaitScreen() );
+        return;
+      }
       setState( () {
         pin = "";
         error = e.message;
