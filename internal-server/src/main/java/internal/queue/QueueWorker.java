@@ -37,7 +37,7 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
     private static final Duration TOO_LONG = Duration.ofSeconds(30);  // 맡은 지 이만큼 지나면 하다 만 것으로 봄
     private static final int MAX_TRY = 5;                             // 이만큼 해 봐도 안 되면 포기
     private static final String RESULT_KEY = "result:";               // 결과판 이름 앞부분 (뒤에 요청 번호)
-    private static final Duration RESULT_KEEP = Duration.ofDays(1);   // 결과판에 남겨 둘 기간 (하루)
+    private static final Duration RESULT_KEEP = Duration.ofDays(7);   // 결과판에 남겨 둘 기간 (7일, 서버1 쪽지 KEEP_TIME과 같아야 함)
     private volatile boolean running = false;                         // 일꾼들이 계속 일할지 (끌 때 false)
     private ExecutorService pool;                                     // 일꾼 스레드 모음 (start때 만듦)
 

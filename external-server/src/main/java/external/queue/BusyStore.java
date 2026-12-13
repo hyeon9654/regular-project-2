@@ -12,7 +12,7 @@ import java.time.Duration;
 public class BusyStore {
 
     private static final String BUSY_KEY = "busy:";                    // 쪽지 이름 앞부분 (뒤에 일 종류:회원 번호)
-    private static final Duration KEEP_TIME = Duration.ofDays(1);      // 하루 뒤 자동 삭제 (서버2 결과판과 같은 기간)
+    private static final Duration KEEP_TIME = Duration.ofDays(7);      // 7일 뒤 자동 삭제 (서버2 결과판 RESULT_KEEP과 같아야 함)
 
     private final StringRedisTemplate redis;
 
