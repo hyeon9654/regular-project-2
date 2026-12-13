@@ -4,6 +4,7 @@ Only FDS and deposit authorization are explicit test fixtures; passwords are rea
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import ssl
 import threading
@@ -21,6 +22,9 @@ def exercise_account_auth(directory, sql, free_port, start_core, start_edge, htt
     sql(internal, (root/'internal-server/src/test/resources/ledger-test-schema.sql').read_text('utf8'))
     sql(internal, (root/'internal-server/src/test/resources/ledger-request-link-proposal.sql').read_text('utf8'))
     sql(internal, "CREATE TABLE test_deposit_approval(reference varchar(100),member_id bigint,account_id bigint,amount numeric(18,0)); INSERT INTO test_deposit_approval VALUES('AUTH-TEST-APPROVAL',7,1,300); GRANT SELECT ON test_deposit_approval TO fink_ledger_app;")
+    # Fixed, test-only approval originals; no HTTP approval-issuing endpoint.
+    if os.environ.get('FINK_FRONT03C_SCREENS') == '1':
+        sql(internal,"INSERT INTO test_deposit_approval VALUES('AUTH-DEPOSIT-COPY',7,1,300),('AUTH-DEPOSIT-LOSS',7,1,300),('AUTH-DEPOSIT-REUSE',7,1,300),('AUTH-DEPOSIT-OTHER-MEMBER',8,1,300),('AUTH-DEPOSIT-OTHER-ACCOUNT',7,2,300)")
     sql(external, (root/'external-server/src/test/resources/transfer-local-schema.sql').read_text('utf8'))
     seed = sql(internal, "SELECT string_agg(format('INSERT INTO account(account_id,account_no,member_id,created_at) VALUES(%s,%L,%s,%L);',account_id,account_no,member_id,created_at),'') FROM account")
     sql(external, seed)

@@ -86,6 +86,7 @@ def exercise_flutter_auth(root, directory, edge, customer, other, redis, sql, in
         log.parent.mkdir(exist_ok=True)
         with log.open('w', encoding='utf8') as output:
             result = subprocess.run([str(flutter),'test','--no-pub','--reporter','expanded',
+                                     'test/deposit_screens_server_test.dart' if os.environ.get('FINK_FRONT03C_SCREENS')=='1' else
                                      'test/transfer_screens_server_test.dart' if os.environ.get('FINK_FRONT03B_SCREENS')=='1' else 'test/transfer_authentication_server_test.dart',
                                      *(['--plain-name',os.environ['FINK_FRONT03B_TEST_FILTER']] if os.environ.get('FINK_FRONT03B_TEST_FILTER') else [])],
                                     cwd=root/'front/member-app', env=env, stdout=output, stderr=subprocess.STDOUT)

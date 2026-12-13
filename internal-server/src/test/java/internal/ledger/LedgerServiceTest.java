@@ -16,6 +16,14 @@ import static org.mockito.Mockito.*;
 
 // DB 대신 모의 저장소를 연결해 각 거래 조건과 서비스의 거절 사유를 확인한다.
 class LedgerServiceTest {
+    @Test
+    void missingDepositVerifierBlocksNewDeposit() {
+        when(repository.ownsAccount(1L, 7L)).thenReturn(true);
+        LedgerService noApproval = new LedgerService(repository, Optional.of(store), Optional.empty(), Optional.of(authentication));
+        assertCode(LedgerErrorCode.LEDGER_NOT_READY, () -> noApproval.create(7L, request("입금", "500")));
+        verify(repository, never()).insert(any());
+        verify(store, never()).insert(any());
+    }
     private final LedgerRepository repository = mock(LedgerRepository.class);
     private final LedgerRequestStore store = mock(LedgerRequestStore.class);
     private final LedgerDepositVerifier verifier = mock(LedgerDepositVerifier.class);

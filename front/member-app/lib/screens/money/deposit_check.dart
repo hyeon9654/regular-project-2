@@ -1,3 +1,5 @@
+import "../../api/account_api.dart";
+import "../../data/session.dart";
 import "../../api/client.dart";
 import "../../api/transfer_api.dart";
 import "../../common/buttons.dart";
@@ -17,41 +19,74 @@ class DepositCheckScreen extends StatefulWidget {
   final Account account;
   final int amount;
 
-  const DepositCheckScreen( { super.key, required this.account, required this.amount } );
+  final AccountApi? queries;
+  final TransferApi? api;
+  // Supplied by the explicit isolated fixture, never issued by the app.
+  final String? depositReference;
+  const DepositCheckScreen( { super.key, this.queries, this.api, this.depositReference, required this.account, required this.amount } );
 
   @override
   State<DepositCheckScreen> createState() { return _DepositCheckScreenState(); }
 }
 
 class _DepositCheckScreenState extends State<DepositCheckScreen> {
+  AccountApi get queries => widget.queries ?? accountApi;
+  TransferApi get api => widget.api ?? transferApi;
+  late final int boundEpoch;
+  bool get sameSession => Session.authEpoch == boundEpoch;
+  bool get example => !queries.useServer && isExample;
+  bool get canSend => api.writesAllowed ? queries.useServer : (example && !serverReads);
+  void authenticationChanged() { if (mounted) setState(() {}); }
+
 
   String error = "";
   bool confirming = false;
   bool sending = false;       // 보내는 중이면 다시 누를 수 없게
 
+  @override
+  void initState() {
+    super.initState(); boundEpoch = Session.authEpoch;
+    Session.authenticationChanges.addListener(authenticationChanged);
+  }
+
   // 입금하기 : 계좌 비밀번호 ( M24-1 ) 를 넣고 맞으면 send
   Future<void> onSend() async {
-    if (sending || confirming || widget.account.readOnly || serverReads || !isExample) return;
+    if (sending || confirming || !sameSession || !canSend) return;
+    if (api.writesAllowed && (widget.depositReference == null || widget.depositReference!.trim().isEmpty)) {
+      setState(() { error = '검증할 입금 승인번호가 없습니다'; }); return;
+    }
     setState(() { confirming = true; });
-    try { await Go.to(context, PasswordCheckScreen(title: "입금", account: widget.account, onDone: send)); }
+    try { await Go.to(context, PasswordCheckScreen(title: "입금", account: widget.account, onDone: send, exampleMode: example)); }
     finally { if (mounted) setState(() { confirming = false; }); }
   }
 
   // 입금 요청 보내기
   Future<void> send(String accountPassword) async {
-    if (sending) return;
+    if (sending || !sameSession || !canSend) return;
     setState( () { sending = true; } );
     try {
-      final Deal deal = await transferApi.send( account: widget.account, type: "입금", accountPassword: accountPassword, amount: widget.amount );
-      if( !mounted ){ return; }
-      Go.only( context, depositResult( deal ) );
+      final Deal deal = await api.send( account: widget.account, type: "입금", accountPassword: accountPassword, amount: widget.amount, depositReference: widget.depositReference );
+      if( !mounted || !sameSession ){ return; }
+      if (deal.status == '완료' && queries.useServer) await queries.readBalance(widget.account);
+      if (!mounted || !sameSession) return;
+      Go.only( context, depositResult( deal, api: api ) );
     } on ApiError catch (e) {
-      if (mounted) setState(() { error = e.message; sending = false; });
+      if (mounted && sameSession) setState(() { error = e.message; });
+      rethrow;
+    } finally {
+      if (mounted) setState(() { sending = false; });
     }
   }
 
   @override
+  void dispose() {
+    Session.authenticationChanges.removeListener(authenticationChanged);
+    super.dispose();
+  }
+
+  @override
   Widget build( BuildContext context ) {
+    if (!sameSession) return const Scaffold(body: Center(child: Text('같은 회원으로 다시 로그인해 주세요')));
     return AppScreen(
       header: const AppHeader( "입금" ),
       body: AppBody(
@@ -62,8 +97,8 @@ class _DepositCheckScreenState extends State<DepositCheckScreen> {
           InfoList( [
             InfoRow( "입금 계좌", "${widget.account.name} ${widget.account.no}" ),
             InfoRow( "입금 금액", won( widget.amount ) ),
-            InfoRow( "승인 방식", "[협의 중]" ),
-            InfoRow( "승인 번호", "[협의 중]" ),
+            InfoRow( "승인 방식", api.writesAllowed ? "격리 테스트 승인" : "[협의 중]" ),
+            InfoRow( "승인 번호", api.writesAllowed ? widget.depositReference ?? "승인번호 없음" : "[협의 중]" ),
           ] ),
           const WarnBox( "승인 번호 하나로는 한 번만 입금할 수 있어요." ),
         ],
@@ -73,7 +108,7 @@ class _DepositCheckScreenState extends State<DepositCheckScreen> {
           TwoButtons(
             wide: true,
             left: AppButton( "취소", kind: "soft", onTap: () { Navigator.pop( context ); } ),
-            right: AppButton( "입금하기", onTap: sending || confirming || widget.account.readOnly || serverReads || !isExample ? null : onSend ),
+            right: AppButton( "입금하기", onTap: sending || confirming || !canSend ? null : onSend ),
           ),
         ],
       ),
@@ -82,8 +117,8 @@ class _DepositCheckScreenState extends State<DepositCheckScreen> {
 }
 
 // 결과에 맞는 화면 ( 완료 M25 , 거절 M26 , 처리중 M40 )
-Widget depositResult( Deal deal ) {
+Widget depositResult( Deal deal, {TransferApi? api} ) {
   if( deal.status == "완료" ){ return DepositDoneScreen( deal: deal ); }
   if( deal.status == "거절" ){ return DepositFailScreen( deal: deal ); }
-  return PendingScreen( deal: deal );
+  return PendingScreen( deal: deal, api: api );
 }
