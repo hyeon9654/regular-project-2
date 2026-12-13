@@ -28,6 +28,9 @@ public class AccountEntity extends BaseTime {
     @Column(nullable = false)
     private String passwordHash;
 
+    @Column(unique = true, length = 36)
+    private String requestId;                              // 개설 요청 번호 (UUID 36글자, 같은 요청으로 두 번 못 만들게)
+
     // 새 계좌 만들기 (만든 뒤에는 바꾸지 않는다)
     public AccountEntity(String accountNo, MemberEntity member, String passwordHash) {
         this.accountNo = accountNo;          // 계좌번호
