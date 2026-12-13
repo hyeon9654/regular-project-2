@@ -32,9 +32,10 @@ public class AccountEntity extends BaseTime {
     private String requestId;                              // 개설 요청 번호 (UUID 36글자, 같은 요청으로 두 번 못 만들게)
 
     // 새 계좌 만들기 (만든 뒤에는 바꾸지 않는다)
-    public AccountEntity(String accountNo, MemberEntity member, String passwordHash) {
+    public AccountEntity(String accountNo, MemberEntity member, String passwordHash, String requestId) {
         this.accountNo = accountNo;          // 계좌번호
         this.member = member;                // 계좌 주인
         this.passwordHash = passwordHash;    // 계좌 비밀번호 해시
+        this.requestId = requestId;          // 개설 요청 번호
     }
 }

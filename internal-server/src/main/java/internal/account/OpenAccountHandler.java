@@ -26,7 +26,7 @@ class OpenAccountHandler implements QueueHandler {                   // 처리�
     @Override
     public QueueReply handle(QueueMessage message) {
         AccountOpenRequest request = queueJson.read(message.body(), AccountOpenRequest.class); // 글자 → 객체 + 칸 검사 (회원 ID·비번 해시)
-        AccountOpenResponse response = accountService.openAccount(request);                   // 계좌 만들기 (번호 계속 겹치면 503 TRY_AGAIN)
-        return QueueReply.ok(201, queueJson.write(response));                                  // 항상 새로 만드니까 201
+        AccountOpenResponse response = accountService.openAccount(request, message.id());            // 계좌 만들기 (번호 계속 겹치면 503 TRY_AGAIN)
+        return QueueReply.ok(201, queueJson.write(response));                                  // 새로 만들었든 찾았든 201
     }
 }

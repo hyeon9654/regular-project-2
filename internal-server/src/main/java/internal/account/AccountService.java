@@ -9,6 +9,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Optional;
+
 
 // 계좌 개설 (DB2 원장 account에 새 줄 추가)
 @Service
@@ -32,14 +34,20 @@ class AccountService {
         throw new BusinessException(AccountErrorCode.TRY_AGAIN);
     }
 
-    // 계좌 개설 (요청마다 새 계좌)
+    // 계좌 개설 (같은 요청 번호면 만들어 둔 계좌)
     @Transactional
-    public AccountOpenResponse openAccount(AccountOpenRequest request) {
+    public AccountOpenResponse openAccount(AccountOpenRequest request, String requestId) {
+        Optional<AccountEntity> made = accountRepository.findByRequestId(requestId);  // 이 요청으로 이미 만든 계좌가 있나
+        if (made.isPresent()) {                                                      // 있으면 (같은 요청을 또 처리하는 중)
+            AccountEntity account = made.get();                                      // 상자에서 꺼내기
+            return new AccountOpenResponse(account.getAccountId(), account.getAccountNo()); // 새로 안 만들고 그 계좌로 답
+        }
+
         MemberEntity member = memberRepository.findById(request.memberId())
                 .orElseThrow(() -> new BusinessException(AccountErrorCode.MEMBER_NOT_FOUND)); // 없는 회원이면 404
 
         AccountEntity account = accountRepository.save(
-                new AccountEntity(makeNewAccountNo(), member, request.passwordHash()));  // 새 계좌 줄 저장
+                new AccountEntity(makeNewAccountNo(), member, request.passwordHash(), requestId));  // 새 계좌 줄 저장
 
         return new AccountOpenResponse(account.getAccountId(), account.getAccountNo()); // 새 계좌 (201)
     }
