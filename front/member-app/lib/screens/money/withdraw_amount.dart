@@ -1,3 +1,4 @@
+import "../../data/session.dart";
 import "../../api/account_api.dart";
 import "../../api/client.dart";
 import "../../api/transfer_api.dart";
@@ -17,13 +18,23 @@ import "withdraw_result.dart";
 class WithdrawAmountScreen extends StatefulWidget {
   final Account? account;       // 처음에 고를 통장 ( 없으면 첫 통장 )
 
-  const WithdrawAmountScreen( { super.key, this.account } );
+  final AccountApi? queries;
+  final TransferApi? api;
+  const WithdrawAmountScreen( { super.key, this.queries, this.api, this.account } );
 
   @override
   State<WithdrawAmountScreen> createState() { return _WithdrawAmountScreenState(); }
 }
 
 class _WithdrawAmountScreenState extends State<WithdrawAmountScreen> {
+  AccountApi get queries => widget.queries ?? accountApi;
+  TransferApi get api => widget.api ?? transferApi;
+  late final int boundEpoch;
+  bool get sameSession => Session.authEpoch == boundEpoch;
+  bool get example => !queries.useServer && isExample;
+  bool get canSend => api.writesAllowed ? queries.useServer : (example && !serverReads);
+  void authenticationChanged() { if (mounted) setState(() {}); }
+
 
   List<Account> accounts = [ ];
   Account? account;             // 출금할 통장
@@ -35,14 +46,17 @@ class _WithdrawAmountScreenState extends State<WithdrawAmountScreen> {
   @override
   void initState() {
     super.initState();
+    boundEpoch = Session.authEpoch;
+    Session.authenticationChanges.addListener(authenticationChanged);
     load();
   }
 
   // 내 통장 불러오기
   Future<void> load() async {
     try {
-      final List<Account> list = await accountApi.readAccounts();
-      if( !mounted ){ return; }
+      final List<Account> list = await queries.readAccounts();
+      await queries.readBalances(list);
+      if( !mounted || !sameSession ){ return; }
       setState( () {
         accounts = list;
         account = widget.account == null ? list.firstOrNull
@@ -50,7 +64,7 @@ class _WithdrawAmountScreenState extends State<WithdrawAmountScreen> {
         if (widget.account != null && account == null) error = "선택한 계좌를 목록에서 확인할 수 없습니다";
       } );
     } on ApiError catch( e ) {
-      if( !mounted ){ return; }
+      if( !mounted || !sameSession ){ return; }
       setState( () { error = e.message; } );
     }
   }
@@ -62,30 +76,42 @@ class _WithdrawAmountScreenState extends State<WithdrawAmountScreen> {
 
   // 출금하기 : 계좌 비밀번호 ( M27-1 ) 를 넣고 맞으면 send
   Future<void> onSend() async {
-    if (sending || confirming || account!.readOnly || serverReads || !isExample) return;
+    if (sending || confirming || !sameSession || !canSend || account == null || amount <= 0) return;
     setState(() { confirming = true; });
-    try { await Go.to(context, PasswordCheckScreen(title: "출금", account: account!, onDone: send)); }
+    try { await Go.to(context, PasswordCheckScreen(title: "출금", account: account!, onDone: send, exampleMode: example)); }
     finally { if (mounted) setState(() { confirming = false; }); }
   }
 
   // 출금 요청 보내기
   Future<void> send(String accountPassword) async {
-    if (sending) return;
+    if (sending || !sameSession || !canSend) return;
     setState( () { sending = true; } );
     try {
-      final Deal deal = await transferApi.send( account: account!, type: "출금", accountPassword: accountPassword, amount: amount );
-      if( !mounted ){ return; }
+      final Deal deal = await api.send( account: account!, type: "출금", accountPassword: accountPassword, amount: amount );
+      if( !mounted || !sameSession ){ return; }
+      if (deal.status == '완료' && queries.useServer) await queries.readBalance(account!);
+      if (!mounted || !sameSession) return;
       // 결과에 맞는 화면 ( 완료 M28 , 거절 M29 , 처리중 M40 )
       if( deal.status == "완료" ){ Go.only( context, WithdrawDoneScreen( deal: deal ) ); }
       else if( deal.status == "거절" ){ Go.only( context, WithdrawFailScreen( deal: deal, account: account ) ); }
-      else { Go.only( context, PendingScreen( deal: deal ) ); }
+      else { Go.only( context, PendingScreen( deal: deal, api: api ) ); }
     } on ApiError catch (e) {
-      if (mounted) setState(() { error = e.message; sending = false; });
+      if (mounted && sameSession) setState(() { error = e.message; });
+      rethrow;
+    } finally {
+      if (mounted) setState(() { sending = false; });
     }
   }
 
   @override
+  void dispose() {
+    Session.authenticationChanges.removeListener(authenticationChanged);
+    super.dispose();
+  }
+
+  @override
   Widget build( BuildContext context ) {
+    if (!sameSession) return const Scaffold(body: Center(child: Text('같은 회원으로 다시 로그인해 주세요')));
     return AppScreen(
       header: const AppHeader( "출금" ),
       body: Column(
@@ -114,7 +140,7 @@ class _WithdrawAmountScreenState extends State<WithdrawAmountScreen> {
             child: AmountArea(
               label: "출금할 금액",
               amount: amount,
-              error: account?.readOnly == true ? "조회 전용입니다. 실제 금융 거래는 아직 연결하지 않았습니다" : error,
+              error: error.isNotEmpty ? error : !canSend ? "조회 전용입니다. 실제 금융 거래는 아직 연결하지 않았습니다" : "",
               chips: [
                 AmountChip( "+1만", onTap: () { change( plus( amount, 10000 ) ); } ),
                 AmountChip( "+5만", onTap: () { change( plus( amount, 50000 ) ); } ),
@@ -133,7 +159,7 @@ class _WithdrawAmountScreenState extends State<WithdrawAmountScreen> {
       ),
       footer: AppFooter(
         children: [
-          AppButton( "출금하기", onTap: account == null || account!.readOnly || amount == 0 || sending || confirming || serverReads || !isExample ? null : onSend ),
+          AppButton( "출금하기", onTap: account == null || amount == 0 || sending || confirming || !canSend ? null : onSend ),
         ],
       ),
     );

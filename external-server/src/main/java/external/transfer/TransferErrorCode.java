@@ -10,6 +10,8 @@ import org.springframework.http.HttpStatus;
 @Getter
 @RequiredArgsConstructor
 public enum TransferErrorCode implements ErrorCode {
+    RECIPIENT_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "수신 계좌를 확인할 수 없습니다"),
+    RECIPIENT_LOOKUP_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "수신 계좌 조회 횟수를 초과했습니다"),
     ACCOUNT_PASSWORD_REQUIRED(HttpStatus.BAD_REQUEST, "4자리 계좌 비밀번호를 다시 입력하세요"),
     ACCOUNT_PASSWORD_MISMATCH(HttpStatus.FORBIDDEN, "계좌 비밀번호가 맞지 않습니다"),
     ACCOUNT_PASSWORD_LOCKED(HttpStatus.LOCKED, "계좌 비밀번호가 잠겼습니다"),

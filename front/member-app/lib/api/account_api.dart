@@ -96,21 +96,40 @@ class AccountApi {
 
   // 4. 받는 계좌 이름 찾기 ( M31 ) , 없으면 null
   Future<Receiver?> findReceiver( String no ) async {
-    if( isExample ){
+    if( !useServer && isExample ){
       for( final Receiver row in Sample.receivers ){
         if( row.no.replaceAll( "-", "" ) == no.replaceAll( "-", "" ) ){ return row; }      // 줄표는 빼고 비교
       }
       return null;
     }
-    final dynamic data = await client.get( "[경로 미정]" );
-    return data;
+    try {
+      final row = apiMap(await connection.post('/api/customer/transfers/recipients/lookup', {'accountNo': no}));
+      final found = _receiver(row);
+      if (found.no != no) throw ApiError('INVALID_RESPONSE', '조회한 수신 계좌가 입력한 계좌와 다릅니다');
+      return found;
+    } on ApiError catch (e) {
+      if (e.statusCode == 404 && e.code == 'RESOURCE_NOT_FOUND') return null;
+      rethrow;
+    }
   }
 
   // 5. 최근 보낸 계좌 ( M31 )
   Future<List<Receiver>> readRecent() async {
-    if( isExample ){ return Sample.receivers.take( 2 ).toList(); }
-    final dynamic data = await client.get( "[경로 미정]" );
-    return data;
+    if( !useServer && isExample ){ return Sample.receivers.take( 2 ).toList(); }
+    final rows = apiList(await connection.get('/api/customer/transfers/recipients/recent'));
+    if (rows.length > 10) throw ApiError('INVALID_RESPONSE', '최근 계좌 응답을 확인해 주세요');
+    final result = rows.map((r) => _receiver(apiMap(r))).toList();
+    if (result.map((r) => r.no).toSet().length != result.length) throw ApiError('INVALID_RESPONSE', '중복 수신 계좌 응답입니다');
+    return result;
+  }
+
+  Receiver _receiver(Map<String, dynamic> row) {
+    final no = apiText(row['accountNo']);
+    final name = apiText(row['name']);
+    if (no.length > 20 || !RegExp(r'^[0-9]+(-[0-9]+)*$').hasMatch(no) || !name.contains('*')) {
+      throw ApiError('INVALID_RESPONSE', '수신 계좌 응답을 확인해 주세요');
+    }
+    return Receiver(no, name);
   }
 
   // 6. 동결 정보 ( M39 , M41 , M42 , M43 )

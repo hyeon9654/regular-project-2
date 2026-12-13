@@ -10,9 +10,13 @@ import re
 import secrets
 import subprocess
 import threading
+import time
 
 
 def exercise_flutter_auth(root, directory, edge, customer, other, redis, sql, internal, external):
+    if os.environ.get('FINK_RECIPIENT_PROBE') == '1':
+        from recipient_check import exercise_recipients
+        return exercise_recipients(directory,edge,customer,other,redis,sql,internal,external)
     key = secrets.token_urlsafe(32)
     failures = 'fink:ledger:account-auth:{7:1}:failures'
     verifying = 'fink:ledger:account-auth:{7:1}:verifying'
@@ -30,6 +34,11 @@ def exercise_flutter_auth(root, directory, edge, customer, other, redis, sql, in
             try:
                 if action == '/unlock':
                     redis.client.delete(failures, verifying)
+                elif action == '/lookup-reset':
+                    for candidate in redis.client.scan_iter('fink:recipient-lookup:{7}:*'):
+                        redis.client.delete(candidate)
+                elif action == '/lookup-limit':
+                    redis.client.set('fink:recipient-lookup:{7}:minute:'+str(int(time.time())//60),10,ex=61)
                 elif action == '/busy':
                     redis.client.set(verifying, 'another-fixture-verifier', px=30000)
                 elif action == '/store-fail':
@@ -77,7 +86,8 @@ def exercise_flutter_auth(root, directory, edge, customer, other, redis, sql, in
         log.parent.mkdir(exist_ok=True)
         with log.open('w', encoding='utf8') as output:
             result = subprocess.run([str(flutter),'test','--no-pub','--reporter','expanded',
-                                     'test/transfer_authentication_server_test.dart'],
+                                     'test/transfer_screens_server_test.dart' if os.environ.get('FINK_FRONT03B_SCREENS')=='1' else 'test/transfer_authentication_server_test.dart',
+                                     *(['--plain-name',os.environ['FINK_FRONT03B_TEST_FILTER']] if os.environ.get('FINK_FRONT03B_TEST_FILTER') else [])],
                                     cwd=root/'front/member-app', env=env, stdout=output, stderr=subprocess.STDOUT)
         tail = log.read_text('utf8').splitlines()[-25:]
         print('\n'.join(tail), flush=True)

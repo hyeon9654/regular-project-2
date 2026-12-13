@@ -1,3 +1,5 @@
+import "../../data/session.dart";
+import "../../api/transfer_api.dart";
 import "package:flutter/services.dart";
 import "../../api/account_api.dart";
 import "../../api/client.dart";
@@ -15,38 +17,58 @@ import "transfer_amount.dart";
 class TransferToScreen extends StatefulWidget {
   final Account from;       // 보내는 통장
 
-  const TransferToScreen( { super.key, required this.from } );
+  final AccountApi? queries;
+  final TransferApi? api;
+  const TransferToScreen( { super.key, this.queries, this.api, required this.from } );
 
   @override
   State<TransferToScreen> createState() { return _TransferToScreenState(); }
 }
 
 class _TransferToScreenState extends State<TransferToScreen> {
+  AccountApi get queries => widget.queries ?? accountApi;
+  TransferApi get api => widget.api ?? transferApi;
+  late final int boundEpoch;
+  bool get sameSession => Session.authEpoch == boundEpoch;
+  void authenticationChanged() { if (mounted) setState(() {}); }
+
 
   final TextEditingController no = TextEditingController();
   List<Receiver> recent = [ ];       // 최근 보낸 계좌
   String error = "";
+  String recentError = '';
+  bool checking = false;
+  int lookupSerial = 0;
+  void numberChanged() {
+    lookupSerial++;
+    if (mounted) setState(() { error = ''; checking = false; });
+  }
 
   @override
   void initState() {
     super.initState();
+    boundEpoch = Session.authEpoch;
+    Session.authenticationChanges.addListener(authenticationChanged);
+    no.addListener(numberChanged);
     load();
   }
 
   @override
   void dispose() {
+    no.removeListener(numberChanged);
     no.dispose();
+    Session.authenticationChanges.removeListener(authenticationChanged);
     super.dispose();
   }
 
   // 1. 최근 보낸 계좌 불러오기 ( 못 불러와도 번호는 직접 적을 수 있다 )
   Future<void> load() async {
     try {
-      final List<Receiver> list = await accountApi.readRecent();
-      if( !mounted ){ return; }
+      final List<Receiver> list = await queries.readRecent();
+      if( !mounted || !sameSession ){ return; }
       setState( () { recent = list; } );
-    } on ApiError {
-      return;
+    } on ApiError catch (e) {
+      if (mounted && sameSession) setState(() { recentError = e.message; });
     }
   }
 
@@ -60,6 +82,8 @@ class _TransferToScreenState extends State<TransferToScreen> {
 
   // 3. 다음
   Future<void> onNext() async {
+    if (!sameSession || checking) return;
+    final input = no.text;
     // 3-1. 번호 모양 ( 숫자와 줄표 , 20자 이하 , 서버1 과 같은 규칙 )
     if( !RegExp( r"^[0-9]+(-[0-9]+)*$" ).hasMatch( no.text ) || no.text.length > 20 ){
       setState( () { error = "계좌번호를 다시 확인해 주세요."; } );
@@ -71,23 +95,35 @@ class _TransferToScreenState extends State<TransferToScreen> {
       return;
     }
     try {
+      final serial = ++lookupSerial;
+      setState(() { checking = true; error = ''; });
       // 3-3. 받는 사람 찾기 , 없으면 M37
-      final Receiver? to = await accountApi.findReceiver( no.text );
-      if( !mounted ){ return; }
+      final Receiver? to;
+      try {
+        to = await queries.findReceiver(input);
+      } on ApiError catch (e) {
+        if (mounted && sameSession && serial == lookupSerial && input == no.text) {
+          setState(() { checking = false; error = e.message; });
+        }
+        return;
+      }
+      if( !mounted || !sameSession || serial != lookupSerial || input != no.text ){ return; }
+      setState(() { checking = false; });
       if( to == null ){
         setState( () { error = "없는 계좌번호예요. 다시 확인해 주세요."; } );
         return;
       }
-      Go.to( context, TransferAmountScreen( from: widget.from, to: to ) );
+      Go.to( context, TransferAmountScreen( from: widget.from, to: to, queries: queries, api: api ) );
     } on ApiError catch( e ) {
-      if( !mounted ){ return; }
+      if( !mounted || !sameSession ){ return; }
       setState( () { error = e.message; } );
     }
   }
 
   @override
   Widget build( BuildContext context ) {
-    final bool ready = no.text.isNotEmpty && error.isEmpty;
+    final bool ready = sameSession && no.text.isNotEmpty && !checking;
+    if (!sameSession) return const Scaffold(body: Center(child: Text('같은 회원으로 다시 로그인해 주세요')));
     return AppScreen(
       header: const AppHeader( "이체", step: "2 / 4" ),
       body: AppBody(
@@ -103,6 +139,7 @@ class _TransferToScreenState extends State<TransferToScreen> {
             onChanged: () { setState( () { error = ""; } ); },
           ),
           // 최근 보낸 계좌
+          if (recentError.isNotEmpty) Text('최근 계좌 조회 실패: $recentError'),
           if( recent.isNotEmpty )
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

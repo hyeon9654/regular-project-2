@@ -12,6 +12,23 @@ import java.util.List;
 
 @Repository
 public class LedgerRepository {
+    List<?> recipientRows(String accountNo) {
+        return entityManager.createNativeQuery("SELECT a.account_no,m.name FROM account a JOIN member m ON m.member_id=a.member_id WHERE a.account_no=:no")
+                .setParameter("no", accountNo).getResultList();
+    }
+
+    List<?> recentRecipientRows(Long member) {
+        return entityManager.createNativeQuery("""
+                SELECT target.account_no,m.name FROM (
+                    SELECT l.counterparty_account_no AS account_no, MAX(l.entry_id) AS last_id
+                    FROM ledger l JOIN account own ON own.account_id=l.account_id
+                    WHERE own.member_id=:member AND l.entry_type='이체출금'
+                    GROUP BY l.counterparty_account_no
+                ) recent JOIN account target ON target.account_no=recent.account_no
+                JOIN member m ON m.member_id=target.member_id
+                ORDER BY recent.last_id DESC LIMIT 10
+                """).setParameter("member",member).getResultList();
+    }
     @PersistenceContext
     private EntityManager entityManager;
 

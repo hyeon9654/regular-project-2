@@ -19,6 +19,29 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class LedgerService {
+    public record RecipientLookup(String accountNo) {}
+
+    @Transactional(readOnly=true)
+    public internal.ledger.dto.LedgerRecipient recipient(String no) {
+        if(no==null || no.length()>20 || !no.matches("[0-9]+(-[0-9]+)*"))
+            throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
+        var rows=repository.recipientRows(no);
+        if(rows.size()!=1) throw new LedgerException(LedgerErrorCode.NOT_FOUND);
+        return maskedRecipient((Object[])rows.get(0));
+    }
+
+    @Transactional(readOnly=true)
+    public List<internal.ledger.dto.LedgerRecipient> recentRecipients(Long member) {
+        return repository.recentRecipientRows(member).stream().map(r->maskedRecipient((Object[])r)).toList();
+    }
+
+    private internal.ledger.dto.LedgerRecipient maskedRecipient(Object[] row) {
+        String name=(String)row[1];
+        int[] points=name.codePoints().toArray();
+        String masked=points.length<2 ? "*" : new String(points,0,1)+
+                (points.length==2 ? "*" : "*".repeat(points.length-2)+new String(points,points.length-1,1));
+        return new internal.ledger.dto.LedgerRecipient((String)row[0],masked);
+    }
     private static final String DEPOSIT = "입금";
     private static final String WITHDRAWAL = "출금";
     private static final String TRANSFER = "이체";

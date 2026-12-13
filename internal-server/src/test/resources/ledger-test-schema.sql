@@ -107,6 +107,8 @@ CREATE UNIQUE INDEX uq_restriction_one_release_per_freeze
     WHERE action = '해제';
 
 GRANT SELECT ON account, restriction, ledger TO fink_ledger_app;
+-- Recipient display needs only these public-name columns, never member credentials.
+GRANT SELECT (member_id, name) ON member TO fink_ledger_app;
 GRANT INSERT ON ledger TO fink_ledger_app;
 GRANT USAGE ON SEQUENCE ledger_entry_id_seq TO fink_ledger_app;
 

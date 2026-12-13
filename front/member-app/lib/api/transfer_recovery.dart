@@ -279,6 +279,7 @@ class TransferRecovery {
       final receipt = TransferReceipt.fromApi(data, row.requestNo);
       final keepPasswordHint =
           !post && !receipt.isFinal && base.passwordRequired;
+      final keepRejection = !post && receipt.status == '거절' && base.issue == TransferIssue.business;
       row = row.update(
           passwordRequired: keepPasswordHint,
           receipt: receipt,
@@ -291,12 +292,12 @@ class TransferRecovery {
                       ? row.issue
                       : TransferIssue.processing,
           recoveryBlocked: receipt.isFinal ? false : row.recoveryBlocked,
-          code: keepPasswordHint
+          code: keepPasswordHint || keepRejection
               ? base.code
               : row.recoveryBlocked && !receipt.isFinal
                   ? row.code
                   : '',
-          message: keepPasswordHint
+          message: keepPasswordHint || keepRejection
               ? base.message
               : row.recoveryBlocked && !receipt.isFinal
                   ? row.message
@@ -411,7 +412,7 @@ class TransferRecovery {
         txNo: row.receipt?.resultTxNo ?? '',
         createdAt: row.receipt?.createdAt,
         processedAt: row.receipt?.processedAt,
-        reason: row.status == '거절' ? '서버에서 거절 상태가 확정되었습니다' : row.message);
+        reason: row.status == '거절' && row.message.isEmpty ? '서버에서 거절 상태가 확정되었습니다' : row.message);
   }
 
   // 결과 확정과 화면 조회 실패를 구분한다. 잔액은 해당 tx의 after로 대체하지 않는다.

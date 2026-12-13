@@ -264,8 +264,8 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
 
         def start(cp, main, port, db, user, password, extra, properties=()):
             properties = (*properties, "--spring.data.redis.host=" + LOCAL,
-                          "--spring.data.redis.port=" + str(auth_redis.port if main in ("internal.ledger.LocalLedgerServer", "internal.ledger.LocalMtlsAccountAuthServer") else offline_redis_port))
-            if main in ("internal.ledger.LocalLedgerServer", "internal.ledger.LocalMtlsAccountAuthServer"):
+                          "--spring.data.redis.port=" + str(auth_redis.port if main in ("internal.ledger.LocalLedgerServer", "internal.ledger.LocalMtlsAccountAuthServer", "external.transfer.LocalMtlsAccountAuthServer") else offline_redis_port))
+            if main in ("internal.ledger.LocalLedgerServer", "internal.ledger.LocalMtlsAccountAuthServer", "external.transfer.LocalMtlsAccountAuthServer"):
                 properties = (*properties, "--spring.data.redis.password=" + auth_password,
                               "--fink.ledger.account-auth.enabled=true")
             argsfile = temp / f"{db}-{port}.args"
