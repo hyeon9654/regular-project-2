@@ -12,6 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 서버2에 일을 맡기고 답을 기다리는 곳 (Redis 큐로 묻고 답 받기)
@@ -35,6 +36,15 @@ public class LedgerQueue {
             throw new BusinessException(InternalErrorCode.LEDGER_DOWN);             // 503 (장부에서는 send가 지움)
         }
         return readAnswer(answer, answerType);                                      // 5~8. 답 읽기 (실패 답이면 예외)
+    }
+
+    // 서버2에 꼭 남겨야 하는 일을 맡긴다. 5초 안에 끝나면 결과, 아니면 빈 상자 (submit = 제출하기)
+    public <T> Optional<T> submit(String id, String type, Long memberId, Object request, Class<T> answerType) {
+        String answer = send(id, type, memberId, request, 0);           // 마감 0 = 마감 없음 → 5초 지나도 장부에 남김
+        if (answer == null) {                                            // 5초 안에 안 끝남
+            return Optional.empty();
+        }
+        return Optional.of(readAnswer(answer, answerType));              // 끝났으면 결과를 상자에 담아 줌 (실패 답이면 예외)
     }
 
     // 봉투를 장부에 넣고 5초까지 답을 기다린다. 답이 없으면 null (send = 보내기)
