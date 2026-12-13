@@ -35,6 +35,7 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
     private static final String STREAM_KEY = "stream:ledger";         // 요청 스트림 이름 (서버1과 같아야 함)
     private static final String GROUP = "ledger-workers";             // 일꾼 그룹 이름
     private static final Duration TOO_LONG = Duration.ofSeconds(30);  // 맡은 지 이만큼 지나면 하다 만 것으로 봄
+    private static final int MAX_TRY = 5;                             // 이만큼 해 봐도 안 되면 포기
     private volatile boolean running = false;                         // 일꾼들이 계속 일할지 (끌 때 false)
     private ExecutorService pool;                                     // 일꾼 스레드 모음 (start때 만듦)
 
@@ -59,15 +60,21 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
     // 다른 일꾼이 하다 만 요청을 하나 가져와 처리한다 (takeOld = 오래된 것 가져오기)
     private void takeOld(String name) {
         PendingMessages olds = redis.opsForStream().pending(              // XPENDING: 처리 중 목록 보기
-                STREAM_KEY, GROUP, Range.unbounded(), 1, TOO_LONG);       // 전체에서, 30초 넘은 것 1개만
+                STREAM_KEY, GROUP, Range.unbounded(), 1, TOO_LONG); // 전체에서, 30초 넘은 것 1개만
         if (olds.isEmpty()) {                                             // 하다 만 것이 없으면
             return;
         }
+        PendingMessage old = olds.get(0);                                 // 하다 만 요청 하나 (번호표, 몇 번 꺼내졌는지)
         List<MapRecord<String, Object, Object>> records = redis.opsForStream().claim( // XCLAIM: 이제 내가 맡을게요
-                STREAM_KEY, GROUP, name, TOO_LONG, olds.get(0).getId());  // 다른 일꾼이 먼저 가져갔으면 빈 목록
+                STREAM_KEY, GROUP, name, TOO_LONG, old.getId());          // 다른 일꾼이 먼저 가져갔으면 빈 목록
         for (MapRecord<String, Object, Object> record : records) {        // 가져온 것이 있으면
-            work((String) record.getValue().get("message"));              // 처리하고
-            finish(record.getId());                                       // 끝내기
+            String raw = (String) record.getValue().get("message");       // 요청 글자
+            if (old.getTotalDeliveryCount() >= MAX_TRY) {                 // 벌써 5번 꺼내졌으면
+                giveUp(raw);                                              // 포기하고 실패 답
+            } else {
+                work(raw);                                                // 아니면 다시 해 보기
+            }
+            finish(record.getId());                                       // 포기했든 성공했든 정리
         }
     }
 
@@ -97,6 +104,16 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
         }
     }
 
+    // 여러 번 해 봐도 안 된 요청에 실패 답을 남긴다
+    private void giveUp(String raw) {
+        QueueMessage message = readMessage(raw);                          // 글자 → 큐메시지
+        if (message == null) {                                            // 깨진 요청이면
+            return;                                                       // 답할 곳도 모르니 그냥 끝
+        }
+        log.error("{}번 해도 안 돼서 포기 id={} type={}", MAX_TRY, message.id(), message.type()); // 원인 찾게 로그
+        sendReply(message.id(), QueueReply.fail(CommonErrorCode.INTERNAL_ERROR)); // 실패 답
+    }
+
     // 꺼낸 요청 한 줄을 처리하고 답을 넣는다
     private void work(String raw) {
         QueueMessage message = readMessage(raw);                          // 큐에서 큐메시지 형식으로 꺼내오기
@@ -119,6 +136,9 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
             reply = QueueReply.fail(e.getErrorCode());                    // 그 에러 코드로 실패 답
         } catch (Exception e) {                                           // 예상 못 한 에러 (버그, DB 끊김)
             log.error("큐 요청 처리 중 오류 id={} type={}", message.id(), message.type(), e); // 원인 찾게 로그
+            if (message.deadline() == 0) {                                // 마감 없는 요청이면
+                throw e;                                                  // 답도 정리도 하지 않고 던짐 → 처리 중 목록에 남아 30초 뒤 다시
+            }
             reply = QueueReply.fail(CommonErrorCode.INTERNAL_ERROR);      // 500 답
         }
         sendReply(message.id(), reply);                                   // 6번: 답 넣기
