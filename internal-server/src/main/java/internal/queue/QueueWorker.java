@@ -36,6 +36,8 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
     private static final String GROUP = "ledger-workers";             // 일꾼 그룹 이름
     private static final Duration TOO_LONG = Duration.ofSeconds(30);  // 맡은 지 이만큼 지나면 하다 만 것으로 봄
     private static final int MAX_TRY = 5;                             // 이만큼 해 봐도 안 되면 포기
+    private static final String RESULT_KEY = "result:";               // 결과판 이름 앞부분 (뒤에 요청 번호)
+    private static final Duration RESULT_KEEP = Duration.ofDays(1);   // 결과판에 남겨 둘 기간 (하루)
     private volatile boolean running = false;                         // 일꾼들이 계속 일할지 (끌 때 false)
     private ExecutorService pool;                                     // 일꾼 스레드 모음 (start때 만듦)
 
@@ -111,7 +113,9 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
             return;                                                       // 답할 곳도 모르니 그냥 끝
         }
         log.error("{}번 해도 안 돼서 포기 id={} type={}", MAX_TRY, message.id(), message.type()); // 원인 찾게 로그
-        sendReply(message.id(), QueueReply.fail(CommonErrorCode.INTERNAL_ERROR)); // 실패 답
+        QueueReply reply = QueueReply.fail(CommonErrorCode.INTERNAL_ERROR);   // 실패 답 만들기
+        sendReply(message.id(), reply);                                       // 실패 답 넣기
+        saveResult(message.id(), reply);                                      // 결과판에도 "실패" 적기
     }
 
     // 꺼낸 요청 한 줄을 처리하고 답을 넣는다
@@ -142,6 +146,9 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
             reply = QueueReply.fail(CommonErrorCode.INTERNAL_ERROR);      // 500 답
         }
         sendReply(message.id(), reply);                                   // 6번: 답 넣기
+        if (message.deadline() == 0) {                                    // 마감 없는 요청이면
+            saveResult(message.id(), reply);                              // 결과판에도 적어 둠 (늦게 묻는 고객용)
+        }
     }
 
     // 답을 reply:id 에 넣고 30초 뒤 지워지게 한다
@@ -149,6 +156,14 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
         String key = "reply:" + id;                                             // 답을 넣을 자리 이름 (서버1이 이 이름으로 기다림)
         redis.opsForList().leftPush(key, jsonMapper.writeValueAsString(reply)); // opsForList: 리스트 명령 모음, leftPush = 줄의 왼쪽 끝에 넣어라, 큐형식
         redis.expire(key, Duration.ofSeconds(30));                              // 30초 뒤 자동으로 지움 (EXPIRE)
+
+    }
+
+    // 늦게 묻는 고객을 위해 결과를 결과판에 적어 둔다 (saveResult = 결과 적어 두기)
+    private void saveResult(String id, QueueReply reply) {
+        String key = RESULT_KEY + id;                                           // 결과판 이름 (예: result:abc-123)
+        String json = jsonMapper.writeValueAsString(reply);                     // 답 → JSON 글자 (reply에 넣는 것과 같은 내용)
+        redis.opsForValue().set(key, json, RESULT_KEEP);                        // opsForValue: 글자 하나 명령 모음, set = 적고 하루 뒤 자동 삭제 (SET ... EX)
     }
 
     // 꺼낸 글자를 QueueMessage 로 푼다. 깨졌거나 id 가 없으면 null (흐름표 2번)
