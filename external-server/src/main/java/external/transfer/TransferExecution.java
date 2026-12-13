@@ -26,7 +26,7 @@ public class TransferExecution {
     public TransferCreateResponse submit(Long member, TransferCreateRequest request) {
         TransferJournal.Reservation reservation = journal.reserve(member, request);
         if (reservation.completed() != null) return reservation.completed();
-        String firstTxNo = reservation.maySend() ? postIfUnsent(member, request) : null;
+        String firstTxNo = reservation.maySend() ? postIfUnsent(member, request, reservation.dispatchAttempt()) : null;
         // 이미 전송했을 수 있거나 전송 권한을 얻지 못한 요청은 확정 원장만 조회한다.
         LedgerPosting posting = client.readPosting(member, request);
         if (firstTxNo != null && !firstTxNo.equals(posting.primary().txNo())) {
@@ -44,8 +44,11 @@ public class TransferExecution {
         }
     }
 
-    private String postIfUnsent(Long member, TransferCreateRequest request) {
+    private String postIfUnsent(Long member, TransferCreateRequest request, long dispatchAttempt) {
         String requestNo = request.getRequestNo();
+        if (request.getAccountPassword() == null || !request.getAccountPassword().matches("[0-9]{4}")) {
+            throw new BusinessException(TransferErrorCode.ACCOUNT_PASSWORD_REQUIRED);
+        }
         try {
             riskCheck.requireApproval(request);
         } catch (BusinessException error) {
@@ -65,7 +68,7 @@ public class TransferExecution {
         }
 
         try {
-            if (!journal.claimDispatch(requestNo)) return null;
+            if (!journal.claimDispatch(requestNo, dispatchAttempt)) return null;
         } catch (DataAccessException | TransactionException error) {
             // 커밋 응답까지 확인하지 못했으면 원장으로 금융 요청을 보내지 않는다.
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
@@ -73,15 +76,33 @@ public class TransferExecution {
         try {
             return client.post(member, request);
         } catch (BusinessException error) {
+            if (error.getErrorCode() instanceof TransferErrorCode reason && isAuthenticationFailure(reason)) {
+                try {
+                    if (!journal.releaseAuthenticationFailure(requestNo, dispatchAttempt)) {
+                        throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+                    }
+                } catch (DataAccessException | TransactionException persistenceError) {
+                    throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+                }
+                throw error;
+            }
             if (error.getErrorCode() instanceof TransferErrorCode reason && reason != TransferErrorCode.RESULT_UNCONFIRMED) {
                 try {
-                    journal.rejectFirstAttempt(requestNo, reason);
+                    journal.rejectFirstAttempt(requestNo, dispatchAttempt, reason);
                 } catch (DataAccessException | TransactionException persistenceError) {
                     throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
                 }
             }
             throw error;
         }
+    }
+
+    private boolean isAuthenticationFailure(TransferErrorCode reason) {
+        return reason == TransferErrorCode.ACCOUNT_PASSWORD_REQUIRED
+                || reason == TransferErrorCode.ACCOUNT_PASSWORD_MISMATCH
+                || reason == TransferErrorCode.ACCOUNT_PASSWORD_LOCKED
+                || reason == TransferErrorCode.ACCOUNT_AUTH_BUSY
+                || reason == TransferErrorCode.ACCOUNT_AUTH_UNAVAILABLE;
     }
 
     private String findSqlState(Throwable error) {

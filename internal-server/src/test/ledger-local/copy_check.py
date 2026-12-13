@@ -7,11 +7,11 @@ def exercise_copy(edge, core, customer, other, credential, sql, internal, extern
     path = "/api/customer/transfers"
     sender = int(sql(internal, """
         INSERT INTO account(member_id, account_no, password_hash, created_at)
-        VALUES(7, '110-7100', 'fixture', CURRENT_TIMESTAMP) RETURNING account_id
+        VALUES(7, '110-7100', crypt('1234',gen_salt('bf',10)), CURRENT_TIMESTAMP) RETURNING account_id
         """))
     receiver = int(sql(internal, """
         INSERT INTO account(member_id, account_no, password_hash, created_at)
-        VALUES(8, '110-7200', 'fixture', CURRENT_TIMESTAMP) RETURNING account_id
+        VALUES(8, '110-7200', crypt('1234',gen_salt('bf',10)), CURRENT_TIMESTAMP) RETURNING account_id
         """))
     seed_account(sender)
 

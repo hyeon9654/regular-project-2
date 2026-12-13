@@ -13,7 +13,7 @@ def exercise_balance_copy(edge, customer, other, sql, internal, external, http, 
 
     def account(no, member=7):
         return int(sql(internal, f"""INSERT INTO account(member_id,account_no,password_hash,created_at)
-            VALUES ({member},'{no}','fixture',CURRENT_TIMESTAMP) RETURNING account_id"""))
+            VALUES ({member},'{no}',crypt('1234',gen_salt('bf',10)),CURRENT_TIMESTAMP) RETURNING account_id"""))
 
     sender, receiver = account('110-8100'), account('110-8200', 8)
     missing = account('110-8300')

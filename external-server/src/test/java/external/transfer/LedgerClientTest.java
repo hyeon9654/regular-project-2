@@ -14,6 +14,32 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class LedgerClientTest {
     @Test
+    void accountAuthenticationErrorsRequireExactStatusAndExplicitCredentialEnvelope() {
+        for (int status : List.of(403, 401, 500)) {
+            RestClient.Builder builder = RestClient.builder().baseUrl("https://fixture.invalid");
+            var server = org.springframework.test.web.client.MockRestServiceServer.bindTo(builder).build();
+            server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo("https://fixture.invalid/internal/ledger/transfers"))
+                    .andExpect(request -> {
+                        var bytes = ((org.springframework.mock.http.client.MockClientHttpRequest) request).getBodyAsBytes();
+                        var json = tools.jackson.databind.json.JsonMapper.builder().build().readTree(bytes);
+                        assertEquals("4937", json.get("accountPassword").asString());
+                        assertEquals("RQ-AUTH", json.get("requestNo").asString());
+                        assertFalse(json.has("memberId"));
+                        assertFalse(json.has("passwordHash"));
+                    })
+                    .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators
+                            .withStatus(org.springframework.http.HttpStatusCode.valueOf(status))
+                            .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                            .body("{\"code\":\"ACCOUNT_PASSWORD_MISMATCH\"}"));
+            var request = new external.transfer.dto.TransferCreateRequest();
+            request.setRequestNo("RQ-AUTH"); request.setAccountId(1L); request.setAccountPassword("4937");
+            var error = assertThrows(BusinessException.class, () -> new LedgerClient(builder.build()).post(7L, request));
+            assertEquals(status == 403 ? TransferErrorCode.ACCOUNT_PASSWORD_MISMATCH : TransferErrorCode.RESULT_UNCONFIRMED,
+                    error.getErrorCode());
+            server.verify();
+        }
+    }
+    @Test
     void productionClientRejectsHttpAndInvalidHttpsEndpoints() {
         for (String url : List.of("http://127.0.0.1:8081", "https://localhost:0", "https://localhost:65536",
                 "https://", "https://localhost/a", "https://localhost?x=1", "https://localhost#x",

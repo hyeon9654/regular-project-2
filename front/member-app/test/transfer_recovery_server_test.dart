@@ -1,3 +1,4 @@
+import 'dart:convert';
 // 기존 disposable PostgreSQL 실행기에서만 실행한다. 실제 회원가입/로그인 검증은 아니다.
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,7 +51,7 @@ void main() {
         queries: queries);
     final prepared =
         await api.prepare(accountId: 1, requestType: '출금', amount: '1');
-    final failed = await api.submit(prepared);
+    final failed = await api.submit(prepared, accountPassword: '1234');
     expect(failed.code, 'RESULT_UNCONFIRMED');
     expect(failed.isFinal, isFalse);
     final observed = await api.lookup(prepared.requestNo, accountId: 1);
@@ -72,7 +73,9 @@ void main() {
     ]);
     expect(recovered.every((r) => r.status == '완료'), isTrue);
     expect(transport.bodies.length, 2);
-    expect(transport.bodies[0], transport.bodies[1]);
+    final firstBody = jsonDecode(transport.bodies[0]) as Map;
+    firstBody.remove('accountPassword');
+    expect(firstBody, jsonDecode(transport.bodies[1]));
     final context = Deal(
         accountId: 1,
         ownerId: '7',

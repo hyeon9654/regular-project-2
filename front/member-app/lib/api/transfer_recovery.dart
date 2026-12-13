@@ -163,7 +163,8 @@ class TransferRecovery {
     });
   }
 
-  Future<TransferAttempt> submit(TransferAttempt prepared) {
+  Future<TransferAttempt> submit(TransferAttempt prepared,
+      {String? accountPassword}) {
     final scope = owner;
     final epoch = Session.authEpoch;
     if (prepared.owner != scope)
@@ -178,7 +179,8 @@ class TransferRecovery {
       }
       if (row.isFinal || row.attempted)
         return row; // 재전송은 recover에서만 명시적으로 수행한다.
-      return _exchange(row, post: true, expectedEpoch: epoch);
+      return _exchange(row,
+          post: true, expectedEpoch: epoch, accountPassword: accountPassword);
     });
   }
 
@@ -210,11 +212,12 @@ class TransferRecovery {
       row!.attempted &&
       !row.isFinal &&
       !row.recoveryBlocked &&
-      row.receipt?.status == '처리중' &&
+      (row.receipt?.status == '처리중' || row.passwordRequired) &&
       row.issue != TransferIssue.queryFailed &&
       row.issue != TransferIssue.authentication;
 
-  Future<TransferAttempt> recover(String requestNo, {required int accountId}) {
+  Future<TransferAttempt> recover(String requestNo,
+      {required int accountId, String? accountPassword}) {
     final scope = owner;
     final epoch = Session.authEpoch;
     return _locked(scope, requestNo, () async {
@@ -232,54 +235,83 @@ class TransferRecovery {
       _sameSession(scope, epoch);
       if (checked.isFinal || !canRecover(checked)) return checked;
       return _exchange(checked,
-          post: true, expectedEpoch: epoch); // 최초 body와 요청번호 그대로 보낸다.
+          post: true, expectedEpoch: epoch, accountPassword: accountPassword);
     });
   }
 
   Future<TransferAttempt> _exchange(TransferAttempt base,
-      {required bool post, required int expectedEpoch}) async {
+      {required bool post,
+      required int expectedEpoch,
+      String? accountPassword}) async {
     final epoch = expectedEpoch;
     _sameSession(base.owner, epoch);
     var row = base;
+    String? transientPassword;
     if (post) {
       if (!_isolated)
         throw ApiError('READ_ONLY', '실제 금융 거래와 POST 복구는 비활성 상태입니다');
       if (row.original == null)
         throw ApiError('MISSING_ORIGINAL', '최초 거래 원본이 없습니다');
-      row = row.update(attempted: true, issue: TransferIssue.uncertain);
+      if (!row.attempted || row.passwordRequired) {
+        if (accountPassword == null ||
+            !RegExp(r'^[0-9]{4}$').hasMatch(accountPassword)) {
+          throw ApiError(
+              'ACCOUNT_PASSWORD_REQUIRED', '4자리 계좌 비밀번호를 다시 입력해 주세요');
+        }
+        transientPassword = accountPassword;
+      }
+      // 재전송 여부가 불명확하면 인증 입력을 보내지 않는다. 서버1이 확정 원장만 복구한다.
+      row = row.update(
+          attempted: true,
+          issue: TransferIssue.uncertain,
+          passwordRequired: false);
       await _save(row);
       _sameSession(row.owner, epoch);
     }
     try {
       final data = post
-          ? await connection.postJson(
-              '/api/customer/transfers', row.original!.jsonBody)
+          ? await connection.postJson('/api/customer/transfers',
+              _requestBody(row.original!, transientPassword))
           : await connection.get(
               '/api/customer/transfers/${Uri.encodeComponent(row.requestNo)}');
       _sameSession(row.owner, epoch);
       if (!post) _verifyRead(data, row);
       final receipt = TransferReceipt.fromApi(data, row.requestNo);
+      final keepPasswordHint =
+          !post && !receipt.isFinal && base.passwordRequired;
       row = row.update(
+          passwordRequired: keepPasswordHint,
           receipt: receipt,
           attempted: true,
-          issue: receipt.isFinal
-              ? TransferIssue.none
-              : row.recoveryBlocked
-                  ? row.issue
-                  : TransferIssue.processing,
-          recoveryBlocked: receipt.isFinal ? false : row.recoveryBlocked,
-          code: row.recoveryBlocked && !receipt.isFinal ? row.code : '',
-          message: row.recoveryBlocked && !receipt.isFinal
-              ? row.message
+          issue: keepPasswordHint
+              ? base.issue
               : receipt.isFinal
-                  ? ''
-                  : '서버에서 처리중인 요청입니다');
+                  ? TransferIssue.none
+                  : row.recoveryBlocked
+                      ? row.issue
+                      : TransferIssue.processing,
+          recoveryBlocked: receipt.isFinal ? false : row.recoveryBlocked,
+          code: keepPasswordHint
+              ? base.code
+              : row.recoveryBlocked && !receipt.isFinal
+                  ? row.code
+                  : '',
+          message: keepPasswordHint
+              ? base.message
+              : row.recoveryBlocked && !receipt.isFinal
+                  ? row.message
+                  : receipt.isFinal
+                      ? ''
+                      : '서버에서 처리중인 요청입니다');
     } on ApiError catch (e) {
       final issue = _issue(e, post: post);
       row = row.update(
+          passwordRequired: post ? _passwordNeeded(e) : base.passwordRequired,
           issue: issue,
           code: e.code,
-          message: e.message,
+          message: post && e.code == 'FDS_PENDING' && e.statusCode == 503
+              ? '${e.message}\n계좌 비밀번호는 아직 검증되지 않았습니다. 신규 전송 시 다시 입력해 주세요.'
+              : e.message,
           recoveryBlocked: row.recoveryBlocked ||
               issue == TransferIssue.conflict ||
               issue == TransferIssue.mismatch);
@@ -287,6 +319,26 @@ class TransferRecovery {
     await _save(row);
     _sameSession(row.owner, epoch); // 회원 전환/로그아웃 뒤 늦게 온 응답을 화면에 전달하지 않는다.
     return row;
+  }
+
+  String _requestBody(TransferOriginal original, String? password) {
+    if (password == null) return original.jsonBody;
+    // 18자리 금액 토큰을 jsonDecode/double로 변환하지 않고 인증 입력만 전송 시 덧붙인다.
+    return '${original.jsonBody.substring(0, original.jsonBody.length - 1)},"accountPassword":${jsonEncode(password)}}';
+  }
+
+  bool _passwordNeeded(ApiError error) {
+    const statuses = {
+      'ACCOUNT_PASSWORD_REQUIRED': 400,
+      'ACCOUNT_PASSWORD_MISMATCH': 403,
+      'ACCOUNT_PASSWORD_LOCKED': 423,
+      'ACCOUNT_AUTH_BUSY': 409,
+      'ACCOUNT_AUTH_UNAVAILABLE': 503,
+      'FDS_PENDING': 503,
+      'FDS_UNAVAILABLE': 503
+    };
+    return statuses[error.code] == error.statusCode &&
+        statuses.containsKey(error.code);
   }
 
   void _verifyRead(dynamic data, TransferAttempt row) {
@@ -304,6 +356,19 @@ class TransferRecovery {
   }
 
   TransferIssue _issue(ApiError error, {required bool post}) {
+    if (post && _passwordNeeded(error)) {
+      switch (error.code) {
+        case 'ACCOUNT_PASSWORD_REQUIRED':
+        case 'ACCOUNT_PASSWORD_MISMATCH':
+          return TransferIssue.accountPassword;
+        case 'ACCOUNT_PASSWORD_LOCKED':
+          return TransferIssue.accountLocked;
+        case 'ACCOUNT_AUTH_UNAVAILABLE':
+          return TransferIssue.accountAuthUnavailable;
+        case 'ACCOUNT_AUTH_BUSY':
+          return TransferIssue.accountAuthBusy;
+      }
+    }
     if ([
           'UNAUTHORIZED',
           'AUTH_REQUIRED',

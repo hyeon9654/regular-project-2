@@ -7,18 +7,57 @@ import "../data/models.dart";
 import "../data/sample.dart";
 import "../data/session.dart";
 import "client.dart";
+import "read_mapping.dart";
 
 // 입금 , 출금 , 이체 요청
 class TransferApi extends TransferRecovery {
   TransferApi({super.connection, super.store, super.queries});
   @visibleForTesting
-  TransferApi.isolated({required Client connection, required TransferRecoveryStore store, AccountApi? queries})
+  TransferApi.isolated(
+      {required Client connection,
+      required TransferRecoveryStore store,
+      AccountApi? queries})
       : super.isolated(connection: connection, store: store, queries: queries);
-
 
   // 2. 보내기 : POST /api/customer/transfers
   //    type : 입금 , 출금 , 이체
-  Future<Deal> send( { required Account account, required String type, required int amount, Receiver? to } ) async {
+  Future<Deal> send(
+      {required Account account,
+      required String type,
+      required int amount,
+      Receiver? to,
+      String? accountPassword,
+      String? depositReference}) async {
+    // 명시적인 루프백 격리 생성자에서만 사용한다. 일반 앱의 금융 전송 차단은 유지한다.
+    if (writesAllowed) {
+      final original = await prepare(
+          accountId: account.id,
+          requestType: type,
+          amount: apiInt(amount).toString(),
+          toAccountNo: to?.no,
+          depositReference: depositReference);
+      final result = original.attempted
+          ? await recover(original.requestNo,
+              accountId: account.id, accountPassword: accountPassword)
+          : await submit(original, accountPassword: accountPassword);
+      if (result.accountAuthenticationFailed)
+        throw ApiError(result.code, result.message);
+      final context = Deal(
+          accountId: account.id,
+          ownerId: Session.customerId,
+          accountNo: account.no,
+          type: type == '이체' ? '이체출금' : type,
+          name: dealName(type, to),
+          otherNo: to?.no ?? '',
+          amount: type == '입금' ? amount : -amount,
+          status: '처리중',
+          requestNo: original.requestNo,
+          at: result.receipt?.createdAt ??
+              DateTime.fromMillisecondsSinceEpoch(0));
+      return result.status == '완료'
+          ? refreshCompleted(result, context)
+          : view(result, context);
+    }
     if (account.readOnly || serverReads || !isExample) {
       throw ApiError("READ_ONLY", "조회 전용입니다. 실제 금융 거래는 아직 연결하지 않았습니다");
     }
@@ -26,7 +65,7 @@ class TransferApi extends TransferRecovery {
     final Deal deal = Deal(
       accountNo: account.no,
       type: type == "이체" ? "이체출금" : type,
-      name: dealName( type, to ),
+      name: dealName(type, to),
       otherNo: to == null ? "" : to.no,
       amount: type == "입금" ? amount : -amount,
       status: "처리중",
@@ -49,16 +88,22 @@ class TransferApi extends TransferRecovery {
       throw ApiError("MEMBER_MISMATCH", "현재 회원의 거래가 아닙니다");
     }
     final attempt = await lookup(deal.requestNo, accountId: deal.accountId!);
-    if (attempt.issue == TransferIssue.queryFailed || attempt.issue == TransferIssue.authentication ||
-        attempt.issue == TransferIssue.conflict || attempt.issue == TransferIssue.mismatch) {
+    if (attempt.issue == TransferIssue.queryFailed ||
+        attempt.issue == TransferIssue.authentication ||
+        attempt.issue == TransferIssue.conflict ||
+        attempt.issue == TransferIssue.mismatch) {
       throw ApiError(attempt.code, attempt.message);
     }
-    return attempt.status == "완료" ? refreshCompleted(attempt, deal) : view(attempt, deal);
+    return attempt.status == "완료"
+        ? refreshCompleted(attempt, deal)
+        : view(attempt, deal);
   }
 
   // 거래 내역에 보일 이름
-  String dealName( String type, Receiver? to ) {
-    if( to != null ){ return to.name; }
+  String dealName(String type, Receiver? to) {
+    if (to != null) {
+      return to.name;
+    }
     return type == "출금" ? "앱 출금" : type;
   }
 }

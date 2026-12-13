@@ -229,13 +229,13 @@ void main() {
       return delayed.future;
     }, store: store);
     final prepared = await withdrawal(api);
-    final first = api.submit(prepared);
-    final duplicate = api.submit(prepared);
+    final first = api.submit(prepared, accountPassword: '1234');
+    final duplicate = api.submit(prepared, accountPassword: '1234');
     await Future<void>.delayed(Duration.zero);
     expect(posts, 1);
     delayed.complete(transferJson(receiptJson(prepared.requestNo)));
     await Future.wait([first, duplicate]);
-    await api.submit(prepared);
+    await api.submit(prepared, accountPassword: '1234');
     expect(posts, 1);
   });
   test(
@@ -257,7 +257,7 @@ void main() {
       return transferJson(receiptJson(prepared.requestNo, '완료'));
     });
     prepared = await withdrawal(api);
-    final lost = await api.submit(prepared);
+    final lost = await api.submit(prepared, accountPassword: '1234');
     expect(lost.issue, TransferIssue.uncertain);
     expect(lost.status, '처리중');
     expect(lost.receipt, isNull);
@@ -267,12 +267,15 @@ void main() {
     final recovered = await api.recover(prepared.requestNo, accountId: 123);
     expect(posts, 2);
     expect(gets, 2);
-    expect(bodies[0], bodies[1]);
+    final authenticated = jsonDecode(bodies[0]) as Map;
+    expect(authenticated.remove('accountPassword'), '1234');
+    expect(authenticated, jsonDecode(bodies[1]));
+    expect(bodies[1], prepared.original!.jsonBody);
     expect(recovered.receipt!.resultTxNo, 'TX-fixture');
     expect(recovered.receipt!.createdAt, DateTime(2026, 12, 1, 9));
     expect(recovered.receipt!.processedAt, DateTime(2026, 12, 1, 9, 0, 2));
     await api.recover(prepared.requestNo, accountId: 123);
-    await api.submit(prepared);
+    await api.submit(prepared, accountPassword: '1234');
     expect(posts, 2);
     expect((await withdrawal(api)).requestNo, isNot(prepared.requestNo));
   });
@@ -294,7 +297,7 @@ void main() {
     test('${entry.key} does not become a confirmed rejection', () async {
       final api = isolatedApi(
           (_) => transferJson({'code': entry.key, 'message': 'fixture'}, 503));
-      final row = await api.submit(await withdrawal(api));
+      final row = await api.submit(await withdrawal(api), accountPassword: '1234');
       expect(row.issue, entry.value);
       expect(row.isFinal, isFalse);
       expect(row.status, '처리중');
@@ -315,7 +318,7 @@ void main() {
       return transferJson(readReceipt(prepared.original!, '거절'));
     });
     prepared = await withdrawal(api);
-    expect((await api.submit(prepared)).isFinal, isFalse);
+    expect((await api.submit(prepared, accountPassword: '1234')).isFinal, isFalse);
     final result = await api.recover(prepared.requestNo, accountId: 123);
     expect(result.status, '거절');
     expect(result.isFinal, isTrue);
@@ -335,7 +338,7 @@ void main() {
                 : null;
         return transferJson(row);
       });
-      final row = await api.submit(await withdrawal(api));
+      final row = await api.submit(await withdrawal(api), accountPassword: '1234');
       expect(row.isFinal, isFalse);
       expect(row.issue, TransferIssue.uncertain);
     }
@@ -355,7 +358,7 @@ void main() {
       return gate.future;
     });
     prepared = await withdrawal(api);
-    await api.submit(prepared);
+    await api.submit(prepared, accountPassword: '1234');
     final first = api.recover(prepared.requestNo, accountId: 123);
     final duplicate = api.recover(prepared.requestNo, accountId: 123);
     await Future<void>.delayed(Duration.zero);
@@ -374,7 +377,7 @@ void main() {
               transferJson(receiptJson(jsonDecode(r.body)['requestNo'], '완료')),
           queries: queries);
       final prepared = await withdrawal(api);
-      final completed = await api.submit(prepared);
+      final completed = await api.submit(prepared, accountPassword: '1234');
       final view = await api.refreshCompleted(completed, pendingDeal(prepared));
       expect(view.status, '완료');
       expect(view.txNo, 'TX-fixture');
@@ -400,7 +403,7 @@ void main() {
         return transferJson({'code': code, 'message': 'investigation'}, 503);
       });
       prepared = await withdrawal(api);
-      await api.submit(prepared);
+      await api.submit(prepared, accountPassword: '1234');
       final result = await api.recover(prepared.requestNo, accountId: 123);
       expect(result.recoveryBlocked, isTrue);
       expect(posts, 1);
@@ -445,7 +448,7 @@ void main() {
         return transferJson({'code': code, 'message': 'lookup failed'}, 404);
       });
       final prepared = await withdrawal(api);
-      await api.submit(prepared);
+      await api.submit(prepared, accountPassword: '1234');
       final result = await api.recover(prepared.requestNo, accountId: 123);
       expect(result.issue, TransferIssue.queryFailed);
       expect(posts, 1);
@@ -464,7 +467,7 @@ void main() {
       return transferJson({...readReceipt(prepared.original!), 'amount': 101});
     });
     prepared = await withdrawal(api);
-    await api.submit(prepared);
+    await api.submit(prepared, accountPassword: '1234');
     final result = await api.recover(prepared.requestNo, accountId: 123);
     expect(result.issue, TransferIssue.conflict);
     expect(result.recoveryBlocked, isTrue);
@@ -485,7 +488,7 @@ void main() {
           : receiptJson(prepared.requestNo, '완료'));
     }, store: store);
     prepared = await withdrawal(api);
-    await expectLater(api.submit(prepared), throwsA(isA<ApiError>()));
+    await expectLater(api.submit(prepared, accountPassword: '1234'), throwsA(isA<ApiError>()));
     expect(Session.accessToken, '');
     expect((await store.read(prepared.owner, prepared.requestNo))!.issue,
         TransferIssue.authentication);
@@ -506,7 +509,7 @@ void main() {
     final delayed = Completer<http.Response>();
     final api = isolatedApi((_) => delayed.future);
     final prepared = await withdrawal(api);
-    final sending = api.submit(prepared);
+    final sending = api.submit(prepared, accountPassword: '1234');
     await Future<void>.delayed(Duration.zero);
     Session.accessToken = testCustomerToken(8);
     delayed.complete(transferJson(receiptJson(prepared.requestNo, '완료')));
@@ -526,7 +529,7 @@ void main() {
     }, store: store);
     final prepared = await withdrawal(api);
     store.paused = true;
-    final sending = api.submit(prepared);
+    final sending = api.submit(prepared, accountPassword: '1234');
     await Future<void>.delayed(Duration.zero);
     Session.clear();
     Session.accessToken = testCustomerToken();
@@ -538,7 +541,7 @@ void main() {
       () async {
     final api = isolatedApi((_) => throw TimeoutException('fixture timeout'));
     final prepared = await withdrawal(api);
-    final timedOut = await api.submit(prepared);
+    final timedOut = await api.submit(prepared, accountPassword: '1234');
     expect(timedOut.code, 'NO_ANSWER');
     expect(timedOut.isFinal, isFalse);
     expect((await withdrawal(api)).requestNo, prepared.requestNo);
@@ -569,7 +572,7 @@ void main() {
         await expectLater(withdrawal(api), throwsA(isA<ApiError>()));
       } else {
         final prepared = await withdrawal(api);
-        await expectLater(api.submit(prepared), throwsA(isA<ApiError>()));
+        await expectLater(api.submit(prepared, accountPassword: '1234'), throwsA(isA<ApiError>()));
       }
       expect(posts, 0);
     }
@@ -588,7 +591,7 @@ void main() {
         store: MemoryTransferRecoveryStore());
     final prepared = await withdrawal(api);
     expect(api.writesAllowed, isFalse);
-    await expectLater(api.submit(prepared),
+    await expectLater(api.submit(prepared, accountPassword: '1234'),
         throwsA(isA<ApiError>().having((e) => e.code, 'code', 'READ_ONLY')));
     await expectLater(api.recover(prepared.requestNo, accountId: 123),
         throwsA(isA<ApiError>()));
@@ -619,7 +622,7 @@ void main() {
       return transferJson(receiptJson(prepared.requestNo, '완료'));
     }, store: store);
     prepared = await withdrawal(api);
-    await expectLater(api.submit(prepared), throwsA(isA<ApiError>()));
+    await expectLater(api.submit(prepared, accountPassword: '1234'), throwsA(isA<ApiError>()));
     expect((await api.stored(prepared.requestNo))!.attempted, isTrue);
     expect(
         (await api.recover(prepared.requestNo, accountId: 123)).status, '완료');
@@ -639,8 +642,8 @@ void main() {
     final first = isolatedApi(handler, store: store);
     final second = isolatedApi(handler, store: store);
     final prepared = await withdrawal(first);
-    final one = first.submit(prepared);
-    final two = second.submit(prepared);
+    final one = first.submit(prepared, accountPassword: '1234');
+    final two = second.submit(prepared, accountPassword: '1234');
     await Future<void>.delayed(Duration.zero);
     expect(posts, 1);
     gate.complete(transferJson(receiptJson(prepared.requestNo)));

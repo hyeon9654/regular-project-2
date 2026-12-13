@@ -56,6 +56,10 @@ class LedgerPostgresTest {
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
+        registry.add("fink.ledger.account-auth.enabled", () -> true);
+        registry.add("spring.data.redis.host", () -> "127.0.0.1");
+        registry.add("spring.data.redis.port", () -> System.getenv("FINK_AUTH_TEST_REDIS_PORT"));
+        registry.add("spring.data.redis.password", () -> System.getenv("FINK_AUTH_TEST_REDIS_PASSWORD"));
         registry.add("spring.datasource.url", LedgerPostgresTest::url);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
         registry.add("spring.datasource.username", () -> "fink_ledger_app");

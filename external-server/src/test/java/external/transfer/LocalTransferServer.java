@@ -88,6 +88,7 @@ public class LocalTransferServer {
                    AND has_column_privilege(to_regclass('transfer'), 'result_tx_no', 'UPDATE')
                    AND has_column_privilege(to_regclass('transfer'), 'processed_at', 'UPDATE')
                    AND has_column_privilege(to_regclass('transfer_intent'), 'dispatch_stage', 'UPDATE')
+                   AND has_column_privilege(to_regclass('transfer_intent'), 'attempts', 'UPDATE')
                    AND has_column_privilege(to_regclass('transfer_intent'), 'fds_failure', 'UPDATE')
                    AND has_column_privilege(to_regclass('transfer_intent'), 'rejection', 'UPDATE')
                 """, Boolean.class);

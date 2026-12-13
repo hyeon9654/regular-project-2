@@ -29,6 +29,7 @@ public class LedgerService {
     private final LedgerRepository repository;
     private final Optional<LedgerRequestStore> requestStore;
     private final Optional<LedgerDepositVerifier> depositVerifier;
+    private final Optional<LedgerAccountAuthentication> accountAuthentication;
 
     // 잔액 조회부터 원장·요청 링크 INSERT까지 하나의 독립 트랜잭션으로 처리한다.
     @Transactional(isolation = Isolation.SERIALIZABLE, propagation = Propagation.REQUIRES_NEW)
@@ -61,6 +62,11 @@ public class LedgerService {
             }
             return linkedResponse(existingLink, existingEntry);
         }
+
+        if (accountAuthentication.isEmpty()) {
+            throw new LedgerException(LedgerErrorCode.ACCOUNT_AUTH_UNAVAILABLE);
+        }
+        accountAuthentication.get().verify(memberId, accountId, request.getAccountPassword());
 
         if (isTransfer) {
             return createPairedTransfer(store, memberId, request, requestedAmount);

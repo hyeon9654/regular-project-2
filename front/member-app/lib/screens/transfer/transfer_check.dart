@@ -39,11 +39,11 @@ class _TransferCheckScreenState extends State<TransferCheckScreen> {
   }
 
   // 이체 요청 보내기
-  Future<void> send() async {
+  Future<void> send(String accountPassword) async {
     if (sending) return;
     setState( () { sending = true; } );
     try {
-      final Deal deal = await transferApi.send( account: widget.from, type: "이체", amount: widget.amount, to: widget.to );
+      final Deal deal = await transferApi.send( account: widget.from, type: "이체", accountPassword: accountPassword, amount: widget.amount, to: widget.to );
       if( !mounted ){ return; }
       // 결과에 맞는 화면 ( 완료 M34 , 거절 M35 , 처리중 M40 )
       if( deal.status == "완료" ){ Go.only( context, TransferDoneScreen( deal: deal ) ); }

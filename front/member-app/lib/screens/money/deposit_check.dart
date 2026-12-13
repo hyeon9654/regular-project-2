@@ -38,11 +38,11 @@ class _DepositCheckScreenState extends State<DepositCheckScreen> {
   }
 
   // 입금 요청 보내기
-  Future<void> send() async {
+  Future<void> send(String accountPassword) async {
     if (sending) return;
     setState( () { sending = true; } );
     try {
-      final Deal deal = await transferApi.send( account: widget.account, type: "입금", amount: widget.amount );
+      final Deal deal = await transferApi.send( account: widget.account, type: "입금", accountPassword: accountPassword, amount: widget.amount );
       if( !mounted ){ return; }
       Go.only( context, depositResult( deal ) );
     } on ApiError catch (e) {

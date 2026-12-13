@@ -69,11 +69,11 @@ class _WithdrawAmountScreenState extends State<WithdrawAmountScreen> {
   }
 
   // 출금 요청 보내기
-  Future<void> send() async {
+  Future<void> send(String accountPassword) async {
     if (sending) return;
     setState( () { sending = true; } );
     try {
-      final Deal deal = await transferApi.send( account: account!, type: "출금", amount: amount );
+      final Deal deal = await transferApi.send( account: account!, type: "출금", accountPassword: accountPassword, amount: amount );
       if( !mounted ){ return; }
       // 결과에 맞는 화면 ( 완료 M28 , 거절 M29 , 처리중 M40 )
       if( deal.status == "완료" ){ Go.only( context, WithdrawDoneScreen( deal: deal ) ); }

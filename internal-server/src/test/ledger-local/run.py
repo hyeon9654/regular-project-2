@@ -48,6 +48,9 @@ def jwt(secret, member, role="CUSTOMER"):
 def http(port, method, path, body=None, headers=None):
     conn = HTTPConnection(LOCAL, port, timeout=12)
     try:
+        # Existing success fixtures now supply a real test password. Explicit null tests remain null.
+        if method == "POST" and path in ("/api/customer/transfers", "/internal/ledger/transfers") and isinstance(body, dict):
+            body = {"accountPassword": "1234", **body}
         payload = None if body is None else json.dumps(body, ensure_ascii=False).encode()
         conn.request(method, path, payload, {"Content-Type": "application/json", **(headers or {})})
         response = conn.getresponse()
@@ -130,7 +133,7 @@ class LossProxy(BaseHTTPRequestHandler):
         pass
 
 
-def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, copy=False, dispatch=False, balance_copy=False, sync=False):
+def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, copy=False, dispatch=False, balance_copy=False, sync=False, account_auth=False, flutter_auth=False):
     if not (PG / "initdb.exe").exists():
         raise RuntimeError("Set PG_BIN to the PostgreSQL bin directory.")
     env = dict(os.environ, PGCLIENTENCODING="UTF8", PGPASSWORD=secrets.token_urlsafe(36))
@@ -152,6 +155,11 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
         offline_redis_socket = stack.enter_context(socket.socket())
         offline_redis_socket.bind((LOCAL, 0))
         offline_redis_port = offline_redis_socket.getsockname()[1]
+        from redis_fixture import isolated_redis
+        from urllib.parse import urlsplit
+        auth_redis = stack.enter_context(isolated_redis())
+        auth_password = urlsplit(auth_redis.url).password
+        env.update(FINK_AUTH_TEST_REDIS_PORT=str(auth_redis.port), FINK_AUTH_TEST_REDIS_PASSWORD=auth_password)
         cluster = temp / "pgdata"
         env.update(FINK_LEDGER_TEST_PG_PORT=str(pg), FINK_LEDGER_TEST_ADMIN_PASSWORD=env["PGPASSWORD"],
                    FINK_LEDGER_TEST_APP_PASSWORD=app1, FINK_LEDGER_FIXTURE_ID=str(uuid.uuid4()))
@@ -213,13 +221,17 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
             project = ROOT / module
             cp = temp / (module + ".classpath")
             wrapped = subprocess.run([str(project / "gradlew.bat"), "-p", str(project), "--console=plain",
-                                      "-I", str(HERE / "classpath.gradle"), "test", "--tests", package + ".*",
-                                      "--rerun-tasks", "ledgerLocalClasspath"], cwd=project,
+                                      "-I", str(HERE / "classpath.gradle"),
+                                      *(["testClasses", "ledgerLocalClasspath"] if flutter_auth else
+                                        ["test", "--tests", package + ".*", "--rerun-tasks", "ledgerLocalClasspath"])], cwd=project,
                                      env={**env, "FINK_LOCAL_CLASSPATH": str(cp)}, capture_output=True)
             if wrapped.returncode:
                 print(wrapped.stdout.decode(errors="replace")[-3000:], flush=True)
                 print(wrapped.stderr.decode(errors="replace")[-3000:], flush=True)
                 raise RuntimeError(module + " Gradle test/build failed")
+            if flutter_auth:
+                print(module + " fixture classes reused/compiled; backend JUnit not repeated", flush=True)
+                return cp.read_text(encoding="utf8").strip()
             totals = {k: 0 for k in ("tests", "failures", "errors", "skipped")}
             for report in (project / "build/test-results/test").glob("TEST-" + package + ".*.xml"):
                 suite = ElementTree.parse(report).getroot()
@@ -252,7 +264,10 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
 
         def start(cp, main, port, db, user, password, extra, properties=()):
             properties = (*properties, "--spring.data.redis.host=" + LOCAL,
-                          "--spring.data.redis.port=" + str(offline_redis_port))
+                          "--spring.data.redis.port=" + str(auth_redis.port if main in ("internal.ledger.LocalLedgerServer", "internal.ledger.LocalMtlsAccountAuthServer") else offline_redis_port))
+            if main in ("internal.ledger.LocalLedgerServer", "internal.ledger.LocalMtlsAccountAuthServer"):
+                properties = (*properties, "--spring.data.redis.password=" + auth_password,
+                              "--fink.ledger.account-auth.enabled=true")
             argsfile = temp / f"{db}-{port}.args"
             # Windows Java 17 런처는 인자 파일의 클래스패스를 Windows 코드 페이지로 읽는다.
             argsfile.write_text('-cp\n"' + cp.replace("\\", "/") + '"\n' + main, encoding="mbcs")
@@ -281,7 +296,7 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
             for _ in range(150):
                 if proc.poll() is not None:
                     details = log_path.read_text("utf8", errors="replace")
-                    messages = [x for x in details.splitlines() if "Caused by:" in x or "Description:" in x]
+                    messages = [x for x in details.splitlines() if "Caused by:" in x or "Description:" in x or "Failed to bind properties under" in x]
                     raise RuntimeError(main + " startup failed: " + " ".join(messages[-3:]))
                 try:
                     with socket.create_connection((LOCAL, port), timeout=.2):
@@ -290,6 +305,19 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
                     time.sleep(.25)
             raise RuntimeError(main + " startup timeout")
 
+        if flutter_auth:
+            from account_auth_check import exercise_account_auth
+            def auth_core(port, database, properties):
+                return start(internal_cp, "internal.ledger.LocalMtlsAccountAuthServer", port, database,
+                             "fink_ledger_app", app1, {}, properties)
+            def auth_edge(port, database, properties):
+                return start(external_cp, "external.transfer.LocalMtlsAccountAuthServer", port, database,
+                             "fink_transfer_app", app2,
+                             dict(JWT_SECRET=base64.b64encode(key).decode(), JWT_ACCESS_TOKEN_TIME="15m"), properties)
+            exercise_account_auth(temp, sql, free_port, auth_core, auth_edge, http,
+                                  {"Authorization": "Bearer " + jwt(key, 7)}, auth_redis,
+                                  flutter_probe=True, other={"Authorization": "Bearer " + jwt(key, 8)})
+            return
         stop_core = start(internal_cp, "internal.ledger.LocalLedgerServer", core, INTERNAL, "fink_ledger_app", app1,
                           dict(FINK_LOCAL_SERVICE_SECRET=credential))
         edge_env = dict(FINK_LOCAL_CORE_PORT=str(proxy.server_port), JWT_SECRET=base64.b64encode(key).decode(),
@@ -373,6 +401,18 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
             assertions = exercise_balance_copy(edge, customer, other, sql, INTERNAL, EXTERNAL, http,
                                                lambda account: seed_account_copy(sql, account), stop_core)
             print(f"Balance copy assertions passed: {assertions}", flush=True)
+        if account_auth:
+            from account_auth_check import exercise_account_auth
+            def auth_core(port, database, properties):
+                return start(internal_cp, "internal.ledger.LocalMtlsAccountAuthServer", port, database,
+                             "fink_ledger_app", app1, {}, properties)
+            def auth_edge(port, database, properties):
+                return start(external_cp, "external.transfer.LocalMtlsAccountAuthServer", port, database,
+                             "fink_transfer_app", app2,
+                             dict(JWT_SECRET=base64.b64encode(key).decode(), JWT_ACCESS_TOKEN_TIME="15m"), properties)
+            exercise_account_auth(temp, sql, free_port, auth_core, auth_edge, http,
+                                  {"Authorization": "Bearer " + jwt(key, 7)}, auth_redis,
+                                  {"Authorization": "Bearer " + jwt(key, 7, "STAFF")})
         if mtls_read or sync:
             from mtls_read import exercise_mtls
 
@@ -601,7 +641,7 @@ def exercise_new_accounts(edge, core, key, credential, sql):
         checks += 1
 
     sql(INTERNAL, """INSERT INTO account(member_id, account_no, password_hash, created_at)
-        VALUES (9,'110-4000','fixture',CURRENT_TIMESTAMP);
+        VALUES (9,'110-4000',crypt('1234',gen_salt('bf',10)),CURRENT_TIMESTAMP);
         INSERT INTO test_deposit_approval VALUES ('APPROVAL-FIRST',9,3,300);""")
     for account in (3, 4):
         status, body = http(edge, "GET", f"{path}/accounts/{account}/balance", headers=owner)
@@ -695,7 +735,7 @@ def exercise_retry_review(edge, key, sql, proxy, hold_advisory_lock, postgres_lo
     def new_account(account_no):
         account = int(sql(INTERNAL, f"""
             INSERT INTO account(member_id, account_no, password_hash, created_at)
-            VALUES (7, '{account_no}', 'fixture', CURRENT_TIMESTAMP) RETURNING account_id;
+            VALUES (7, '{account_no}', crypt('1234',gen_salt('bf',10)), CURRENT_TIMESTAMP) RETURNING account_id;
             """))
         sql(INTERNAL, f"""
             INSERT INTO ledger(tx_no, account_id, entry_type, amount, balance_after, created_at)
@@ -838,5 +878,7 @@ if __name__ == "__main__":
     parser.add_argument("--dispatch", action="store_true")
     parser.add_argument("--balance-copy", action="store_true")
     parser.add_argument("--sync", action="store_true")
+    parser.add_argument("--account-auth", action="store_true")
+    parser.add_argument("--flutter-auth", action="store_true")
     args = parser.parse_args()
-    run(args.postman, args.retry_review, args.mtls_read, args.fds, args.history, args.copy, args.dispatch, args.balance_copy, args.sync)
+    run(args.postman, args.retry_review, args.mtls_read, args.fds, args.history, args.copy, args.dispatch, args.balance_copy, args.sync, args.account_auth, args.flutter_auth)

@@ -56,4 +56,22 @@ class FdsClientTest {
         BusinessException error = assertThrows(BusinessException.class, () -> client.requireApproval(request()));
         assertEquals(expected, error.getErrorCode());
     }
+
+    @Test
+    void accountPasswordNeverEntersFdsJobPayloadOrDtoSerialization() {
+        TransferCreateRequest request = request();
+        request.setAccountPassword("4937");
+        when(jobs.enabled()).thenReturn(true);
+        when(jobs.submit(eq("fds"), anyString(), any())).thenReturn(1L);
+        assertThrows(BusinessException.class, () -> client.requireApproval(request));
+        var payload = org.mockito.ArgumentCaptor.forClass(Object.class);
+        verify(jobs).submit(eq("fds"), anyString(), payload.capture());
+        var json = JsonMapper.builder().build();
+        var fields = json.readTree(json.writeValueAsString(payload.getValue()));
+        assertEquals(2, fields.size());
+        assertEquals("test-request", fields.get("requestNo").asString());
+        assertEquals("10", fields.get("amount").asString());
+        assertFalse(json.writeValueAsString(request).contains("4937"));
+        assertFalse(json.writeValueAsString(request).contains("accountPassword"));
+    }
 }

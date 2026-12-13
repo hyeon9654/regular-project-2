@@ -213,7 +213,7 @@ void main() {
   testWidgets( "M23 입금 금액 입력", ( tester ) async { await open( tester, () { return const DepositAmountScreen(); } ); } );
   testWidgets( "M24 입금 승인 확인", ( tester ) async { await open( tester, () { return DepositCheckScreen( account: Sample.accounts[0], amount: 100000 ); } ); } );
   testWidgets( "M24-1 입금 계좌 비밀번호", ( tester ) async {
-    await open( tester, () { return PasswordCheckScreen( title: "입금", account: Sample.accounts[0], onDone: () async { } ); } );
+    await open( tester, () { return PasswordCheckScreen( title: "입금", account: Sample.accounts[0], onDone: (_) async { } ); } );
   } );
   testWidgets( "M24 입금하기 다음 계좌 비밀번호를 넣으면 M25 입금 완료", ( tester ) async {
     await open( tester, () { return DepositCheckScreen( account: Sample.accounts[0], amount: 100000 ); }, () async {
@@ -229,10 +229,10 @@ void main() {
   testWidgets( "M26 입금 실패", ( tester ) async { await open( tester, () { return DepositFailScreen( deal: deal( "입금", 100000, "거절" ) ); } ); } );
   testWidgets( "M27 출금 금액 입력", ( tester ) async { await open( tester, () { return const WithdrawAmountScreen(); } ); } );
   testWidgets( "M27-1 출금 계좌 비밀번호", ( tester ) async {
-    await open( tester, () { return PasswordCheckScreen( title: "출금", account: Sample.accounts[0], onDone: () async { } ); } );
+    await open( tester, () { return PasswordCheckScreen( title: "출금", account: Sample.accounts[0], onDone: (_) async { } ); } );
   } );
   testWidgets( "M27-1 계좌 비밀번호가 틀리면 이 화면에서 다시 입력", ( tester ) async {
-    await open( tester, () { return PasswordCheckScreen( title: "출금", account: Sample.accounts[0], onDone: () async { } ); }, () async {
+    await open( tester, () { return PasswordCheckScreen( title: "출금", account: Sample.accounts[0], onDone: (_) async { } ); }, () async {
       await press( tester, "0000" );
       expect( word( "계좌 비밀번호가 맞지 않아요. 다시 입력해 주세요." ), findsOneWidget );
     } );
@@ -258,7 +258,7 @@ void main() {
   testWidgets( "M32 금액 입력", ( tester ) async { await open( tester, () { return TransferAmountScreen( from: Sample.accounts[0], to: Sample.receivers[0] ); } ); } );
   testWidgets( "M33 최종 확인", ( tester ) async { await open( tester, () { return TransferCheckScreen( from: Sample.accounts[0], to: Sample.receivers[0], amount: 50000 ); } ); } );
   testWidgets( "M33-1 이체 계좌 비밀번호", ( tester ) async {
-    await open( tester, () { return PasswordCheckScreen( title: "이체", account: Sample.accounts[0], onDone: () async { } ); } );
+    await open( tester, () { return PasswordCheckScreen( title: "이체", account: Sample.accounts[0], onDone: (_) async { } ); } );
   } );
   testWidgets( "M33 이체하기 다음 계좌 비밀번호를 넣으면 M34 이체 완료", ( tester ) async {
     await open( tester, () { return TransferCheckScreen( from: Sample.accounts[0], to: Sample.receivers[0], amount: 50000 ); }, () async {
