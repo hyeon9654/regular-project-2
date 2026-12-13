@@ -33,7 +33,7 @@ class _AddressSearchScreenState extends State<AddressSearchScreen> {
 </head>
 <body>
 <div id="box"></div>
-<script src="https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js" onerror="App.postMessage('fail')"></script>
+<script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js" onerror="App.postMessage('fail')"></script>
 <script>
   new daum.Postcode( {
     width: "100%",
