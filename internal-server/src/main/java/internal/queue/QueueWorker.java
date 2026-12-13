@@ -103,7 +103,7 @@ public class QueueWorker implements SmartLifecycle {    // 서버가 다 켜진 
         if (message == null) {
             return;
         }
-        if (System.currentTimeMillis() > message.deadline()) {            // 마감 확인
+        if (message.deadline() > 0 && System.currentTimeMillis() > message.deadline()) { // 마감이 있고(0이 아니고) 그 시각이 지났으면
             log.warn("마감이 지난 큐 요청 버림 id={}", message.id());
             return;
         }
