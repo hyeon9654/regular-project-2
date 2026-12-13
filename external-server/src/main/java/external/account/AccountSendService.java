@@ -27,16 +27,30 @@ class AccountSendService {
         try {
             response = ledgerQueue.submit(requestId, QueueTypes.OPEN_ACCOUNT, request.memberId(),
                     request, InternalAccountResponse.class);                   // 마감 없이 보냄 (요청번호는 부른 쪽이 만듦)
-        } catch (QueueAnswerException error) {                                 // 서버2가 실패로 답함 (addAccount와 같음)
-            if ("TRY_AGAIN".equals(error.getCode())) {                         // 서버2가 계좌번호를 계속 못 만듦
-                throw new BusinessException(InternalErrorCode.LEDGER_DOWN);    // 503 잠시 후 다시
-            }
-            log.warn("계좌 개설 실패 답: {}", error.getMessage());              // 예상 못 한 코드는 로그로
-            throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);  // 502
+        } catch (QueueAnswerException error) {                                 // 서버2가 실패로 답함
+            throw toError(error);                                              // 서버1 에러로 바꿔 던짐
         }
         if (response.isPresent() && response.get().accountNo() == null) {     // 답은 왔는데 계좌번호가 비었음
             throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);  // 502
         }
         return response;                                                       // 차 있으면 끝남, 비었으면 접수만 됨
+    }
+
+    // 서버2 결과판에서 계좌 개설 결과를 찾는다. 아직이면 빈 상자 (findResult = 결과 찾기)
+    Optional<InternalAccountResponse> findResult(String requestId) {
+        try {
+            return ledgerQueue.findResult(requestId, InternalAccountResponse.class);   // result:요청번호 읽기
+        } catch (QueueAnswerException error) {                                     // 서버2가 실패로 끝냄 (5번 포기 등)
+            throw toError(error);                                                  // 서버1 에러로 바꿔 던짐
+        }
+    }
+
+    // 서버2 실패 답을 서버1 에러로 바꾼다 (toError = 에러로 바꾸기)
+    private BusinessException toError(QueueAnswerException error) {
+        if ("TRY_AGAIN".equals(error.getCode())) {                                 // 서버2가 계좌번호를 계속 못 만듦
+            return new BusinessException(InternalErrorCode.LEDGER_DOWN);           // 503 잠시 후 다시
+        }
+        log.warn("계좌 개설 실패 답: {}", error.getMessage());                      // 예상 못 한 코드는 로그로
+        return new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);         // 502
     }
 }

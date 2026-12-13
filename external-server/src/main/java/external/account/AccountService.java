@@ -75,4 +75,33 @@ class AccountService {
 
         return new AccountOpenResponse(account.get().accountNo(), 0L, null); // 5. 새 계좌라 잔액 0, 끝났으니 요청번호는 안 줌
     }
+
+    // 접수된 계좌 개설이 어떻게 됐는지 알려 준다. 끝났으면 마무리까지 (findOpen = 개설 찾기)
+    public AccountOpenResponse findOpen(Long memberId) {
+        String requestId = busyStore.find(QueueTypes.OPEN_ACCOUNT, memberId);   // 1. 쪽지에서 요청번호 꺼내기
+        if (requestId == null) {                                                // 쪽지가 없음 (안 했거나 이미 끝남)
+            throw new BusinessException(AccountErrorCode.OPEN_NOT_FOUND);       // 404
+        }
+
+        Optional<InternalAccountResponse> account;                              // 서버2 결과 상자
+        try {
+            account = accountSendService.findResult(requestId);                 // 2. 결과판 읽기
+        } catch (BusinessException error) {                                     // 3-나. 서버2가 실패로 끝냄
+            busyStore.finish(QueueTypes.OPEN_ACCOUNT, memberId);                // 쪽지 떼기 (다시 신청할 수 있게)
+            throw error;                                                        // 에러는 그대로 앱까지
+        }
+
+        if (account.isEmpty()) {                                                // 3-가. 아직 처리 중
+            return new AccountOpenResponse(null, 0L, requestId);                // 202용: 요청번호만
+        }
+
+        busyStore.finish(QueueTypes.OPEN_ACCOUNT, memberId);                    // 3-다. 끝났으니 쪽지 떼기
+        Long accountId = account.get().accountId();                             // 상자에서 계좌 ID
+        try {
+            idCardCopyService.addLateAccountId(memberId, accountId);            // 사본에 계좌 ID 적기
+        } catch (RuntimeException error) {                                      // 적지 못해도 계좌는 이미 생겼으니
+            log.error("사본에 늦게 계좌 ID 적기 실패: accountId={}", accountId, error);  // 로그만 남기고 계속
+        }
+        return new AccountOpenResponse(account.get().accountNo(), 0L, null);    // 201용: 계좌번호
+    }
 }

@@ -23,7 +23,7 @@ public class LedgerQueue {
     private static final String STREAM_KEY = "stream:ledger";       // 요청 스트림 이름 (서버2와 같아야 함)
     private static final String REPLY_KEY = "reply:";               // 답 자리 이름 앞부분 (뒤에 요청 번호를 붙임)
     private static final Duration WAIT = Duration.ofSeconds(5);
-
+    private static final String RESULT_KEY = "result:";             // 결과판 이름 앞부분 (서버2와 같아야 함)
     private final StringRedisTemplate redis;
     private final JsonMapper jsonMapper;                            // 객체 ↔ JSON 글자
 
@@ -45,6 +45,15 @@ public class LedgerQueue {
             return Optional.empty();
         }
         return Optional.of(readAnswer(answer, answerType));              // 끝났으면 결과를 상자에 담아 줌 (실패 답이면 예외)
+    }
+
+    // 서버2 결과판에서 결과를 찾는다. 아직 없으면 빈 상자, 실패였으면 QueueAnswerException (findResult = 결과 찾기)
+    public <T> Optional<T> findResult(String id, Class<T> answerType) {
+        String answer = redis.opsForValue().get(RESULT_KEY + id);        // result:요청번호 읽기 (GET, 읽어도 안 지워짐)
+        if (answer == null) {                                            // 아직 서버2가 못 끝냄
+            return Optional.empty();                                     // 빈 상자 = 처리 중
+        }
+        return Optional.of(readAnswer(answer, answerType));              // S3-1의 답 읽기 재사용 (실패 답이면 예외)
     }
 
     // 봉투를 장부에 넣고 5초까지 답을 기다린다. 답이 없으면 null (send = 보내기)

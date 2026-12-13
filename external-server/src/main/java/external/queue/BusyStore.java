@@ -31,4 +31,9 @@ public class BusyStore {
     private String key(String type, Long memberId) {
         return BUSY_KEY + type + ":" + memberId;
     }
+
+    // 쪽지에 적힌 요청번호를 꺼낸다. 쪽지가 없으면 null (find = 찾기)
+    public String find(String type, Long memberId) {
+        return redis.opsForValue().get(key(type, memberId));          // 쪽지 읽기 (GET, 읽어도 안 지워짐)
+    }
 }
