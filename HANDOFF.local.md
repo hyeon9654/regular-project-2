@@ -31,7 +31,8 @@
   - [x] A1-7 서버1 `MemberSendService`(+ `MemberErrorCode` 404·409)
   - [x] A1-8 서버1 `MemberService`·`MemberController`(`GET·PUT /api/customer/me`) + curl 통과
 - 앱 시험(12-13 실기기): [x] 계좌 개설 A·B · [x] 내 정보 보기·주소 바꾸기·틀린 PIN · [x] 카카오 주소 검색 · [ ] (선택) C 다시 개설 → 409
-- [ ] **신분증 고치기 ← 다음**: M14 "맞아요"에서 찍힌 글자를 고칠 수 있게. 새 API 없음 — 서버1 `IdCardConfirmRequest`(이름·생년월일·발급일자) + `confirmCard`가 본문으로 받아 그 값으로 서버2에 묻기, 앱 `open_id_check.dart`(Claude). (나중) 찍힌 값·고친 값 감사로그
+- [ ] **계좌 2개 버그 ← 먼저 (main 머지 전, 12-14 학교에서 팀원과)**: 팀원이 합친 코드(`INTEGRATION-15-SYNC`)에서 "서버 연결 오류" 뒤 다시 신청하니 계좌 2개. 쪽지는 "동시에 두 번"만 막고 "뗀 뒤 다시"는 못 막음. 길 ① 앱↔서버1이 끊김·30초 초과(첫 개설은 끝나서 쪽지 뗌) ② `AccountService` catch가 XADD 뒤 에러에도 쪽지 뗌. 먼저 서버1 로그로 어느 길인지 확인 → 고칠 방향: 앱은 연결 오류 시 `findOpen`으로 묻기(Claude) · 서버1은 장부에 쓴 뒤 에러면 쪽지 남기기
+- [ ] **신분증 고치기**: M14 "맞아요"에서 찍힌 글자를 고칠 수 있게. 새 API 없음 — 서버1 `IdCardConfirmRequest`(이름·생년월일·발급일자) + `confirmCard`가 본문으로 받아 그 값으로 서버2에 묻기, 앱 `open_id_check.dart`(Claude). (나중) 찍힌 값·고친 값 감사로그
 - A2 연락처: [ ] A2-1 `isUsedByOther` 빼기 · [ ] A2-2 서버2 `changePhone`·처리기 · [ ] A2-3 서버1 `PUT /me/phone`
 - B 탈퇴: [ ] B-1 `makeLeft` · [ ] B-2 `HAS_MONEY`·`ACCOUNT_FROZEN` · [ ] B-3 잔액·동결 확인 메서드(**hyeon9654 님께 부탁**) · [ ] B-4 서버2 `leave` · [ ] B-5 `LeaveSaver.deleteLogin` · [ ] B-6 보내기 · [ ] B-7 서비스·컨트롤러
 
@@ -60,8 +61,8 @@
 
 ## 5. 다음 순서
 
-1. 신분증 고치기(서버1 2섹션 + 앱)
-2. 계좌 조회 `GET /api/customer/accounts`(홈에 계좌가 안 보임) · 홈 열 때 접수한 개설이 끝났는지 한 번 묻기(앱)
+1. 계좌 2개 버그 확인·고치기 → 그다음 main 머지
+2. 신분증 고치기(서버1 2섹션 + 앱) · 계좌 조회 `GET /api/customer/accounts`(홈에 계좌가 안 보임) · 홈 열 때 접수한 개설이 끝났는지 한 번 묻기(앱)
 3. A2 연락처 → B 탈퇴 · Redis 스트림 팀 공유
 4. 직원 로그인 서버1에 만들기(planner) → 서버1 로그 B5~B7
 5. 원장 → DB1 사본 동기화(planner)
