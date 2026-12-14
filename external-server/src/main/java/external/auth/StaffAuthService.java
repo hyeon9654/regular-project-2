@@ -2,6 +2,8 @@ package external.auth;
 
 import external.auth.dto.StaffLoginRequest;
 import external.auth.dto.StaffLoginResponse;
+import external.auth.dto.StaffOtpRequest;
+import external.auth.dto.StaffOtpResult;
 import external.common.exception.BusinessException;
 import external.employee.EmployeeEntity;
 import external.employee.EmployeeRepository;
@@ -83,6 +85,37 @@ public class StaffAuthService {
         return new StaffLoginResponse(employee.hidePhone(),                    // 010-****-4412
                 StaffLoginStore.CODE_TIME.toSeconds());   // 180
 
+    }
+
+    // 직원 로그인 2단계: 인증번호 확인하고 토큰 만들기
+    public StaffOtpResult checkOtp(StaffOtpRequest request) {
+        String employeeNo = request.employeeNo();                               // 사번
+
+        // 1. 비번 통과 표시가 있어야 함 (없으면 비번 단계를 안 했거나 5분 지남)
+        Long employeeId = store.findPass(employeeNo);
+        if (employeeId == null) {
+            throw new BusinessException(StaffAuthErrorCode.PASSWORD_NOT_DONE);  // 400
+        }
+
+        // 2. 저장된 인증번호 해시 꺼내기 (없으면 3분 지남)
+        String hash = store.findCode(employeeNo);
+        if (hash == null) {
+            throw new BusinessException(OtpErrorCode.CODE_NOT_FOUND);           // 400 다시 요청해 주세요
+        }
+
+        // 3. 인증번호가 틀리면 실패 세기, 5번째면 번호와 통과 표시를 지워 비번부터 다시
+        if (!passwordEncoder.matches(request.code(), hash)) {
+            long fails = store.addCodeFail(employeeNo);                         // 틀린 횟수 +1
+            if (fails >= MAX_FAILS) {                                           // 5번째면
+                store.deleteCode(employeeNo);                                   // 이 번호는 이제 못 씀
+                store.deletePass(employeeNo);                                   // 비번 단계부터 다시
+                throw new BusinessException(OtpErrorCode.TOO_MANY_FAILS);       // 429
+            }
+            throw new BusinessException(OtpErrorCode.CODE_WRONG);               // 400
+        }
+
+        // (S12-2에서 이어서 칠 자리)
+        return null;
     }
 
     // 000000 ~ 999999 중 하나의 6자리 만들기
