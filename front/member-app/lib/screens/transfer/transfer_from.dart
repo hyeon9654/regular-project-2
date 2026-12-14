@@ -1,3 +1,5 @@
+import "../../data/session.dart";
+import "../../api/transfer_api.dart";
 import "../../api/account_api.dart";
 import "../../api/client.dart";
 import "../../common/buttons.dart";
@@ -13,13 +15,23 @@ import "transfer_to.dart";
 // M30 이체 1/4 보내는 계좌 선택
 class TransferFromScreen extends StatefulWidget {
   final Account? account;
-  const TransferFromScreen( { super.key, this.account } );
+  final AccountApi? queries;
+  final TransferApi? api;
+  const TransferFromScreen( { super.key, this.queries, this.api, this.account } );
 
   @override
   State<TransferFromScreen> createState() { return _TransferFromScreenState(); }
 }
 
 class _TransferFromScreenState extends State<TransferFromScreen> {
+  AccountApi get queries => widget.queries ?? accountApi;
+  TransferApi get api => widget.api ?? transferApi;
+  late final int boundEpoch;
+  bool get sameSession => Session.authEpoch == boundEpoch;
+  bool get example => !queries.useServer && isExample;
+  bool get canSend => api.writesAllowed ? queries.useServer : (example && !serverReads);
+  void authenticationChanged() { if (mounted) setState(() {}); }
+
 
   List<Account> accounts = [ ];
   Account? account;            // 고른 통장
@@ -28,14 +40,17 @@ class _TransferFromScreenState extends State<TransferFromScreen> {
   @override
   void initState() {
     super.initState();
+    boundEpoch = Session.authEpoch;
+    Session.authenticationChanges.addListener(authenticationChanged);
     load();
   }
 
   // 내 통장 불러오기 ( 첫 통장을 골라 둔다 )
   Future<void> load() async {
     try {
-      final List<Account> list = await accountApi.readAccounts();
-      if( !mounted ){ return; }
+      final List<Account> list = await queries.readAccounts();
+      await queries.readBalances(list);
+      if( !mounted || !sameSession ){ return; }
       setState( () {
         accounts = list;
         account = widget.account == null ? list.firstOrNull
@@ -43,19 +58,26 @@ class _TransferFromScreenState extends State<TransferFromScreen> {
         if (widget.account != null && account == null) error = "선택한 계좌를 목록에서 확인할 수 없습니다";
       } );
     } on ApiError catch( e ) {
-      if( !mounted ){ return; }
+      if( !mounted || !sameSession ){ return; }
       setState( () { error = e.message; } );
     }
   }
 
   @override
+  void dispose() {
+    Session.authenticationChanges.removeListener(authenticationChanged);
+    super.dispose();
+  }
+
+  @override
   Widget build( BuildContext context ) {
+    if (!sameSession) return const Scaffold(body: Center(child: Text('같은 회원으로 다시 로그인해 주세요')));
     return AppScreen(
       header: const AppHeader( "이체", step: "1 / 4" ),
       body: AppBody(
         children: [
           question( "어느 계좌에서 보낼까요?" ),
-          if (account?.readOnly == true) const Text("조회 전용입니다. 실제 금융 거래는 아직 연결하지 않았습니다"),
+          if (!canSend) const Text("조회 전용입니다. 실제 금융 거래는 아직 연결하지 않았습니다"),
           if( error.isNotEmpty ) errorText( error ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -66,7 +88,7 @@ class _TransferFromScreenState extends State<TransferFromScreen> {
       ),
       footer: AppFooter(
         children: [
-          AppButton( "다음", onTap: account == null || account!.readOnly ? null : () { Go.to( context, TransferToScreen( from: account! ) ); } ),
+          AppButton( "다음", onTap: account == null ? null : () { Go.to( context, TransferToScreen( from: account!, queries: queries, api: api ) ); } ),
         ],
       ),
     );
@@ -74,7 +96,7 @@ class _TransferFromScreenState extends State<TransferFromScreen> {
 
   // 통장 하나
   Widget pickBox( Account row ) {
-    final bool on = row.no == account!.no;
+    final bool on = row.id == account?.id;
     return Tap(
       onTap: () { setState( () { account = row; } ); },
       child: Container(

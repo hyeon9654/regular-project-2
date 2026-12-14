@@ -1,3 +1,5 @@
+import "../../data/session.dart";
+import "../../api/account_api.dart";
 import "../../api/client.dart";
 import "../../api/transfer_api.dart";
 import "../../common/buttons.dart";
@@ -18,44 +20,72 @@ class TransferCheckScreen extends StatefulWidget {
   final Receiver to;        // 받는 사람
   final int amount;
 
-  const TransferCheckScreen( { super.key, required this.from, required this.to, required this.amount } );
+  final AccountApi? queries;
+  final TransferApi? api;
+  const TransferCheckScreen( { super.key, this.queries, this.api, required this.from, required this.to, required this.amount } );
 
   @override
   State<TransferCheckScreen> createState() { return _TransferCheckScreenState(); }
 }
 
 class _TransferCheckScreenState extends State<TransferCheckScreen> {
+  AccountApi get queries => widget.queries ?? accountApi;
+  TransferApi get api => widget.api ?? transferApi;
+  late final int boundEpoch;
+  bool get sameSession => Session.authEpoch == boundEpoch;
+  bool get example => !queries.useServer && isExample;
+  bool get canSend => api.writesAllowed ? queries.useServer : (example && !serverReads);
+  void authenticationChanged() { if (mounted) setState(() {}); }
+
 
   String error = "";
   bool confirming = false;
-  bool sending = false;       // 보내는 중이면 다시 누를 수 없게
+  bool sending = false;       @override
+  void initState() {
+    super.initState(); boundEpoch = Session.authEpoch;
+    Session.authenticationChanges.addListener(authenticationChanged);
+  }
+
+  // 보내는 중이면 다시 누를 수 없게
 
   // 이체하기 : 계좌 비밀번호 ( M33-1 ) 를 넣고 맞으면 send
   Future<void> onSend() async {
-    if (sending || confirming || widget.from.readOnly || serverReads || !isExample) return;
+    if (sending || confirming || !sameSession || !canSend) return;
     setState(() { confirming = true; });
-    try { await Go.to(context, PasswordCheckScreen(title: "이체", account: widget.from, onDone: send)); }
+    try { await Go.to(context, PasswordCheckScreen(title: "이체", account: widget.from, onDone: send, exampleMode: example)); }
     finally { if (mounted) setState(() { confirming = false; }); }
   }
 
   // 이체 요청 보내기
-  Future<void> send() async {
-    if (sending) return;
+  Future<void> send(String accountPassword) async {
+    if (sending || !sameSession || !canSend) return;
     setState( () { sending = true; } );
     try {
-      final Deal deal = await transferApi.send( account: widget.from, type: "이체", amount: widget.amount, to: widget.to );
-      if( !mounted ){ return; }
+      final Deal deal = await api.send( account: widget.from, type: "이체", accountPassword: accountPassword, amount: widget.amount, to: widget.to );
+      if( !mounted || !sameSession ){ return; }
+      if (deal.status == '완료' && queries.useServer) await queries.readBalance(widget.from);
+      if (!mounted || !sameSession) return;
       // 결과에 맞는 화면 ( 완료 M34 , 거절 M35 , 처리중 M40 )
       if( deal.status == "완료" ){ Go.only( context, TransferDoneScreen( deal: deal ) ); }
       else if( deal.status == "거절" ){ Go.only( context, TransferFailScreen( deal: deal ) ); }
-      else { Go.only( context, PendingScreen( deal: deal ) ); }
+      else { Go.only( context, PendingScreen( deal: deal, api: api ) ); }
     } on ApiError catch (e) {
-      if (mounted) setState(() { error = e.message; sending = false; });
+      if (mounted && sameSession) setState(() { error = e.message; });
+      rethrow;
+    } finally {
+      if (mounted) setState(() { sending = false; });
     }
   }
 
   @override
+  void dispose() {
+    Session.authenticationChanges.removeListener(authenticationChanged);
+    super.dispose();
+  }
+
+  @override
   Widget build( BuildContext context ) {
+    if (!sameSession) return const Scaffold(body: Center(child: Text('같은 회원으로 다시 로그인해 주세요')));
     return AppScreen(
       header: const AppHeader( "이체", step: "4 / 4" ),
       body: AppBody(
@@ -77,7 +107,7 @@ class _TransferCheckScreenState extends State<TransferCheckScreen> {
           TwoButtons(
             wide: true,
             left: AppButton( "취소", kind: "soft", onTap: () { Navigator.pop( context ); } ),
-            right: AppButton( "이체하기", onTap: sending || confirming || widget.from.readOnly || serverReads || !isExample ? null : onSend ),
+            right: AppButton( "이체하기", onTap: sending || confirming || !canSend ? null : onSend ),
           ),
         ],
       ),

@@ -11,6 +11,8 @@ import java.math.BigDecimal;
 @Setter
 @NoArgsConstructor
 public class LedgerTransferRequest {
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    private String accountPassword;
     private String requestNo;
     private Long accountId;
     private String requestType;

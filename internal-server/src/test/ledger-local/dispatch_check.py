@@ -7,7 +7,7 @@ def exercise_dispatch(sql, internal, external, edge, customer, http, start_crash
     checks = 0
     alternate = int(sql(internal, """
         INSERT INTO account(member_id, account_no, password_hash, created_at)
-        VALUES(7, '110-7600', 'fixture', CURRENT_TIMESTAMP) RETURNING account_id
+        VALUES(7, '110-7600', crypt('1234',gen_salt('bf',10)), CURRENT_TIMESTAMP) RETURNING account_id
         """))
     seed_account(alternate)
 

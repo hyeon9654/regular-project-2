@@ -1,3 +1,6 @@
+import "../../data/session.dart";
+import "../../api/transfer_api.dart";
+import "../../api/account_api.dart";
 import "../../common/buttons.dart";
 import "../../common/colors.dart";
 import "../../common/font.dart";
@@ -16,15 +19,29 @@ class TransferAmountScreen extends StatefulWidget {
   final Account from;       // 보내는 통장
   final Receiver to;        // 받는 사람
 
-  const TransferAmountScreen( { super.key, required this.from, required this.to } );
+  final AccountApi? queries;
+  final TransferApi? api;
+  const TransferAmountScreen( { super.key, this.queries, this.api, required this.from, required this.to } );
 
   @override
   State<TransferAmountScreen> createState() { return _TransferAmountScreenState(); }
 }
 
 class _TransferAmountScreenState extends State<TransferAmountScreen> {
+  AccountApi get queries => widget.queries ?? accountApi;
+  TransferApi get api => widget.api ?? transferApi;
+  late final int boundEpoch;
+  bool get sameSession => Session.authEpoch == boundEpoch;
+  void authenticationChanged() { if (mounted) setState(() {}); }
+
 
   int amount = 0;
+
+  @override
+  void initState() {
+    super.initState(); boundEpoch = Session.authEpoch;
+    Session.authenticationChanges.addListener(authenticationChanged);
+  }
 
   // 금액 바꾸기
   void change( int value ) {
@@ -32,9 +49,16 @@ class _TransferAmountScreenState extends State<TransferAmountScreen> {
   }
 
   @override
+  void dispose() {
+    Session.authenticationChanges.removeListener(authenticationChanged);
+    super.dispose();
+  }
+
+  @override
   Widget build( BuildContext context ) {
     final int? balance = widget.from.balance;
     final bool over = !widget.from.readOnly && balance != null && amount > balance;
+    if (!sameSession) return const Scaffold(body: Center(child: Text('같은 회원으로 다시 로그인해 주세요')));
     return AppScreen(
       header: const AppHeader( "이체", step: "3 / 4" ),
       body: Column(
@@ -89,7 +113,7 @@ class _TransferAmountScreenState extends State<TransferAmountScreen> {
         children: [
           AppButton(
             "다음",
-            onTap: widget.from.readOnly || balance == null || over || amount == 0 ? null : () { Go.to( context, TransferCheckScreen( from: widget.from, to: widget.to, amount: amount ) ); },
+            onTap: over || amount == 0 ? null : () { Go.to( context, TransferCheckScreen( from: widget.from, to: widget.to, amount: amount, queries: queries, api: api ) ); },
           ),
         ],
       ),

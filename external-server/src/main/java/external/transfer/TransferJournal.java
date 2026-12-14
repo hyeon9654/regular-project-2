@@ -19,10 +19,12 @@ public class TransferJournal {
     private final JdbcTemplate jdbc;
     private final TransferRepository repository;
 
-    record Reservation(TransferCreateResponse completed, boolean maySend) {
+    // attempts는 인증 실패 재입력 시 증가하는 전송 세대다. 금융 원본·requestNo에는 영향을 주지 않는다.
+    record Reservation(TransferCreateResponse completed, boolean maySend, long dispatchAttempt) {
+        Reservation(TransferCreateResponse completed, boolean maySend) { this(completed, maySend, 1); }
     }
 
-    private record Intent(String dispatchStage, String rejection) {
+    private record Intent(String dispatchStage, String rejection, long attempts) {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -49,9 +51,9 @@ public class TransferJournal {
         }
         // 승인 참조도 원 요청의 일부다. transfer와 별도로 승인 참조를 보관하는 로컬 계약이다.
         List<Intent> intents = jdbc.query("""
-                SELECT dispatch_stage, rejection FROM transfer_intent WHERE request_no = ? AND member_id = ?
+                SELECT dispatch_stage, rejection, attempts FROM transfer_intent WHERE request_no = ? AND member_id = ?
                     AND deposit_reference IS NOT DISTINCT FROM CAST(? AS varchar)
-                """, (rs, index) -> new Intent(rs.getString("dispatch_stage"), rs.getString("rejection")),
+                """, (rs, index) -> new Intent(rs.getString("dispatch_stage"), rs.getString("rejection"), rs.getLong("attempts")),
                 request.getRequestNo(), member, request.getDepositReference());
         if (intents.size() != 1 || !row.getAccountId().equals(request.getAccountId())
                 || !row.getRequestType().equals(request.getRequestType())
@@ -68,7 +70,8 @@ public class TransferJournal {
         }
         if (!"처리중".equals(row.getStatus())) throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         // 단계가 NULL인 기존 요청은 전송 여부를 알 수 없으므로 조회만 허용한다.
-        return new Reservation(null, "NOT_SENT".equals(intent.dispatchStage()));
+        if (intent.attempts() < 1) throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        return new Reservation(null, "NOT_SENT".equals(intent.dispatchStage()), intent.attempts());
     }
 
     @Transactional
@@ -80,22 +83,22 @@ public class TransferJournal {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean claimDispatch(String requestNo) {
+    public boolean claimDispatch(String requestNo, long dispatchAttempt) {
         // 경쟁 요청 중 한 건만 미전송 단계를 바꾼다. 이 트랜잭션의 커밋 이후에만 원장 POST를 시작한다.
         return jdbc.update("""
                 UPDATE transfer_intent SET dispatch_stage = 'POSSIBLY_SENT', fds_failure = NULL
-                WHERE request_no = ? AND dispatch_stage = 'NOT_SENT' AND attempts = 1 AND rejection IS NULL
-                """, requestNo) == 1;
+                WHERE request_no = ? AND dispatch_stage = 'NOT_SENT' AND attempts = ? AND rejection IS NULL
+                """, requestNo, dispatchAttempt) == 1;
     }
 
     @Transactional
-    public void rejectFirstAttempt(String requestNo, TransferErrorCode reason) {
-        // 한 번만 전송했을 때만 이 거절이 최종임을 안다. 앞선 호출이 유실됐으면 확정하지 않는다.
+    public void rejectFirstAttempt(String requestNo, long dispatchAttempt, TransferErrorCode reason) {
+        // 현재 전송 세대의 유일한 승자만 거절을 확정한다. 앞선 응답이 유실됐으면 호출되지 않는다.
         int confirmed = jdbc.update("""
                 UPDATE transfer_intent SET rejection = ?
                 WHERE request_no = ? AND dispatch_stage = 'POSSIBLY_SENT'
-                    AND attempts = 1 AND rejection IS NULL
-                """, reason.name(), requestNo);
+                    AND attempts = ? AND rejection IS NULL
+                """, reason.name(), requestNo, dispatchAttempt);
         if (confirmed == 0) {
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
@@ -106,6 +109,19 @@ public class TransferJournal {
                 WHERE request_no = ? AND status = '처리중' AND result_tx_no IS NULL
                 """, requestNo);
         if (updated != 1) throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+    }
+
+    // claimDispatch의 유일한 승자가 DB2의 명시적인 '원장 쓰기 전 인증 실패'를 받은 경우에만 호출한다.
+    // 네트워크 오류·응답 유실·기존 POSSIBLY_SENT 복구 경로에서는 절대로 호출하지 않는다.
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean releaseAuthenticationFailure(String requestNo, long dispatchAttempt) {
+        return jdbc.update("""
+                UPDATE transfer_intent i SET dispatch_stage = 'NOT_SENT', attempts = attempts + 1
+                WHERE i.request_no = ? AND i.dispatch_stage = 'POSSIBLY_SENT'
+                  AND i.attempts = ? AND i.attempts < 9223372036854775807 AND i.rejection IS NULL
+                  AND EXISTS (SELECT 1 FROM transfer t WHERE t.request_no = i.request_no
+                              AND t.status = '처리중' AND t.result_tx_no IS NULL)
+                """, requestNo, dispatchAttempt) == 1;
     }
 
     @Transactional

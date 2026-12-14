@@ -42,6 +42,18 @@ public class LedgerController {
     }
 
     // 서버1 신원과 전달된 회원을 확인한 뒤에만 원장 서비스에 쓰기 요청을 넘긴다.
+    @PostMapping("/recipients/lookup")
+    public ResponseEntity<internal.ledger.dto.LedgerRecipient> recipient(Authentication authentication,
+            @RequestBody LedgerService.RecipientLookup request) {
+        requireTrustedMember(authentication);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.recipient(request==null ? null : request.accountNo()));
+    }
+
+    @GetMapping("/recipients/recent")
+    public ResponseEntity<List<internal.ledger.dto.LedgerRecipient>> recentRecipients(Authentication authentication) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.recentRecipients(requireTrustedMember(authentication)));
+    }
+
     @PostMapping("/transfers")
     public LedgerEntryResponse create(Authentication authentication, @RequestBody LedgerTransferRequest request) {
         Long member = requireTrustedMember(authentication);

@@ -81,7 +81,11 @@ enum TransferIssue {
   conflict,
   mismatch,
   storage,
-  blocked
+  blocked,
+  accountPassword,
+  accountLocked,
+  accountAuthUnavailable,
+  accountAuthBusy
 }
 
 class TransferReceipt {
@@ -119,7 +123,7 @@ class TransferAttempt {
   final int accountId;
   final TransferOriginal? original;
   final TransferReceipt? receipt;
-  final bool attempted, recoveryBlocked;
+  final bool attempted, recoveryBlocked, passwordRequired;
   final TransferIssue issue;
   final String code, message;
   const TransferAttempt(
@@ -130,16 +134,24 @@ class TransferAttempt {
       this.receipt,
       this.attempted = false,
       this.recoveryBlocked = false,
+      this.passwordRequired = false,
       this.issue = TransferIssue.none,
       this.code = '',
       this.message = ''});
   bool get isFinal => receipt?.isFinal == true;
+  bool get accountAuthenticationFailed => const [
+        TransferIssue.accountPassword,
+        TransferIssue.accountLocked,
+        TransferIssue.accountAuthUnavailable,
+        TransferIssue.accountAuthBusy
+      ].contains(issue);
   String get status => receipt?.status ?? '처리중';
 
   TransferAttempt update(
           {TransferReceipt? receipt,
           bool? attempted,
           bool? recoveryBlocked,
+          bool? passwordRequired,
           TransferIssue? issue,
           String? code,
           String? message}) =>
@@ -151,6 +163,7 @@ class TransferAttempt {
           receipt: receipt ?? this.receipt,
           attempted: attempted ?? this.attempted,
           recoveryBlocked: recoveryBlocked ?? this.recoveryBlocked,
+          passwordRequired: passwordRequired ?? this.passwordRequired,
           issue: issue ?? this.issue,
           code: code ?? this.code,
           message: message ?? this.message);

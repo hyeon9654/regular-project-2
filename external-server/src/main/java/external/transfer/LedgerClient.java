@@ -29,6 +29,35 @@ import java.util.Objects;
 
 // 설정에 지정한 서버만 호출하고 리다이렉트를 따라가지 않는다.
 public class LedgerClient {
+    public external.transfer.dto.RecipientResponse recipient(Long member,String no) {
+        try {
+            return checkedRecipient(successfulBody(http.post().uri("/internal/ledger/recipients/lookup")
+                .header("X-Fink-Member",member.toString()).contentType(MediaType.APPLICATION_JSON)
+                .body(java.util.Map.of("accountNo",no)).retrieve().toEntity(external.transfer.dto.RecipientResponse.class)));
+        } catch(RestClientResponseException e) {
+            var translated=translate(e);
+            if(translated.getErrorCode()==TransferErrorCode.RESOURCE_NOT_FOUND || translated.getErrorCode()==TransferErrorCode.LEDGER_INVALID_INPUT) throw translated;
+            throw new BusinessException(TransferErrorCode.RECIPIENT_UNAVAILABLE);
+        }
+        catch(RestClientException e) { throw new BusinessException(TransferErrorCode.RECIPIENT_UNAVAILABLE); }
+    }
+
+    public List<external.transfer.dto.RecipientResponse> recentRecipients(Long member) {
+        try {
+            var rows=successfulBody(http.get().uri("/internal/ledger/recipients/recent")
+                .header("X-Fink-Member",member.toString()).retrieve().toEntity(external.transfer.dto.RecipientResponse[].class));
+            if(rows==null || rows.length>10) throw new BusinessException(TransferErrorCode.RECIPIENT_UNAVAILABLE);
+            var unique=new java.util.HashSet<String>();
+            for(var row:rows) { checkedRecipient(row); if(!unique.add(row.accountNo())) throw new BusinessException(TransferErrorCode.RECIPIENT_UNAVAILABLE); }
+            return Arrays.asList(rows);
+        } catch(RestClientException e) { throw new BusinessException(TransferErrorCode.RECIPIENT_UNAVAILABLE); }
+    }
+
+    private external.transfer.dto.RecipientResponse checkedRecipient(external.transfer.dto.RecipientResponse row) {
+        if(row==null || row.accountNo()==null || row.accountNo().length()>20 || !row.accountNo().matches("[0-9]+(-[0-9]+)*")
+                || row.name()==null || !row.name().contains("*")) throw new BusinessException(TransferErrorCode.RECIPIENT_UNAVAILABLE);
+        return row;
+    }
     private final RestClient http;
 
     public List<AccountSummary> accounts(Long member) {
@@ -101,7 +130,10 @@ public class LedgerClient {
         try {
             ResponseEntity<LedgerResult> response = http.post().uri("/internal/ledger/transfers")
                     .header("X-Fink-Member", member.toString()).contentType(MediaType.APPLICATION_JSON)
-                    .body(request).retrieve().toEntity(LedgerResult.class);
+                    .body(new AuthenticatedTransfer(request.getRequestNo(), request.getAccountId(),
+                            request.getRequestType(), request.getAmount(), request.getToAccountNo(),
+                            request.getToBank(), request.getDepositReference(), request.getAccountPassword()))
+                    .retrieve().toEntity(LedgerResult.class);
             result = successfulBody(response);
         } catch (RestClientResponseException error) {
             throw translate(error);
@@ -302,6 +334,13 @@ public class LedgerClient {
         }
         if (body != null && body.getCode() != null) {
             int status = error.getStatusCode().value();
+            for (TransferErrorCode reason : List.of(TransferErrorCode.ACCOUNT_PASSWORD_REQUIRED,
+                    TransferErrorCode.ACCOUNT_PASSWORD_MISMATCH, TransferErrorCode.ACCOUNT_PASSWORD_LOCKED,
+                    TransferErrorCode.ACCOUNT_AUTH_BUSY, TransferErrorCode.ACCOUNT_AUTH_UNAVAILABLE)) {
+                if (reason.name().equals(body.getCode()) && reason.getStatus().value() == status) {
+                    return new BusinessException(reason);
+                }
+            }
             if (status == 404 && "NOT_FOUND".equals(body.getCode())) {
                 return new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
             }
@@ -326,5 +365,11 @@ public class LedgerClient {
     @Setter
     public static class ErrorBody {
         private String code;
+    }
+
+    // 명시한 금융 원본과 일시 인증 입력만 mTLS POST로 전달한다. 다른 DTO/로그에는 재사용하지 않는다.
+    private record AuthenticatedTransfer(String requestNo, Long accountId, String requestType,
+            BigDecimal amount, String toAccountNo, String toBank, String depositReference, String accountPassword) {
+        @Override public String toString() { return "AuthenticatedTransfer[redacted]"; }
     }
 }
