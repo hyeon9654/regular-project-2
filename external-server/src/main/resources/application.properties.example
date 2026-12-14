@@ -73,12 +73,8 @@ market.telegram.enabled=false
 
 # 시황 Gemini 키 (서버3 시황 대신 이슈 임베딩·요약, AI 피드백, AI 도우미를 부름, 무료 등급이라 공개 시장 자료와 직원 예측·질문만 보내고 사번·이름은 보내지 않음). 비워 두면 부르지 않음
 market.gemini.api-key=
-# 서버3 시황 HTTP 연결. 비워 두면 AI 피드백을 쉬고 AI 도우미는 503. 이슈 묶기 등록은 아래 전용 Redis를 사용
-# 토큰 만들기: py -c "import secrets; print(secrets.token_hex(32))"
-# internal.token = ai-server/market .env 의 SERVER1_API_TOKEN, server3.token = ai-server/market .env 의 MARKET_INBOUND_TOKEN (같은 값)
-market.internal.token=
-market.server3.url=
-market.server3.token=
+# 서버3 시황과는 아래 AI 작업 Redis 로만 주고받음 (이슈 묶기·AI 피드백·AI 도우미 부탁, 서버3 이 묻는 글·Gemini 요청에 답하기)
+# 비워 두면 이슈 묶기·AI 피드백 예약을 쉬고 AI 도우미는 503. 서버3 ai-server/.env 의 AI_JOBS_REDIS_URL 과 같은 Redis
 # Dedicated Redis for Python jobs. Set AI_JOBS_REDIS_URL in the process environment.
 ai.jobs.redis.url=${AI_JOBS_REDIS_URL:}
 
