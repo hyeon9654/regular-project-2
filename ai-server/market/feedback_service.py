@@ -1,13 +1,13 @@
-# AI 피드백 서비스 ( 거래일 08:40 , 서버1 이 부탁하면 뒤에서 실행 )
+# AI 피드백 서비스 ( 거래일 08:40 , 서버1 이 작업 큐에 부탁하면 서버3 job_worker.py 가 실행 )
 # 하는 일
 #   1. 서버1 에서 AI 피드백을 기다리는 예측을 받는다 ( 채점은 끝났고 피드백이 없는 예측 )
 #      예측마다 방향 · 범위 , 근거 글 , 근거 이슈 , 채점 4줄 , 실제 등락률 , 그날 장 마감 뒤 이슈 , 업종 등락률이 함께 온다
 #   2. 예측마다 Gemini 에게 한 번 묻는다 ( 서버1 이 대신 부름 )
 #      답 : 피드백 글 + 근거 이슈마다 사실 ( 일어남 / 안 일어남 / 알 수 없음 ) , 영향 ( 주원인 / 일부 / 무관 ) , 이유
-#   3. 모두 모아 서버1 에 한 번에 보낸다 ==>> 서버1 이 run , prediction.feedback , evaluation 표에 저장
-#   예측이 없으면 자료 없음 , 중간에 오류가 나면 실패를 보낸다 ( 서버1 이 30분마다 다시 부탁한다 )
+#   3. 모두 모아 작업 큐 결과 칸에 한 번에 쓴다 ==>> 서버1 이 읽어 run , prediction.feedback , evaluation 표에 저장
+#   예측이 없으면 자료 없음 , 중간에 오류가 나면 3번까지 다시 하고 그래도 안 되면 서버1 이 실패로 남긴다 ( 서버1 이 30분마다 다시 부탁한다 )
 
-# 서버1 내부 API ( 기다리는 예측 받기 , 질문 , 결과 보내기 )
+# 서버1 에 Redis 로 묻기 ( 기다리는 예측 받기 , 질문 )
 from market.server1_client import server1_client
 
 
@@ -85,7 +85,7 @@ class FeedbackService :
             prompt += "[업종 등락률 낮은 5개] " + " , ".join( text_list[-5:] ) + "\n"
         return prompt
 
-    # 2. Gemini 답 확인 ==>> 서버1 에 보낼 모양
+    # 2. Gemini 답 확인 ==>> 결과 모양
     #    근거 이슈마다 평가가 하나씩 있어야 서버1 이 저장한다
     #    답에 빠진 이슈 , 정해진 말이 아닌 판정은 "알 수 없음 , 무관" 으로 채운다 ( 이유에 그렇게 적는다 )
     def check( self , p , answer ) :
@@ -109,9 +109,11 @@ class FeedbackService :
             raise Exception( "AI 답에 피드백 글이 없음" )
         return { "predictionId" : p['predictionId'] , "feedback" : feedback , "basis" : basis_list }
 
-    # 전체 실행 : 기다리는 예측 받기 ==>> 예측마다 묻기 ==>> 서버1 에 결과 보내기
-    # scheduled_for : 회차 시각 ( 서버1 이 보낸 값 , 예 : 2026-11-30 08:40 )
-    def collect( self , scheduled_for ) :
+    # 전체 실행 : 기다리는 예측 받기 ==>> 예측마다 묻기 ==>> 결과 만들기 ( 서버3 job_worker.py 가 부르고 , 결과를 작업 큐 결과 칸에 쓴다 )
+    # scheduled_for : 회차 시각 ( 서버1 이 작업 큐에 넣은 값 , 예 : 2026-11-30 08:40 )
+    # retry_errors : True 면 오류를 그대로 일으킨다 ==>> job_worker.py 가 3번까지 다시 하고 , 3번 다 실패하면 서버1 이 실패로 남긴다
+    #                False 면 결과를 실패로 만들어 돌려준다
+    def build_result( self , scheduled_for , retry_errors = False ) :
         result_list = [ ]
         status = "성공"
         try :
@@ -123,17 +125,14 @@ class FeedbackService :
                 answer = server1_client.ask_json( self.prompt( p ) , self.schema )
                 result_list.append( self.check( p , answer ) )
         except Exception as e :
+            if retry_errors :
+                raise
             print( "AI 피드백 실패 :" , e )
             status = "실패"
             result_list = [ ]
 
-        # 서버1 에 보내기 ( 서버1 이 꺼져 있으면 기록이 남지 않고 이 로그만 남는다 )
-        try :
-            saved = server1_client.send_feedback( scheduled_for , status , result_list )
-            print( "AI 피드백" , scheduled_for , ":" , status , "예측" , len( result_list ) , "개 , 서버1 저장" , saved )
-        except Exception as e :
-            print( "AI 피드백 결과 보내기 실패 :" , type( e ).__name__ )
-        return status
+        print( "AI 피드백" , scheduled_for , ":" , status , "예측" , len( result_list ) , "개" )
+        return { "scheduledFor" : scheduled_for.isoformat() , "status" : status , "predictions" : result_list }
 
 
 #----------------------------------------------------------------
