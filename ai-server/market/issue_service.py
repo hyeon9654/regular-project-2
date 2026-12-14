@@ -1,7 +1,8 @@
 # 이슈 묶기 서비스 ( 거래일 07:05 · 16:05 , 서버1 이 작업 큐에 부탁하면 서버3 job_worker.py 가 실행 )
 # 하는 일
 #   1. 서버1 에서 이번 회차에 묶을 텔레그램 글을 받는다 ( 아침 회차는 앞 거래일 7시부터 , 오후 회차는 그날 7시부터 회차 시각까지 , 범위는 서버1 이 정함 )
-#   2. 글을 임베딩으로 숫자 벡터로 바꾼다 ( 서버1 이 Gemini 를 대신 부름 )
+#   2. 머리말 , 출처 , 면책 문구 , 꾸밈 기호를 지운 글을 임베딩으로 숫자 벡터로 바꾼다
+#      ( 서버3 안의 ko-sroberta ONNX 로 , 모델 파일이 없으면 서버1 이 Gemini 를 대신 부름 )
 #   3. 비슷한 글끼리 HDBSCAN 으로 묶는다 ( 묶음 하나 = 이슈 하나 )
 #   4. 이슈마다 점수를 매겨 후보 30개를 고른다 ( 글 수 , 최근성 , 채널 수 , 조회수는 넣지 않음 )
 #   5. Gemini 에게 한 번만 물어서 30개 이슈의 제목 , 요약 , 업종 , 종목 태그 , 시장 관련 여부 , 같은 소식인 앞 이슈를 받는다
@@ -17,8 +18,12 @@ from sklearn.cluster import HDBSCAN
 import datetime as dt
 # 글에서 주소 ( http... ) 지우기
 import re
-# 서버1 에 Redis 로 묻기 ( 글 받기 , 임베딩 , 질문 )
+# 서버1 에 Redis 로 묻기 ( 글 받기 , 질문 )
 from market.server1_client import server1_client
+# 머리말 , 꼬리말 , 꾸밈 기호 지우기
+from market.text_cleaner import text_cleaner
+# 글 ==>> 벡터 ( 서버3 안의 ONNX 모델 )
+from market.embedder import embedder
 
 
 class IssueService :
@@ -39,7 +44,7 @@ class IssueService :
             "보험" , "일반서비스" , "제조" , "오락·문화" , "IT 서비스" , "부동산"
         ]
 
-    # 1. 글 고르기 : 주소 ( http... ) 만 있거나 너무 짧은 글 , 너무 긴 브리핑 글은 빼기
+    # 1. 글 고르기 : 주소 ( http... ) 만 있거나 너무 짧은 글 , 너무 긴 브리핑 글은 빼고 , 머리말 , 꼬리말은 지우기
     # 서버1 에서 받은 글 : { messageId , channelId , sourceKey , body , postedAt }
     def clean( self , message_list ) :
         clean_list = [ ]
@@ -48,7 +53,9 @@ class IssueService :
             text = re.sub( r"http\S+" , "" , message['body'] ).strip()
             if len( text ) < 20 or len( text ) > self.max_length :
                 continue
-            message['text'] = text
+            # 머리말 , 출처 , 면책 문구 , 꾸밈 기호 지우기 ( 지우고 20자도 안 남으면 원문 그대로 )
+            stripped = text_cleaner.strip( text )
+            message['text'] = stripped if len( stripped ) >= 20 else text
             # dt.datetime.fromisoformat( 글자 ) : "2026-12-08T07:14:37" ==>> 날짜시간
             message['posted'] = dt.datetime.fromisoformat( message['postedAt'] )
             clean_list.append( message )
@@ -61,7 +68,7 @@ class IssueService :
             return [ message_list ]
 
         # 글 ==>> 벡터 ( 글 하나당 숫자 768개 )
-        vectors = server1_client.embed( [ m['text'] for m in message_list ] )
+        vectors = embedder.embed( [ m['text'] for m in message_list ] )
         X = np.array( vectors )
         # 벡터 길이를 1로 맞추기 ( 길이가 아니라 방향 = 내용 으로만 비교하려고 )
         # np.linalg.norm( X , axis = 1 , keepdims = True ) : 줄마다 벡터 길이

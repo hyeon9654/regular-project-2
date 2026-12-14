@@ -97,3 +97,6 @@ idcard.copy-on=true
 # Requires fink.ledger.client.enabled=true, internal.url and the internal mTLS bundle.
 fink.ledger.copy-sync.enabled=false
 fink.ledger.copy-sync.page-size=200
+
+# 직원 토큰 쿠키를 HTTPS에서만 보낼지 (로컬 false, 배포 true)
+jwt.cookie-secure=false

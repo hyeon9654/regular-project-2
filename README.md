@@ -345,7 +345,7 @@ flowchart LR
         KX[KRX Open API<br/>업종 24개 등락률]
     end
     subgraph 분석[2. 서버3 시황 분석]
-        EM[Gemini 임베딩]
+        EM[ko-sroberta ONNX<br/>임베딩]
         HD[HDBSCAN<br/>비슷한 글 묶기]
         SC[이슈 점수<br/>Top 20]
         SM[AI 제목, 요약,<br/>업종과 종목 태그]
@@ -378,8 +378,8 @@ flowchart LR
 
 ### 🔎 오늘의 이슈 Top 20은 이렇게 고릅니다
 
-1. 링크만 있는 글, 20자보다 짧은 글, 1,500자보다 긴 여러 주제 요약 글은 뺍니다.
-2. 글마다 Gemini 임베딩(768차원, 묶기용 작업 유형)을 만들고 길이를 1로 맞춥니다.
+1. 링크만 있는 글, 20자보다 짧은 글, 1,500자보다 긴 여러 주제 요약 글은 뺍니다. 남은 글에서 증권사 머리말, 출처, 면책 문구, 꾸밈 기호를 지웁니다.
+2. 글마다 서버3 안의 ko-sroberta ONNX 모델(`jhgan/ko-sroberta-multitask`를 코랩에서 ONNX로 내보냄, 앞 128토큰, 768차원)로 임베딩을 만들고 길이를 1로 맞춥니다. 바깥 API 없이 CPU로 글 200개에 약 40초 걸립니다. 모델 파일이 없으면 서버1을 거쳐 Gemini 임베딩을 씁니다.
 3. HDBSCAN(`min_cluster_size=2`, `min_samples=1`)으로 비슷한 글을 이슈로 묶습니다.
 4. 이슈마다 아래 점수를 매깁니다. 글이 많을수록, 최근 글일수록, 여러 채널에 걸친 이슈일수록 높습니다. 조회수는 모으지 않아 넣지 않습니다.
 
@@ -397,11 +397,13 @@ $h_p$는 글이 올라온 뒤 지난 시간, $c_I$는 이슈에 들어간 채널
 6. 같은 소식으로 표시된 이슈를 앞 이슈에 합치고 위 점수를 다시 매깁니다. 임베딩이 글 양식(증권사 머리말, 말투)을 크게 봐서 같은 발표가 두 이슈로 갈릴 때가 있기 때문입니다. 그다음 시장과 확실히 무관한 이슈만 뺍니다.
 7. 남은 20개를 1등이 100점이 되게 다시 매깁니다.
 
-실제로 모은 글로 확인해 보니 같은 이슈로 묶인 글끼리의 유사도는 평균 0.817, 다른 이슈의 글과는 0.683이었습니다.
+정답을 단 글 쌍 241개로 확인해 보니 같은 이슈 쌍의 유사도는 평균 0.747, 다른 이슈 쌍은 0.471이었습니다.
 
 <details>
 <summary><b>🔬 임베딩 모델 비교 실험 펼쳐 보기</b></summary>
 <br />
+
+**1차 비교 (12월 3일 글)**
 
 같은 이슈의 글끼리는 가깝게, 다른 이슈의 글끼리는 멀게 놓는 모델을 고르려고, 실제로 모은 글 210개에서 글 쌍 99개(같은 이슈 28쌍, 다른 이슈 71쌍)에 직접 정답을 달고 비교했습니다. AUC는 복사해 붙인 똑같은 글 쌍을 뺀 94쌍 기준이고, 구간은 부트스트랩 95% 신뢰 구간입니다.
 
@@ -423,7 +425,24 @@ xychart-beta
 - 위 세 모델의 차이는 통계적으로 의미가 없었습니다. Gemini에서 KURE를 뺀 AUC 차이는 −0.014, 95% 구간은 −0.093 ~ +0.090입니다.
 - KURE는 불러오는 데만 605.9초, 메모리 3.42GB가 들어 서버에 올리기 부담스럽습니다. ko-sroberta는 약 0.9GB입니다.
 - 글 210개 중 126개가 128토큰에서 잘렸지만, 긴 글이 낀 89쌍에서도 128토큰(0.89)이 나눠 평균(0.76)보다 나았습니다.
-- 최종 모델은 아직 정하지 않았습니다. 코랩에서 튜닝한 뒤 ONNX로 바꿔 서버3 시황 안에서 돌릴 계획이고, 그 전까지는 서버1을 거쳐 Gemini 임베딩을 씁니다.
+
+**2차 비교 (12월 11일 글을 더하고, 머리말 지우기)**
+
+12월 11일 글 144개에서 글 쌍 160개에 정답을 더 달아, 두 날짜를 합친 241쌍(같은 이슈 50쌍)으로 다시 비교했습니다. 머리말, 출처, 면책 문구를 지운 글(지움)과 원문을 모두 쟀고, 묶음은 서버3과 같은 HDBSCAN 설정으로 셌습니다(복사해 붙인 똑같은 글 쌍까지 넣어 같은 이슈 57쌍, 다른 이슈 191쌍).
+
+| 모델 | 글 | AUC [95% 구간] | AP | 같은 이슈 쌍을<br />함께 묶음 | 다른 이슈 쌍을<br />잘못 묶음 | 묶음 F1 |
+|---|---|---|---:|---:|---:|---:|
+| **ko-sroberta, 128토큰** | 지움 | 0.903 [0.853 ~ 0.944] | 0.748 | **44/57** | **10/191** | **0.793** |
+| ko-sroberta, 128토큰 | 원문 | 0.891 [0.837 ~ 0.936] | 0.718 | 40/57 | 12/191 | 0.734 |
+| Gemini | 지움 | 0.919 [0.868 ~ 0.960] | 0.794 | **44/57** | 12/191 | 0.779 |
+| Gemini | 원문 | 0.889 [0.833 ~ 0.935] | 0.717 | 43/57 | 16/191 | 0.741 |
+| KURE-v1 | 지움 | **0.946** [0.909 ~ 0.974] | **0.838** | 43/57 | 11/191 | 0.775 |
+| KoSimCSE | 지움 | 0.916 [0.864 ~ 0.955] | 0.784 | 43/57 | 18/191 | 0.729 |
+
+- 머리말을 지우면 네 모델 모두 AUC가 올랐습니다. ko-sroberta는 +0.012(95% 구간 +0.003 ~ +0.022)로 의미 있는 차이였습니다.
+- KURE만 ko-sroberta보다 AUC가 의미 있게 높았지만(+0.043, 구간 +0.015 ~ +0.076), 실제로 묶어 보면 F1은 ko-sroberta가 가장 높았고 KURE는 서버에 올리기 무겁습니다.
+- 제목에 무게 더 주기, TF-IDF 섞기, HDBSCAN 설정 바꾸기(`min_cluster_size` 2 ~ 4, `min_samples` 1 ~ 3, eom과 leaf)도 시험했지만 지금 설정(2, 1, eom)보다 나은 것이 없었습니다.
+- 최종 모델은 머리말을 지운 글에 ko-sroberta 128토큰입니다. 코랩에서 ONNX(440MB)로 내보내 PyTorch 모델과 코사인 0.999999, 같은 점수(AUC 0.903, F1 0.793)를 확인했고, 서버3 시황 안에서 CPU로 글 210개에 약 37초 걸립니다.
 
 </details>
 
@@ -460,13 +479,13 @@ $w$는 범위 폭(%p)입니다. 폭이 1%p 이하면 만점, 6%p 이상이면 0�
 **진행 상황**
 
 - [x] ECOS, KRX, 텔레그램 수집기 시험 (공개 채널 22곳에서 하루 약 280개 글)
-- [x] Gemini 임베딩과 HDBSCAN 이슈 묶기, Top 20 점수, AI 요약
-- [x] 임베딩 모델 4개 비교 실험
+- [x] 임베딩과 HDBSCAN 이슈 묶기, Top 20 점수, AI 요약
+- [x] 임베딩 모델 비교 실험 2번 (정답 쌍 241개)
 - [x] 수집을 서버1로 옮기고, 시황 분석은 서버3(`ai-server/market`)에서 인터넷 없이 돌리기
 - [x] 서버1 시황 내부 API와 채점 스케줄러
 - [x] 예측 제출과 자동 채점, AI 피드백과 근거 평가
 - [x] AI 도우미 챗봇 (랭그래프 에이전트, 도구 4개)
-- [ ] 임베딩 모델 확정 (코랩 튜닝, ONNX)
+- [x] 임베딩 모델 확정 (ko-sroberta, 코랩에서 ONNX로 내보내 서버3 안에서 실행)
 
 <p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
 
@@ -476,6 +495,8 @@ $w$는 범위 폭(%p)입니다. 폭이 1%p 이하면 만점, 6%p 이상이면 0�
 |---|---|---|
 | AI 요약 결과의 JSON이 5번 중 2번 깨져 저장에 실패 | 응답 형식을 스키마(`responseSchema`)로 지정하고, 깨지면 3번까지 다시 요청 | 8번 중 8번, 4번 중 4번 성공 |
 | 임베딩 요청이 분당 100건 한도에 걸림 | 90개씩 나눠 보내고 61초 쉬기, 429 응답은 3번까지 다시 시도 | 한 번 도는 데 약 3분, 실패 없음 |
+| 증권사 머리말, 출처, 면책 문구 때문에 양식이 같은 글끼리 가깝게 잡힘 | 임베딩 전에 머리말과 꾸밈 기호를 지움 | 묶음 F1 0.734에서 0.793으로 (ko-sroberta, 정답 쌍 241개) |
+| Gemini 임베딩은 한도 때문에 기다리는 시간이 길고 바깥 API에 기댐 | ko-sroberta를 코랩에서 ONNX로 내보내 서버3 안에서 돌림 | 글 144개 임베딩 약 25초, 키와 인터넷 없이 돎 |
 | 이슈 30개 중 종목 태그가 6개에만 붙음 | 종목 태그 프롬프트 문구를 다시 씀 | 19개에 붙음 |
 | 국고채 3년 금리는 소수 셋째 자리까지 있음 | `indicator.value`를 `decimal(14,3)`으로 넓힘 | 값이 잘리지 않음 |
 | 로컬 PostgreSQL 19는 AWS RDS가 아직 지원하지 않음 | 팀 모두 17.12로 맞춤 | 배포할 때 버전 차이 없음 |
@@ -565,7 +586,7 @@ erDiagram
 | 분야 | 사용 기술 |
 |---|---|
 | 서버1, 서버2 | ![Java](https://img.shields.io/badge/Java_17-007396?style=flat-square&logo=openjdk&logoColor=white) ![Spring Boot](https://img.shields.io/badge/Spring_Boot_4.2-6DB33F?style=flat-square&logo=springboot&logoColor=white) ![Spring Security](https://img.shields.io/badge/Spring_Security-6DB33F?style=flat-square&logo=springsecurity&logoColor=white) ![JPA](https://img.shields.io/badge/Spring_Data_JPA-59666C?style=flat-square&logo=hibernate&logoColor=white) ![JWT](https://img.shields.io/badge/JWT-000000?style=flat-square&logo=jsonwebtokens&logoColor=white) ![mTLS](https://img.shields.io/badge/mTLS-4B5563?style=flat-square) |
-| 서버3 | ![Python](https://img.shields.io/badge/Python_3.12-3776AB?style=flat-square&logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white) ![scikit-learn](https://img.shields.io/badge/scikit--learn_HDBSCAN-F7931E?style=flat-square&logo=scikitlearn&logoColor=white) ![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?style=flat-square&logo=langchain&logoColor=white) ![Gemini](https://img.shields.io/badge/Gemini-8E75B2?style=flat-square&logo=googlegemini&logoColor=white) |
+| 서버3 | ![Python](https://img.shields.io/badge/Python_3.12-3776AB?style=flat-square&logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white) ![scikit-learn](https://img.shields.io/badge/scikit--learn_HDBSCAN-F7931E?style=flat-square&logo=scikitlearn&logoColor=white) ![ONNX Runtime](https://img.shields.io/badge/ONNX_Runtime-005CED?style=flat-square&logo=onnx&logoColor=white) ![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?style=flat-square&logo=langchain&logoColor=white) ![Gemini](https://img.shields.io/badge/Gemini-8E75B2?style=flat-square&logo=googlegemini&logoColor=white) |
 | 데이터 | ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white) ![Redis](https://img.shields.io/badge/Redis-DC382D?style=flat-square&logo=redis&logoColor=white) |
 | 앱과 웹 | ![Flutter](https://img.shields.io/badge/Flutter-02569B?style=flat-square&logo=flutter&logoColor=white) ![React](https://img.shields.io/badge/React_19-61DAFB?style=flat-square&logo=react&logoColor=black) ![Vite](https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white) |
 | 인프라 | ![AWS](https://img.shields.io/badge/AWS_VPC_EC2_RDS_S3-FF9900?style=flat-square) ![Nginx](https://img.shields.io/badge/Nginx-009639?style=flat-square&logo=nginx&logoColor=white) |

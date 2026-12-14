@@ -2,6 +2,9 @@
 # fastapi , uvicorn , python-dotenv , redis 는 ai-server/requirements.txt 에 있다
 numpy
 scikit-learn
+# 이슈 묶기 임베딩 ( ko-sroberta ONNX 실행 , 글 자르기 , 12-14 onnxruntime 1.32.0 · tokenizers 0.23.3 로 확인 , Python 3.12 )
+onnxruntime
+tokenizers
 # AI 도우미 에이전트 ( 랭그래프 , 랭체인 도구 · 메세지 , 12-11 langgraph 1.3.2 · langchain-core 1.9.4 로 확인 )
 langgraph
 langchain-core

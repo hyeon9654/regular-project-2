@@ -51,7 +51,7 @@ export default function StaffLayout( props ){
                 <span className="server-tag">직원 웹 · 서버1</span>
                 <span className="fill"></span>
                 { user.role === "팀장" ? <span className="role-tag">팀장</span> : null }
-                <span className="me">{user.name} {user.role} · {user.team}</span>
+                <span className="me">{user.name} {user.role}{ user.team ? " · " + user.team : "" }</span>
                 <button type="button" className="logout" onClick={props.onLogout}>로그아웃</button>
             </header>
             <div className="staff-body">

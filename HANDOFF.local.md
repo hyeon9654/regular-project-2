@@ -1,6 +1,6 @@
 # 세션 인수인계
 
-마지막 갱신: 2026-12-13 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
+마지막 갱신: 2026-12-14 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
 
 다음 세션의 Claude는 이 파일과 `CLAUDE.local.md`를 먼저 읽고, "지금 하던 것"의 첫 `[ ]`부터 이어서 알려 준다.
 자세한 옛 기록은 `git log`와 이 파일의 지난 커밋(`git log -p HANDOFF.local.md`)에 있다.
@@ -13,6 +13,7 @@
 - 계좌 개설: 신분증(구글 Vision, 뒷 7자리 가림) → 얼굴(Rekognition 80점) → PIN → 사본(S3 + DB1 `identity`) → 서버2. 실기기로 처음부터 끝까지 통과(12-09)
 - mTLS(사설 CA `fink-ca`, `scripts/make-dev-certs.ps1`). `LedgerClient`(hyeon9654 님, 이체·원장)는 계속 mTLS → 인증서·`InternalClientConfig` 지우지 않음
 - **서버1 → 서버2를 Redis 스트림 큐로(12-10~13)**: 가입·같은 사람 확인은 `ask`(5초 뒤 503), 계좌 개설은 `submit`(5초 넘으면 202 + 앱이 `GET /api/customer/accounts/open`으로 물음). 서버2 `QueueWorker`가 30초 넘은 요청 이어받기, 예상 못 한 오류는 5번째에 포기, 결과판 `result:id` 7일. 따닥은 `BusyStore`(쪽지 7일), 같은 요청은 DB2 `account.request_id` UNIQUE. curl 시험 모두 통과. 설명: `docs/redis-queue.md`, 노션 개념 정리 "Redis 스트림 큐"
+- **직원 로그인 코드(12-14)**: 사번+비번 → 문자 인증번호 → `accessToken` HttpOnly 쿠키(role STAFF, 직급은 본문). `external.employee`(Employee·Role 엔티티, `findNowRole` JPQL) + `external.auth` `StaffLoginStore`(Redis: 비번 5번 30분 잠금·없는 사번도 셈, 통과 표시 5분, 인증번호 3분·30초 대기, 문자 실패 시 셋 다 지움)·`StaffAuthService`·`StaffAuthController`(`/api/auth/staff/login`·`otp`·`logout`). `jwt.cookie-secure`(배포 true). 직원 웹 `Login`·`LoginOtp`도 연결(`SERVER_LOGIN`)
 
 서버2 (internal-server)
 - 공통 예외(`member`만, `ledger`는 그대로), 패키지 `external`·`internal`, 회원정보 수정 처리기 A1-1~A1-5(`FindProfileHandler`·`ChangeInfoHandler`)
@@ -23,14 +24,17 @@
 
 ## 2. 지금 하던 것
 
+**직원 로그인 시험 — 여기부터 (집에서).** 코드는 끝(1번 참고). 학교 IP는 솔라피 허용 IP가 아니라 문자가 502로 막힘
+- 통과(12-14 학교): curl 400·401·없는 사번 5번째 423·문자 실패 뒤 정리, 직원 웹에서 401·423 문구
+- 집 준비: 집 PC DB1에 `TEST-001` 넣기(사원 1줄, 번호 = 내 폰 숫자만, 비번 해시·비번 = `init2.sql` 957줄) · 서버1 `jwt.cookie-secure=false` · `front/staff-web/.env.local`에 `VITE_SERVER_LOGIN=true`
+- [ ] S14 curl: 문자 받기 → `/otp` 틀린 번호 400·맞는 번호 200 + `Set-Cookie` → 쿠키로 `/api/staff/..` → `/logout` 204
+- [ ] S15 직원 웹: 문자 → 인증 → 업무 화면(이름·직급) → 로그아웃
+- 나중: 쿠키 15분 지나면 화면은 로그인 상태로 남음(401 받으면 로그인 화면으로) · 다음 기능은 등록 PC·`access` 기록
+
 **회원정보 수정·탈퇴 (12-11 planner) — 여기부터**
 - 정함: 수정은 PIN 받음 · 이메일 null 허용, 주소 필수 · 바뀐 게 없으면 새 판 없이 200 · 연락처는 가입용 문자 인증 재사용 · 탈퇴 = 모든 계좌 잔액 0 + 동결 없음, DB1 credential·device 지움, 재가입은 새 memberNo
 - 서버1 `external.member`: `GET·PUT /api/customer/me`, `PUT /me/phone`, `POST /me/leave`(204, `@Audit`). 큐 `FIND_PROFILE`·`CHANGE_INFO`·`CHANGE_PHONE`·`LEAVE_MEMBER`(`ask`). DB2는 profile 다음 판 줄만 추가
-- A1 보기·이메일·주소
-  - [x] A1-6 서버1 `QueueTypes` 2줄 + `external/member/dto`에 `MyInfoResponse`·`InfoChangeRequest(pin,email,address)`·`InternalInfoRequest(email,address, from())`
-  - [x] A1-7 서버1 `MemberSendService`(+ `MemberErrorCode` 404·409)
-  - [x] A1-8 서버1 `MemberService`·`MemberController`(`GET·PUT /api/customer/me`) + curl 통과
-- 앱 시험(12-13 실기기): [x] 계좌 개설 A·B · [x] 내 정보 보기·주소 바꾸기·틀린 PIN · [x] 카카오 주소 검색 · [ ] (선택) C 다시 개설 → 409
+- A1 보기·이메일·주소 끝(서버1 `MemberService`·`MemberController` `GET·PUT /api/customer/me`, 앱 실기기 통과 12-13) · (선택) 앱 C 다시 개설 → 409
 - [ ] **계좌 2개 버그 ← 먼저 (main 머지 전, 12-14 학교에서 팀원과)**: 팀원이 합친 코드(`INTEGRATION-15-SYNC`)에서 "서버 연결 오류" 뒤 다시 신청하니 계좌 2개. 쪽지는 "동시에 두 번"만 막고 "뗀 뒤 다시"는 못 막음. 길 ① 앱↔서버1이 끊김·30초 초과(첫 개설은 끝나서 쪽지 뗌) ② `AccountService` catch가 XADD 뒤 에러에도 쪽지 뗌. 먼저 서버1 로그로 어느 길인지 확인 → 고칠 방향: 앱은 연결 오류 시 `findOpen`으로 묻기(Claude) · 서버1은 장부에 쓴 뒤 에러면 쪽지 남기기
 - [ ] **신분증 고치기**: M14 "맞아요"에서 찍힌 글자를 고칠 수 있게. 새 API 없음 — 서버1 `IdCardConfirmRequest`(이름·생년월일·발급일자) + `confirmCard`가 본문으로 받아 그 값으로 서버2에 묻기, 앱 `open_id_check.dart`(Claude). (나중) 찍힌 값·고친 값 감사로그
 - A2 연락처: [ ] A2-1 `isUsedByOther` 빼기 · [ ] A2-2 서버2 `changePhone`·처리기 · [ ] A2-3 서버1 `PUT /me/phone`
@@ -46,7 +50,9 @@
 ## 3. 정한 것
 
 - 회원 코드 `M-YYYYMMDD-NNNN` · DB1 = 서비스(서버1), DB2 = 원장(서버2) · 로그는 서버1에만
-- 인증번호: Redis, 6자리, BCrypt, 3분, 재발송 30초, 5번 틀리면 끝 · 번호 형식 `01[016789]\d{7,8}`
+- 인증번호: Redis, 6자리, BCrypt, 3분, 재발송 30초, 5번 틀리면 끝 · 번호 형식 `01[016789]\d{7,8}` · 직원도 같은 규칙(DB1 `otp` 표 안 씀)
+- 직원: DB1 `employee`·`role` 읽기만, 지금 직급 = `valid_from <= 지금` 중 최근·큰 판 · 토큰 role은 `STAFF`, 사원·팀장은 응답 본문
+- 이 PC DB1은 init2를 안 돌려서 employee·role을 하이버네이트가 만든 빈 표(CHECK 없음)
 - 에러 코드 enum `implements ErrorCode` + `BusinessException` + `GlobalExceptionHandler`(두 서버)
 - 큐에 새 일 붙이기: 두 서버 `QueueTypes` + 서버2 `QueueHandler` 처리기 + 서버1 `ask`/`submit`. `submit`이면 멱등성·쪽지·결과 묻는 주소까지 (`docs/redis-queue.md`)
 - `ddl-auto=update`는 컬럼을 안 지움 → 엔티티를 바꾸면 직접 DROP
@@ -55,18 +61,19 @@
 
 - **Redis 스트림 공유**: 합칠 때 서버1·2 둘 다 새로 켜기 · DB2 `account.request_id` 칸(팀 시트·init.sql) · 12-02 "메시지 큐 안 씀" 뒤집음 · 이체를 큐로 옮길지와 쪽지 기준(계좌·거래번호) hyeon9654 님과 · 배포 Redis는 프라이빗+AUTH+TLS
 - 시트·init.sql: credential login_id·pw_hash 삭제, DB2 member.password_hash 삭제, 회원 코드 CHECK, profile.email NOT NULL 빼기, `LedgerEntry` 칸 차이
+- **개인정보 KMS 암호화 (배포 12-28 전에 팀과)**: 대상 DB2 member 이름·생일, profile 번호·이메일·주소, DB1 employee 이름·번호. JPA `@Convert`로 저장 때 잠그고 읽을 때 풀기(봉투 암호화) · 번호는 같은 번호 찾기용 해시 칸 추가 · DB2 기존 줄은 UPDATE 금지라 새 판 줄 or 이전 예외 정하기
 - 서버 시간대 한국으로 통일(코드 vs `-Duser.timezone`) · `fink-front` Gitlink · `origin/main`의 HANDOFF 지우기
 - 허유현 님: `member_event` 칸, audit 이름·기간, 로그 보기 · 탈퇴 회원 계좌 입금 거절(hyeon9654)
 - 신분증: 앱은 jpg·5MB·칸 이름 `image` · README "신분증은 서버3 안에서" 고치기(abjsky1) · M12 생체정보 동의(Judy)
 
 ## 5. 다음 순서
 
-1. 계좌 2개 버그 확인·고치기 → 그다음 main 머지
+1. 직원 로그인 집에서 시험(S14·S15) → 계좌 2개 버그 확인·고치기(12-14 못 봄) → 그다음 main 머지
 2. 신분증 고치기(서버1 2섹션 + 앱) · 계좌 조회 `GET /api/customer/accounts`(홈에 계좌가 안 보임) · 홈 열 때 접수한 개설이 끝났는지 한 번 묻기(앱)
 3. A2 연락처 → B 탈퇴 · Redis 스트림 팀 공유
-4. 직원 로그인 서버1에 만들기(planner) → 서버1 로그 B5~B7
+4. 등록 PC·접속 기록(planner) → 서버1 로그 B5~B7 · 서버1·2 깨진 테스트 2개(`AccountOpenRegressionTest`, `AccountReadFixture`)
 5. 원장 → DB1 사본 동기화(planner)
-6. 작은 것: `GlobalExceptionHandler` 405·415 · `IdCardParser` 이름 2~4/5글자 맞추기 · 면허 기간 검사 · PIN 변경 · (선택) 앱 접수 화면 공통 `WaitScreen`
+6. 작은 것: 회원가입 `OtpService` 문자 실패 시 30초 대기 키 안 지움(직원은 `deleteWait`로 처리) · `GlobalExceptionHandler` 405·415 · `IdCardParser` 이름 2~4/5글자 맞추기 · 면허 기간 검사 · PIN 변경 · (선택) 앱 접수 화면 공통 `WaitScreen`
 
 ## 6. 로컬 환경
 

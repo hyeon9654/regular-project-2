@@ -19,8 +19,8 @@
 ## 이슈 묶기 (거래일 07:05, 16:05)
 
 1. 서버1이 run 번호를 미리 받아 작업 큐 `market`(번호 `active`)에 `{runId, scheduledFor, submittedAt}`을 넣습니다. 앞 회차가 아직 끝나지 않았으면 넣지 않습니다.
-2. 서버1에서 그 회차에 묶을 글을 받습니다 (아침 회차는 앞 거래일 07:00부터, 오후 회차는 그날 07:00부터 회차 시각까지).
-3. 서버1을 거쳐 Gemini 임베딩으로 글을 벡터로 바꾸고 HDBSCAN으로 묶습니다.
+2. 서버1에서 그 회차에 묶을 글을 받습니다 (아침 회차는 앞 거래일 07:00부터, 오후 회차는 그날 07:00부터 회차 시각까지). 주소만 있거나 20자 미만인 글, 1500자 넘는 브리핑 글은 빼고, 남은 글에서 머리말(증권사·작성자 줄), 인사, 채널 홍보, 출처, 면책 문구, 중국어 원문 줄, 꾸밈 기호를 지웁니다. 같은 증권사 머리말 때문에 다른 소식끼리 가깝게 나오는 것을 줄이려는 것이고, 지운 글은 임베딩과 Gemini 요약에만 쓰고 원문(message) 표는 그대로입니다.
+3. 서버3 안에서 ko-sroberta ONNX 모델(`model/ko_sroberta.onnx`, 128토큰, 768차원)로 글을 벡터로 바꾸고 HDBSCAN으로 묶습니다. 인터넷과 키가 필요 없고 글 200개에 약 40초 걸립니다. 모델 폴더에 파일이 없으면 예전처럼 서버1을 거쳐 Gemini 임베딩을 씁니다(90개마다 1분 기다림).
 4. 글 수, 최근성, 채널 수로 점수를 매깁니다 (조회수는 넣지 않음). 서버1을 거쳐 Gemini에게 후보 30개의 제목, 요약, 업종, 종목, 시장 관련 여부, 같은 소식인 앞 이슈 번호를 한 번에 받습니다.
 5. 같은 소식으로 표시된 이슈를 앞 이슈에 합치고 점수를 다시 매깁니다. 임베딩이 글 양식(머리말, 말투)을 크게 봐서 같은 소식이 두 묶음으로 갈릴 때가 있어서입니다. Gemini 질문이 실패하면 합치지 않습니다.
 6. 시장과 무관한 이슈를 빼고 상위 20개를 작업 큐 결과 칸에 씁니다. 서버1이 미리 받은 run 번호로 run, issue, citation 표에 저장합니다.
@@ -45,13 +45,16 @@
 | 파일 | 하는 일 |
 |---|---|
 | `issue_service.py` | 글 고르기, HDBSCAN 묶기, 점수, Gemini 요약, 같은 소식 합치기, 결과 만들기 |
+| `text_cleaner.py` | 임베딩 전에 글에서 머리말, 출처, 면책 문구, 꾸밈 기호 지우기 |
+| `embedder.py` | 글을 벡터로 바꾸기 (ONNX 모델, 모델 파일이 없으면 서버1 Gemini 임베딩) |
+| `model/` | 임베딩 모델 파일을 두는 곳 (`ko_sroberta.onnx`, `tokenizer.json`, `tokenizer_config.json`, Git에는 올리지 않음) |
 | `feedback_service.py` | AI 피드백 질문 만들기, 답 확인, 결과 만들기 |
 | `assistant_service.py` | AI 도우미 랭그래프 에이전트와 도구 4개 |
 | `server1_client.py` | 서버1에 Redis로 묻기 (요청과 답) |
-| `config.py` | `ai-server/.env`의 `AI_JOBS_REDIS_URL` 읽기 |
-| `requirements.txt` | 시황에 더 필요한 라이브러리 (numpy, scikit-learn, langgraph, langchain-core) |
+| `config.py` | `ai-server/.env`의 `AI_JOBS_REDIS_URL`, `MARKET_EMBEDDING_DIR` 읽기 |
+| `requirements.txt` | 시황에 더 필요한 라이브러리 (numpy, scikit-learn, onnxruntime, tokenizers, langgraph, langchain-core) |
 
-같은 소식 합치기 시험은 `ai-server/test_issue_merge.py`입니다 (`ai-server` 폴더에서 `python -m unittest test_issue_merge -v`, Gemini·Redis 없이 돕니다).
+같은 소식 합치기 시험은 `ai-server/test_issue_merge.py`, 머리말 지우기 시험은 `ai-server/test_text_cleaner.py`, 임베딩 시험은 `ai-server/test_embedder.py`입니다 (`ai-server` 폴더에서 `python -m unittest test_issue_merge test_text_cleaner test_embedder -v`, Gemini·Redis 없이 돕니다. 모델 파일이 없으면 ONNX 시험 2개는 건너뜁니다).
 
 서버3 `job_worker.py`가 작업 큐 `market`(일꾼 1개), `market-feedback`(1개), `market-assistant`(2개)를 돌립니다. `ai-server/requirements.txt`가 `-r market/requirements.txt`로 시황 라이브러리를 함께 설치합니다(Redis 라이브러리는 `ai-server/requirements.txt`에 있음).
 
@@ -66,6 +69,20 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe job_worker.py
 ```
 
+Python 3.15로 만든 가상환경에는 onnxruntime이 설치되지 않습니다(12-14 기준 설치 파일 없음). 3.12로 만듭니다.
+
+### 임베딩 모델 파일
+
+모델 파일은 440MB라 Git에 올리지 않습니다. 코랩 노트북(시황임베딩ONNX.ipynb, `jhgan/ko-sroberta-multitask`를 CPU 런타임에서 ONNX로 내보냄)이 만든 `market_embedding.zip`을 받아 아래 세 파일을 `ai-server/market/model/`에 풉니다. 다른 폴더에 두려면 `ai-server/.env`에 `MARKET_EMBEDDING_DIR`로 그 폴더를 적습니다.
+
+| 파일 | 크기 | 하는 일 |
+|---|---|---|
+| `ko_sroberta.onnx` | 440MB | 토큰 번호를 넣으면 길이 1인 768차원 벡터가 나옴 (평균 풀링 포함) |
+| `tokenizer.json` | 0.75MB | 글을 토큰 번호로 자르는 규칙 |
+| `tokenizer_config.json` | 1KB | 채움 토큰 `[PAD]` |
+
+12-14 확인: PyTorch 모델과 코사인 0.999999, 정답 쌍 241개(12-03, 12-11 글)에서 묶음 F1 0.793으로 Gemini 임베딩(0.779)과 비슷하거나 조금 낫습니다.
+
 ## 설정
 
 `ai-server/.env`에 Redis 주소 하나를 넣습니다. 서버1 `application.properties`의 `ai.jobs.redis.url`과 같은 Redis입니다. 다른 컴퓨터의 Redis면 `rediss://`(암호화)만 됩니다.
@@ -73,6 +90,7 @@ py -3.12 -m venv .venv
 | 서버3 `ai-server/.env` | 서버1 설정 |
 |---|---|
 | `AI_JOBS_REDIS_URL` | `ai.jobs.redis.url` |
+| `MARKET_EMBEDDING_DIR` (넣지 않아도 됨, 기본 `ai-server/market/model`) | 없음 |
 
 서버1 설정이 비어 있으면 서버1이 07:05, 16:05 이슈 묶기와 08:40 AI 피드백을 쉬고, AI 도우미는 503을 돌려줍니다. 서버1에는 `market.gemini.api-key`도 넣어야 Gemini 요청에 답합니다(없으면 503). 12-14에 HTTP 연결 설정(`market.internal.token`, `market.server3.url`, `market.server3.token`, `market/.env`의 `SERVER1_API_URL`, `SERVER1_API_TOKEN`, `MARKET_INBOUND_TOKEN`)을 뺐습니다. 넣어 둔 값은 지워도 됩니다.
 
