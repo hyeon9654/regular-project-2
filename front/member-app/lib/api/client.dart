@@ -60,6 +60,15 @@ class Client {
     return await answer(path, transport.post(Uri.parse(url + path), headers: headers(), body: body));
   }
 
+  Future<dynamic> postMultipart(String path, Map<String, String> fields, List<http.MultipartFile> files) {
+    checkPath(path);
+    final request = http.MultipartRequest("POST", Uri.parse(url + path));
+    request.headers.addAll(headers()..remove("Content-Type"));
+    request.fields.addAll(fields);
+    request.files.addAll(files);
+    return answer(path, transport.send(request).then(http.Response.fromStream));
+  }
+
   Future<void> patch(String path) async {
     checkPath(path);
     await answer(path, http.patch(Uri.parse(baseUrl + path), headers: headers()));

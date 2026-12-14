@@ -1,5 +1,6 @@
 import "../data/models.dart";
 import "../api/auth_api.dart";
+import "../api/explain_api.dart";
 import "../data/session.dart";
 import "../screens/home/deal_list.dart";
 import "../screens/home/frozen_home.dart";
@@ -9,6 +10,7 @@ import "../screens/money/withdraw_amount.dart";
 import "../screens/status/account_status.dart";
 import "../screens/status/blocked.dart";
 import "../screens/status/explain_progress.dart";
+import "../screens/status/explain_write.dart";
 import "../screens/transfer/transfer_from.dart";
 import "ui.dart";
 
@@ -80,6 +82,7 @@ class Go {
 
   // 10. 서류 ( 소명서류를 냈으면 절차 확인 , 아니면 계좌 상태 확인 )
   static void papers( BuildContext context ) {
+    if (useServerExplanations) { to(context, const ExplainWriteScreen()); return; }
     if( Session.submitted ){ to( context, const ExplainProgressScreen() ); return; }
     to( context, const AccountStatusScreen() );
   }

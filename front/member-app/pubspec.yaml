@@ -13,6 +13,7 @@ dependencies:
   material_ui: ^1.0.0
   # 서버1 에 요청 보내기
   http: ^1.2.0
+  file_selector: ^1.0.3
   # 사진을 보낼 때 종류 ( image/jpeg ) 표시 ( http 패키지가 함께 쓰는 패키지 )
   http_parser: ^4.1.2
   # 기기 번호를 휴대폰에 저장 ( 앱을 껐다 켜도 같은 번호로 로그인 )

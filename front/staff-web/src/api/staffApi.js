@@ -4,6 +4,17 @@
 import client , { EXAMPLE } from "./client";
 import * as data from "../data/staffData";
 
+export const SERVER_EVIDENCE = !EXAMPLE || import.meta.env.VITE_SERVER_EVIDENCE === "true";
+
+export const reviewCases = async () => (await client.get("/api/staff/explanations")).data;
+
+const evidencePath = (caseNo) => "/api/staff/incidents/" + encodeURIComponent(caseNo) + "/evidence";
+
+export const reviewFiles = async (caseNo) => (await client.get(evidencePath(caseNo))).data;
+
+export const downloadEvidence = async (caseNo, fileId) =>
+    (await client.get(evidencePath(caseNo) + "/" + fileId, { responseType: "blob" })).data;
+
 // ---------- 1. 로그인 ----------
 
 // 1-1. 사번과 비밀번호 확인 → 문자 인증번호 보내기 ( S1 )

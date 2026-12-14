@@ -1,4 +1,5 @@
 import { NavLink , Outlet } from "react-router-dom";
+import { SERVER_EVIDENCE } from "../../api/staffApi";
 
 // 왼쪽 메뉴 ( to 가 비어 있으면 아직 화면이 없는 메뉴 , count : 건수 , color : 건수 색 )
 const menus = {
@@ -6,7 +7,8 @@ const menus = {
         work : [
             { name : "내 업무" , to : "/" } ,
             { name : "이상거래 알림" , to : "/alerts" , count : "6건" } ,
-            { name : "소명서류" , to : "/evidence/CA-20261126-0007" , count : "1건" , color : "blue" } ,
+            SERVER_EVIDENCE ? { name : "소명서류" , to : "/evidence" }
+                : { name : "소명서류" , to : "/evidence/CA-20261126-0007" , count : "1건" , color : "blue" } ,
             { name : "보고서" , to : "/reports/RP-20261126-0014" }
         ] ,
         safe : [

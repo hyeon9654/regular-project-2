@@ -481,7 +481,7 @@ class AttachBox extends StatelessWidget {
   final String title;
   final List<AttachFile> files;
   final VoidCallback onAttach;
-  final VoidCallback onCamera;
+  final VoidCallback? onCamera;
   final void Function( AttachFile file ) onDelete;
 
   const AttachBox( {
@@ -508,10 +508,13 @@ class AttachBox extends StatelessWidget {
           ],
         ),
         for( final AttachFile file in files ) FileRow( file: file, onDelete: () { onDelete( file ); } ),
-        TwoButtons(
-          left: DashButton( "파일 첨부", onTap: full ? null : onAttach ),
-          right: DashButton( "촬영", onTap: full ? null : onCamera ),
-        ),
+        if (onCamera == null)
+          DashButton("파일 첨부", onTap: full ? null : onAttach)
+        else
+          TwoButtons(
+            left: DashButton("파일 첨부", onTap: full ? null : onAttach),
+            right: DashButton("촬영", onTap: full ? null : onCamera),
+          ),
       ],
     );
   }
