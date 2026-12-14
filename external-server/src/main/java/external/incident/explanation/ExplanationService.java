@@ -1,0 +1,174 @@
+package external.incident.explanation;
+
+import external.common.exception.BusinessException;
+import external.common.exception.CommonErrorCode;
+import external.common.exception.ErrorCode;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class ExplanationService {
+    private static final String RECEIVED = "소명도착";
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    private static final String ASSIGNED_EVIDENCE = """
+            FROM public.incident i
+            JOIN public.explanation x ON x.case_id = i.case_id
+            JOIN public.evidence e ON e.explanation_id = x.explanation_id
+            WHERE i.case_no = ? AND i.assignee_id = ?
+            """;
+    private final JdbcTemplate jdbc;
+    private final ExplanationStorage storage;
+
+    @Transactional
+    public Receipt submit(String caseNo, long memberId, String relationship, String narrative,
+                          boolean agreed, List<MultipartFile> files) {
+        if (!agreed || relationship.isEmpty() || relationship.codePointCount(0, relationship.length()) > 30
+                || narrative.isEmpty() || files.isEmpty() || files.size() > 5) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        }
+
+        Case incident = jdbc.query("""
+                SELECT i.case_id, i.deadline
+                FROM public.incident i
+                JOIN public.transfer t ON t.request_id = i.request_id
+                JOIN public.account a ON a.account_id = t.account_id
+                WHERE i.case_no = ? AND a.member_id = ?
+                FOR UPDATE OF i
+                """, (row, number) -> new Case(row.getLong("case_id"),
+                row.getObject("deadline", LocalDateTime.class)), caseNo, memberId)
+                .stream().findFirst().orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+
+        LocalDateTime receivedAt = LocalDateTime.now(SEOUL);
+        String stage = jdbc.query("""
+                SELECT stage FROM public.progress WHERE case_id = ?
+                ORDER BY created_at DESC, event_id DESC LIMIT 1
+                """, (row, number) -> row.getString("stage"), incident.id())
+                .stream().findFirst().orElse("");
+        if (!"소명요청".equals(stage) || incident.deadline() == null || receivedAt.isAfter(incident.deadline())) {
+            throw new BusinessException(SubmissionError.EXPLANATION_UNAVAILABLE);
+        }
+
+        Receipt receipt = jdbc.queryForObject("""
+                WITH allocated AS (
+                    SELECT nextval(pg_get_serial_sequence('public.explanation', 'explanation_id')) AS id
+                )
+                INSERT INTO public.explanation
+                    (explanation_id, explanation_no, case_id, member_id, relationship, narrative, created_at)
+                OVERRIDING SYSTEM VALUE
+                SELECT id, 'EX-' || to_char(CAST(? AS timestamp), 'YYYYMMDD') || '-' || id,
+                       ?, ?, ?, ?, ?
+                FROM allocated
+                RETURNING explanation_id, explanation_no
+                """, (row, number) -> new Receipt(caseNo, row.getString("explanation_no"), RECEIVED,
+                receivedAt, row.getLong("explanation_id")),
+                receivedAt, incident.id(), memberId, relationship, narrative, receivedAt);
+
+        for (MultipartFile file : files) {
+            ExplanationStorage.Evidence evidence = storage.save(file);
+            jdbc.update("""
+                    INSERT INTO public.evidence (explanation_id, file_name, storage_key)
+                    VALUES (?, ?, ?)
+                    """, receipt.explanationId(), evidence.name(), evidence.key());
+        }
+        jdbc.update("""
+                INSERT INTO public.progress (case_id, stage, actor_id, created_at)
+                VALUES (?, ?, NULL, ?)
+                """, incident.id(), RECEIVED, receivedAt);
+        return receipt;
+    }
+
+    public List<CustomerCase> casesForCustomer(long memberId) {
+        LocalDateTime now = LocalDateTime.now(SEOUL);
+        return jdbc.query("""
+                SELECT i.case_no, i.deadline, progress.stage, x.explanation_no,
+                       (SELECT count(*) FROM public.evidence e WHERE e.explanation_id = x.explanation_id) AS file_count
+                FROM public.incident i
+                JOIN public.transfer t ON t.request_id = i.request_id
+                JOIN public.account a ON a.account_id = t.account_id
+                JOIN LATERAL (
+                    SELECT p.stage FROM public.progress p WHERE p.case_id = i.case_id
+                    ORDER BY p.created_at DESC, p.event_id DESC LIMIT 1
+                ) progress ON true
+                LEFT JOIN LATERAL (
+                    SELECT explanation_id, explanation_no FROM public.explanation WHERE case_id = i.case_id
+                    ORDER BY created_at DESC, explanation_id DESC LIMIT 1
+                ) x ON true
+                WHERE a.member_id = ?
+                  AND (progress.stage IN ('소명요청', '재소명요청', '기한초과') OR x.explanation_id IS NOT NULL)
+                ORDER BY i.created_at DESC, i.case_id DESC
+                """, (row, number) -> {
+            var deadline = row.getObject("deadline", LocalDateTime.class);
+            var stage = row.getString("stage");
+            return new CustomerCase(row.getString("case_no"), stage, deadline,
+                    "소명요청".equals(stage) && deadline != null && !now.isAfter(deadline),
+                    row.getString("explanation_no"), row.getInt("file_count"));
+        }, memberId);
+    }
+
+    public record CustomerCase(String caseNo, String stage, LocalDateTime deadline, boolean canSubmit,
+                               String explanationNo, int fileCount) {}
+
+    public List<ReviewFile> filesForReview(String caseNo, long employeeId) {
+        return jdbc.query("""
+                SELECT e.file_id, e.file_name, x.explanation_no, x.relationship, x.narrative
+                """ + ASSIGNED_EVIDENCE + " ORDER BY x.created_at, x.explanation_id, e.file_id",
+                (row, number) -> new ReviewFile(row.getLong("file_id"), row.getString("file_name"),
+                        row.getString("explanation_no"), row.getString("relationship"), row.getString("narrative")),
+                caseNo, employeeId);
+    }
+
+    public List<ReviewCase> casesForReview(long employeeId) {
+        return jdbc.query("""
+                SELECT i.case_no, max(x.created_at) AS submitted_at
+                FROM public.incident i
+                JOIN public.explanation x ON x.case_id = i.case_id
+                WHERE i.assignee_id = ?
+                GROUP BY i.case_no
+                ORDER BY submitted_at DESC, i.case_no DESC
+                """, (row, number) -> new ReviewCase(row.getString("case_no"),
+                row.getObject("submitted_at", LocalDateTime.class)), employeeId);
+    }
+
+    public record ReviewCase(String caseNo, LocalDateTime submittedAt) {}
+
+    public Download downloadForReview(String caseNo, long employeeId, long fileId) {
+        ExplanationStorage.Evidence file = jdbc.query("""
+                SELECT e.file_name, e.storage_key
+                """ + ASSIGNED_EVIDENCE + " AND e.file_id = ?",
+                (row, number) -> new ExplanationStorage.Evidence(row.getString("file_name"),
+                        row.getString("storage_key")), caseNo, employeeId, fileId)
+                .stream().findFirst().orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+        return new Download(file.name(), storage.read(file.key()));
+    }
+
+    public record ReviewFile(long fileId, String fileName, String explanationNo, String relationship,
+                             String narrative) {}
+
+    public record Download(String fileName, Resource resource) {}
+
+    public record Receipt(String caseNo, String explanationNo, String stage, LocalDateTime submittedAt,
+                          long explanationId) {}
+
+    private record Case(long id, LocalDateTime deadline) {}
+
+    @Getter
+    @RequiredArgsConstructor
+    enum SubmissionError implements ErrorCode {
+        EXPLANATION_UNAVAILABLE(HttpStatus.CONFLICT, "현재 이 사건에 소명서류를 제출할 수 없습니다."),
+        EVIDENCE_STORAGE_FAILED(HttpStatus.BAD_GATEWAY, "증빙 서류를 저장하지 못했습니다.");
+
+        private final HttpStatus status;
+        private final String message;
+    }
+}

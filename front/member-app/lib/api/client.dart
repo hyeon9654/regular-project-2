@@ -61,9 +61,18 @@ class Client {
   }
 
   // 2-1. 바꾸기 ( 내 정보 수정 : 서버1 이 PUT 으로 받는다 , 원장에는 새 판 줄로 더해진다 )
-  Future<dynamic> put( String path, Map<String, dynamic> body ) async {
-    checkPath( path );
-    return await answer( path, http.put( Uri.parse( baseUrl + path ), headers: headers(), body: jsonEncode( body ) ) );
+  Future<dynamic> put(String path, Map<String, dynamic> body) {
+    checkPath(path);
+    return answer(path, transport.put(Uri.parse(url + path), headers: headers(), body: jsonEncode(body)));
+  }
+
+  Future<dynamic> postMultipart(String path, Map<String, String> fields, List<http.MultipartFile> files) {
+    checkPath(path);
+    final request = http.MultipartRequest("POST", Uri.parse(url + path));
+    request.headers.addAll(headers()..remove("Content-Type"));
+    request.fields.addAll(fields);
+    request.files.addAll(files);
+    return answer(path, transport.send(request).then(http.Response.fromStream));
   }
 
   Future<void> patch(String path) async {

@@ -1513,6 +1513,9 @@ GRANT USAGE,SELECT ON SEQUENCE public.transfer_request_id_seq,public.incident_ca
 -- 시황 터미널: 직원 번호로 사번만 읽습니다(조회 전용).
 GRANT SELECT ON public.employee TO fink_service_app;
 
+-- 고객 소명 접수와 담당 직원 증빙 조회에 사용합니다.
+GRANT SELECT, INSERT ON public.progress, public.explanation, public.evidence TO fink_service_app;
+GRANT USAGE ON SEQUENCE public.progress_event_id_seq, public.explanation_explanation_id_seq, public.evidence_file_id_seq TO fink_service_app;
 
 ELSE RAISE NOTICE 'fink_service_app does not exist; permissions skipped'; END IF;
 END $$;

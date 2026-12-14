@@ -1,7 +1,7 @@
 import { useEffect , useState } from "react";
 import { Navigate , Route , Routes , useLocation } from "react-router-dom";
 import { getCsrf } from "./api/client";
-import { loadUser , logout , saveUser } from "./api/staffApi";
+import { loadUser , logout , saveUser , SERVER_EVIDENCE } from "./api/staffApi";
 import StaffLayout from "./components/staff/StaffLayout";
 import MarketLayout from "./components/market/MarketLayout";
 // 직원 업무 12화면
@@ -11,6 +11,7 @@ import Dashboard from "./pages/staff/Dashboard";
 import AlertList from "./pages/staff/AlertList";
 import AlertDetail from "./pages/staff/AlertDetail";
 import EvidenceReview from "./pages/staff/EvidenceReview";
+import SubmittedEvidence from "./pages/staff/SubmittedEvidence";
 import ReportWrite from "./pages/staff/ReportWrite";
 import SubmitList from "./pages/staff/SubmitList";
 import Approval from "./pages/staff/Approval";
@@ -76,7 +77,10 @@ export default function App( ){
                 <Route path="/" element={ leader ? <Navigate to="/approvals" replace></Navigate> : <Dashboard></Dashboard> }></Route>
                 <Route path="/alerts" element={ <AlertList user={user}></AlertList> }></Route>
                 <Route path="/alerts/:caseNo" element={ <AlertDetail user={user}></AlertDetail> }></Route>
-                <Route path="/evidence/:caseNo" element={ <EvidenceReview user={user}></EvidenceReview> }></Route>
+                {SERVER_EVIDENCE && <Route path="/evidence" element={<SubmittedEvidence />} />}
+                <Route path="/evidence/:caseNo" element={SERVER_EVIDENCE
+                    ? <SubmittedEvidence />
+                    : <EvidenceReview user={user} />} />
                 <Route path="/ledger" element={ <LedgerList></LedgerList> }></Route>
                 {/* 사원만 */}
                 { leader ? null : <Route path="/reports/:reportNo" element={ <ReportWrite user={user}></ReportWrite> }></Route> }

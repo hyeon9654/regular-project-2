@@ -9,6 +9,7 @@ import "../../common/parts.dart";
 import "../../common/ui.dart";
 import "../../data/models.dart";
 import "explain_again.dart";
+import "explain_write.dart";
 
 // M45 소명 절차 확인 , M46 소명 거부 안내
 class ExplainProgressScreen extends StatefulWidget {
@@ -26,7 +27,7 @@ class _ExplainProgressScreenState extends State<ExplainProgressScreen> {
   @override
   void initState() {
     super.initState();
-    load();
+    if (!useServerExplanations) load();
   }
 
   // 진행 상태 불러오기
@@ -43,6 +44,7 @@ class _ExplainProgressScreenState extends State<ExplainProgressScreen> {
 
   @override
   Widget build( BuildContext context ) {
+    if (useServerExplanations) return const ExplainWriteScreen();
     return AppScreen(
       soft: true,
       header: const AppHeader( "소명 절차 확인" ),

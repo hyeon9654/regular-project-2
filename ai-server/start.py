@@ -6,12 +6,13 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 
 from controller import router
-
+from explanation.controller import router as explanation_router
 
 load_dotenv(Path(__file__).with_name(".env"))
 
 app = FastAPI(title="regular-project-2 ai-server")
 app.include_router(router)
+app.include_router(explanation_router)
 
 
 if __name__ == "__main__":
