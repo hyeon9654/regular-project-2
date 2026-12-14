@@ -7,10 +7,12 @@ import external.employee.EmployeeEntity;
 import external.employee.EmployeeRepository;
 import external.employee.RoleRepository;
 import external.otp.OtpErrorCode;
+import external.sms.SmsSender;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
 
 @Service
@@ -22,6 +24,8 @@ public class StaffAuthService {
     private final PasswordEncoder passwordEncoder;
     private final RoleRepository roleRepository;                // 지금 직급 찾기
     private static final int MAX_FAILS = 5;                     // 비번 최대 틀린 횟수
+    private final SmsSender smsSender;                          // 솔라피로 문자 보내기 (회원가입 때 쓰던 것)
+    private static final SecureRandom RANDOM = new SecureRandom(); // SecureRandom: 맞히기 어려운 난수 만들기
 
     // 직원 로그인 1단계: 사번·비번 확인하고 인증번호 문자 보내기
     public StaffLoginResponse checkPassword(StaffLoginRequest request) {
@@ -60,7 +64,30 @@ public class StaffAuthService {
         // 7. 비번 통과 표시 남기기 (5분, 값은 직원 번호)
         store.markPass(employeeNo, employee.getEmployeeId());
 
-        // (S11-3에서 이어서 칠 자리)
-        return null;
+        // 8. 6자리 인증번호를 만들어 해시로 저장 (3분)
+        String code = makeCode();                                               // 000000~999999
+        store.saveCode(employeeNo, passwordEncoder.encode(code));               // 번호 자체는 저장 안 하고 해시만
+
+        // 9. 진짜 번호로 문자 보내기 (실패하면 대기·인증번호·통과 표시를 지우고 에러는 그대로)
+        String to = employee.getPhone().replaceAll("[^0-9]", "");              // 하이픈 빼고 숫자만 (솔라피용)
+        try {
+            smsSender.send(to, "[FINK] 직원 로그인 인증번호 " + code + " (3분 안에 입력해 주세요)");
+        } catch (BusinessException e) {
+            store.deleteWait(employeeNo);                                       // 바로 다시 시도할 수 있게
+            store.deleteCode(employeeNo);                                       // 안 간 번호는 지우기
+            store.deletePass(employeeNo);                                       // 통과 표시도 지우기 (처음부터 다시)
+            throw e;                                                            // 502 SEND_FAILED는 그대로 웹에 알림
+        }
+
+        // 10. 가린 번호와 남은 시간으로 답하기
+        return new StaffLoginResponse(employee.hidePhone(),                    // 010-****-4412
+                StaffLoginStore.CODE_TIME.toSeconds());   // 180
+
+    }
+
+    // 000000 ~ 999999 중 하나의 6자리 만들기
+    private String makeCode() {
+        int number = RANDOM.nextInt(1_000_000);                                 // 0 ~ 999999
+        return String.format("%06d", number);                                   // 앞을 0으로 채워 6자리 (234 → 000234)
     }
 }

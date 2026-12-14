@@ -91,4 +91,9 @@ public class StaffLoginStore {
     public void deleteCode(String employeeNo) {
         redis.delete(CODE_KEY + employeeNo);                              // 키를 통째로 지움
     }
+
+    // 대기 키 지우기 (문자 보내기가 실패했을 때 바로 다시 시도할 수 있게)
+    public void deleteWait(String employeeNo) {
+        redis.delete(WAIT_KEY + employeeNo);                              // 키를 통째로 지움
+    }
 }
