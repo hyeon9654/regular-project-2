@@ -145,6 +145,24 @@ def collect(payload):
     return issue_service.build_result(scheduled, retry_errors=True)
 
 
+def feedback(payload):
+    from market.feedback_service import feedback_service
+
+    scheduled = datetime.fromisoformat(payload["scheduledFor"])
+    return feedback_service.build_result(scheduled, retry_errors=True)
+
+
+def assistant(payload):
+    from market.assistant_service import assistant_service
+
+    # A staff member is waiting, so answer once instead of retrying; Spring turns a missing text into 502.
+    try:
+        return assistant_service.answer(payload["userId"], payload["messages"])
+    except Exception as error:
+        LOG.warning("Market assistant failed (%s)", type(error).__name__)
+        return {"text": None, "tools": []}
+
+
 def redis_connection(url):
     endpoint = urlsplit(url)
     if endpoint.hostname is None or endpoint.query or endpoint.fragment or (
@@ -164,5 +182,8 @@ if __name__ == "__main__":
     redis = redis_connection(os.environ["AI_JOBS_REDIS_URL"])
     for _ in range(2):
         threading.Thread(target=poll, args=(JobQueue(redis, "fds"), predict), daemon=True).start()
+    threading.Thread(target=poll, args=(JobQueue(redis, "market-feedback"), feedback), daemon=True).start()
+    for _ in range(2):
+        threading.Thread(target=poll, args=(JobQueue(redis, "market-assistant"), assistant), daemon=True).start()
     # Market work stays serial to respect the Gemini quota. It runs alongside FDS.
     poll(JobQueue(redis, "market"), collect)
