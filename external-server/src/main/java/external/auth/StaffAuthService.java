@@ -1,14 +1,13 @@
 package external.auth;
 
-import external.auth.dto.StaffLoginRequest;
-import external.auth.dto.StaffLoginResponse;
-import external.auth.dto.StaffOtpRequest;
-import external.auth.dto.StaffOtpResult;
+import external.auth.dto.*;
 import external.common.exception.BusinessException;
 import external.employee.EmployeeEntity;
 import external.employee.EmployeeRepository;
+import external.employee.RoleEntity;
 import external.employee.RoleRepository;
 import external.otp.OtpErrorCode;
+import external.security.TokenService;
 import external.sms.SmsSender;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,6 +26,7 @@ public class StaffAuthService {
     private final RoleRepository roleRepository;                // 지금 직급 찾기
     private static final int MAX_FAILS = 5;                     // 비번 최대 틀린 횟수
     private final SmsSender smsSender;                          // 솔라피로 문자 보내기 (회원가입 때 쓰던 것)
+    private final TokenService tokenService;                    // JWT 토큰 만들기 (고객 로그인 때 쓰던 것)
     private static final SecureRandom RANDOM = new SecureRandom(); // SecureRandom: 맞히기 어려운 난수 만들기
 
     // 직원 로그인 1단계: 사번·비번 확인하고 인증번호 문자 보내기
@@ -114,9 +114,26 @@ public class StaffAuthService {
             throw new BusinessException(OtpErrorCode.CODE_WRONG);               // 400
         }
 
-        // (S12-2에서 이어서 칠 자리)
-        return null;
+        // 4. 맞았으면 인증번호와 통과 표시 지우기 (한 번 쓴 건 다시 못 쓰게)
+        store.deleteCode(employeeNo);
+        store.deletePass(employeeNo);
+
+        // 5. 직원 다시 찾기 (이름을 답에 넣으려고)
+        EmployeeEntity employee = employeeRepository.findById(employeeId)
+                .orElseThrow(() -> new BusinessException(StaffAuthErrorCode.LOGIN_FAIL)); // 그사이 직원 줄이 사라졌으면 401
+
+        // 6. 토큰을 만드는 지금 기준으로 직급 다시 찾기
+        RoleEntity role = roleRepository.findNowRole(employeeId, LocalDateTime.now())
+                .orElseThrow(() -> new BusinessException(StaffAuthErrorCode.NO_ROLE));    // 403
+
+        // 7. 토큰 만들기 (sub = 직원 번호, role = STAFF)
+        String token = tokenService.createAccessToken(employeeId, "STAFF");
+
+        // 8. 토큰(쿠키용)과 이름·직급(본문용)을 같이 돌려줌
+        return new StaffOtpResult(token,
+                new StaffOtpResponse(employee.getName(), role.getRole()));                // "김하늘", "사원"
     }
+
 
     // 000000 ~ 999999 중 하나의 6자리 만들기
     private String makeCode() {
