@@ -23,6 +23,12 @@
 
 ## 2. 지금 하던 것
 
+**직원 로그인 (12-14 planner) — 여기부터.** 사번+비번 → 문자 인증번호 → `accessToken` HttpOnly 쿠키(role STAFF). 서버1만, DB1 `employee`·`role` 읽기만. 등록 PC·`access` 기록은 다음 기능
+- 결정 대기(추천): 추가 인증 = 문자 OTP · 비번 5번 틀리면 Redis 30분 잠금 · 새 `StaffLoginStore` · 엔티티는 `external.employee`, 나머지 `external.auth` · phone 숫자만? · 쿠키 Secure는 설정값
+- 주소: `POST /api/auth/staff/login`, `POST /api/auth/staff/otp`, `POST /api/staff/logout`. 시드 비번 `init2.sql` 957줄 주석
+- [ ] S1 `StaffAuthErrorCode` · [ ] S2 `EmployeeEntity` 필드 · [ ] S3 `hidePhone()` · [ ] S4 `EmployeeRepository.findByEmployeeNo` · [ ] S5 `RoleEntity` · [ ] S6 `RoleRepository` 지금 판 찾기
+- [ ] S7~S9 `StaffLoginStore`(비번 실패·통과 표시 5분·인증번호) · [ ] S10 DTO 4개 · [ ] S11 `checkPassword` · [ ] S12 `checkOtp` · [ ] S13 `StaffAuthController` · [ ] S14 curl(CSRF 헤더) · [ ] S15 직원 웹 연결(Claude)
+
 **회원정보 수정·탈퇴 (12-11 planner) — 여기부터**
 - 정함: 수정은 PIN 받음 · 이메일 null 허용, 주소 필수 · 바뀐 게 없으면 새 판 없이 200 · 연락처는 가입용 문자 인증 재사용 · 탈퇴 = 모든 계좌 잔액 0 + 동결 없음, DB1 credential·device 지움, 재가입은 새 memberNo
 - 서버1 `external.member`: `GET·PUT /api/customer/me`, `PUT /me/phone`, `POST /me/leave`(204, `@Audit`). 큐 `FIND_PROFILE`·`CHANGE_INFO`·`CHANGE_PHONE`·`LEAVE_MEMBER`(`ask`). DB2는 profile 다음 판 줄만 추가
@@ -64,7 +70,7 @@
 1. 계좌 2개 버그 확인·고치기 → 그다음 main 머지
 2. 신분증 고치기(서버1 2섹션 + 앱) · 계좌 조회 `GET /api/customer/accounts`(홈에 계좌가 안 보임) · 홈 열 때 접수한 개설이 끝났는지 한 번 묻기(앱)
 3. A2 연락처 → B 탈퇴 · Redis 스트림 팀 공유
-4. 직원 로그인 서버1에 만들기(planner) → 서버1 로그 B5~B7
+4. 직원 로그인(지금 하는 중) → 등록 PC·접속 기록 → 서버1 로그 B5~B7 · 서버1·2 깨진 테스트 2개(`AccountOpenRegressionTest`, `AccountReadFixture`)
 5. 원장 → DB1 사본 동기화(planner)
 6. 작은 것: `GlobalExceptionHandler` 405·415 · `IdCardParser` 이름 2~4/5글자 맞추기 · 면허 기간 검사 · PIN 변경 · (선택) 앱 접수 화면 공통 `WaitScreen`
 
