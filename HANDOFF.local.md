@@ -24,9 +24,10 @@
 ## 2. 지금 하던 것
 
 **직원 로그인 (12-14 planner) — 여기부터.** 사번+비번 → 문자 인증번호 → `accessToken` HttpOnly 쿠키(role STAFF). 서버1만, DB1 `employee`·`role` 읽기만. 등록 PC·`access` 기록은 다음 기능
-- 결정 대기(추천): 추가 인증 = 문자 OTP · 비번 5번 틀리면 Redis 30분 잠금 · 새 `StaffLoginStore` · 엔티티는 `external.employee`, 나머지 `external.auth` · phone 숫자만? · 쿠키 Secure는 설정값
+- 정함(12-14): 추가 인증 = 문자 OTP(Redis, DB1 `otp` 표 안 씀) · 등록 PC는 다음 기능 · 비번 5번 틀리면 Redis 30분 잠금 · 인증번호 에러는 `OtpErrorCode` 재사용
+- 결정 대기(추천): 새 `StaffLoginStore` · 엔티티는 `external.employee`, 나머지 `external.auth` · phone 숫자만? · 쿠키 Secure는 설정값
 - 주소: `POST /api/auth/staff/login`, `POST /api/auth/staff/otp`, `POST /api/staff/logout`. 시드 비번 `init2.sql` 957줄 주석
-- [ ] S1 `StaffAuthErrorCode` · [ ] S2 `EmployeeEntity` 필드 · [ ] S3 `hidePhone()` · [ ] S4 `EmployeeRepository.findByEmployeeNo` · [ ] S5 `RoleEntity` · [ ] S6 `RoleRepository` 지금 판 찾기
+- [x] S1 `StaffAuthErrorCode` · [x] S2 `EmployeeEntity` 필드(`external.employee`) · [x] S3 `hidePhone()` · [x] S4 `EmployeeRepository.findByEmployeeNo` · [ ] S5 `RoleEntity` · [ ] S6 `RoleRepository` 지금 판 찾기
 - [ ] S7~S9 `StaffLoginStore`(비번 실패·통과 표시 5분·인증번호) · [ ] S10 DTO 4개 · [ ] S11 `checkPassword` · [ ] S12 `checkOtp` · [ ] S13 `StaffAuthController` · [ ] S14 curl(CSRF 헤더) · [ ] S15 직원 웹 연결(Claude)
 
 **회원정보 수정·탈퇴 (12-11 planner) — 여기부터**
@@ -61,6 +62,7 @@
 
 - **Redis 스트림 공유**: 합칠 때 서버1·2 둘 다 새로 켜기 · DB2 `account.request_id` 칸(팀 시트·init.sql) · 12-02 "메시지 큐 안 씀" 뒤집음 · 이체를 큐로 옮길지와 쪽지 기준(계좌·거래번호) hyeon9654 님과 · 배포 Redis는 프라이빗+AUTH+TLS
 - 시트·init.sql: credential login_id·pw_hash 삭제, DB2 member.password_hash 삭제, 회원 코드 CHECK, profile.email NOT NULL 빼기, `LedgerEntry` 칸 차이
+- **개인정보 KMS 암호화 (배포 12-28 전에 팀과)**: 대상 DB2 member 이름·생일, profile 번호·이메일·주소, DB1 employee 이름·번호. JPA `@Convert`로 저장 때 잠그고 읽을 때 풀기(봉투 암호화) · 번호는 같은 번호 찾기용 해시 칸 추가 · DB2 기존 줄은 UPDATE 금지라 새 판 줄 or 이전 예외 정하기
 - 서버 시간대 한국으로 통일(코드 vs `-Duser.timezone`) · `fink-front` Gitlink · `origin/main`의 HANDOFF 지우기
 - 허유현 님: `member_event` 칸, audit 이름·기간, 로그 보기 · 탈퇴 회원 계좌 입금 거절(hyeon9654)
 - 신분증: 앱은 jpg·5MB·칸 이름 `image` · README "신분증은 서버3 안에서" 고치기(abjsky1) · M12 생체정보 동의(Judy)
