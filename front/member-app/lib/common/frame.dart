@@ -1,6 +1,7 @@
 import "package:flutter/services.dart";
 import "../data/session.dart";
 import "../screens/home/notification_list.dart";
+import "../screens/me/my_info.dart";
 import "buttons.dart";
 import "colors.dart";
 import "font.dart";
@@ -96,6 +97,16 @@ class HomeHeader extends StatelessWidget {
           Image.asset( "assets/images/fink-logo.png", height: 24, semanticLabel: "Fink!" ),
           Row(
             children: [
+              // 내 정보 : 이메일 · 주소 보기와 바꾸기
+              Tap(
+                onTap: () { Go.to( context, const MyInfoScreen() ); },
+                child: Container(
+                  height: 44,
+                  padding: const EdgeInsets.symmetric( horizontal: 8 ),
+                  alignment: Alignment.center,
+                  child: Text( "내 정보", style: font( 14, color: AppColors.sub ) ),
+                ),
+              ),
               // 로그아웃 : 누르면 첫 화면( M1 )으로 ( 원본 화면에는 없어서 더했다 , 손가락으로 누르기 쉽게 높이 44 )
               Tap(
                 onTap: () { Go.logout( context ); },

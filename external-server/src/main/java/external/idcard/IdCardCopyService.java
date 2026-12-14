@@ -53,4 +53,11 @@ public class IdCardCopyService {
         identityRepository.findByCardId(copy.card().cardId())          // 1. 사진 번호로 기록 찾기
                 .ifPresent(identity -> identity.addAccountId(accountId));  // 2. 있으면 계좌 ID 적기
     }
+
+    // 늦게 끝난 개설: 이 회원의 계좌 ID가 빈 사본에 계좌 ID 적기 (사본을 안 남겼으면 아무것도 안 함) (addLateAccountId = 늦게 계좌 ID 적기)
+    @Transactional
+    public void addLateAccountId(Long memberId, Long accountId) {
+        identityRepository.findFirstByMemberIdAndAccountIdIsNullOrderByIdentityIdDesc(memberId)  // 1. 계좌 ID가 빈 최근 사본 찾기
+                .ifPresent(identity -> identity.addAccountId(accountId));             // 2. 있으면 계좌 ID 적기
+    }
 }

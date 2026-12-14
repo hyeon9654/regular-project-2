@@ -60,6 +60,12 @@ class Client {
     return await answer(path, transport.post(Uri.parse(url + path), headers: headers(), body: body));
   }
 
+  // 2-1. 바꾸기 ( 내 정보 수정 : 서버1 이 PUT 으로 받는다 , 원장에는 새 판 줄로 더해진다 )
+  Future<dynamic> put( String path, Map<String, dynamic> body ) async {
+    checkPath( path );
+    return await answer( path, http.put( Uri.parse( baseUrl + path ), headers: headers(), body: jsonEncode( body ) ) );
+  }
+
   Future<void> patch(String path) async {
     checkPath(path);
     await answer(path, http.patch(Uri.parse(baseUrl + path), headers: headers()));
@@ -101,9 +107,10 @@ class Client {
     }
     // 5-3. 200번대면 값을 돌려준다
     if( response.statusCode >= 200 && response.statusCode < 300 ){ return data; }
-    // 5-4. 로그인한 뒤 부르는 API 가 401 이면 토큰이 15분 지났거나 잘못됐다 → 기억한 값을 지우고 첫 화면으로
-    //      ( 로그인 , 가입 주소의 401 은 간편비밀번호가 틀렸다는 뜻이라 그대로 글을 보여 준다 )
-    if( response.statusCode == 401 && !path.startsWith( "/api/auth/" ) ){
+    // 5-4. 로그인한 뒤 부르는 API 가 401 UNAUTHORIZED 면 토큰이 15분 지났거나 잘못됐다 → 기억한 값을 지우고 첫 화면으로
+    //      ( 로그인 , 가입 주소의 401 과 PIN_MISMATCH 같은 다른 코드의 401 은 간편비밀번호가 틀렸다는 뜻이라 그대로 글을 보여 준다 )
+    final String code = data is Map && data["code"] != null ? data["code"].toString() : "UNAUTHORIZED";
+    if( response.statusCode == 401 && code == "UNAUTHORIZED" && !path.startsWith( "/api/auth/" ) ){
       Session.clear();
       onTimeOver?.call();
       throw ApiError( "UNAUTHORIZED", "로그인 시간이 지났어요. 다시 로그인해 주세요.", statusCode: 401 );

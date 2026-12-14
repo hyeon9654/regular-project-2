@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.Objects;
 
 // DB2 원장 회원 정보 이력 (바뀌면 새 줄을 쌓는다)
 @Entity
@@ -62,5 +63,16 @@ public class ProfileEntity extends BaseTime {
     // 이 줄의 연락처가 이 번호인지 (같으면 true)
     public boolean hasPhone(String phone) {
         return this.phone.equals(phone);  // 저장된 번호와 비교
+    }
+
+    // 정보가 바뀔 때 만드는 다음 판 줄 (지금 줄은 그대로 두고 새 줄을 돌려준다)
+    ProfileEntity makeNext(String phone, String email, String address) {
+        return new ProfileEntity(member, version + 1, phone, email, address, false); // 같은 회원, 판 번호 +1, 탈퇴 안 함
+    }
+
+    // 이메일·주소가 지금 줄과 같은지 (둘 다 같으면 true → 새 판을 안 만든다)
+    public boolean isSameInfo(String email, String address) {
+        return Objects.equals(this.email, email)     // Objects.equals: 둘 다 null이어도 안전하게 비교
+                && this.address.equals(address);     // 주소는 항상 있으니 바로 비교
     }
 }
