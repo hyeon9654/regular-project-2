@@ -9,15 +9,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-import external.ai.AiJobs;
-import io.lettuce.core.RedisException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import external.market.model.dto.IssueDto;
 import external.market.model.dto.IssueRunDto;
+import external.market.model.dto.JobDto;
 import external.market.model.dto.MessageDto;
 import external.market.model.dto.RunDto;
 import external.market.model.entity.CitationEntity;
@@ -33,15 +30,28 @@ import external.market.model.repository.RunRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-// 이슈 등록은 전용 Redis 큐로 보낸다. 서버3 HTTP의 자료 조회·피드백·AI 도우미는 별도 서비스를 유지한다.
-// HTTP 피드백과 이슈 큐의 설정 확인을 분리해 한 전송 방식이 다른 기능을 막지 않도록 한다.
+/*
+    이슈 묶기 ( 서버3 시황 , ai-server 의 market 과 주고받기 , 12-14 HTTP 에서 Redis 로 옮김 )
+
+    [1] 시황 Redis 설정이 있는지 ( 설정 ai.jobs.redis.url , 없는 팀원 컴퓨터에서는 07:05 · 16:05 예약이 쉰다 )
+    [2] 묶을 글 주기 : 그 회차 범위에 올라온 텔레그램 글 ( 서버3 이 Redis 요청 messages 로 묻는다 , MarketRequestService )
+        범위 규칙은 텔레그램 수집과 같다 ( 아침 회차면 앞 거래일 7시부터 , 오후 회차면 그날 7시부터 ) ==>> 거래일 계산은 서버1 에만 있다
+    [3] 결과 저장 : 서버3 이 작업 큐 결과 칸에 쓴 결과를 run 1줄 , issue , citation 으로 한 번에 저장한다 ( MarketJobResults 가 부른다 )
+        결과가 없거나 모양이 틀리면 그 회차를 실패로 남긴다
+    [4] 묶기 부탁 : 서버3 담당자 작업 큐 ( 종류 market , 번호 active ) 에 { runId , scheduledFor , submittedAt } 을 넣는다
+        07:05 · 16:05 예약 , T6 다시 실행 , 앞 회차가 아직 안 끝났으면 거절된다 ( 한 번에 한 회차만 )
+    [5] T2 이슈 Top 20 조회 : 한 회차의 이슈를 순위 순서로 , 이슈마다 묶은 글을 최근 글부터 ( 맨 앞이 대표 글 )
+        회차를 고르지 않으면 가장 최근에 성공한 회차 , 같은 날 회차들과 묶을 범위의 글 수 · 채널 수도 함께 준다
+*/
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class IssueService {
 
-//  작업 이름 ( run.job )
+//  작업 이름 ( run.job ) , 작업 큐 종류 ( 서버3 job_worker.py 와 같아야 한다 )
     public static final String JOB = "이슈 묶기";
+    public static final String KIND = "market";
 
 //  서버3 이 보낼 수 있는 결과
     private static final List<String> STATUSES = List.of( "성공" , "자료 없음" , "실패" );
@@ -51,26 +61,16 @@ public class IssueService {
     private final CitationRepository citationRepository;
     private final MessageRepository messageRepository;
     private final TelegramService telegramService;
-    private final AiJobs jobs;
-    private final JdbcTemplate jdbc;
+    private final MarketJobService marketJobService;
 
-    public record MarketJob(long runId, String scheduledFor) {}
 
-    @Value("${market.server3.url:}")
-    private String server3Url;
-    @Value("${market.server3.token:}")
-    private String server3Token;
-
-    public boolean hasServer3() {
-        return server3Url != null && !server3Url.isBlank()
-                && server3Token != null && !server3Token.isBlank();
+//  [1] 시황 Redis 설정이 있는지
+    public boolean hasJobQueue(){
+        return marketJobService.enabled();
     }
 
-    public boolean hasJobQueue() {
-        return jobs.enabled();
-    }
 
-//  [2] 묶을 글 ( 서버3 이 부른다 , 올라온 순서대로 )
+//  [2] 묶을 글 ( 서버3 이 묻는다 , 올라온 순서대로 )
     public List<MessageDto> findMessages( LocalDateTime scheduledFor ){
 
     //  1. 범위 : 텔레그램 수집과 같은 시작 시각부터 회차 시각 앞까지
@@ -88,27 +88,27 @@ public class IssueService {
     }
 
 
-//  [3] 결과 저장 ( 저장했으면 true , 결과 모양이 틀리면 false )
+//  [3] 작업 큐 결과 저장 ( MarketJobResults 가 부른다 )
+//      결과가 없거나 ( 서버3 이 3번 다 실패 , 1시간 넘게 안 끝남 ) , 회차 시각이 다르거나 , 모양이 틀리면 그 회차를 실패로 남긴다
 //  @Transactional : 회차 , 이슈 , 원문 연결이 모두 들어가거나 , 하나라도 실패하면 모두 되돌린다
     @Transactional
-    public boolean save( IssueRunDto issueRunDto ){
-        return save(issueRunDto, null);
+    public void applyResult( JobDto jobDto , IssueRunDto issueRunDto ){
+        if( issueRunDto != null && jobDto.getScheduledFor().equals( issueRunDto.getScheduledFor() ) && save( issueRunDto , jobDto.getRunId() ) ){ return; }
+        save( IssueRunDto.builder().scheduledFor( jobDto.getScheduledFor() ).status( "실패" ).build() , jobDto.getRunId() );
     }
 
+//  결과 저장 ( 저장했으면 true , 결과 모양이 틀리면 false , 시험에서도 부른다 )
     @Transactional
-    public void applyResult(MarketJob job, IssueRunDto result) {
-        LocalDateTime scheduled = LocalDateTime.parse(job.scheduledFor());
-        if (result != null && scheduled.equals(result.getScheduledFor()) && save(result, job.runId())) {
-            return;
-        }
-        save(IssueRunDto.builder().scheduledFor(scheduled).status("실패").build(), job.runId());
+    public boolean save( IssueRunDto issueRunDto ){
+        return save( issueRunDto , null );
     }
 
-    private boolean save(IssueRunDto issueRunDto, Long jobRunId) {
+//  runId : 미리 받아 둔 run 번호 ( null 이면 새 번호 )
+    private boolean save( IssueRunDto issueRunDto , Long runId ){
 
     //  1. 회차 시각과 결과가 있어야 한다
         if( issueRunDto == null || issueRunDto.getScheduledFor() == null ){ return false; }
-        if( issueRunDto.getStatus() == null || !STATUSES.contains( issueRunDto.getStatus() ) ){ return false; }
+        if( issueRunDto.getStatus() == null || STATUSES.contains( issueRunDto.getStatus() ) == false ){ return false; }
         List<IssueDto> issueDtos = issueRunDto.getIssues();
         if( issueDtos == null ){ issueDtos = new ArrayList<>(); }
 
@@ -130,23 +130,15 @@ public class IssueService {
     //     select ... where message_id in ( ... ) 로 찾은 수 = 보낸 글 번호 수
         if( messageRepository.findAllById( messageIds ).size() != messageIds.size() ){ return false; }
 
-    //  5. 회차 한 줄 저장 ( 저장하면 run_id 가 정해진다 )
-        long runId;
-        if (jobRunId == null) {
-            runId = runRepository.save(RunEntity.builder()
-                    .job(JOB).scheduledFor(issueRunDto.getScheduledFor()).status(issueRunDto.getStatus())
-                    .build()).getRunId();
-        } else {
-            // Replay after a commit and before Redis acknowledgment uses the same primary key.
-            int inserted = jdbc.update("""
-                    INSERT INTO market.run (run_id, job, scheduled_for, status, created_at)
-                    OVERRIDING SYSTEM VALUE VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
-                    ON CONFLICT (run_id) DO NOTHING
-                    """, jobRunId, JOB, issueRunDto.getScheduledFor(), issueRunDto.getStatus());
-            if (inserted == 0) {
-                return true;
-            }
-            runId = jobRunId;
+    //  5. 회차 한 줄 저장 ( 미리 받아 둔 번호가 있으면 그 번호로 , 이미 있으면 저장이 끝난 결과라 그대로 끝 )
+        if( runId == null ){
+            runId = runRepository.save( RunEntity.builder()
+                    .job( JOB )
+                    .scheduledFor( issueRunDto.getScheduledFor() )
+                    .status( issueRunDto.getStatus() )
+                    .build() ).getRunId();
+        }else if( marketJobService.insertRun( runId , JOB , issueRunDto.getScheduledFor() , issueRunDto.getStatus() ) == false ){
+            return true;
         }
 
     //  6. 이슈 저장 , 이슈마다 묶은 글과 잇기 ( 같은 글 번호가 두 번 와도 한 줄만 )
@@ -163,19 +155,11 @@ public class IssueService {
     }
 
 
-    public boolean start(LocalDateTime scheduledFor) {
-        if (!hasJobQueue()) {
-            return false;
-        }
-        long runId = jdbc.queryForObject(
-                "SELECT nextval(pg_get_serial_sequence('market.run', 'run_id'))", Long.class);
-        try {
-            return jobs.submit("market", "active", new MarketJob(runId, scheduledFor.toString())) == 1;
-        } catch (RedisException error) {
-            log.warn("Could not confirm market job submission ({})", error.getClass().getSimpleName());
-            return false;
-        }
+//  [4] 서버3 에 묶기 부탁 ( 부탁했으면 true , 설정이 없거나 앞 회차가 아직 안 끝났으면 false )
+    public boolean start( LocalDateTime scheduledFor ){
+        return marketJobService.submit( KIND , scheduledFor );
     }
+
 
 //  [5] T2 이슈 Top 20 ( runId 가 없으면 가장 최근에 성공한 회차 )
 //      이슈 묶기 회차가 아니거나 없는 번호 , 성공한 회차가 아직 없으면 빈 결과 ( runId 는 null , 목록은 비어 있음 )

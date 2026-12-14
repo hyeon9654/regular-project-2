@@ -30,7 +30,7 @@ import lombok.extern.slf4j.Slf4j;
     [5] 30분마다 ECOS , KRX 의 오늘 회차가 자료 없음인지 보고 , 그렇다면 17시 30분까지 다시 받는다 ( RunService )
         "0 0/30 * * * *" ==>> 매일 0분 , 30분 ( 0/30 : 0분부터 30분 간격 ) , 수동 다시 실행이 주말에 남긴 자료 없음도 본다
     [6] 거래일 7시 5분 , 16시 5분에 서버3 시황 ( ai-server 의 market ) 에 이슈 묶기를 부탁한다 ( 텔레그램 수집 5분 뒤 , IssueService )
-        서버3 주소와 토큰을 안 넣은 컴퓨터는 쉰다
+        시황 Redis 설정 ( ai.jobs.redis.url ) 을 안 넣은 컴퓨터는 쉰다
     [7] 채점 : 8시 ECOS 수집 뒤 , 30분마다 다시 확인한 뒤 ( 대상일 값이 들어온 예측만 채점 , ScoreService )
     [8] 거래일 8시 40분 : 채점은 끝났고 AI 피드백이 없는 예측이 있으면 서버3 시황에 AI 피드백을 부탁한다 ( FeedbackService )
         늦게 채점된 예측은 9시부터 17시 30분까지 30분마다 다시 확인할 때 부탁한다
@@ -111,7 +111,7 @@ public class MarketScheduler {
 
     //  ECOS 를 다시 받았으면 채점 , 늦게 채점된 예측은 AI 피드백 부탁
         if( ecosService.hasKey() ){ score(); }
-        if( issueService.hasServer3() == false ){ return; }
+        if( issueService.hasJobQueue() == false ){ return; }
         LocalTime time = tradeDayService.nowMinute().toLocalTime();
         if( time.isBefore( FEEDBACK_RECHECK_START ) || time.isAfter( RunService.RECHECK_END ) ){ return; }
         feedback();
@@ -120,7 +120,7 @@ public class MarketScheduler {
 
 
 //  [5] 거래일 7시 5분 , 16시 5분 : 서버3 에 이슈 묶기 부탁 ( 텔레그램 수집 5분 뒤 )
-//      서버3 은 바로 답하고 뒤에서 약 3분 묶은 뒤 결과를 서버1 에 보낸다
+//      서버3 담당자 작업 큐에 부탁하면 서버3 일꾼이 약 3분 묶고 결과를 결과 칸에 쓴다 ( MarketJobResults 가 저장 )
     @Scheduled (cron = "0 5 7 * * MON-FRI" , zone = "Asia/Seoul")
     public void issueMorning(){
         issue();
@@ -169,8 +169,8 @@ public class MarketScheduler {
 
 //  AI 피드백 부탁 ( 8시 40분 , 30분마다 다시 확인 같은 순서 )
     private void feedback(){
-    //  1. 서버3 주소와 토큰이 없으면 쉰다 ( 시황 표가 없는 팀원 DB 도 건드리지 않는다 )
-        if( issueService.hasServer3() == false ){ return; }
+    //  1. 시황 Redis 설정이 없으면 쉰다 ( 시황 표가 없는 팀원 DB 도 건드리지 않는다 )
+        if( issueService.hasJobQueue() == false ){ return; }
     //  2. 휴장일이면 쉰다
         if( tradeDayService.isTradeDay( tradeDayService.today() ) == false ){ return; }
     //  3. 피드백을 기다리는 예측이 있을 때만 부탁 ( 회차 시각은 지금 시각 )
@@ -187,7 +187,7 @@ public class MarketScheduler {
 //  이슈 묶기 부탁 ( 아침 , 오후 같은 순서 )
     private void issue(){
 
-    //  1. 전용 이슈 큐 설정이 없으면 쉰다 ( HTTP 피드백 설정과 별개 )
+    //  1. 시황 Redis 설정이 없으면 쉰다 ( 시황 표가 없는 팀원 DB 도 건드리지 않는다 )
         if( issueService.hasJobQueue() == false ){ return; }
 
     //  2. 휴장일이면 쉰다

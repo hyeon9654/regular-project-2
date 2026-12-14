@@ -121,7 +121,7 @@ public class RunService {
             //  이슈 묶기는 그 회차와 같은 시각 ( 같은 글 범위 ) 으로 서버3 시황 에 다시 부탁한다 ( 이미 묶는 중이면 false )
                 return issueService.start( runEntity.getScheduledFor() );
             }
-            if( runEntity.getJob().equals( FeedbackService.JOB ) && issueService.hasServer3() ){
+            if( runEntity.getJob().equals( FeedbackService.JOB ) && issueService.hasJobQueue() ){
             //  AI 피드백도 같은 시각으로 서버3 에 다시 부탁한다 ( 그사이 채점된 예측이 있으면 피드백한다 )
                 return feedbackService.start( runEntity.getScheduledFor() );
             }
