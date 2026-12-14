@@ -21,8 +21,9 @@
 1. 서버1이 run 번호를 미리 받아 작업 큐 `market`(번호 `active`)에 `{runId, scheduledFor, submittedAt}`을 넣습니다. 앞 회차가 아직 끝나지 않았으면 넣지 않습니다.
 2. 서버1에서 그 회차에 묶을 글을 받습니다 (아침 회차는 앞 거래일 07:00부터, 오후 회차는 그날 07:00부터 회차 시각까지).
 3. 서버1을 거쳐 Gemini 임베딩으로 글을 벡터로 바꾸고 HDBSCAN으로 묶습니다.
-4. 글 수, 최근성, 채널 수로 점수를 매깁니다 (조회수는 넣지 않음). 서버1을 거쳐 Gemini에게 제목, 요약, 업종, 종목을 받습니다.
-5. 상위 20개를 작업 큐 결과 칸에 씁니다. 서버1이 미리 받은 run 번호로 run, issue, citation 표에 저장합니다.
+4. 글 수, 최근성, 채널 수로 점수를 매깁니다 (조회수는 넣지 않음). 서버1을 거쳐 Gemini에게 후보 30개의 제목, 요약, 업종, 종목, 시장 관련 여부, 같은 소식인 앞 이슈 번호를 한 번에 받습니다.
+5. 같은 소식으로 표시된 이슈를 앞 이슈에 합치고 점수를 다시 매깁니다. 임베딩이 글 양식(머리말, 말투)을 크게 봐서 같은 소식이 두 묶음으로 갈릴 때가 있어서입니다. Gemini 질문이 실패하면 합치지 않습니다.
+6. 시장과 무관한 이슈를 빼고 상위 20개를 작업 큐 결과 칸에 씁니다. 서버1이 미리 받은 run 번호로 run, issue, citation 표에 저장합니다.
 
 ## AI 피드백 (거래일 08:40, 늦게 채점된 예측은 09:00~17:30 30분마다)
 
@@ -43,12 +44,14 @@
 
 | 파일 | 하는 일 |
 |---|---|
-| `issue_service.py` | 글 고르기, HDBSCAN 묶기, 점수, Gemini 요약, 결과 만들기 |
+| `issue_service.py` | 글 고르기, HDBSCAN 묶기, 점수, Gemini 요약, 같은 소식 합치기, 결과 만들기 |
 | `feedback_service.py` | AI 피드백 질문 만들기, 답 확인, 결과 만들기 |
 | `assistant_service.py` | AI 도우미 랭그래프 에이전트와 도구 4개 |
 | `server1_client.py` | 서버1에 Redis로 묻기 (요청과 답) |
 | `config.py` | `ai-server/.env`의 `AI_JOBS_REDIS_URL` 읽기 |
 | `requirements.txt` | 시황에 더 필요한 라이브러리 (numpy, scikit-learn, langgraph, langchain-core) |
+
+같은 소식 합치기 시험은 `ai-server/test_issue_merge.py`입니다 (`ai-server` 폴더에서 `python -m unittest test_issue_merge -v`, Gemini·Redis 없이 돕니다).
 
 서버3 `job_worker.py`가 작업 큐 `market`(일꾼 1개), `market-feedback`(1개), `market-assistant`(2개)를 돌립니다. `ai-server/requirements.txt`가 `-r market/requirements.txt`로 시황 라이브러리를 함께 설치합니다(Redis 라이브러리는 `ai-server/requirements.txt`에 있음).
 
