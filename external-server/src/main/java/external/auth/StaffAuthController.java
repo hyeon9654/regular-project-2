@@ -53,4 +53,20 @@ public class StaffAuthController {
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())          // Set-Cookie 헤더로 쿠키 보내기
                 .body(result.body());                                       // 이름·직급
     }
+
+    // 로그아웃: 같은 이름의 빈 쿠키를 0초로 보내서 브라우저가 지우게 함 (204)
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout() {
+        ResponseCookie cookie = ResponseCookie.from("accessToken", "")     // 값은 비움
+                .httpOnly(true)                         // 만들 때와 같은 설정이어야 같은 쿠키로 알아봄
+                .secure(cookieSecure)
+                .sameSite("Strict")
+                .path("/")
+                .maxAge(0)                              // 0초 → 브라우저가 바로 지움
+                .build();
+
+        return ResponseEntity.noContent()                                   // 204 본문 없음
+                .header(HttpHeaders.SET_COOKIE, cookie.toString())          // 지우는 쿠키 보내기
+                .build();
+    }
 }
