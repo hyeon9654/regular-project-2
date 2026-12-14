@@ -5,6 +5,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.Map;
 
 @Component
 @RequiredArgsConstructor
@@ -16,6 +17,10 @@ public class StaffLoginStore {
     private static final String PASS_KEY = "staff:pass:";                 // 비번 통과 표시 키 앞부분
     private static final Duration PASS_TIME = Duration.ofMinutes(5);      // 통과 표시 유지 시간 5분
     private static final Duration LOCK_TIME = Duration.ofMinutes(30);     // 잠금·실패 기록 유지 시간 30분
+    private static final String CODE_KEY = "staff:code:";                 // 인증번호 키 앞부분
+    public static final Duration CODE_TIME = Duration.ofMinutes(3);       // 인증번호 유효시간 3분 (응답에도 알려 주려고 public)
+    private static final String WAIT_KEY = "staff:code:wait:";            // 다시 보내기 대기 키 앞부분
+    private static final Duration WAIT_TIME = Duration.ofSeconds(30);     // 30초
 
     // 잠겨 있는지 확인
     public boolean isLocked(String employeeNo) {
@@ -56,5 +61,34 @@ public class StaffLoginStore {
     // 통과 표시 지우기 (로그인이 끝나면 같은 표시로 또 못 들어오게)
     public void deletePass(String employeeNo) {
         redis.delete(PASS_KEY + employeeNo);                              // 키를 통째로 지움
+    }
+
+    // 대기 키 만들기: 새로 만들었으면 true(보내도 됨), 이미 있으면 false(30초 안 지남)
+    public boolean startWait(String employeeNo) {
+        Boolean made = redis.opsForValue()
+                .setIfAbsent(WAIT_KEY + employeeNo, "1", WAIT_TIME);      // 키가 없을 때만 만들고 30초 뒤 자동 삭제
+        return Boolean.TRUE.equals(made);                                 // null이 올 수도 있어서 TRUE일 때만 true
+    }
+
+    // 인증번호 해시와 틀린 횟수 0 저장, 3분 뒤 자동 삭제
+    public void saveCode(String employeeNo, String hash) {
+        String key = CODE_KEY + employeeNo;                               // 이 사번의 인증번호 키
+        redis.opsForHash().putAll(key, Map.of("hash", hash, "fails", "0")); // 칸이 여러 개인 메모지에 해시와 횟수 넣기
+        redis.expire(key, CODE_TIME);                                     // 3분 뒤 삭제
+    }
+
+    // 저장된 인증번호 해시 꺼내기, 없으면(안 보냈거나 3분 지남) null
+    public String findCode(String employeeNo) {
+        return (String) redis.opsForHash().get(CODE_KEY + employeeNo, "hash");   // hash 칸 값
+    }
+
+    // 인증번호 틀린 횟수 1 늘리고, 늘어난 횟수 돌려주기
+    public long addCodeFail(String employeeNo) {
+        return redis.opsForHash().increment(CODE_KEY + employeeNo, "fails", 1);  // fails 칸 숫자 1 늘리기
+    }
+
+    // 인증번호 지우기 (맞혔거나 5번 틀리면 다시 못 쓰게)
+    public void deleteCode(String employeeNo) {
+        redis.delete(CODE_KEY + employeeNo);                              // 키를 통째로 지움
     }
 }
