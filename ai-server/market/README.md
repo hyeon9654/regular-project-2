@@ -19,7 +19,7 @@
 ## 이슈 묶기 (거래일 07:05, 16:05)
 
 1. 서버1이 run 번호를 미리 받아 작업 큐 `market`(번호 `active`)에 `{runId, scheduledFor, submittedAt}`을 넣습니다. 앞 회차가 아직 끝나지 않았으면 넣지 않습니다.
-2. 서버1에서 그 회차에 묶을 글을 받습니다 (아침 회차는 앞 거래일 07:00부터, 오후 회차는 그날 07:00부터 회차 시각까지).
+2. 서버1에서 그 회차에 묶을 글을 받습니다 (아침 회차는 앞 거래일 07:00부터, 오후 회차는 그날 07:00부터 회차 시각까지). 주소만 있거나 20자 미만인 글, 1500자 넘는 브리핑 글은 빼고, 남은 글에서 머리말(증권사·작성자 줄), 인사, 채널 홍보, 출처, 면책 문구, 중국어 원문 줄, 꾸밈 기호를 지웁니다. 같은 증권사 머리말 때문에 다른 소식끼리 가깝게 나오는 것을 줄이려는 것이고, 지운 글은 임베딩과 Gemini 요약에만 쓰고 원문(message) 표는 그대로입니다.
 3. 서버1을 거쳐 Gemini 임베딩으로 글을 벡터로 바꾸고 HDBSCAN으로 묶습니다.
 4. 글 수, 최근성, 채널 수로 점수를 매깁니다 (조회수는 넣지 않음). 서버1을 거쳐 Gemini에게 후보 30개의 제목, 요약, 업종, 종목, 시장 관련 여부, 같은 소식인 앞 이슈 번호를 한 번에 받습니다.
 5. 같은 소식으로 표시된 이슈를 앞 이슈에 합치고 점수를 다시 매깁니다. 임베딩이 글 양식(머리말, 말투)을 크게 봐서 같은 소식이 두 묶음으로 갈릴 때가 있어서입니다. Gemini 질문이 실패하면 합치지 않습니다.
@@ -45,13 +45,14 @@
 | 파일 | 하는 일 |
 |---|---|
 | `issue_service.py` | 글 고르기, HDBSCAN 묶기, 점수, Gemini 요약, 같은 소식 합치기, 결과 만들기 |
+| `text_cleaner.py` | 임베딩 전에 글에서 머리말, 출처, 면책 문구, 꾸밈 기호 지우기 |
 | `feedback_service.py` | AI 피드백 질문 만들기, 답 확인, 결과 만들기 |
 | `assistant_service.py` | AI 도우미 랭그래프 에이전트와 도구 4개 |
 | `server1_client.py` | 서버1에 Redis로 묻기 (요청과 답) |
 | `config.py` | `ai-server/.env`의 `AI_JOBS_REDIS_URL` 읽기 |
 | `requirements.txt` | 시황에 더 필요한 라이브러리 (numpy, scikit-learn, langgraph, langchain-core) |
 
-같은 소식 합치기 시험은 `ai-server/test_issue_merge.py`입니다 (`ai-server` 폴더에서 `python -m unittest test_issue_merge -v`, Gemini·Redis 없이 돕니다).
+같은 소식 합치기 시험은 `ai-server/test_issue_merge.py`, 머리말 지우기 시험은 `ai-server/test_text_cleaner.py`입니다 (`ai-server` 폴더에서 `python -m unittest test_issue_merge test_text_cleaner -v`, Gemini·Redis 없이 돕니다).
 
 서버3 `job_worker.py`가 작업 큐 `market`(일꾼 1개), `market-feedback`(1개), `market-assistant`(2개)를 돌립니다. `ai-server/requirements.txt`가 `-r market/requirements.txt`로 시황 라이브러리를 함께 설치합니다(Redis 라이브러리는 `ai-server/requirements.txt`에 있음).
 
