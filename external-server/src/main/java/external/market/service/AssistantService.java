@@ -1,50 +1,53 @@
 package external.market.service;
 
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
 
-import external.market.InternalToken;
+import external.ai.AiJobs;
+import external.market.MarketRedis;
 import external.market.model.dto.AssistantDto;
 import external.market.model.dto.ChatDto;
 
 import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.json.JsonMapper;
 
 /*
-    AI 도우미 ( T4 ) : 직원 질문을 서버3 시황의 AI 에이전트에 넘기고 답을 돌려준다
+    AI 도우미 ( T4 ) : 직원 질문을 서버3 시황의 AI 에이전트에 넘기고 답을 돌려준다 ( 12-14 HTTP 에서 Redis 로 옮김 )
 
-    [1] 에이전트는 서버3 에 있다 ( LangGraph ) , 질문을 보고 도구를 골라 서버1 내부 API 로 자료를 가져온 뒤 Gemini 로 답을 만든다
+    [1] 에이전트는 서버3 에 있다 ( LangGraph ) , 질문을 보고 도구를 골라 서버1 에 Redis 요청으로 자료를 받은 뒤 Gemini 로 답을 만든다
         도구 : 이슈 찾기 , 시장 값 보기 , 내 예측과 피드백 , 채점 규칙
-    [2] 서버3 이 Gemini 를 여러 번 부를 수 있어서 답을 2분까지 기다린다 ( geminiClient )
-    [3] 대화는 저장하지 않는다 ( 직원 웹이 지금까지 대화를 매번 함께 보낸다 )
+    [2] 서버3 담당자 작업 큐 ( 종류 market-assistant ) 에 질문마다 새 번호로 부탁하고 , 0.5초마다 결과 칸을 본다
+        서버3 이 Gemini 를 여러 번 부를 수 있어서 답을 150초까지 기다린다 ( 직원 웹은 HTTP 때처럼 답이 올 때까지 기다린다 )
+    [3] 답을 받았거나 기다리기를 그만두면 Redis 에서 그 질문을 지운다 ( 아직 일꾼이 안 꺼낸 질문도 줄에서 뺀다 )
+    [4] 대화는 저장하지 않는다 ( 직원 웹이 지금까지 대화를 매번 함께 보낸다 )
 */
 
 @Service
 @RequiredArgsConstructor
 public class AssistantService {
 
+//  작업 큐 종류 ( 서버3 job_worker.py 와 같아야 한다 )
+    public static final String KIND = "market-assistant";
+
 //  대화 줄 수 , 한 줄 길이 한계 ( 직원 질문은 화면에서 1000자까지 , AI 답은 더 길 수 있다 )
     private static final int LINE_MAX = 20;
     private static final int TEXT_MAX = 4000;
 
-    private final RestClient geminiClient;              // MarketConfig 의 geminiClient ( 답을 2분까지 기다린다 )
+//  답을 기다리는 시간 , 결과 칸을 보는 간격 ( 밀리초 )
+    private static final long WAIT_MILLIS = 150000;
+    private static final long CHECK_MILLIS = 500;
 
-//  서버3 시황 주소 , 토큰 ( IssueService 와 같은 설정 )
-    @Value ("${market.server3.url:}")
-    private String server3Url;
-
-    @Value ("${market.server3.token:}")
-    private String server3Token;
+    private final AiJobs jobs;
+    private final MarketRedis marketRedis;
+    private final JsonMapper jsonMapper;
 
 
-//  [1] 서버3 연결 설정이 있는지
-    public boolean hasServer3(){
-        boolean hasUrl = server3Url != null && server3Url.isBlank() == false;
-        boolean hasToken = server3Token != null && server3Token.isBlank() == false;
-        return hasUrl && hasToken;
+//  [1] 시황 Redis 설정이 있는지
+    public boolean hasJobQueue(){
+        return jobs.enabled();
     }
 
 
@@ -61,18 +64,36 @@ public class AssistantService {
     }
 
 
-//  [3] 서버3 에 묻기 ( 서버3 이 꺼져 있거나 답하지 못하면 RestClientException )
+//  [3] 서버3 에 묻기 ( 답 , 서버3 이 실패했거나 150초 안에 답하지 않으면 null , Redis 가 꺼져 있으면 RedisException )
     public AssistantDto ask( Long userId , AssistantDto assistantDto ){
+
+    //  1. 부탁 ( 질문마다 새 번호 , 보내는 값 { userId , messages } )
+        String id = UUID.randomUUID().toString();
         AssistantDto request = AssistantDto.builder()
                 .userId( userId )
                 .messages( assistantDto.getMessages() )
                 .build();
-        return geminiClient.post()
-                .uri( server3Url + "/market/assistant" )
-                .header( InternalToken.HEADER , server3Token )
-                .contentType( MediaType.APPLICATION_JSON )
-                .body( request )
-                .retrieve()
-                .body( AssistantDto.class );
+        if( jobs.submit( KIND , id , request ) != 1 ){ return null; }
+
+    //  2. 0.5초마다 결과 칸 보기 ( 최대 150초 )
+        try{
+            long deadline = System.currentTimeMillis() + WAIT_MILLIS;
+            while( System.currentTimeMillis() < deadline ){
+                Map<String,String> record = jobs.read( KIND , id );
+                String status = record.get( "status" );
+                if( "SUCCEEDED".equals( status ) ){ return jsonMapper.readValue( record.get( "result" ) , AssistantDto.class ); }
+                if( "FAILED".equals( status ) ){ return null; }
+                Thread.sleep( CHECK_MILLIS );
+            }
+            return null;
+        }catch( InterruptedException e ){
+        //  서버가 꺼지는 중 ==>> 기다리기를 그만둔다
+            Thread.currentThread().interrupt();
+            return null;
+        }finally{
+        //  3. 다 쓴 질문 지우기 ( finally : 답을 받았든 , 그만뒀든 , 오류가 났든 꼭 실행 )
+        //     보낸 값은 AiJobs 가 넣을 때와 같은 JsonMapper 로 바꾼 글자라 그대로 같다
+            marketRedis.finish( KIND , id , jsonMapper.writeValueAsString( request ) );
+        }
     }
 }

@@ -1,4 +1,4 @@
-# 이슈 묶기 서비스 ( 거래일 07:05 · 16:05 , 서버1 이 부탁하면 뒤에서 실행 )
+# 이슈 묶기 서비스 ( 거래일 07:05 · 16:05 , 서버1 이 작업 큐에 부탁하면 서버3 job_worker.py 가 실행 )
 # 하는 일
 #   1. 서버1 에서 이번 회차에 묶을 텔레그램 글을 받는다 ( 아침 회차는 앞 거래일 7시부터 , 오후 회차는 그날 7시부터 회차 시각까지 , 범위는 서버1 이 정함 )
 #   2. 글을 임베딩으로 숫자 벡터로 바꾼다 ( 서버1 이 Gemini 를 대신 부름 )
@@ -6,7 +6,7 @@
 #   4. 이슈마다 점수를 매겨 후보 30개를 고른다 ( 글 수 , 최근성 , 채널 수 , 조회수는 넣지 않음 )
 #   5. Gemini 에게 한 번만 물어서 30개 이슈의 제목 , 요약 , 업종 , 종목 태그 , 시장 관련 여부를 받는다
 #      ( 질문이 실패하면 제목은 대표 글 첫 줄 , 요약과 태그는 비워 둔다 )
-#   6. 시장과 무관한 이슈를 빼고 20개를 서버1 에 보낸다 ==>> 서버1 이 run , issue , citation 표에 저장
+#   6. 시장과 무관한 이슈를 빼고 20개를 작업 큐 결과 칸에 쓴다 ==>> 서버1 이 읽어 run , issue , citation 표에 저장
 
 # 수치 계산 ( 벡터 )
 import numpy as np
@@ -16,7 +16,7 @@ from sklearn.cluster import HDBSCAN
 import datetime as dt
 # 글에서 주소 ( http... ) 지우기
 import re
-# 서버1 내부 API ( 글 받기 , 임베딩 , 질문 , 결과 보내기 )
+# 서버1 에 Redis 로 묻기 ( 글 받기 , 임베딩 , 질문 )
 from market.server1_client import server1_client
 
 
@@ -135,18 +135,11 @@ class IssueService :
             answer_map[ a.get( "no" ) ] = a
         return answer_map
 
-    # 전체 실행 : 글 받기 ==>> 묶기 ==>> 서버1 에 결과 보내기
-    # scheduled_for : 회차 시각 ( 서버1 이 보낸 값 , 예 : 2026-12-09 07:05 )
-    def collect( self , scheduled_for ) :
-        result = self.build_result(scheduled_for)
-        try :
-            saved = server1_client.send_issues(scheduled_for, result["status"], result["issues"])
-            print("Market result saved:", saved)
-        except Exception as error :
-            print("Market result delivery failed:", type(error).__name__)
-        return result["status"]
-
-    def build_result(self, scheduled_for, retry_errors=False):
+    # 전체 실행 : 글 받기 ==>> 묶기 ==>> 결과 만들기 ( 서버3 job_worker.py 가 부르고 , 결과를 작업 큐 결과 칸에 쓴다 )
+    # scheduled_for : 회차 시각 ( 서버1 이 작업 큐에 넣은 값 , 예 : 2026-12-09 07:05 )
+    # retry_errors : True 면 오류를 그대로 일으킨다 ==>> job_worker.py 가 3번까지 다시 하고 , 3번 다 실패하면 서버1 이 실패로 남긴다
+    #                False 면 결과를 실패로 만들어 돌려준다
+    def build_result( self , scheduled_for , retry_errors = False ) :
         issue_list = [ ]
         status = "성공"
         try :
@@ -207,12 +200,12 @@ class IssueService :
                         issue['sectors'] = ",".join( sectors ) if sectors else None
                         issue['stocks'] = ",".join( stocks )[0:200] if stocks else None
         except Exception as e :
-            if retry_errors:
+            if retry_errors :
                 raise
             print( "이슈 묶기 실패 :" , e )
             status = "실패"
 
-        # 서버1 에 보낼 모양 ( issue 표 한 줄 + citation 표에 들어갈 원문 글 번호 ) , 성공일 때만 이슈가 있다
+        # 결과 모양 ( issue 표 한 줄 + citation 표에 들어갈 원문 글 번호 ) , 성공일 때만 이슈가 있다
         result_list = [ ]
         if status == "성공" :
             for issue in issue_list :
@@ -226,7 +219,7 @@ class IssueService :
                     "messageIds" : [ m['messageId'] for m in issue['messages'] ]
                 } )
 
-        return {"scheduledFor": scheduled_for.isoformat(), "status": status, "issues": result_list}
+        return { "scheduledFor" : scheduled_for.isoformat() , "status" : status , "issues" : result_list }
 
 
 #----------------------------------------------------------------

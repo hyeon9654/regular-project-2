@@ -1,6 +1,7 @@
 package external.market.service;
 
 import external.ai.AiJobs;
+import external.market.MarketRedis;
 import external.market.model.repository.*;
 import io.lettuce.core.RedisClient;
 import org.springframework.context.annotation.*;
@@ -34,13 +35,15 @@ public class LocalMarketQueueProbe {
         }
         @Bean JsonMapper json() { return JsonMapper.builder().build(); }
         @Bean AiJobs jobs(JsonMapper json) { return new AiJobs(System.getenv("AI_JOBS_REDIS_URL"), json); }
-        @Bean IssueService issues(AiJobs jobs, JdbcTemplate jdbc) {
+        @Bean MarketRedis marketRedis() { return new MarketRedis(System.getenv("AI_JOBS_REDIS_URL")); }
+        @Bean MarketJobService marketJobs(AiJobs jobs, JdbcTemplate jdbc) { return new MarketJobService(jobs, jdbc); }
+        @Bean IssueService issues(MarketJobService marketJobs) {
             // No issue/message payload is supplied. Only the real run INSERT/transaction/ack path is exercised.
             return new IssueService(mock(RunRepository.class), mock(IssueRepository.class),
-                    mock(CitationRepository.class), mock(MessageRepository.class), mock(TelegramService.class), jobs, jdbc);
+                    mock(CitationRepository.class), mock(MessageRepository.class), mock(TelegramService.class), marketJobs);
         }
-        @Bean MarketJobResults results(AiJobs jobs, IssueService issues, JsonMapper json) {
-            return new MarketJobResults(jobs, issues, json);
+        @Bean MarketJobResults results(AiJobs jobs, MarketRedis marketRedis, IssueService issues, JsonMapper json) {
+            return new MarketJobResults(jobs, marketRedis, issues, mock(FeedbackService.class), json);
         }
     }
 

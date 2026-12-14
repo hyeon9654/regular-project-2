@@ -229,15 +229,15 @@ class MarketSchedulerTest {
     }
 
     @Test
-    @DisplayName ("8시 40분 : 피드백을 기다리는 예측이 있을 때만 서버3 에 부탁 , 서버3 설정이 없으면 DB 도 보지 않는다")
+    @DisplayName ("8시 40분 : 피드백을 기다리는 예측이 있을 때만 서버3 에 부탁 , 시황 Redis 설정이 없으면 DB 도 보지 않는다")
     void feedbackMorning(){
-    //  1. 서버3 설정 없음
+    //  1. 시황 Redis 설정 없음
         marketScheduler.feedbackMorning();
         verifyNoInteractions( predictionService , feedbackService );
 
     //  2. 설정 있음 , 거래일 , 기다리는 예측 없음 ==>> 부탁 안 함
         LocalDateTime monday840 = LocalDateTime.of( 2026 , 12 , 7 , 8 , 40 );
-        when( issueService.hasServer3() ).thenReturn( true );
+        when( issueService.hasJobQueue() ).thenReturn( true );
         when( tradeDayService.today() ).thenReturn( monday840.toLocalDate() );
         when( tradeDayService.isTradeDay( monday840.toLocalDate() ) ).thenReturn( true );
         when( tradeDayService.nowMinute() ).thenReturn( monday840 );
@@ -255,7 +255,7 @@ class MarketSchedulerTest {
     void recheckScoreAndFeedback(){
         LocalDateTime monday830 = LocalDateTime.of( 2026 , 12 , 7 , 8 , 30 );
         when( ecosService.hasKey() ).thenReturn( true );
-        when( issueService.hasServer3() ).thenReturn( true );
+        when( issueService.hasJobQueue() ).thenReturn( true );
         when( tradeDayService.today() ).thenReturn( monday830.toLocalDate() );
         when( tradeDayService.isTradeDay( monday830.toLocalDate() ) ).thenReturn( true );
         when( predictionService.hasPending() ).thenReturn( true );
