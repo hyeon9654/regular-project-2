@@ -21,3 +21,8 @@ load_dotenv( Path( __file__ ).parent.parent / ".env" )
 # os.getenv( "이름" , 기본값 ) : 읽어 둔 값 꺼내기 , 없으면 기본값
 # 서버1 과 주고받는 Redis 주소 ( 서버1 ai.jobs.redis.url 과 같은 Redis , 다른 컴퓨터면 rediss:// )
 AI_JOBS_REDIS_URL = os.getenv( "AI_JOBS_REDIS_URL" , "" )
+
+# 임베딩 모델 폴더 ( ko_sroberta.onnx , tokenizer.json , tokenizer_config.json 을 둔 곳 )
+#   기본값 : ai-server/market/model ( 파일이 440MB 라 git 에는 올리지 않는다 )
+#   폴더에 파일이 없으면 예전처럼 서버1 을 거쳐 Gemini 임베딩을 쓴다
+MARKET_EMBEDDING_DIR = os.getenv( "MARKET_EMBEDDING_DIR" , str( Path( __file__ ).parent / "model" ) )
