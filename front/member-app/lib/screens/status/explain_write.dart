@@ -27,10 +27,13 @@ class ExplainWriteScreen extends StatefulWidget {
 class _ExplainWriteScreenState extends State<ExplainWriteScreen> {
 
   // 거래 상대와의 관계
-  static const List<String> relations = [ "중고거래 상대", "모르는 사람", "본인", "가족", "거래처", "지인" ];
+  static const String other = "기타";
+  static const List<String> relations = [ "중고거래 상대", "모르는 사람", "본인", "가족", "거래처", "지인", other ];
 
   final ExplainForm form = ExplainForm();                          // 적은 값
   final TextEditingController text = TextEditingController();      // 거래 경위
+  final TextEditingController otherRelation = TextEditingController();
+  String selectedRelation = "";
   Freeze? freeze;                                                  // 확인이 필요한 거래와 기한
   bool sending = false;
   String error = "";
@@ -44,6 +47,7 @@ class _ExplainWriteScreenState extends State<ExplainWriteScreen> {
   @override
   void dispose() {
     text.dispose();
+    otherRelation.dispose();
     super.dispose();
   }
 
@@ -72,13 +76,16 @@ class _ExplainWriteScreenState extends State<ExplainWriteScreen> {
   }
 
   // 4. 모두 적었는지
+  String get relation => selectedRelation == other ? otherRelation.text.trim() : selectedRelation;
+
   bool get ready {
-    return form.relation.isNotEmpty && text.text.trim().isNotEmpty && form.files.isNotEmpty && form.agreed && !sending;
+    return relation.isNotEmpty && text.text.trim().isNotEmpty && form.files.isNotEmpty && form.agreed && !sending;
   }
 
   // 5. 제출하기
   Future<void> onSubmit() async {
     setState( () { sending = true; } );
+    form.relation = relation;
     form.text = text.text.trim();
     try {
       await explainApi.submit( form );
@@ -109,7 +116,13 @@ class _ExplainWriteScreenState extends State<ExplainWriteScreen> {
             spacing: 6,
             children: [
               Text( "거래 상대와의 관계", style: font( 14, weight: 600 ) ),
-              SelectBox( value: form.relation, items: relations, onChanged: ( item ) { setState( () { form.relation = item; } ); } ),
+              SelectBox( value: selectedRelation, items: relations, onChanged: ( item ) { setState( () { selectedRelation = item; } ); } ),
+              if( selectedRelation == other )
+                AppField(
+                  label: "거래 상대와의 관계 직접 입력",
+                  controller: otherRelation,
+                  onChanged: () { setState( () { } ); },
+                ),
               Padding(
                 padding: const EdgeInsets.only( top: 4 ),
                 child: Text( "거래 경위", style: font( 14, weight: 600 ) ),
