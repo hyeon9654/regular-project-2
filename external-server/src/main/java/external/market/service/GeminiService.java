@@ -24,7 +24,7 @@ import lombok.RequiredArgsConstructor;
         https://generativelanguage.googleapis.com/v1beta/models/모델이름:generateContent
     [4] 키는 주소가 아니라 머리글 x-goog-api-key 에 담는다 ( KRX 의 AUTH_KEY 처럼 ) , 보낸 글과 받은 답은 로그에 남기지 않는다
     *** 무료 등급은 보낸 내용을 구글이 서비스 개선에 쓸 수 있다 ==>> 공개된 시장 자료와 직원이 쓴 예측 · 질문만 보내고 , 사번 · 이름은 보내지 않는다 ***
-    무료 한도 ( 임베딩 1분에 글 100개 ) 를 넘으면 Gemini 가 429 를 돌려준다 ==>> InternalController 가 그대로 서버3 시황 에 알린다
+    무료 한도 ( 임베딩 1분에 글 100개 ) 를 넘으면 Gemini 가 429 를 돌려준다 ==>> MarketRequestService 가 그대로 서버3 시황 에 알린다
 */
 
 @Service

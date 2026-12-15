@@ -20,10 +20,25 @@ const client = axios.create( {
     xsrfHeaderName : "X-XSRF-TOKEN"
 } );
 
-// 앱을 켤 때 한 번 : GET /csrf 를 불러 XSRF-TOKEN 쿠키를 받아 둔다
+// 직원 로그인만 서버1 에 연결할지 ( 다른 화면은 아직 예시 값 )
+//   .env.local 에 VITE_SERVER_LOGIN=true 를 넣으면 로그인 · 로그아웃은 서버1 로 간다
+export const SERVER_LOGIN = !EXAMPLE || import.meta.env.VITE_SERVER_LOGIN === "true";
+
+// 앱을 켤 때 한 번 : GET /csrf 를 불러 XSRF-TOKEN 쿠키를 받아 둔다 ( 서버로 POST 할 때 필요 )
 export const getCsrf = async ( ) => {
-    if( EXAMPLE ){ return; }
+    if( !SERVER_LOGIN ){ return; }
     await client.get( "/csrf" );
+}
+
+// 서버1 에러 응답 { code , message } 에서 화면에 띄울 글 꺼내기
+export const errorText = ( error ) => {
+    if( error.response?.data?.message ){ return error.response.data.message; }   // 서버1 이 보낸 문구
+    if( !axios.isAxiosError( error ) && error.message ){ return error.message; }   // 예시 상태에서 직접 만든 에러 문구
+    return "서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.";             // 서버가 꺼졌거나 답이 없음
+}
+// 서버1 에러 코드 ( 예 : CODE_WRONG ) , 없으면 빈 글
+export const errorCode = ( error ) => {
+    return error.response?.data?.code || "";
 }
 
 export default client;

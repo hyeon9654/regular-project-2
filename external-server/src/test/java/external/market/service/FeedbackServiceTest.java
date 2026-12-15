@@ -15,11 +15,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.web.client.RestClient;
 
 import external.market.model.dto.BasisDto;
 import external.market.model.dto.FeedbackDto;
+import external.market.model.dto.JobDto;
 import external.market.model.dto.PredictionDto;
 import external.market.model.entity.BasisEntity;
 import external.market.model.entity.EvaluationEntity;
@@ -31,7 +30,7 @@ import external.market.model.repository.PredictionRepository;
 import external.market.model.repository.RunRepository;
 
 /*
-    AI 피드백 저장 · 부탁 시험 ( DB 대신 mock )
+    AI 피드백 저장 · 부탁 시험 ( DB , Redis 대신 mock )
     3번 예측 ( 채점 96.8 , 피드백 없음 ) 의 근거 이슈는 4 , 5
 */
 
@@ -44,8 +43,9 @@ class FeedbackServiceTest {
     private final BasisRepository basisRepository = mock( BasisRepository.class );
     private final EvaluationRepository evaluationRepository = mock( EvaluationRepository.class );
     private final GeminiService geminiService = mock( GeminiService.class );
+    private final MarketJobService marketJobService = mock( MarketJobService.class );
     private final FeedbackService feedbackService = new FeedbackService( runRepository , predictionRepository , basisRepository ,
-            evaluationRepository , geminiService , RestClient.create() );
+            evaluationRepository , geminiService , marketJobService );
 
     private PredictionEntity prediction;
 
@@ -138,19 +138,40 @@ class FeedbackServiceTest {
     }
 
     @Test
-    @DisplayName ("부탁 : 서버3 설정이 없으면 하지 않고 , 서버3 이 꺼져 있으면 실패 회차를 남긴다")
+    @DisplayName ("부탁 : 작업 큐 종류 market-feedback 으로 넘긴다")
     void start(){
-    //  1. 설정 없음
+        when( marketJobService.submit( "market-feedback" , AT ) ).thenReturn( true , false );
+        assertTrue( feedbackService.start( AT ) );
         assertFalse( feedbackService.start( AT ) );
         verify( runRepository , never() ).save( any() );
+    }
 
-    //  2. 아무도 듣지 않는 주소 ( 1번 포트 ) ==>> 연결 실패
-        ReflectionTestUtils.setField( feedbackService , "server3Url" , "http://127.0.0.1:1" );
-        ReflectionTestUtils.setField( feedbackService , "server3Token" , "test-token" );
-        assertFalse( feedbackService.start( AT ) );
-        ArgumentCaptor<RunEntity> run = ArgumentCaptor.forClass( RunEntity.class );
-        verify( runRepository ).save( run.capture() );
-        assertEquals( "AI 피드백" , run.getValue().getJob() );
-        assertEquals( "실패" , run.getValue().getStatus() );
+    @Test
+    @DisplayName ("작업 큐 결과 : 미리 받은 번호로 run 한 줄 , 같은 결과가 두 번 와도 평가는 한 번만")
+    void applyResult(){
+        JobDto jobDto = JobDto.builder().runId( 41L ).scheduledFor( AT ).build();
+        when( marketJobService.insertRun( 41L , "AI 피드백" , AT , "성공" ) ).thenReturn( true , false );
+        FeedbackDto result = success( List.of( basis( 4L , "일어남" , "주원인" ) , basis( 5L , "일어남" , "일부" ) ) );
+
+        feedbackService.applyResult( jobDto , result );
+        feedbackService.applyResult( jobDto , result );
+
+        verify( evaluationRepository , times( 2 ) ).save( any() );
+        verify( runRepository , never() ).save( any() );
+    }
+
+    @Test
+    @DisplayName ("작업 큐 결과가 없거나 ( 3번 다 실패 ) , 회차 시각이 다르거나 , 모양이 틀리면 그 번호로 실패를 남긴다")
+    void applyFailed(){
+        JobDto jobDto = JobDto.builder().runId( 41L ).scheduledFor( AT ).build();
+        when( marketJobService.insertRun( 41L , "AI 피드백" , AT , "실패" ) ).thenReturn( true );
+
+        feedbackService.applyResult( jobDto , null );
+        feedbackService.applyResult( jobDto , FeedbackDto.builder().scheduledFor( AT.plusDays( 1 ) ).status( "자료 없음" ).build() );
+        feedbackService.applyResult( jobDto , success( List.of( basis( 4L , "일어남" , "주원인" ) ) ) );
+
+        verify( marketJobService , times( 3 ) ).insertRun( 41L , "AI 피드백" , AT , "실패" );
+        verify( evaluationRepository , never() ).save( any() );
+        assertNull( prediction.getFeedback() );
     }
 }

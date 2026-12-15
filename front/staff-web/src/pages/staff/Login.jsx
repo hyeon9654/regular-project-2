@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation , useNavigate } from "react-router-dom";
 import { login } from "../../api/staffApi";
+import { errorText } from "../../api/client";
 import LoginFrame from "../../components/staff/LoginFrame";
 import { pc } from "../../data/staffData";
 
@@ -11,7 +12,8 @@ export default function Login( ){
     const location = useLocation( );
     const [ employeeNo , setEmployeeNo ] = useState( "" );
     const [ password , setPassword ] = useState( "" );
-    const [ error , setError ] = useState( "" );
+    const [ error , setError ] = useState( location.state?.message || "" );   // 인증 화면에서 돌아왔으면 그 안내
+    const [ sending , setSending ] = useState( false );                         // 서버에 묻는 중 ( 버튼 연타 막기 )
 
     // 다음 · 문자 인증
     const onSubmit = async ( e ) => {
@@ -21,14 +23,17 @@ export default function Login( ){
             setError( "사번과 비밀번호를 입력하세요." );
             return;
         }
-        // 2. 서버1 에 확인
-        const employee = await login( employeeNo , password );
-        if( employee === null ){
-            setError( "사번 또는 비밀번호가 맞지 않습니다." );
-            return;
+        // 2. 서버1 에 확인 ( 틀린 비번 401 , 잠김 423 , 30초 안 다시 429 , 문자 실패 502 는 서버 문구를 띄운다 )
+        setSending( true );
+        try {
+            const sent = await login( employeeNo , password );   // { phone : 가린 번호 , seconds : 180 }
+            // 3. 맞으면 문자 인증 화면으로 ( 사번 · 받는 번호 · 남은 시간 · 가려던 주소를 넘긴다 )
+            navigate( "/login/otp" , { state : { employeeNo , phone : sent.phone , seconds : sent.seconds , from : location.state?.from } } );
+        } catch( err ){
+            setError( errorText( err ) );
+        } finally {
+            setSending( false );
         }
-        // 3. 맞으면 문자 인증 화면으로 ( 직원과 가려던 주소를 넘긴다 )
-        navigate( "/login/otp" , { state : { employee , from : location.state?.from } } );
     }
 
     return (
@@ -42,7 +47,7 @@ export default function Login( ){
                 <input className="input" type="password" value={password} autoComplete="current-password"
                     onChange={ ( e ) => { setPassword( e.target.value ); } } /></label>
             { error ? <p className="error">{error}</p> : null }
-            <button type="submit" className="btn next">다음 · 문자 인증</button>
+            <button type="submit" className="btn next" disabled={sending}>{ sending ? "확인 중…" : "다음 · 문자 인증" }</button>
         </LoginFrame>
     );
 }

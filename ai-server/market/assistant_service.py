@@ -1,7 +1,7 @@
 # AI 도우미 서비스 ( T4 , 직원 질문 ==>> 도구로 자료를 찾아 Gemini 가 답 )
 # 공부한 랭그래프 에이전트 ( day107 ) 와 같은 흐름
 #   START ==>> agent ( LLM 이 답할지 , 도구를 부를지 정한다 ) ==>> 도구를 부르면 tools ==>> 다시 agent ==>> ... ==>> 답
-# 다른 점 하나 : 서버3 은 인터넷과 키가 없어서 ChatGoogleGenerativeAI 대신 서버1 /internal/market/ai/chat 으로 Gemini 를 부른다
+# 다른 점 하나 : 서버3 은 인터넷과 키가 없어서 ChatGoogleGenerativeAI 대신 서버1 에 Redis 요청 chat 으로 Gemini 를 부른다 ( server1_client.py )
 #   그래서 agent 노드에서 랭체인 메세지 ==>> Gemini 모양으로 바꿔 보내고 , 받은 답 ==>> AIMessage 로 바꾼다
 # 도구 4개 ( 직원 웹 T4 에 쓴 이름 )
 #   이슈 찾기 , 시장 값 보기 , 내 예측과 피드백 , 채점 규칙
