@@ -4,6 +4,7 @@ import "../data/models.dart";
 import "../data/sample.dart";
 import "../data/session.dart";
 import "client.dart";
+import "read_mapping.dart";
 
 const bool useServerExplanations = bool.fromEnvironment("SERVER_EXPLANATIONS", defaultValue: !isExample);
 
@@ -11,7 +12,7 @@ class ExplanationCase {
   final String caseNo;
   final String stage;
   final DateTime? deadline;
-  final bool canSubmit;
+  final bool _submissionOpen;
   final String? explanationNo;
   final int fileCount;
 
@@ -19,9 +20,37 @@ class ExplanationCase {
       : caseNo = json["caseNo"] as String,
         stage = json["stage"] as String,
         deadline = DateTime.tryParse(json["deadline"] as String? ?? ""),
-        canSubmit = json["canSubmit"] as bool,
+        _submissionOpen = json["canSubmit"] as bool,
         explanationNo = json["explanationNo"] as String?,
         fileCount = json["fileCount"] as int;
+
+  bool get awaitingExplanation => stage == "소명요청";
+  bool get canSubmit => awaitingExplanation && _submissionOpen;
+}
+
+class ExplanationCaseDetail {
+  final ExplanationCase incident;
+  final DetectedTrade trade;
+  final List<({String stage, DateTime occurredAt})> history;
+
+  ExplanationCaseDetail(this.incident, this.trade, this.history);
+}
+
+class DetectedTrade {
+  final String requestNo;
+  final String requestType;
+  final String amount;
+  final String status;
+  final String accountNo;
+  final DateTime requestedAt;
+
+  DetectedTrade.fromJson(Map<String, dynamic> json)
+      : requestNo = apiText(json["requestNo"]),
+        requestType = apiText(json["requestType"]),
+        amount = apiText(json["amount"]),
+        status = apiText(json["status"]),
+        accountNo = apiText(json["accountNo"]),
+        requestedAt = apiDate(json["requestedAt"]);
 }
 
 class ExplainApi {
@@ -29,6 +58,18 @@ class ExplainApi {
   Future<List<ExplanationCase>> cases() async {
     final response = await client.get("/api/customer/explanations") as List;
     return response.map((item) => ExplanationCase.fromJson(item as Map<String, dynamic>)).toList();
+  }
+
+  Future<ExplanationCaseDetail> caseDetail(String caseNo) async {
+    final response = apiMap(await client.get("/api/customer/explanations/${Uri.encodeComponent(caseNo)}"));
+    return ExplanationCaseDetail(
+      ExplanationCase.fromJson(apiMap(response["incident"])),
+      DetectedTrade.fromJson(apiMap(response["trade"])),
+      apiList(response["history"]).map((item) {
+        final row = apiMap(item);
+        return (stage: apiText(row["stage"]), occurredAt: apiDate(row["occurredAt"]));
+      }).toList(),
+    );
   }
 
   // 1. 소명서류 내기 ( M43 )

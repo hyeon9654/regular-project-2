@@ -29,6 +29,11 @@ public class ExplanationController {
         return explanations.casesForCustomer(memberId());
     }
 
+    @GetMapping("/explanations/{caseNo}")
+    public ExplanationService.CustomerCaseDetail caseDetail(@PathVariable("caseNo") String caseNo) {
+        return explanations.caseForCustomer(memberId(), caseNo);
+    }
+
     @PostMapping(path = "/incidents/{caseNo}/explanations", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public ExplanationService.Receipt submit(@PathVariable("caseNo") String caseNo,
