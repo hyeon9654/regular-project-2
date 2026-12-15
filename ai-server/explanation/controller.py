@@ -7,7 +7,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field, PositiveInt, StringConstraints
 
-from explanation.service import extract_documents, review_consistency
+from explanation.schemas import OcrDocument
+from explanation.service import OcrFailure, UnsupportedEvidence, extract_documents, review_consistency
 
 
 def require_token(
@@ -39,16 +40,6 @@ class EvidenceFile(BaseModel):
 class OcrRequest(BaseModel):
     explanationId: PositiveInt
     files: Annotated[list[EvidenceFile], Field(min_length=1, max_length=5)]
-
-
-class OcrPage(BaseModel):
-    page: PositiveInt
-    text: str
-
-
-class OcrDocument(BaseModel):
-    fileId: PositiveInt
-    pages: Annotated[list[OcrPage], Field(min_length=1)]
 
 
 class OcrResult(BaseModel):
@@ -89,13 +80,15 @@ def local_file(storage_key: str) -> Path:
     return file
 
 
-@router.post("/ocr", response_model=OcrResult, responses={501: {"description": "OCR 모델 미연결"}})
+@router.post("/ocr", response_model=OcrResult)
 def ocr(request: OcrRequest) -> OcrResult:
     files = [(file.fileId, local_file(file.storageKey)) for file in request.files]
     try:
         documents = extract_documents(files)
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail="OCR_MODEL_NOT_CONFIGURED") from exc
+    except UnsupportedEvidence as exc:
+        raise HTTPException(status_code=422, detail="INVALID_EVIDENCE_FILE") from exc
+    except OcrFailure as exc:
+        raise HTTPException(status_code=502, detail="OCR_FAILED") from exc
     return OcrResult(explanationId=request.explanationId, documents=documents)
 
 
