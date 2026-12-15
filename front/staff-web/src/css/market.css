@@ -211,6 +211,17 @@
 .eval article div span{ padding: 1px 8px; color: #374151; background: #F3F4F6; }
 .eval article div span.main{ color: #0C6B5E; background: #E6F2EF; }
 .eval article p{ font-size: 13px; line-height: 1.55; color: #374151; }
+/* 12-15 출처 : 검사 한 줄 , 글 속 번호 칸 , 업종 숫자 , 후속 글 , 출처 목록 */
+.eval .check-line{ font-size: 12px; color: #374151; }
+.eval .cite{ display: inline-block; min-width: 18px; height: 18px; margin-left: 3px; padding: 0 4px; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; color: #0C6B5E; background: #E6F2EF; cursor: pointer; vertical-align: 1px; }
+.eval article p.fact-line{ font-size: 12px; color: #374151; }
+.eval .follow{ display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.5; color: #374151; }
+.eval .follow a{ color: #0C6B5E; font-weight: 600; }
+.eval .sources{ display: flex; flex-direction: column; gap: 6px; font-size: 12px; line-height: 1.5; color: #374151; }
+.eval .sources li{ display: flex; gap: 6px; align-items: baseline; }
+.eval .sources li:focus{ outline: 2px solid #0C6B5E; outline-offset: 2px; }
+.eval .sources .cite{ margin-left: 0; cursor: default; flex-shrink: 0; }
+.eval .sources a{ color: #0C6B5E; white-space: nowrap; }
 .card.reason-box{ gap: 8px; }
 .reason-box p{ font-size: 14px; line-height: 1.6; }
 
