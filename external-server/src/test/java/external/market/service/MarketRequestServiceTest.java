@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,6 +19,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
 
 import external.market.model.dto.IndicatorDto;
+import external.market.model.dto.MessageDto;
 import external.market.model.dto.PredictionDto;
 import external.market.model.dto.ReplyDto;
 import external.market.model.dto.RequestDto;
@@ -180,6 +182,13 @@ class MarketRequestServiceTest {
     void data(){
         when( predictionService.findPending() ).thenReturn( List.of( PredictionDto.builder().predictionId( 3L ).build() ) );
         assertEquals( 3 , body( handle( "feedback-targets" , null ) ).get( 0 ).get( "predictionId" ).asInt() );
+
+    //  12-15 후속 글 후보 : 대상일을 받아 그 범위 글 , 대상일이 없거나 모양이 틀리면 400
+        when( predictionService.findFollowMessages( LocalDate.of( 2026 , 12 , 10 ) ) )
+                .thenReturn( List.of( MessageDto.builder().messageId( 812L ).sourceKey( "eqmirae/9001" ).build() ) );
+        assertEquals( "eqmirae/9001" , body( handle( "feedback-messages" , "{ \"targetDate\" : \"2026-12-10\" }" ) ).get( 0 ).get( "sourceKey" ).asString() );
+        assertEquals( 400 , handle( "feedback-messages" , "{ }" ).getStatus() );
+        assertEquals( 400 , handle( "feedback-messages" , "{ \"targetDate\" : \"12월 10일\" }" ).getStatus() );
 
         when( indicatorService.findRecent() ).thenReturn( List.of( IndicatorDto.builder().code( "KOSPI" ).build() ) );
         assertEquals( "KOSPI" , body( handle( "indicators" , "{ }" ) ).get( 0 ).get( "code" ).asString() );
