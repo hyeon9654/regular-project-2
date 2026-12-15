@@ -163,6 +163,12 @@ class Server1Client :
     def feedback_targets( self ) :
         return self.data( "feedback-targets" )
 
+    # 4-1. 후속 글 후보 ( 12-15 ) : 대상일 9시부터 다음 거래일 7시 앞까지 올라온 글 ( 범위는 서버1 이 거래일로 정한다 )
+    # target_date : "2026-12-10" 모양 글자 ( 서버1 이 준 예측의 targetDate 그대로 )
+    # 받는 것 : [ { messageId , channelId , sourceKey , body , postedAt } , ... ]
+    def feedback_messages( self , target_date ) :
+        return self.data( "feedback-messages" , { "targetDate" : target_date } )
+
     # 5. 도구 대화 : 지금까지 대화 ( Gemini 모양 ) + 도구 설명 ==>> 모델의 답 한 칸 { role , parts }
     # 직원이 화면에서 기다리므로 1분씩 기다렸다 다시 하지 않고 , 한도 초과 ( 429 ) 나 오류면 바로 알린다
     def chat( self , system , contents , tools ) :

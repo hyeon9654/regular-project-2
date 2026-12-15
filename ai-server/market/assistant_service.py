@@ -7,6 +7,8 @@
 #   이슈 찾기 , 시장 값 보기 , 내 예측과 피드백 , 채점 규칙
 # 대화는 저장하지 않는다 ( 직원 웹이 지금까지 대화를 매번 함께 보낸다 )
 
+# re : 정규 표현식 ( 피드백 글 속 출처 번호 [1,4] 지우기 )
+import re
 # 랭체인 도구 만들기 , 메세지 종류
 from langchain_core.tools import tool
 from langchain_core.messages import HumanMessage , AIMessage , ToolMessage
@@ -96,6 +98,11 @@ class AssistantService :
             prediction_list = server1_client.predictions( user_id )
             if len( prediction_list ) == 0 :
                 return "아직 제출한 예측이 없습니다."
+            # 피드백 글 속 출처 번호 [1,4] 지우기 ( 12-15 , 도우미 답에 번호가 섞이지 않게 )
+            # re.sub( 패턴 , 바꿀글자 , 글 ) : \[[\d,]+\] = 대괄호 안에 숫자와 쉼표만 있는 것
+            def unmark( text ) :
+                return re.sub( r"\s*\[[\d,]+\]" , "" , text or "" )
+
             text = ""
             for p in prediction_list :
                 text += f"[{p['targetDate']} 예측] 코스피 {p['kospiDir']} {p['kospiLo']} ~ {p['kospiHi']}% , 코스닥 {p['kosdaqDir']} {p['kosdaqLo']} ~ {p['kosdaqHi']}%\n"
@@ -103,7 +110,7 @@ class AssistantService :
                 for b in p.get( 'basis' ) or [ ] :
                     text += f"- 근거 이슈 {b['position']} : {b.get( 'title' ) or ''}"
                     if b.get( 'fact' ) :
-                        text += f" ==>> AI 평가 {b['fact']} , {b['impact']} , {b['reason']}"
+                        text += f" ==>> AI 평가 {b['fact']} , {b['impact']} , {unmark( b['reason'] )}"
                     text += "\n"
                 if p.get( 'totalScore' ) is None :
                     text += "- 아직 채점 전\n"
@@ -111,7 +118,7 @@ class AssistantService :
                     text += f"- 실제 코스피 {p['kospiChange']:+.2f}% , 코스닥 {p['kosdaqChange']:+.2f}% , 총점 {p['totalScore']} : "
                     text += " , ".join( f"{s['item']} {s['result']} {s['points']}" for s in p.get( 'scores' ) or [ ] ) + "\n"
                 if p.get( 'feedback' ) :
-                    text += f"- AI 피드백 : {p['feedback']}\n"
+                    text += f"- AI 피드백 : {unmark( p['feedback'] )}\n"
             return text
 
         @tool
