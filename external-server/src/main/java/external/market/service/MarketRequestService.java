@@ -1,5 +1,6 @@
 package external.market.service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -9,6 +10,7 @@ import org.springframework.web.client.RestClientResponseException;
 import external.market.model.dto.AiDto;
 import external.market.model.dto.AssistantDto;
 import external.market.model.dto.IssueRunDto;
+import external.market.model.dto.PredictionDto;
 import external.market.model.dto.ReplyDto;
 import external.market.model.dto.RequestDto;
 
@@ -25,13 +27,14 @@ import tools.jackson.databind.json.JsonMapper;
         embeddings       { texts }                      ==>> [ [ 숫자 768개 ] , ... ]           ( 이슈 묶기 , Gemini )
         answers          { prompt , schema }            ==>> { text }                          ( 이슈 묶기 , AI 피드백 , Gemini )
         feedback-targets { }                            ==>> AI 피드백을 기다리는 예측            ( AI 피드백 )
-        chat             { system , contents , tools }  ==>> { content }                       ( AI 도우미 , Gemini )
+        feedback-messages { targetDate }                ==>> 대상일 9시부터 다음 거래일 7시 앞까지의 글 ( AI 피드백 후속 글 후보 , 12-15 )
+        chat            { system , contents , tools }  ==>> { content }                       ( AI 도우미 , Gemini )
         issues           { runId }                      ==>> 이슈 Top 20 ( runId 가 없으면 가장 최근에 성공한 회차 ) ( AI 도우미 도구 )
         indicators       { }                            ==>> 시장 값                           ( AI 도우미 도구 )
         predictions      { userId }                     ==>> 그 직원의 최근 예측 5개             ( AI 도우미 도구 )
     [2] 답의 status 는 HTTP 와 같은 뜻 ( ReplyDto ) , Gemini 키가 없으면 503 , 무료 한도면 429 , 그 밖의 Gemini 오류는 502
     [3] 내용은 따로 DTO 를 만들지 않고 이미 있는 DTO 의 같은 이름 칸으로 읽는다
-        scheduledFor , runId ==>> IssueRunDto , userId ==>> AssistantDto , texts · prompt · schema · system · contents · tools ==>> AiDto
+        scheduledFor , runId ==>> IssueRunDto , userId ==>> AssistantDto , targetDate ==>> PredictionDto , texts · prompt · schema · system · contents · tools ==>> AiDto
     [4] 결과 저장 ( 이슈 묶기 , AI 피드백 ) 은 여기 없다 ==>> 서버3 담당자 작업 큐의 결과 칸으로 오고 MarketJobResults 가 저장한다
     JsonMapper : JSON 글자 ↔ 자바 객체 ( readValue : 글자 ==>> 객체 , writeValueAsString : 객체 ==>> 글자 )
 */
@@ -63,6 +66,7 @@ public class MarketRequestService {
                 case "answers" :            return ask( body );
                 case "chat" :               return chat( body );
                 case "feedback-targets" :   return reply( 200 , predictionService.findPending() );
+                case "feedback-messages" :  return followMessages( body );
                 case "issues" :             return reply( 200 , issueService.findRound( jsonMapper.readValue( body , IssueRunDto.class ).getRunId() ) );
                 case "indicators" :         return reply( 200 , indicatorService.findRecent() );
                 case "predictions" :        return predictions( body );
@@ -76,6 +80,14 @@ public class MarketRequestService {
             log.warn( "시황 요청 처리 실패 {} {}" , type , e.getClass().getSimpleName() );
             return reply( 500 , null );
         }
+    }
+
+
+//  feedback-messages : 후속 글 후보 ( 대상일이 없으면 400 )
+    private ReplyDto followMessages( String body ){
+        LocalDate targetDate = jsonMapper.readValue( body , PredictionDto.class ).getTargetDate();
+        if( targetDate == null ){ return reply( 400 , null ); }
+        return reply( 200 , predictionService.findFollowMessages( targetDate ) );
     }
 
 

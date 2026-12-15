@@ -17,7 +17,8 @@ import lombok.NoArgsConstructor;
     [1] 받을 때 ( T3 · T8 제출 ) : 대상일 , 방향 · 범위 , 근거 글 , 근거 이슈 번호 issueIds ( 순서대로 1 ~ 5개 )
     [2] 줄 때 ( T3 쓰던 예측 , T1 · T7 내 예측과 최근 점수 , T5 채점 · AI 피드백 ) : 저장한 값 + 채점 + 근거 이슈 평가
     [3] 서버3 시황과 주고받을 때 ( AI 피드백 ) : 줄 때는 그날 이슈 dayIssues 와 업종 값 sectors 를 더 채우고 ,
-        받을 때는 predictionId , feedback , basis ( 근거 이슈마다 평가 ) 만 온다
+        받을 때는 predictionId , feedback , basis ( 근거 이슈마다 평가 ) , footnotes ( 출처 ) , quality ( 검사 기록 ) 만 온다
+        T5 에 줄 때도 footnotes , quality 를 채운다 ( 12-15 )
     숫자 칸을 BigDecimal · Long 으로 둔 까닭 : JSON 에 칸이 빠지면 400 대신 null 로 받아서 서비스가 틀림으로 돌려보낸다
     @Builder ( toBuilder = true ) : 이미 만든 DTO 를 복사해 칸 몇 개만 더 채울 때 dto.toBuilder().칸( 값 ).build() 로 쓴다
 */
@@ -50,6 +51,8 @@ public class PredictionDto {
     private String feedback;                // AI 피드백 ( 피드백 전에는 null )
     private String model;                   // 피드백한 모델
     private LocalDateTime feedbackAt;       // 피드백 일시
+    private List<FootnoteDto> footnotes;    // 피드백 출처 ( 글 속 번호 순서 , 피드백 전에는 빈 목록 )
+    private QualityDto quality;             // 피드백 검사 기록 ( 피드백 전에는 null )
 
     private List<IssueDto> dayIssues;       // 대상일 장 마감 뒤 이슈 ( 서버3 에 피드백 부탁할 때만 )
     private List<IndicatorDto> sectors;     // 대상일 KRX 업종 등락률 ( 서버3 에 피드백 부탁할 때만 )

@@ -16,24 +16,35 @@ import org.springframework.transaction.annotation.Transactional;
 
 import external.common.log.LoginPerson;
 import external.market.model.dto.BasisDto;
+import external.market.model.dto.FootnoteDto;
 import external.market.model.dto.IndicatorDto;
 import external.market.model.dto.IssueDto;
+import external.market.model.dto.MessageDto;
 import external.market.model.dto.PredictionDto;
+import external.market.model.dto.QualityDto;
 import external.market.model.dto.ScoreDto;
 import external.market.model.entity.AnalystEntity;
 import external.market.model.entity.BasisEntity;
+import external.market.model.entity.CitationEntity;
 import external.market.model.entity.EvaluationEntity;
+import external.market.model.entity.FootnoteEntity;
 import external.market.model.entity.IndicatorEntity;
 import external.market.model.entity.IssueEntity;
+import external.market.model.entity.MessageEntity;
 import external.market.model.entity.PredictionEntity;
+import external.market.model.entity.QualityEntity;
 import external.market.model.entity.RunEntity;
 import external.market.model.entity.ScoreEntity;
 import external.market.model.repository.AnalystRepository;
 import external.market.model.repository.BasisRepository;
+import external.market.model.repository.CitationRepository;
 import external.market.model.repository.EvaluationRepository;
+import external.market.model.repository.FootnoteRepository;
 import external.market.model.repository.IndicatorRepository;
 import external.market.model.repository.IssueRepository;
+import external.market.model.repository.MessageRepository;
 import external.market.model.repository.PredictionRepository;
+import external.market.model.repository.QualityRepository;
 import external.market.model.repository.RunRepository;
 import external.market.model.repository.ScoreRepository;
 
@@ -48,6 +59,8 @@ import lombok.RequiredArgsConstructor;
         임시 저장은 브라우저에만 두고 DB 에는 제출한 예측만 둔다
     [4] 최근 예측 : 대상일이 늦은 것부터 5개 , 채점 4줄과 실제 등락률 , AI 피드백과 근거 이슈 평가를 함께 준다
     [5] AI 피드백을 기다리는 예측 : 채점은 끝났고 피드백이 없는 예측 + 그날 장 마감 뒤 이슈와 업종 등락률 ( 서버3 시황이 가져간다 )
+        12-15 근거 이슈마다 업종 태그와 묶은 글을 더 주고 , 대상일 뒤 글 ( 후속 글 후보 ) 은 따로 준다 ==>> 서버3 이 출처를 붙인다
+    [6] T5 : 피드백 출처 ( footnote ) 와 검사 기록 ( quality ) 을 함께 준다 , 후속 글 출처에는 원문 앞부분과 링크 키를 더한다
 */
 
 @Service
@@ -61,8 +74,15 @@ public class PredictionService {
     private static final BigDecimal LIMIT = new BigDecimal( "30" );
     private static final int REASON_MAX = 2000;
 
-//  AI 피드백에 함께 보낼 그날 이슈 수
+//  AI 피드백에 함께 보낼 그날 이슈 수 , 그날 이슈로 쓰는 회차 시각 ( 장 마감 뒤 16시 5분 , 12-15 장 전 회차는 쓰지 않음 )
     private static final int DAY_ISSUE_MAX = 10;
+    private static final LocalTime DAY_ISSUE_AT = LocalTime.of( 16 , 5 );
+
+//  12-15 후속 글 범위 ( 대상일 장 시작 9시부터 다음 거래일 아침 텔레그램 수집 7시 앞까지 ) , 근거 이슈마다 보낼 글 수 , T5 원문 앞부분 길이
+    private static final LocalTime FOLLOW_START = LocalTime.of( 9 , 0 );
+    private static final LocalTime FOLLOW_END = LocalTime.of( 7 , 0 );
+    private static final int BASIS_MESSAGE_MAX = 5;
+    private static final int BODY_MAX = 300;
 
     private final AnalystRepository analystRepository;
     private final PredictionRepository predictionRepository;
@@ -74,6 +94,10 @@ public class PredictionService {
     private final RunRepository runRepository;
     private final TradeDayService tradeDayService;
     private final ScoreService scoreService;
+    private final CitationRepository citationRepository;
+    private final MessageRepository messageRepository;
+    private final FootnoteRepository footnoteRepository;
+    private final QualityRepository qualityRepository;
 
 
 //  [1] 로그인한 직원의 시황 사용자 번호 ( 직원 로그인이 아니거나 초대되지 않았으면 null )
@@ -167,11 +191,18 @@ public class PredictionService {
 
 
 //  [6] AI 피드백을 기다리는 예측 ( 서버3 시황이 가져간다 , 대상일이 이른 것부터 )
+//      근거 이슈마다 업종 태그와 묶은 글을 더한다 ( 12-15 , 서버3 이 후속 글을 찾고 업종 반응을 계산한다 )
     public List<PredictionDto> findPending(){
         List<PredictionDto> predictionDtos = new ArrayList<>();
         for( PredictionEntity predictionEntity : predictionRepository.findByTotalScoreIsNotNullAndFeedbackIsNullOrderByTargetDateAsc() ){
             LocalDate day = predictionEntity.getTargetDate();
-            predictionDtos.add( toDto( predictionEntity ).toBuilder()
+            PredictionDto predictionDto = toDto( predictionEntity );
+            List<BasisDto> basisDtos = new ArrayList<>();
+            for( BasisDto basisDto : predictionDto.getBasis() ){
+                basisDtos.add( withMessages( basisDto ) );
+            }
+            predictionDtos.add( predictionDto.toBuilder()
+                    .basis( basisDtos )
                     .dayIssues( findDayIssues( day ) )
                     .sectors( findSectors( day ) )
                     .build() );
@@ -183,6 +214,19 @@ public class PredictionService {
 //  [7] AI 피드백을 기다리는 예측이 있는지 ( 30분마다 다시 확인할 때 )
     public boolean hasPending(){
         return predictionRepository.findByTotalScoreIsNotNullAndFeedbackIsNullOrderByTargetDateAsc().isEmpty() == false;
+    }
+
+
+//  [8] 후속 글 후보 ( 12-15 , 서버3 시황이 가져간다 ) : 대상일 9시부터 다음 거래일 7시 앞까지 올라온 글
+//      피드백은 다음 거래일 8시 40분에 돌아서 그때는 이 범위의 글이 모두 들어와 있다 ( 다음 거래일 7시 텔레그램 수집 )
+    public List<MessageDto> findFollowMessages( LocalDate day ){
+        LocalDateTime start = day.atTime( FOLLOW_START );
+        LocalDateTime end = tradeDayService.nextTradeDay( day ).atTime( FOLLOW_END );
+        List<MessageDto> messageDtos = new ArrayList<>();
+        for( MessageEntity messageEntity : messageRepository.findByPostedAtGreaterThanEqualAndPostedAtLessThanOrderByPostedAtAsc( start , end ) ){
+            messageDtos.add( MessageDto.from( messageEntity ) );
+        }
+        return messageDtos;
     }
 
 
@@ -222,7 +266,14 @@ public class PredictionService {
             scoredAt = scoreEntity.getCreatedAt();
         }
 
-    //  4. DTO 만들기 ( 실제 등락률 · ECOS 시각은 채점한 뒤에만 , 피드백 모델 · 시각은 평가 줄에서 )
+    //  4. 피드백 출처 ( 글 속 번호 순서 , 후속글 · 그날이슈는 원문과 이슈 제목을 더한다 ) , 검사 기록
+        List<FootnoteDto> footnoteDtos = new ArrayList<>();
+        for( FootnoteEntity footnoteEntity : footnoteRepository.findByPredictionIdOrderByNoAsc( predictionId ) ){
+            footnoteDtos.add( withSource( FootnoteDto.from( footnoteEntity ) ) );
+        }
+        Optional<QualityEntity> quality = qualityRepository.findById( predictionId );
+
+    //  5. DTO 만들기 ( 실제 등락률 · ECOS 시각은 채점한 뒤에만 , 피드백 모델 · 시각은 평가 줄에서 )
         boolean scored = predictionEntity.getTotalScore() != null;
         EvaluationEntity first = evaluations.isEmpty() ? null : evaluations.values().iterator().next();
         LocalDate day = predictionEntity.getTargetDate();
@@ -248,7 +299,56 @@ public class PredictionService {
                 .feedback( predictionEntity.getFeedback() )
                 .model( first == null ? null : first.getModel() )
                 .feedbackAt( first == null ? null : first.getCreatedAt() )
+                .footnotes( footnoteDtos )
+                .quality( quality.isPresent() ? QualityDto.from( quality.get() ) : null )
                 .build();
+    }
+
+
+//  근거 이슈 하나에 업종 태그와 묶은 글 ( 최근 글부터 5개 ) 더하기 ( 서버3 에 피드백 부탁할 때 )
+    private BasisDto withMessages( BasisDto basisDto ){
+
+    //  1. 업종 태그
+        Optional<IssueEntity> issue = issueRepository.findById( basisDto.getIssueId() );
+
+    //  2. 이 이슈로 묶은 글 번호 ==>> 글 ( 최근 글부터 )
+        List<Long> messageIds = new ArrayList<>();
+        for( CitationEntity citationEntity : citationRepository.findByIssueIdIn( List.of( basisDto.getIssueId() ) ) ){
+            messageIds.add( citationEntity.getMessageId() );
+        }
+        List<MessageDto> messageDtos = new ArrayList<>();
+        if( messageIds.isEmpty() == false ){
+            for( MessageEntity messageEntity : messageRepository.findByMessageIdInOrderByPostedAtDesc( messageIds ) ){
+                if( messageDtos.size() >= BASIS_MESSAGE_MAX ){ break; }
+                messageDtos.add( MessageDto.from( messageEntity ) );
+            }
+        }
+        return basisDto.toBuilder()
+                .sectors( issue.isPresent() ? issue.get().getSectors() : null )
+                .messages( messageDtos )
+                .build();
+    }
+
+
+//  출처 하나에 원문 ( 후속글 ) , 이슈 제목 · 순위 ( 그날이슈 ) 더하기 ( T5 에 줄 때 )
+    private FootnoteDto withSource( FootnoteDto footnoteDto ){
+        FootnoteDto.FootnoteDtoBuilder builder = footnoteDto.toBuilder();
+        if( footnoteDto.getMessageId() != null ){
+            Optional<MessageEntity> message = messageRepository.findById( footnoteDto.getMessageId() );
+            if( message.isPresent() ){
+                String body = message.get().getBody();
+                builder.sourceKey( message.get().getSourceKey() )
+                       .postedAt( message.get().getPostedAt() )
+                       .body( body.length() > BODY_MAX ? body.substring( 0 , BODY_MAX ) : body );
+            }
+        }
+        if( "그날이슈".equals( footnoteDto.getKind() ) && footnoteDto.getIssueId() != null ){
+            Optional<IssueEntity> issue = issueRepository.findById( footnoteDto.getIssueId() );
+            if( issue.isPresent() ){
+                builder.title( issue.get().getTitle() ).ranking( issue.get().getRanking() );
+            }
+        }
+        return builder.build();
     }
 
 
@@ -263,13 +363,16 @@ public class PredictionService {
     }
 
 
-//  그날 이슈 ( 그날 마지막으로 성공한 이슈 묶기 회차 , 보통 16시 5분 장 마감 뒤 회차 , 순위 10위까지 )
+//  그날 이슈 ( 그날 16시 5분 장 마감 뒤 회차 중 성공한 가장 최근 회차 , 순위 10위까지 )
+//  12-15 장 전 07시 5분 회차는 쓰지 않는다 ( 장 전 이슈로 "그날 일어났는지" 를 보면 근거 이슈를 근거로 다시 판정하게 된다 ) ==>> 없으면 빈 목록
+//  같은 시각 회차는 번호가 큰 것 ( 다시 실행한 것 ) 부터 와서 처음 만난 성공 회차를 쓴다
     private List<IssueDto> findDayIssues( LocalDate day ){
         List<RunEntity> dayRuns = runRepository.findByJobAndScheduledForGreaterThanEqualAndScheduledForLessThanOrderByScheduledForAscRunIdDesc(
                 IssueService.JOB , day.atStartOfDay() , day.plusDays( 1 ).atStartOfDay() );
         RunEntity last = null;
         for( RunEntity dayRun : dayRuns ){
-            if( dayRun.getStatus().equals( "성공" ) ){ last = dayRun; }
+            boolean afternoon = dayRun.getScheduledFor().toLocalTime().equals( DAY_ISSUE_AT );
+            if( last == null && afternoon && dayRun.getStatus().equals( "성공" ) ){ last = dayRun; }
         }
         List<IssueDto> issueDtos = new ArrayList<>();
         if( last == null ){ return issueDtos; }
