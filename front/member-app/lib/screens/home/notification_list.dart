@@ -3,6 +3,7 @@ import "../../api/notification_api.dart";
 import "../../common/colors.dart";
 import "../../common/font.dart";
 import "../../common/frame.dart";
+import "../../common/go.dart";
 import "../../common/ui.dart";
 
 class NotificationListScreen extends StatefulWidget {
@@ -89,9 +90,11 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
               tileColor: isRead ? AppColors.white : AppColors.soft,
               title: Text(item.title, style: font(15, weight: isRead ? 400 : 600)),
               subtitle: Text("${item.type} · ${isRead ? '읽음' : '읽지 않음'}"),
-              onTap: isRead || _marking.contains(item.id)
-                  ? null
-                  : () => _markAsRead(item.id),
+              trailing: const Text("사건 목록"),
+              onTap: () {
+                if (!isRead && !_marking.contains(item.id)) _markAsRead(item.id);
+                Go.papers(context);
+              },
             );
           },
         ),

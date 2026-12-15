@@ -36,6 +36,12 @@ const toEnd = ( time ) => {
     return time.substring( 11 , 19 );
 }
 
+// 채널 추가 칸에 적은 글 ==>> 채널 이름만 ( 앞의 https://t.me/ 은 칸에 고정해 두어서 , 링크를 통째로 붙여 넣어도 이름만 남긴다 )
+//   https://t.me/s/abc_news  ,  t.me/abc_news  ,  @abc_news  ==>>  abc_news ( 서버1 ChannelService 와 같은 순서 )
+const toHandle = ( text ) => {
+    return text.replace( "https://" , "" ).replace( "http://" , "" ).replace( "t.me/s/" , "" ).replace( "t.me/" , "" ).replace( "@" , "" );
+}
+
 // 서버가 보낸 거래일 "2026-11-30" ==>> "11.30"
 const toDay = ( day ) => {
     return day.substring( 5 , 7 ) + "." + day.substring( 8 , 10 );
@@ -72,7 +78,7 @@ const readAll = async ( ) => {
 const fails = {
     "다시 실행" : "다시 실행하지 못했습니다. 서버1의 ECOS와 KRX는 키가 있을 때, 텔레그램은 수집을 켰고 지금 수집 중이 아닐 때, 서버3의 이슈 묶기와 AI 피드백은 서버1에 서버3 연결 설정이 있고 서버3이 켜져 있으며 지금 하는 중이 아닐 때 다시 실행됩니다." ,
     "채널 수집 바꾸기" : "채널 수집을 바꾸지 못했습니다." ,
-    "채널 추가" : "채널을 더하지 못했습니다. 비어 있거나, 영문·숫자·밑줄로 된 채널 주소가 아니거나, 이미 있는 주소입니다." ,
+    "채널 추가" : "채널을 더하지 못했습니다. 비어 있거나, 영문·숫자·밑줄로 된 채널 이름이 아니거나, 이미 있는 채널입니다." ,
     "채널 삭제" : "채널을 지우지 못했습니다. 이미 글을 모은 채널은 지울 수 없으니 수집을 꺼 주세요." ,
     "휴장일 추가" : "휴장일을 더하지 못했습니다. 날짜를 고르고 사유를 넣었는지, 이미 있는 날짜인지 확인해 주세요." ,
     "휴장일 삭제" : "휴장일을 지우지 못했습니다. 이미 지워졌거나 지난 날짜입니다."
@@ -189,7 +195,11 @@ export default function Admin( ){
                         } ) }
                     </div>
                     <form className="add-line bottom" onSubmit={ ( e ) => { e.preventDefault( ); onSend( "채널 추가" , { handle } ); } }>
-                        <input className="fill" placeholder="공개 채널 주소" value={handle} onChange={ ( e ) => { setHandle( e.target.value ); } } />
+                        {/* 공개 채널 주소는 모두 https://t.me/ 로 시작해서 앞부분은 글자로 고정하고 , 뒤의 채널 이름만 적는다 */}
+                        <label className="prefix fill">
+                            <span>https://t.me/</span>
+                            <input placeholder="채널 이름" aria-label="공개 채널 이름" value={handle} onChange={ ( e ) => { setHandle( toHandle( e.target.value ) ); } } />
+                        </label>
                         <button type="submit">채널 추가</button>
                     </form>
                 </section>

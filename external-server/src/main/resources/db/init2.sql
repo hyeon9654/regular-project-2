@@ -1516,6 +1516,10 @@ GRANT SELECT ON public.employee TO fink_service_app;
 -- 고객 소명 접수와 담당 직원 증빙 조회에 사용합니다.
 GRANT SELECT, INSERT ON public.progress, public.explanation, public.evidence TO fink_service_app;
 GRANT USAGE ON SEQUENCE public.progress_event_id_seq, public.explanation_explanation_id_seq, public.evidence_file_id_seq TO fink_service_app;
+GRANT SELECT, INSERT ON public.notification TO fink_service_app;
+GRANT UPDATE (read_at) ON public.notification TO fink_service_app;
+GRANT USAGE ON SEQUENCE public.notification_notification_id_seq TO fink_service_app;
+GRANT INSERT ON public.involvement TO fink_service_app;
 
 ELSE RAISE NOTICE 'fink_service_app does not exist; permissions skipped'; END IF;
 END $$;

@@ -17,6 +17,7 @@ import "../../data/sample.dart";
 import "../../data/session.dart";
 import "explain_camera.dart";
 import "explain_progress.dart";
+import "incident_status.dart";
 
 // M43 소명서류 제출
 class ExplainWriteScreen extends StatefulWidget {
@@ -126,9 +127,10 @@ class _ExplainWriteScreenState extends State<ExplainWriteScreen> {
 
   // 4. 모두 적었는지
   String get relation => selectedRelation == other ? otherRelation.text.trim() : selectedRelation;
+  bool get canSubmit => !useServerExplanations || widget.incident?.canSubmit == true;
 
   bool get ready {
-    return relation.isNotEmpty && relation.runes.length <= 30 && text.text.trim().isNotEmpty
+    return canSubmit && relation.isNotEmpty && relation.runes.length <= 30 && text.text.trim().isNotEmpty
         && form.files.isNotEmpty && form.agreed && !picking && !sending;
   }
 
@@ -167,6 +169,8 @@ class _ExplainWriteScreenState extends State<ExplainWriteScreen> {
           // 1. 확인이 필요한 거래
           if( freeze != null ) dealList( freeze! ),
           if (widget.incident != null) Text("사건번호 ${widget.incident!.caseNo}"),
+          if (!canSubmit)
+            const Text("이 사건은 현재 앱에서 소명서류를 제출할 수 없어요."),
           // 2. 관계와 경위
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -204,13 +208,13 @@ class _ExplainWriteScreenState extends State<ExplainWriteScreen> {
           if( error.isNotEmpty ) errorText( error ),
         ],
       ),
-      footer: AppFooter( children: [ AppButton( "제출하기", onTap: ready ? onSubmit : null ) ] ),
+      footer: AppFooter(children: [AppButton("제출하기", onTap: ready ? onSubmit : null)]),
     );
   }
 
   Widget caseList() {
     return AppScreen(
-      header: const AppHeader("소명서류"),
+      header: const AppHeader("이상거래 사건"),
       body: AppBody(
         padding: const EdgeInsets.all(20),
         gap: 16,
@@ -218,27 +222,34 @@ class _ExplainWriteScreenState extends State<ExplainWriteScreen> {
           if (error.isNotEmpty) errorText(error),
           if (error.isNotEmpty) AppButton("다시 조회", onTap: loadCases),
           if (cases == null && error.isEmpty) const Text("소명 사건을 불러오는 중이에요."),
-          if (cases?.isEmpty ?? false) const Text("소명할 사건이 없어요."),
+          if (cases?.isEmpty ?? false) const Text("조회할 수 있는 이상거래 사건이 없어요."),
           for (final item in cases ?? const <ExplanationCase>[])
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 6,
-              children: [
-                Text(item.caseNo, style: font(15, weight: 600)),
-                Text(item.stage),
-                if (item.deadline != null) Text("제출 기한 ${dayText(item.deadline!)}"),
-                if (item.explanationNo != null)
-                  Text("접수번호 ${item.explanationNo} · 제출 서류 ${item.fileCount}개"),
-                if (item.canSubmit)
-                  AppButton("소명서류 제출", onTap: () async {
-                    await Go.to(context, ExplainWriteScreen(incident: item));
-                    if (mounted) await loadCases();
-                  }),
-              ],
+            ListTile(
+              title: Text(item.caseNo, style: font(15, weight: 600)),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [
+                  Text(item.stage),
+                  if (item.deadline != null) Text("제출 기한 ${dayText(item.deadline!)}"),
+                  if (item.explanationNo != null)
+                    Text("접수번호 ${item.explanationNo} · 제출 서류 ${item.fileCount}개"),
+                ],
+              ),
+              trailing: TextButton(
+                onPressed: () => openCase(item),
+                child: const Text("상세보기"),
+              ),
+              onTap: () => openCase(item),
             ),
         ],
       ),
     );
+  }
+
+  Future<void> openCase(ExplanationCase item) async {
+    await Go.to(context, IncidentStatusScreen(caseNo: item.caseNo));
+    if (mounted) await loadCases();
   }
 
   // 확인이 필요한 거래 목록

@@ -53,7 +53,12 @@ public class IncidentService {
         if (!incidentInvolvementRepository.insertTransferResult(caseId, requestId)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT);
         }
-        notificationService.saveNotification(transfer.getMemberId(), "탐지", "이상거래가 탐지되었습니다");
+        if ("고위험".equals(resolvedRiskLevel)) {
+            incidentProgressRepository.insertAutomaticExplanationRequest(caseId, createdAt);
+            notificationService.saveNotification(transfer.getMemberId(), "소명요청", "소명서류 요청");
+        } else {
+            notificationService.saveNotification(transfer.getMemberId(), "탐지", "출금거래 일시제한");
+        }
         return new MockDetectionResult(caseNo, true);
     }
 

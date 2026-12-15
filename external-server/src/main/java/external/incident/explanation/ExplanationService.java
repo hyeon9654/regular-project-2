@@ -89,14 +89,45 @@ public class ExplanationService {
     }
 
     public List<CustomerCase> casesForCustomer(long memberId) {
+        return readCustomerCases(memberId, null);
+    }
+
+    public CustomerCaseDetail caseForCustomer(long memberId, String caseNo) {
+        CustomerCase incident = readCustomerCases(memberId, caseNo).stream().findFirst()
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+        DetectedTrade trade = jdbc.query("""
+                SELECT t.request_no, t.request_type, t.amount::text AS amount, t.status, t.created_at, a.account_no
+                FROM public.incident i
+                JOIN public.transfer t ON t.request_id = i.request_id
+                JOIN public.account a ON a.account_id = t.account_id
+                WHERE i.case_no = ? AND a.member_id = ?
+                """, (row, index) -> new DetectedTrade(row.getString("request_no"), row.getString("request_type"),
+                row.getString("amount"), row.getString("status"), row.getString("account_no"),
+                row.getObject("created_at", LocalDateTime.class)), caseNo, memberId)
+                .stream().findFirst().orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+        List<ProgressEvent> history = jdbc.query("""
+                SELECT p.stage, p.created_at
+                FROM public.progress p
+                JOIN public.incident i ON i.case_id = p.case_id
+                JOIN public.transfer t ON t.request_id = i.request_id
+                JOIN public.account a ON a.account_id = t.account_id
+                WHERE i.case_no = ? AND a.member_id = ?
+                ORDER BY p.created_at DESC, p.event_id DESC
+                """, (row, index) -> new ProgressEvent(row.getString("stage"),
+                row.getObject("created_at", LocalDateTime.class)), caseNo, memberId);
+        return new CustomerCaseDetail(incident, trade, history);
+    }
+
+    private List<CustomerCase> readCustomerCases(long memberId, String caseNo) {
         LocalDateTime now = LocalDateTime.now(SEOUL);
         return jdbc.query("""
-                SELECT i.case_no, i.deadline, progress.stage, x.explanation_no,
+                SELECT i.case_no, i.deadline,
+                       COALESCE(progress.stage, '진행 이력 없음') AS stage, x.explanation_no,
                        (SELECT count(*) FROM public.evidence e WHERE e.explanation_id = x.explanation_id) AS file_count
                 FROM public.incident i
                 JOIN public.transfer t ON t.request_id = i.request_id
                 JOIN public.account a ON a.account_id = t.account_id
-                JOIN LATERAL (
+                LEFT JOIN LATERAL (
                     SELECT p.stage FROM public.progress p WHERE p.case_id = i.case_id
                     ORDER BY p.created_at DESC, p.event_id DESC LIMIT 1
                 ) progress ON true
@@ -104,8 +135,7 @@ public class ExplanationService {
                     SELECT explanation_id, explanation_no FROM public.explanation WHERE case_id = i.case_id
                     ORDER BY created_at DESC, explanation_id DESC LIMIT 1
                 ) x ON true
-                WHERE a.member_id = ?
-                  AND (progress.stage IN ('소명요청', '재소명요청', '기한초과') OR x.explanation_id IS NOT NULL)
+                WHERE a.member_id = ? AND (CAST(? AS varchar) IS NULL OR i.case_no = ?)
                 ORDER BY i.created_at DESC, i.case_id DESC
                 """, (row, number) -> {
             var deadline = row.getObject("deadline", LocalDateTime.class);
@@ -113,11 +143,18 @@ public class ExplanationService {
             return new CustomerCase(row.getString("case_no"), stage, deadline,
                     "소명요청".equals(stage) && deadline != null && !now.isAfter(deadline),
                     row.getString("explanation_no"), row.getInt("file_count"));
-        }, memberId);
+        }, memberId, caseNo, caseNo);
     }
 
     public record CustomerCase(String caseNo, String stage, LocalDateTime deadline, boolean canSubmit,
                                String explanationNo, int fileCount) {}
+
+    public record CustomerCaseDetail(CustomerCase incident, DetectedTrade trade, List<ProgressEvent> history) {}
+
+    public record DetectedTrade(String requestNo, String requestType, String amount, String status,
+                                String accountNo, LocalDateTime requestedAt) {}
+
+    public record ProgressEvent(String stage, LocalDateTime occurredAt) {}
 
     public List<ReviewFile> filesForReview(String caseNo, long employeeId) {
         return jdbc.query("""
