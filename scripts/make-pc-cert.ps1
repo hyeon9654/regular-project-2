@@ -3,14 +3,15 @@
 # 만드는 것:
 #   C:\fink-pc-certs\ca.crt / ca.key    직원 PC용 CA (fink-pc-ca). 서버끼리 쓰는 fink-ca 와 다르다. ca.key 는 공유하지 않는다.
 #   C:\fink-pc-certs\<PC 이름>.crt      이 PC의 인증서 (CN = PC 이름)
-#   Windows 인증서 저장소(내 인증서)     위 인증서와 개인키. 개인키는 이 PC에서 만들고 내보내기를 막는다.
+#   Windows 인증서 저장소(내 인증서)     위 인증서와 개인키. 개인키는 이 PC의 TPM(보안 칩) 안에서 만든다.
 #
 # 실행 (저장소 맨 위 폴더에서):
 #   powershell -ExecutionPolicy Bypass -File scripts\make-pc-cert.ps1
 #   PC 이름 바꾸기:       ... -File scripts\make-pc-cert.ps1 -PcName BANK-PC-002
 #   같은 이름 다시 만들기: ... -File scripts\make-pc-cert.ps1 -Force   (해시가 바뀌므로 PC 등록도 다시 해야 함)
 #
-# 주의: CA 를 Windows 의 "신뢰할 수 있는 루트"에는 넣지 않는다. 인증서 확인은 Nginx 가 ca.crt 로 한다.
+# 주의: TPM 2.0 이 없는 PC에서는 멈춘다 (파일 방식으로 몰래 바꾸지 않는다). TPM 을 초기화하면 다시 만들고 다시 등록해야 한다.
+#       CA 를 Windows 의 "신뢰할 수 있는 루트"에는 넣지 않는다. 인증서 확인은 Nginx 가 ca.crt 로 한다.
 
 param(
     [string]$PcName = "BANK-PC-001",
@@ -70,13 +71,13 @@ try {
             "-keyout", "ca.key", "-out", "ca.crt", "-days", "$Days", "-subj", "/CN=fink-pc-ca")
     }
 
-    Write-Host "[2/4] 이 PC에서 개인키와 신청서 만들기 (CN=$PcName, 개인키 내보내기 금지)"
+    Write-Host "[2/4] 이 PC에서 개인키와 신청서 만들기 (CN=$PcName, TPM 안에서)"
     Set-Content -Path "pc.inf" -Encoding ascii -Value @"
 [Version]
 Signature="`$Windows NT`$"
 [NewRequest]
 Subject="CN=$PcName"
-ProviderName="Microsoft Software Key Storage Provider"
+ProviderName="Microsoft Platform Crypto Provider"
 KeyAlgorithm=RSA
 KeyLength=2048
 HashAlgorithm=sha256
@@ -107,6 +108,14 @@ RequestType=PKCS10
         Write-Host "실패: 인증서에 개인키가 이어지지 않았습니다." -ForegroundColor Red
         exit 1
     }
+
+    # 개인키가 정말 TPM 에 있는지 확인한다
+    $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($saved)
+    if ($rsa.Key.Provider.Provider -ne "Microsoft Platform Crypto Provider") {
+        Write-Host "실패: 개인키가 TPM 에 있지 않습니다 ($($rsa.Key.Provider.Provider))." -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "개인키 보관: $($rsa.Key.Provider.Provider) (내보내기: $($rsa.Key.ExportPolicy))"
 
     # 새 인증서가 잘 들어간 뒤에만, 이번 신청서 자리와 같은 이름의 옛 인증서를 지운다
     $publicKey = $saved.GetPublicKeyString()
