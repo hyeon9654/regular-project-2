@@ -27,4 +27,33 @@ public class WorkstationEntity {
 
     @Column(nullable = false)
     private LocalDateTime createdAt;                     // 상태가 바뀐 시각 → created_at
+
+    private static final String ON = "등록";              // 쓸 수 있는 상태
+    private static final String OFF = "해지";             // 못 쓰는 상태
+
+    // 새 PC 줄 만들기 (처음 상태는 "등록")
+    public WorkstationEntity(String deviceName, String deviceKeyHash) {
+        this.deviceName = deviceName;                    // 인증서에 적힌 PC 이름
+        this.deviceKeyHash = deviceKeyHash;              // 인증서 해시
+        this.status = ON;                                // 등록 상태로 시작
+        this.createdAt = LocalDateTime.now();            // 등록한 시각
+    }
+
+    // 지금 등록 상태인지 답하기
+    public boolean isOn() {
+        return ON.equals(status);                        // "등록"이면 true
+    }
+
+    // 해지된 PC를 새 인증서로 다시 등록하기
+    public void useAgain(String newHash) {
+        this.deviceKeyHash = newHash;                    // 새 인증서 해시로 바꾸기
+        this.status = ON;                                // 다시 등록 상태로
+        this.createdAt = LocalDateTime.now();            // 상태가 바뀐 시각
+    }
+
+    // PC 해지하기
+    public void stop() {
+        this.status = OFF;                               // 해지 상태로
+        this.createdAt = LocalDateTime.now();            // 상태가 바뀐 시각
+    }
 }
