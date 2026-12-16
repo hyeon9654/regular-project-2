@@ -1,0 +1,115 @@
+﻿{
+  "revision": "P3.1",
+  "pilot": {
+    "seeds": [
+      42,
+      77,
+      202
+    ],
+    "accounts": 1000,
+    "n": [
+      9000,
+      2000,
+      3000,
+      6000
+    ]
+  },
+  "main": {
+    "seeds": [
+      82031
+    ],
+    "accounts": 5000,
+    "n": [
+      100000,
+      20000,
+      30000,
+      90000
+    ]
+  },
+  "roles": [
+    "fit",
+    "tune",
+    "calibration",
+    "comparison"
+  ],
+  "days": [
+    0,
+    60,
+    90,
+    120,
+    180
+  ],
+  "warmup": [
+    -30,
+    0
+  ],
+  "warmup_per_seen": 6,
+  "positive": [
+    0.1,
+    0.01,
+    0.01,
+    0.01
+  ],
+  "fit_variants": [
+    0.01,
+    0.03,
+    0.05
+  ],
+  "G2_update": {
+    "accounts_fraction": 0.1,
+    "events_per_account_average": 20,
+    "days": [
+      120,
+      180
+    ],
+    "rate": 0.1
+  },
+  "permutations": 1000,
+  "alpha": 0.01,
+  "pilot_auc_limit": 0.65,
+  "main_auc_limit": 0.56,
+  "windows_minutes": [
+    5,
+    60,
+    1440,
+    10080,
+    43200,
+    129600,
+    259200,
+    525600
+  ],
+  "half_lives": [
+    7,
+    14,
+    30,
+    60,
+    90
+  ],
+  "review_delays": [
+    0,
+    1,
+    7,
+    30
+  ],
+  "retrain_days": [
+    7,
+    14,
+    30
+  ],
+  "confirmed_trigger": 500,
+  "history": [
+    "all",
+    "30d",
+    "90d",
+    "mixed"
+  ],
+  "profile": [
+    "A0",
+    "A1",
+    "A2",
+    "A3",
+    "A4",
+    "A5",
+    "A6"
+  ]
+}
