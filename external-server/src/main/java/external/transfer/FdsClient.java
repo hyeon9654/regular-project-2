@@ -20,6 +20,19 @@ class FdsClient implements TransferRiskCheck {
 
     private record Prediction(String requestNo, String amount) {}
 
+    static final class Detection extends BusinessException {
+        private final String version;
+
+        Detection(String version) {
+            super(TransferErrorCode.FDS_DETECTED);
+            this.version = version;
+        }
+
+        String version() {
+            return version;
+        }
+    }
+
     @Override
     public void requireApproval(TransferCreateRequest request) {
         TransferErrorCode outcome = TransferErrorCode.FDS_UNAVAILABLE;
@@ -27,10 +40,14 @@ class FdsClient implements TransferRiskCheck {
             if (jobs.enabled()) {
                 outcome = check(request);
             }
+        } catch (Detection detection) {
+            throw detection;
         } catch (RuntimeException error) {
             throw new BusinessException(TransferErrorCode.FDS_UNAVAILABLE);
         }
-        throw new BusinessException(outcome);
+        if (outcome != null) {
+            throw new BusinessException(outcome);
+        }
     }
 
     private TransferErrorCode check(TransferCreateRequest request) {
@@ -52,10 +69,25 @@ class FdsClient implements TransferRiskCheck {
         if ("SUCCEEDED".equals(status)) {
             JsonNode result = json.readTree(job.get("result"));
             if (result != null && result.isObject()
-                    && result.path("requestNo").isString() && requestNo.equals(result.path("requestNo").asString())
-                    && result.path("status").isString() && "not_evaluated".equals(result.path("status").asString())
-                    && result.path("riskScore").isNull()) {
-                return TransferErrorCode.FDS_PENDING;
+                    && result.path("requestNo").isString()
+                    && requestNo.equals(result.path("requestNo").asText())
+                    && "evaluated".equals(result.path("status").asText())
+                    && result.path("isAnomaly").isBoolean()
+                    && result.path("riskScore").isNumber()
+                    && result.path("threshold").isNumber()
+                    && result.path("modelName").isString() && !result.path("modelName").asText().isBlank()
+                    && result.path("modelVersion").isString()) {
+                double score = result.path("riskScore").asDouble();
+                double threshold = result.path("threshold").asDouble();
+                boolean anomaly = result.path("isAnomaly").asBoolean();
+                String version = result.path("modelVersion").asText();
+                if (score >= 0 && score <= 1 && threshold > 0 && threshold < 1
+                        && anomaly == (score >= threshold) && version.matches("[A-Za-z0-9._-]{1,80}")) {
+                    if (anomaly) {
+                        throw new Detection(version);
+                    }
+                    return null;
+                }
             }
         }
         return TransferErrorCode.FDS_UNAVAILABLE;

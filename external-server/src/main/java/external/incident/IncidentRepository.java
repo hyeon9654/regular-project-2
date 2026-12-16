@@ -48,12 +48,13 @@ public interface IncidentRepository extends JpaRepository<IncidentEntity, Long> 
     @Query(value = """
             INSERT INTO incident (case_id, case_no, request_id, detection_rule, risk_level, created_at, deadline)
             OVERRIDING SYSTEM VALUE
-            VALUES (:caseId, :caseNo, :requestId, 'FDS-000', :riskLevel, :createdAt,
+            VALUES (:caseId, :caseNo, :requestId, :rule, :riskLevel, :createdAt,
                     CAST(:createdAt AS timestamp) + INTERVAL '72 hours')
             """, nativeQuery = true)
-    void insertMockIncident(@Param("caseId") Long caseId,
+    void insertDetection(@Param("caseId") Long caseId,
                             @Param("caseNo") String caseNo,
                             @Param("requestId") Long requestId,
+                            @Param("rule") String rule,
                             @Param("riskLevel") String riskLevel,
                             @Param("createdAt") LocalDateTime createdAt);
 

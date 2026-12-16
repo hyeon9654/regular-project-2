@@ -4,7 +4,7 @@ import external.common.exception.BusinessException;
 import external.transfer.dto.LedgerPosting;
 import external.transfer.dto.TransferCreateRequest;
 import external.transfer.dto.TransferCreateResponse;
-import lombok.RequiredArgsConstructor;
+import external.incident.IncidentService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,10 +14,20 @@ import java.util.List;
 import java.util.Objects;
 
 // 접수와 결과 반영은 각각 독립적으로 커밋한다. 서버2 응답을 기다리는 동안 DB1 트랜잭션을 열어 두지 않는다.
-@RequiredArgsConstructor
 public class TransferJournal {
     private final JdbcTemplate jdbc;
     private final TransferRepository repository;
+    private final IncidentService incidents;
+
+    public TransferJournal(JdbcTemplate jdbc, TransferRepository repository) {
+        this(jdbc, repository, null);
+    }
+
+    public TransferJournal(JdbcTemplate jdbc, TransferRepository repository, IncidentService incidents) {
+        this.jdbc = jdbc;
+        this.repository = repository;
+        this.incidents = incidents;
+    }
 
     record Reservation(TransferCreateResponse completed, boolean maySend) {
     }
@@ -86,6 +96,31 @@ public class TransferJournal {
                 UPDATE transfer_intent SET dispatch_stage = 'POSSIBLY_SENT', fds_failure = NULL
                 WHERE request_no = ? AND dispatch_stage = 'NOT_SENT' AND attempts = 1 AND rejection IS NULL
                 """, requestNo) == 1;
+    }
+
+    @Transactional
+    public boolean rejectDetection(String requestNo, String version) {
+        if (incidents == null) {
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+        int updated = jdbc.update("""
+                UPDATE transfer_intent SET rejection = ?, fds_failure = NULL
+                WHERE request_no = ? AND dispatch_stage = 'NOT_SENT' AND rejection IS NULL
+                """, TransferErrorCode.FDS_DETECTED.name(), requestNo);
+        if (updated == 0) {
+            var rejection = jdbc.queryForObject(
+                    "SELECT rejection FROM transfer_intent WHERE request_no = ?", String.class, requestNo);
+            return TransferErrorCode.FDS_DETECTED.name().equals(rejection);
+        }
+        if (jdbc.update("""
+                UPDATE transfer SET status = '거절',
+                    processed_at = GREATEST(statement_timestamp()::timestamp, created_at)
+                WHERE request_no = ? AND status = '처리중' AND result_tx_no IS NULL
+                """, requestNo) != 1) {
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+        incidents.registerModelDetection(requestNo, version);
+        return true;
     }
 
     @Transactional

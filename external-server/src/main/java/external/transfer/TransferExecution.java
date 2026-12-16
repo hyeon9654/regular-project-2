@@ -48,6 +48,15 @@ public class TransferExecution {
         String requestNo = request.getRequestNo();
         try {
             riskCheck.requireApproval(request);
+        } catch (FdsClient.Detection detection) {
+            try {
+                if (!journal.rejectDetection(requestNo, detection.version())) {
+                    return null;
+                }
+            } catch (DataAccessException | TransactionException persistenceError) {
+                throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+            }
+            throw detection;
         } catch (BusinessException error) {
             if (!(error.getErrorCode() instanceof TransferErrorCode reason)
                     || (reason != TransferErrorCode.FDS_PENDING && reason != TransferErrorCode.FDS_UNAVAILABLE)) {

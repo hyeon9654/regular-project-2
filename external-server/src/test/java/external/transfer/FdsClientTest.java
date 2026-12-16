@@ -38,7 +38,25 @@ class FdsClientTest {
         when(jobs.read(eq("fds"), anyString())).thenReturn(Map.of(
                 "status", "SUCCEEDED", "result",
                 "{\"requestNo\":\"test-request\",\"status\":\"not_evaluated\",\"riskScore\":null}"));
-        check(TransferErrorCode.FDS_PENDING);
+        check(TransferErrorCode.FDS_UNAVAILABLE);
+    }
+
+    @Test
+    void checksRealPredictionContractBeforeAuthorizingTheRequest() {
+        when(jobs.enabled()).thenReturn(true);
+        when(jobs.read(eq("fds"), anyString())).thenReturn(
+                evaluated(0.4, false), evaluated(0.7, true), evaluated(0.7, false));
+        assertDoesNotThrow(() -> client.requireApproval(request()));
+        var detection = assertThrows(FdsClient.Detection.class, () -> client.requireApproval(request()));
+        assertEquals("demo-v2-tuned_6", detection.version());
+        check(TransferErrorCode.FDS_UNAVAILABLE);
+    }
+
+    private Map<String, String> evaluated(double score, boolean anomaly) {
+        return Map.of("status", "SUCCEEDED", "result", """
+                {"requestNo":"test-request","status":"evaluated","modelName":"lightgbm",
+                "modelVersion":"demo-v2-tuned_6","threshold":0.7,"riskScore":%s,"isAnomaly":%s}
+                """.formatted(score, anomaly));
     }
 
     @Test

@@ -30,7 +30,16 @@ public class IncidentService {
         if (!"저위험".equals(resolvedRiskLevel) && !"고위험".equals(resolvedRiskLevel)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT);
         }// 임의로 저/고위험 구분
+        return registerDetection(requestNo, resolvedRiskLevel, "MK", "FDS-000", true);
+    }
 
+    @Transactional
+    public void registerModelDetection(String requestNo, String modelVersion) {
+        registerDetection(requestNo, "저위험", "FD", "FDS:" + modelVersion, false);
+    }
+
+    private MockDetectionResult registerDetection(String requestNo, String resolvedRiskLevel,
+                                                   String prefix, String rule, boolean linkPostedEntry) {
         var transfer = incidentRepository.lockTransferRequest(requestNo)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
         Long requestId = transfer.getRequestId();
@@ -46,11 +55,11 @@ public class IncidentService {
             throw new BusinessException(CommonErrorCode.INTERNAL_ERROR);
         }
         var createdAt = registration.getCreatedAt();
-        String caseNo = String.format(Locale.ROOT, "MK-%s-%05X",
-                createdAt.format(DateTimeFormatter.BASIC_ISO_DATE), sequence);
-        incidentRepository.insertMockIncident(caseId, caseNo, requestId, resolvedRiskLevel, createdAt);
+        String caseNo = String.format(Locale.ROOT, "%s-%s-%05X",
+                prefix, createdAt.format(DateTimeFormatter.BASIC_ISO_DATE), sequence);
+        incidentRepository.insertDetection(caseId, caseNo, requestId, rule, resolvedRiskLevel, createdAt);
         incidentProgressRepository.insertDetection(caseId, createdAt);
-        if (!incidentInvolvementRepository.insertTransferResult(caseId, requestId)) {
+        if (linkPostedEntry && !incidentInvolvementRepository.insertTransferResult(caseId, requestId)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT);
         }
         notificationService.saveNotification(transfer.getMemberId(), "탐지", "이상거래가 탐지되었습니다");
