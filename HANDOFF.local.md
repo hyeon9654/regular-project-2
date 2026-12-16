@@ -86,7 +86,7 @@
 
 ## 5. 다음 순서
 
-1. 직원 PC 등록 S12 · 계좌 2개 버그 확인·고치기(`주석암`이 12-15 팀 통합 `d5f30d0`로 main에 이미 들어감)
+1. 요청 로그 L8(DB `request_log`와 Loki 줄 수 비교, 짧음) → 직원 PC 등록 S12-1(`init2.sql` workstation 표, 안내는 했고 아직 안 침) · 계좌 2개 버그 확인·고치기(`주석암`이 12-15 팀 통합 `d5f30d0`로 main에 이미 들어감)
 2. 신분증 고치기(서버1 2섹션 + 앱) · 계좌 조회 `GET /api/customer/accounts`(홈에 계좌가 안 보임) · 홈 열 때 접수한 개설이 끝났는지 한 번 묻기(앱)
 3. A2 연락처 → B 탈퇴 · Redis 스트림 팀 공유
 4. 접속 기록(planner) → 서버1 로그 B5~B7 · 서버1·2 깨진 테스트 2개(`AccountOpenRegressionTest`, `AccountReadFixture`)
