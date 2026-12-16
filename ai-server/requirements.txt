@@ -2,7 +2,14 @@
 -r market/requirements.txt
 fastapi
 httpx
+google-cloud-vision
+pypdfium2
+Pillow
 uvicorn[standard]
 python-dotenv
 
 redis>=5,<8
+
+
+lightgbm==4.7.0
+pandas==2.3.3

@@ -1,22 +1,36 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { downloadEvidence, reviewCases, reviewFiles } from "../../api/staffApi";
+import { Link, useParams, useNavigate } from "react-router-dom";
+import client, { errorText } from "../../../api/client";
+import ReviewPanel from "./ReviewPanel";
+import { downloadEvidence, reviewFiles } from "../../../api/staffApi";
 
-export default function SubmittedEvidence() {
-    const { caseNo } = useParams();
+export default function SubmittedEvidence({ leader = false }) {
+    const params = useParams();
+    const caseNo = leader ? params.reportNo : params.caseNo;
+    const base = leader ? "/approvals" : "/evidence";
+    const navigate = useNavigate();
+    const [revision, refresh] = useState(0);
+    const path = "/api/staff/reviews" + (caseNo ? "/" + encodeURIComponent(caseNo) : "");
+    const claim = async (no) => {
+        try {
+            await client.post(path + "/" + encodeURIComponent(no) + "/claim");
+            navigate(base + "/" + encodeURIComponent(no));
+        } catch (error) { setDownloadError(errorText(error)); }
+    };
     const [result, setResult] = useState(null);
     const [downloadError, setDownloadError] = useState("");
 
     useEffect(() => {
         let active = true;
-        const request = caseNo ? reviewFiles(caseNo) : reviewCases();
-        request.then((rows) => {
-            if (active) setResult({ caseNo, rows });
+        const request = client.get(path, { params: { leader } });
+        request.then(async ({ data }) => {
+            const rows = caseNo ? await reviewFiles(caseNo) : data;
+            if (active) setResult({ caseNo, rows, review: caseNo && data });
         }).catch((error) => {
             if (active) setResult({ caseNo, error: errorMessage(error) });
         });
         return () => { active = false; };
-    }, [caseNo]);
+    }, [caseNo, path, leader, revision]);
 
     const save = async (file) => {
         setDownloadError("");
@@ -46,17 +60,19 @@ export default function SubmittedEvidence() {
 
     return (
         <>
-            <div className="title-line"><h1>소명서류 확인</h1>{caseNo && <span className="num">{caseNo}</span>}</div>
+            <div className="title-line"><h1>{leader ? "소명 보고서 결재" : "소명 검토 및 상신"}</h1>{caseNo && <span className="num">{caseNo}</span>}</div>
             <section className="box pad">
-                {caseNo && <Link to="/evidence">담당 사건 목록</Link>}
+                {caseNo && <Link to={base}>목록으로</Link>}
                 {!current && <p>소명서류를 불러오는 중입니다.</p>}
                 {current?.error && <p role="alert">{current.error}</p>}
                 {current?.rows?.length === 0 && <p>조회할 수 있는 제출 서류가 없습니다.</p>}
                 {!caseNo && current?.rows?.length > 0 && (
                     <ul>{current.rows.map((row) => (
                         <li key={row.caseNo}>
-                            <Link to={"/evidence/" + encodeURIComponent(row.caseNo)}>{row.caseNo}</Link>
-                            {" · "}{row.submittedAt.replace("T", " ")}
+                            {row.stage === "미배정"
+                                ? <button className="btn-line" onClick={() => claim(row.caseNo)}>{row.caseNo} 담당하기</button>
+                                : <Link to={base + "/" + encodeURIComponent(row.caseNo)}>{row.caseNo}</Link>}
+                            {" · "}{row.stage}
                         </li>
                     ))}</ul>
                 )}
@@ -67,13 +83,19 @@ export default function SubmittedEvidence() {
                         <div className="say"><small>거래 경위</small><span style={{ whiteSpace: "pre-wrap" }}>{files[0].narrative}</span></div>
                         <ul>{files.map((file) => (
                             <li key={file.fileId}><button type="button" className="btn-line" onClick={() => save(file)}>
-                                {file.fileName} 다운로드
+                                #{file.fileId} {file.fileName} 다운로드
                             </button></li>
                         ))}</ul>
                     </section>
                 ))}
                 {downloadError && <p role="alert">{downloadError}</p>}
             </section>
+            {current?.review && <ReviewPanel key={caseNo + ":" + revision} leader={leader}
+                review={current.review} path={path} hasFiles={submissions.size > 0}
+                done={() => {
+                    if (leader) navigate(base, { replace: true });
+                    else { setResult(null); refresh(revision + 1); }
+                }} />}
         </>
     );
 }
