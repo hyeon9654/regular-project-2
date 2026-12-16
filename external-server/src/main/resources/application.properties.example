@@ -100,3 +100,6 @@ fink.ledger.copy-sync.page-size=200
 
 # 직원 토큰 쿠키를 HTTPS에서만 보낼지 (로컬 false, 배포 true)
 jwt.cookie-secure=false
+
+# 직원 로그인 때 등록된 회사 PC인지 검사 (PC 인증서가 없는 개발 PC만 false, 배포는 꼭 true)
+pc.check-on=true

@@ -1,6 +1,6 @@
 # 세션 인수인계
 
-마지막 갱신: 2026-12-14 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
+마지막 갱신: 2026-12-15 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
 
 다음 세션의 Claude는 이 파일과 `CLAUDE.local.md`를 먼저 읽고, "지금 하던 것"의 첫 `[ ]`부터 이어서 알려 준다.
 자세한 옛 기록은 `git log`와 이 파일의 지난 커밋(`git log -p HANDOFF.local.md`)에 있다.
@@ -11,9 +11,9 @@
 - JWT·Security, 고객 로그인(기기 UUID → PIN, 5회 잠금), 전역 예외 `{code, message}`, 감사로그 AOP, 요청 로그
 - 회원가입 문자 인증(Redis `OtpStore`) → 가입(서버2 `MemberService`, 같은 사람 409 `ALREADY_SIGNED_UP`, 남의 번호 409 `PHONE_TAKEN`)
 - 계좌 개설: 신분증(구글 Vision, 뒷 7자리 가림) → 얼굴(Rekognition 80점) → PIN → 사본(S3 + DB1 `identity`) → 서버2. 실기기로 처음부터 끝까지 통과(12-09)
-- mTLS(사설 CA `fink-ca`, `scripts/make-dev-certs.ps1`). `LedgerClient`(hyeon9654 님, 이체·원장)는 계속 mTLS → 인증서·`InternalClientConfig` 지우지 않음
+- mTLS(사설 CA `fink-ca`, `scripts/make-dev-certs.ps1`). `LedgerClient`(hyeon9654 님, 이체·원장)는 계속 mTLS → 인증서 지우지 않음
 - **서버1 → 서버2를 Redis 스트림 큐로(12-10~13)**: 가입·같은 사람 확인은 `ask`(5초 뒤 503), 계좌 개설은 `submit`(5초 넘으면 202 + 앱이 `GET /api/customer/accounts/open`으로 물음). 서버2 `QueueWorker`가 30초 넘은 요청 이어받기, 예상 못 한 오류는 5번째에 포기, 결과판 `result:id` 7일. 따닥은 `BusyStore`(쪽지 7일), 같은 요청은 DB2 `account.request_id` UNIQUE. curl 시험 모두 통과. 설명: `docs/redis-queue.md`, 노션 개념 정리 "Redis 스트림 큐"
-- **직원 로그인 코드(12-14)**: 사번+비번 → 문자 인증번호 → `accessToken` HttpOnly 쿠키(role STAFF, 직급은 본문). `external.employee`(Employee·Role 엔티티, `findNowRole` JPQL) + `external.auth` `StaffLoginStore`(Redis: 비번 5번 30분 잠금·없는 사번도 셈, 통과 표시 5분, 인증번호 3분·30초 대기, 문자 실패 시 셋 다 지움)·`StaffAuthService`·`StaffAuthController`(`/api/auth/staff/login`·`otp`·`logout`). `jwt.cookie-secure`(배포 true). 직원 웹 `Login`·`LoginOtp`도 연결(`SERVER_LOGIN`)
+- **직원 로그인(12-14, 시험 S14·S15 통과 12-15)**: 사번+비번 → 문자 인증번호 → `accessToken` HttpOnly 쿠키(role STAFF, 직급은 본문). `external.employee`(Employee·Role 엔티티, `findNowRole` JPQL) + `external.auth` `StaffLoginStore`(Redis: 비번 5번 30분 잠금·없는 사번도 셈, 통과 표시 5분, 인증번호 3분·30초 대기, 문자 실패 시 셋 다 지움)·`StaffAuthService`·`StaffAuthController`(`/api/auth/staff/login`·`otp`·`logout`). `jwt.cookie-secure`(배포 true). 직원 웹 `Login`·`LoginOtp`도 연결(`SERVER_LOGIN`)
 
 서버2 (internal-server)
 - 공통 예외(`member`만, `ledger`는 그대로), 패키지 `external`·`internal`, 회원정보 수정 처리기 A1-1~A1-5(`FindProfileHandler`·`ChangeInfoHandler`)
@@ -24,14 +24,23 @@
 
 ## 2. 지금 하던 것
 
-**직원 로그인 시험 — 여기부터 (집에서).** 코드는 끝(1번 참고). 학교 IP는 솔라피 허용 IP가 아니라 문자가 502로 막힘
-- 통과(12-14 학교): curl 400·401·없는 사번 5번째 423·문자 실패 뒤 정리, 직원 웹에서 401·423 문구
-- 집 준비: 집 PC DB1에 `TEST-001` 넣기(사원 1줄, 번호 = 내 폰 숫자만, 비번 해시·비번 = `init2.sql` 957줄) · 서버1 `jwt.cookie-secure=false` · `front/staff-web/.env.local`에 `VITE_SERVER_LOGIN=true`
-- [ ] S14 curl: 문자 받기 → `/otp` 틀린 번호 400·맞는 번호 200 + `Set-Cookie` → 쿠키로 `/api/staff/..` → `/logout` 204
-- [ ] S15 직원 웹: 문자 → 인증 → 업무 화면(이름·직급) → 로그아웃
-- 나중: 쿠키 15분 지나면 화면은 로그인 상태로 남음(401 받으면 로그인 화면으로) · 다음 기능은 등록 PC·`access` 기록
+**직원 PC 등록 (12-15 planner) — 여기부터.** 회사 CA 인증서가 있고 DB1 `workstation`(시트 21)에 "등록"된 PC에서만 직원 로그인
+- 정함(12-15): PC 인증서 방식(MAC·쿠키 키 안 씀). PC용 CA `fink-pc-ca`를 `fink-ca`와 따로 · 개인키는 그 PC에서 만들고 못 꺼내게(certreq) · CN = PC 이름 · `device_key_hash` = 인증서(DER) SHA-256 64자리
+- 흐름: Nginx가 인증서 확인 → `X-Pc-Verify`·`X-Pc-Cert` 헤더(항상 덮어씀) → 서버1. 새 PC에서 팀장이 사번·비번·문자로 바로 등록(토큰은 안 줌). PC 확인은 로그인 1·2단계 맨 첫 줄
+- 추천대로 잡아 둠(바꿔도 됨): 해지된 이름 다시 등록 가능 · `pc.check-on` 기본 켜짐 · 해지 뒤 이미 로그인한 사람은 최대 15분
+- 주소: `GET·POST /api/auth/staff/pc`, `POST /api/auth/staff/pc/code`, `GET /api/staff/pcs`, `POST /api/staff/pcs/stop`(팀장만)
+- 끝(12-15, 커밋됨): S1 엔티티 · S2 에러 코드 · S4 Repository · S5 `PcCertReader`·`GET /pc`(curl 통과) · S6 `sendCode`·`checkCode` 나누기(로그인 시험 통과) · S7-1 `isLeader`·`WorkstationSaver` · S7-2 `PcRegisterService` · S7-3 `PcAuthController` `POST /code`·`POST`(컴파일만 확인, 실행 시험은 S7)
+- [x] S3 `scripts/make-pc-cert.ps1`(`C:\fink-pc-certs`, 개인키는 **TPM** 안, 이 PC에 `BANK-PC-001` 넣음, 앱 밖 터미널에서 실행. 노트북은 `-PcName BANK-PC-002`로 따로. 크롬·Nginx와 되는지는 S10에서 확인, 안 되면 `ProviderName`을 Software로) · 로컬 DB1 시험 직원 `TEST-001` 사원·`TEST-002` 팀장(번호·비번 같음)
+- [x] S7 시험 통과(12-15): 인증서 없음 403·사원 403·팀장 201(토큰 쿠키 없음)·다시 등록 409. 이 PC DB1에 `BANK-PC-001` 등록됨
+- [x] S8 `PcService`·`PcController` 목록·해지 시험 통과(12-15): 팀장 200·204, 없는 PC 404, 또 해지 409, 해지 뒤 다시 등록 201, 사원 403. 해지는 `@Audit`(실패도 남음), 등록은 성공만 남음
+- [x] S9 로그인 막기 `WorkstationService.checkPc`(로그인 1·2단계 첫 줄) + `pc.check-on` 시험 통과(12-15): 카드 없음 403·카드 200·2단계만 403·해지 403. **합치기 전 팀에 알리기**: 안 적으면 켜짐, 개발 PC는 `pc.check-on=false`
+- [x] S10 로컬 Nginx(12-15, 설정은 사용자가 침): `deploy/nginx/local.conf`, `C:\nginx-1.30.9`, https://localhost:8443 → `/api/`·`/csrf`는 서버1, 나머지는 Vite(5173). 크롬에서 `BANK-PC-001`을 고르면 "등록", 카드 없이는 "인증서 없음". 서버 인증서는 자기 서명(`C:\fink-pc-certs\web.crt`)이라 크롬 경고가 뜸. 켜기: `nginx.exe -p C:\nginx-1.30.9 -c <저장소>\deploy\nginx\local.conf`(끄기는 뒤에 `-s quit`)
+- [ ] **S11 ← 여기부터** 직원 웹(Claude)
+- [ ] S12 배포 준비: `init2.sql`에 workstation 표·권한, **`role` 조회 권한 빠짐** · `deploy/external-server.properties`에 **`jwt.cookie-secure=true` 빠짐**(없으면 서버1 안 켜짐), `server.address=127.0.0.1`
+- 팀에 묻기: Nginx 설정 만든 사람 있는지 · 직원 웹·고객 앱 주소를 나눌지 · 서버3 시황이 8080을 직접 부르는지(그러면 `server.address` 못 막음)
+- 나중: 접속 기록 `access`(시트 22, 없는 사번 실패는 employee_id NOT NULL이라 팀과 정하기) · 쿠키 15분 지나면 401 받고 로그인 화면으로
 
-**회원정보 수정·탈퇴 (12-11 planner) — 여기부터**
+**회원정보 수정·탈퇴 (12-11 planner)**
 - 정함: 수정은 PIN 받음 · 이메일 null 허용, 주소 필수 · 바뀐 게 없으면 새 판 없이 200 · 연락처는 가입용 문자 인증 재사용 · 탈퇴 = 모든 계좌 잔액 0 + 동결 없음, DB1 credential·device 지움, 재가입은 새 memberNo
 - 서버1 `external.member`: `GET·PUT /api/customer/me`, `PUT /me/phone`, `POST /me/leave`(204, `@Audit`). 큐 `FIND_PROFILE`·`CHANGE_INFO`·`CHANGE_PHONE`·`LEAVE_MEMBER`(`ask`). DB2는 profile 다음 판 줄만 추가
 - A1 보기·이메일·주소 끝(서버1 `MemberService`·`MemberController` `GET·PUT /api/customer/me`, 앱 실기기 통과 12-13) · (선택) 앱 C 다시 개설 → 409
@@ -43,6 +52,7 @@
 **AWS 배포 (내 개인 계정, 서울) — 배포는 12-28. D1-4까지 하고 멈춤**
 - 미리 할 것: EC2 vCPU 한도 · 솔라피 허용 IP(탄력적 IP 먼저) · 도메인 DNS · 하루 전 리허설
 - 구조: 퍼블릭 서버1 EC2(Nginx HTTPS + Spring + Redis 직접 설치) · 프라이빗 서버2·서버3 EC2 · RDS DB1(pgvector)·DB2. ElastiCache·VPN은 안 씀
+- **서버3 설정 고치기(12-15 발견, hyeon9654 님과)**: `AI_BASE_URL=http://사설IP`면 `AiClientConfiguration`이 막아 서버1이 안 켜짐(https나 localhost만) · `ai.jobs.redis.url`이 `deploy/`에 없음(이상거래 검사·시황 큐, 다른 컴퓨터면 `rediss://`)
 - [ ] D1 직원 웹 빌드 ← 다음 (D1-1~D1-4 끝: jar, `deploy/` 설정 틀, `fink.ledger.client.enabled=true` 팀에 알리기)
 - [ ] D2 VPC·보안그룹·Budgets · [ ] D3 RDS + `timezone=Asia/Seoul` · [ ] D4 EC2 + Redis(비밀번호, `appendonly yes`, `maxmemory-policy noeviction`, 6379는 서버2에만) · [ ] D5 배포용 인증서 · [ ] D6 systemd(`-Duser.timezone=Asia/Seoul`) · [ ] D7 도메인·Nginx·HTTPS · [ ] D8 release APK · [ ] D9 전체 시험
 - 신분증 사본: 팀 계정 새 버킷(SSE-KMS, 5년)·EC2 IAM 역할 · 개설 안 된 사본 정리 `CopyCleanService`
@@ -59,6 +69,7 @@
 
 ## 4. 남은 결정·팀 공유
 
+- 큐 Redis 구간 TLS 아직 없음(비밀번호·보안그룹만) · `InternalClientConfig.internalClient`는 이제 안 씀(인증서 묶음은 `LedgerClient`가 씀)
 - **Redis 스트림 공유**: 합칠 때 서버1·2 둘 다 새로 켜기 · DB2 `account.request_id` 칸(팀 시트·init.sql) · 12-02 "메시지 큐 안 씀" 뒤집음 · 이체를 큐로 옮길지와 쪽지 기준(계좌·거래번호) hyeon9654 님과 · 배포 Redis는 프라이빗+AUTH+TLS
 - 시트·init.sql: credential login_id·pw_hash 삭제, DB2 member.password_hash 삭제, 회원 코드 CHECK, profile.email NOT NULL 빼기, `LedgerEntry` 칸 차이
 - **개인정보 KMS 암호화 (배포 12-28 전에 팀과)**: 대상 DB2 member 이름·생일, profile 번호·이메일·주소, DB1 employee 이름·번호. JPA `@Convert`로 저장 때 잠그고 읽을 때 풀기(봉투 암호화) · 번호는 같은 번호 찾기용 해시 칸 추가 · DB2 기존 줄은 UPDATE 금지라 새 판 줄 or 이전 예외 정하기
@@ -68,19 +79,21 @@
 
 ## 5. 다음 순서
 
-1. 직원 로그인 집에서 시험(S14·S15) → 계좌 2개 버그 확인·고치기(12-14 못 봄) → 그다음 main 머지
+1. 직원 PC 등록 S7-3부터 · 계좌 2개 버그 확인·고치기(`주석암`이 12-15 팀 통합 `d5f30d0`로 main에 이미 들어감)
 2. 신분증 고치기(서버1 2섹션 + 앱) · 계좌 조회 `GET /api/customer/accounts`(홈에 계좌가 안 보임) · 홈 열 때 접수한 개설이 끝났는지 한 번 묻기(앱)
 3. A2 연락처 → B 탈퇴 · Redis 스트림 팀 공유
-4. 등록 PC·접속 기록(planner) → 서버1 로그 B5~B7 · 서버1·2 깨진 테스트 2개(`AccountOpenRegressionTest`, `AccountReadFixture`)
+4. 접속 기록(planner) → 서버1 로그 B5~B7 · 서버1·2 깨진 테스트 2개(`AccountOpenRegressionTest`, `AccountReadFixture`)
 5. 원장 → DB1 사본 동기화(planner)
 6. 작은 것: 회원가입 `OtpService` 문자 실패 시 30초 대기 키 안 지움(직원은 `deleteWait`로 처리) · `GlobalExceptionHandler` 405·415 · `IdCardParser` 이름 2~4/5글자 맞추기 · 면허 기간 검사 · PIN 변경 · (선택) 앱 접수 화면 공통 `WaitScreen`
 
 ## 6. 로컬 환경
 
+- **집 PC는 공인 IP가 바로 붙어 있어 8080에 인터넷 스캐너가 들어옴**(12-15 `request_log`에서 발견, 본 것은 모두 401·403). 로컬 `application.properties`에 `server.address=127.0.0.1` 넣기 · 문자 시험은 한 통으로 묶기(솔라피 요금, 집 IP 바뀌면 허용 IP 다시)
 - PostgreSQL 17, DB `external-server`·`internal-server`. `application.properties`는 gitignore(`.example` 참고), mTLS 인증서 `C:\fink-certs`
 - Redis(이 PC): 바탕화면 `Redis-8.12.1-Windows-x64-msys2`. redis-cli는 `& "$env:USERPROFILE\Desktop\Redis-8.12.1-Windows-x64-msys2\redis-cli.exe"`. `XADD ... *`는 redis-cli 창 안에서
 - 시험 회원(이 PC): 회원 6 / 기기 `stream-test-7` / PIN 135790. 실기기는 회원 2 / PIN 135790(12-13 DB1에 다시 넣음). 개설 시험은 `idcard:done:6`·`idcard:photo:6`를 넣고 서버1을 `--face.check-on=false --idcard.copy-on=false`로
 - adb는 `$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe`(PATH에 없음). 실기기는 debug APK(`flutter build apk --debug --dart-define=API_URL=http://localhost:8080`) + `adb install -r`
 - Flutter: 한글 경로 문제 → `subst R:` 후 `R:\`에서 `flutter run --dart-define=API_URL=http://localhost:8080`, SDK는 `C:\android-sdk`. `adb reverse`는 자주 풀림
 - 토큰은 PowerShell `$TOKEN = (Invoke-RestMethod ...).accessToken` · 한글 본문 curl은 `--data-binary @파일`
+- 직원 로그인 시험: `TEST-001`(사원, 비번은 `init2.sql` 957줄), 서버1 `jwt.cookie-secure=false`, `front/staff-web/.env.local`에 `VITE_SERVER_LOGIN=true`. `/api/staff/explanations`는 init2 표가 없으면 500
 - 다른 PC: `git pull` → 인증서 스크립트 → 두 서버 properties(mTLS·Redis 줄은 `.example` 보고) → DB 만들기 → AWS 키는 그 PC용으로 새로 → Redis 켜기

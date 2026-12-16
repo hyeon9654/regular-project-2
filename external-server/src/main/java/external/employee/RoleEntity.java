@@ -29,4 +29,9 @@ public class RoleEntity {
 
     @Column(nullable = false)
     private LocalDateTime validFrom;                        // 이 직급이 시작된 때 → valid_from
+
+    // 팀장인지 답하기
+    public boolean isLeader() {
+        return "팀장".equals(role);                      // 직급이 "팀장"이면 true
+    }
 }

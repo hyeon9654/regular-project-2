@@ -5,6 +5,9 @@ import external.auth.dto.StaffLoginResponse;
 import external.auth.dto.StaffOtpRequest;
 import external.auth.dto.StaffOtpResponse;
 import external.auth.dto.StaffOtpResult;
+import external.workstation.PcCert;
+import external.workstation.PcCertReader;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,6 +26,7 @@ import java.time.Duration;
 @RequestMapping("/api/auth/staff")
 public class StaffAuthController {
     private final StaffAuthService staffAuthService;
+    private final PcCertReader pcCertReader;
 
     @Value("${jwt.access-token-time}")                  // 토큰 유효 시간 15분 (쿠키도 같이 사라지게)
     private Duration accessTokenTime;
@@ -32,14 +36,16 @@ public class StaffAuthController {
 
     // 1단계: 사번·비번 확인 → 인증번호 문자
     @PostMapping("/login")
-    public StaffLoginResponse login(@Valid @RequestBody StaffLoginRequest request) {   // @Valid: DTO의 @NotBlank 등 검사 켜기
-        return staffAuthService.checkPassword(request);
+    public StaffLoginResponse login(@Valid @RequestBody StaffLoginRequest body, HttpServletRequest request) {
+        PcCert cert = pcCertReader.read(request);               // 헤더에서 인증서 읽기 (없으면 null)
+        return staffAuthService.checkPassword(cert, body);
     }
 
     // 2단계: 인증번호 확인 → 토큰은 쿠키로, 이름·직급은 본문으로
     @PostMapping("/otp")
-    public ResponseEntity<StaffOtpResponse> otp(@Valid @RequestBody StaffOtpRequest request) {
-        StaffOtpResult result = staffAuthService.checkOtp(request);
+    public ResponseEntity<StaffOtpResponse> otp(@Valid @RequestBody StaffOtpRequest body, HttpServletRequest request) {
+        PcCert cert = pcCertReader.read(request);               // 헤더에서 인증서 읽기 (없으면 null)
+        StaffOtpResult result = staffAuthService.checkOtp(cert, body);
 
         ResponseCookie cookie = ResponseCookie.from("accessToken", result.accessToken())  // ResponseCookie: 쿠키 한 개를 만들어 줌 (이름은 SecurityConfig가 읽는 이름과 같게)
                 .httpOnly(true)                         // 브라우저 자바스크립트가 못 읽게

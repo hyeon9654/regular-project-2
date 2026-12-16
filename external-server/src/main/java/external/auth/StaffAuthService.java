@@ -9,6 +9,8 @@ import external.employee.RoleRepository;
 import external.otp.OtpErrorCode;
 import external.security.TokenService;
 import external.sms.SmsSender;
+import external.workstation.PcCert;
+import external.workstation.WorkstationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -28,10 +30,17 @@ public class StaffAuthService {
     private final SmsSender smsSender;                          // 솔라피로 문자 보내기 (회원가입 때 쓰던 것)
     private final TokenService tokenService;                    // JWT 토큰 만들기 (고객 로그인 때 쓰던 것)
     private static final SecureRandom RANDOM = new SecureRandom(); // SecureRandom: 맞히기 어려운 난수 만들기
+    private final WorkstationService workstationService;        // 회사 PC인지 확인
 
-    // 직원 로그인 1단계: 사번·비번 확인하고 인증번호 문자 보내기
-    public StaffLoginResponse checkPassword(StaffLoginRequest request) {
-        String employeeNo = request.employeeNo();                               // 사번 (Redis 키에도 씀)
+    // 직원 로그인 1단계: 회사 PC인지 보고, 사번·비번 확인하고 인증번호 문자 보내기
+    public StaffLoginResponse checkPassword(PcCert cert, StaffLoginRequest request) {
+        workstationService.checkPc(cert);                       // 등록된 PC가 아니면 여기서 403
+        return sendCode(request);
+    }
+
+    // 사번·비번 확인하고 인증번호 문자 보내기 (로그인과 PC 등록이 같이 씀)
+    public StaffLoginResponse sendCode(StaffLoginRequest request) {
+        String employeeNo = request.employeeNo();                              // 사번 (Redis 키에도 씀)
 
         // 1. 잠겨 있으면 비번을 보지도 않고 거절
         if (store.isLocked(employeeNo)) {
@@ -87,9 +96,9 @@ public class StaffAuthService {
 
     }
 
-    // 직원 로그인 2단계: 인증번호 확인하고 토큰 만들기
-    public StaffOtpResult checkOtp(StaffOtpRequest request) {
-        String employeeNo = request.employeeNo();                               // 사번
+    // 인증번호 확인하고 직원 번호 돌려주기 (로그인과 PC 등록이 같이 씀)
+    public Long checkCode(StaffOtpRequest request) {
+        String employeeNo = request.employeeNo();
 
         // 1. 비번 통과 표시가 있어야 함 (없으면 비번 단계를 안 했거나 5분 지남)
         Long employeeId = store.findPass(employeeNo);
@@ -117,6 +126,14 @@ public class StaffAuthService {
         // 4. 맞았으면 인증번호와 통과 표시 지우기 (한 번 쓴 건 다시 못 쓰게)
         store.deleteCode(employeeNo);
         store.deletePass(employeeNo);
+
+        return employeeId;
+    }
+
+    // 직원 로그인 2단계: 회사 PC인지 다시 보고, 인증번호 확인하고 토큰 만들기
+    public StaffOtpResult checkOtp(PcCert cert, StaffOtpRequest request) {
+        workstationService.checkPc(cert);                       // 다른 PC에서 2단계만 보내는 것 막기
+        Long employeeId = checkCode(request);
 
         // 5. 직원 다시 찾기 (이름을 답에 넣으려고)
         EmployeeEntity employee = employeeRepository.findById(employeeId)
