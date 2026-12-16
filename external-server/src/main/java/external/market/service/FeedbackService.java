@@ -1,5 +1,6 @@
 package external.market.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -12,15 +13,21 @@ import org.springframework.transaction.annotation.Transactional;
 
 import external.market.model.dto.BasisDto;
 import external.market.model.dto.FeedbackDto;
+import external.market.model.dto.FootnoteDto;
 import external.market.model.dto.JobDto;
 import external.market.model.dto.PredictionDto;
+import external.market.model.dto.QualityDto;
 import external.market.model.entity.BasisEntity;
 import external.market.model.entity.EvaluationEntity;
 import external.market.model.entity.PredictionEntity;
 import external.market.model.entity.RunEntity;
 import external.market.model.repository.BasisRepository;
 import external.market.model.repository.EvaluationRepository;
+import external.market.model.repository.FootnoteRepository;
+import external.market.model.repository.IssueRepository;
+import external.market.model.repository.MessageRepository;
 import external.market.model.repository.PredictionRepository;
+import external.market.model.repository.QualityRepository;
 import external.market.model.repository.RunRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -35,6 +42,9 @@ import lombok.RequiredArgsConstructor;
         ==>> MarketJobResults 가 1초마다 읽어 applyResult( ) 로 저장한다
     [3] 결과 저장 : run 1줄 ( 작업 AI 피드백 ) , 예측마다 피드백 글 ( prediction.feedback ) , 근거 이슈마다 평가 ( evaluation )
         근거 이슈 평가는 그 예측의 근거 이슈 모두에 한 줄씩 있어야 한다 ( 빠지거나 다른 이슈가 있으면 저장하지 않고 실패로 남긴다 )
+    [4] 12-15 출처 : 피드백 글 속 출처 번호마다 footnote 한 줄 , 예측마다 검사 기록 quality 한 줄 ( 설계 feedback-sources.md )
+        판정 말도 바꿨다 : fact 후속 글 있음 / 없음 , impact 원인 언급 / 언급 없음 / 확인 못 함
+        없는 원문 · 이슈를 가리키는 출처는 저장 전에 거른다 ( 외래 키 오류로 저장이 1초마다 되풀이되지 않게 )
 */
 
 @Service
@@ -45,10 +55,11 @@ public class FeedbackService {
     public static final String JOB = "AI 피드백";
     public static final String KIND = "market-feedback";
 
-//  서버3 이 보낼 수 있는 결과 , 근거 이슈 판정
+//  서버3 이 보낼 수 있는 결과 , 근거 이슈 판정 , 출처 종류
     private static final List<String> STATUSES = List.of( "성공" , "자료 없음" , "실패" );
-    public static final List<String> FACTS = List.of( "일어남" , "안 일어남" , "알 수 없음" );
-    public static final List<String> IMPACTS = List.of( "주원인" , "일부" , "무관" );
+    public static final List<String> FACTS = List.of( "후속 글 있음" , "후속 글 없음" );
+    public static final List<String> IMPACTS = List.of( "원인 언급" , "언급 없음" , "확인 못 함" );
+    public static final List<String> KINDS = List.of( "지수" , "채점" , "업종" , "후속글" , "그날이슈" );
 
     private final RunRepository runRepository;
     private final PredictionRepository predictionRepository;
@@ -56,6 +67,10 @@ public class FeedbackService {
     private final EvaluationRepository evaluationRepository;
     private final GeminiService geminiService;
     private final MarketJobService marketJobService;
+    private final FootnoteRepository footnoteRepository;
+    private final QualityRepository qualityRepository;
+    private final MessageRepository messageRepository;
+    private final IssueRepository issueRepository;
 
 
 //  [1] 작업 큐 결과 저장 ( MarketJobResults 가 부른다 )
@@ -121,6 +136,11 @@ public class FeedbackService {
                         .model( geminiService.getModel() )
                         .build() );
             }
+        //  6. 출처 , 검사 기록 ( 12-15 )
+            for( FootnoteDto footnoteDto : predictionDto.getFootnotes() ){
+                footnoteRepository.save( footnoteDto.toEntity( predictionEntity.getPredictionId() ) );
+            }
+            qualityRepository.save( predictionDto.getQuality().toEntity( predictionEntity.getPredictionId() ) );
         }
         return true;
     }
@@ -161,6 +181,47 @@ public class FeedbackService {
             sentIds.add( basisDto.getIssueId() );
         }
         if( sentIds.size() != basisDtos.size() || sentIds.equals( basisIds ) == false ){ return null; }
+
+    //  4. 출처와 검사 기록 ( 12-15 )
+        if( checkFootnotes( predictionDto.getFootnotes() , basisIds ) == false ){ return null; }
+        if( checkQuality( predictionDto.getQuality() ) == false ){ return null; }
         return predictionEntity;
+    }
+
+
+//  출처 확인 ( 번호는 1 부터 겹치지 않게 , 종류는 정해진 말만 , 업종 · 후속글은 근거 이슈 , 후속글은 있는 원문 , 그날이슈는 있는 이슈 )
+    private boolean checkFootnotes( List<FootnoteDto> footnoteDtos , Set<Long> basisIds ){
+        if( footnoteDtos == null ){ return false; }
+        Set<Integer> numbers = new HashSet<>();
+        for( FootnoteDto footnoteDto : footnoteDtos ){
+            if( footnoteDto == null || footnoteDto.getNo() == null || footnoteDto.getNo() < 1 ){ return false; }
+            if( numbers.add( footnoteDto.getNo() ) == false ){ return false; }
+            String kind = footnoteDto.getKind();
+            if( kind == null || KINDS.contains( kind ) == false ){ return false; }
+            if( footnoteDto.getCode() != null && footnoteDto.getCode().length() > 30 ){ return false; }
+        //  유사도는 0 ~ 1
+            if( footnoteDto.getSimilarity() != null
+                    && ( footnoteDto.getSimilarity().signum() < 0 || footnoteDto.getSimilarity().compareTo( BigDecimal.ONE ) > 0 ) ){ return false; }
+            if( ( kind.equals( "업종" ) || kind.equals( "후속글" ) ) && basisIds.contains( footnoteDto.getIssueId() ) == false ){ return false; }
+            if( kind.equals( "후속글" ) ){
+                if( footnoteDto.getMessageId() == null || messageRepository.existsById( footnoteDto.getMessageId() ) == false ){ return false; }
+            }else if( footnoteDto.getMessageId() != null ){ return false; }
+            if( kind.equals( "그날이슈" ) ){
+                if( footnoteDto.getIssueId() == null || issueRepository.existsById( footnoteDto.getIssueId() ) == false ){ return false; }
+            }
+            if( ( kind.equals( "지수" ) || kind.equals( "채점" ) ) && footnoteDto.getIssueId() != null ){ return false; }
+        }
+        return true;
+    }
+
+
+//  검사 기록 확인 ( 칸이 모두 있고 0 이상 )
+    private boolean checkQuality( QualityDto qualityDto ){
+        if( qualityDto == null ){ return false; }
+        Integer[] values = { qualityDto.getSentences() , qualityDto.getDropped() , qualityDto.getRetries() , qualityDto.getBadSources() , qualityDto.getBadNumbers() };
+        for( Integer value : values ){
+            if( value == null || value < 0 ){ return false; }
+        }
+        return true;
     }
 }

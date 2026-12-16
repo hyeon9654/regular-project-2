@@ -32,15 +32,22 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import external.market.model.entity.AnalystEntity;
 import external.market.model.entity.BasisEntity;
 import external.market.model.entity.EvaluationEntity;
+import external.market.model.entity.FootnoteEntity;
 import external.market.model.entity.IssueEntity;
+import external.market.model.entity.MessageEntity;
 import external.market.model.entity.PredictionEntity;
+import external.market.model.entity.QualityEntity;
 import external.market.model.entity.ScoreEntity;
 import external.market.model.repository.AnalystRepository;
 import external.market.model.repository.BasisRepository;
+import external.market.model.repository.CitationRepository;
 import external.market.model.repository.EvaluationRepository;
+import external.market.model.repository.FootnoteRepository;
 import external.market.model.repository.IndicatorRepository;
 import external.market.model.repository.IssueRepository;
+import external.market.model.repository.MessageRepository;
 import external.market.model.repository.PredictionRepository;
+import external.market.model.repository.QualityRepository;
 import external.market.model.repository.RunRepository;
 import external.market.model.repository.ScoreRepository;
 import external.market.service.PredictionService;
@@ -70,9 +77,13 @@ class PredictionControllerTest {
     private final RunRepository runRepository = mock( RunRepository.class );
     private final TradeDayService tradeDayService = mock( TradeDayService.class );
     private final ScoreService scoreService = mock( ScoreService.class );
+    private final MessageRepository messageRepository = mock( MessageRepository.class );
+    private final FootnoteRepository footnoteRepository = mock( FootnoteRepository.class );
+    private final QualityRepository qualityRepository = mock( QualityRepository.class );
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup( new PredictionController( new PredictionService(
             analystRepository , predictionRepository , basisRepository , scoreRepository , evaluationRepository ,
-            issueRepository , indicatorRepository , runRepository , tradeDayService , scoreService ) ) ).build();
+            issueRepository , indicatorRepository , runRepository , tradeDayService , scoreService ,
+            mock( CitationRepository.class ) , messageRepository , footnoteRepository , qualityRepository ) ) ).build();
 
 //  제출하는 값 ( 시트 예시 : 하락 -1.5 ~ -0.2 , 하락 -2.0 ~ -0.5 , 근거 이슈 4 , 5 , 6 )
     private static final String SUBMIT = """
@@ -226,10 +237,20 @@ class PredictionControllerTest {
                 BasisEntity.builder().predictionId( 3L ).issueId( 5L ).position( 2 ).build() ) );
         when( issueRepository.findById( 4L ) ).thenReturn( Optional.of( issue( 4L , 1 ) ) );
         when( issueRepository.findById( 5L ) ).thenReturn( Optional.of( issue( 5L , 2 ) ) );
-        EvaluationEntity evaluation = EvaluationEntity.builder().predictionId( 3L ).issueId( 4L ).fact( "일어남" ).impact( "주원인" )
+        EvaluationEntity evaluation = EvaluationEntity.builder().predictionId( 3L ).issueId( 4L ).fact( "후속 글 있음" ).impact( "원인 언급" )
                 .reason( "금리 반등에 전기전자 하락" ).model( "gemini-3.5-flash-lite" ).build();
         ReflectionTestUtils.setField( evaluation , "createdAt" , LocalDateTime.of( 2026 , 11 , 30 , 8 , 41 ) );
         when( evaluationRepository.findByPredictionId( 3L ) ).thenReturn( List.of( evaluation ) );
+
+    //  12-15 출처 2개 ( 지수 , 후속글 ) 와 검사 기록 , 후속글에는 원문 링크 키와 앞부분이 붙는다
+        when( footnoteRepository.findByPredictionIdOrderByNoAsc( 3L ) ).thenReturn( List.of(
+                FootnoteEntity.builder().predictionId( 3L ).no( 1 ).kind( "지수" ).code( "KOSPI" ).value( new BigDecimal( "-0.640" ) ).confirmed( false ).build() ,
+                FootnoteEntity.builder().predictionId( 3L ).no( 2 ).issueId( 4L ).kind( "후속글" ).messageId( 812L )
+                        .similarity( new BigDecimal( "0.781" ) ).confirmed( true ).build() ) );
+        when( messageRepository.findById( 812L ) ).thenReturn( Optional.of( MessageEntity.builder().messageId( 812L ).sourceKey( "eqmirae/9001" )
+                .body( "미 금리 반등에 전기전자 약세 마감" ).postedAt( LocalDateTime.of( 2026 , 11 , 27 , 15 , 40 ) ).build() ) );
+        when( qualityRepository.findById( 3L ) ).thenReturn( Optional.of( QualityEntity.builder().predictionId( 3L )
+                .sentences( 4 ).dropped( 1 ).retries( 1 ).badSources( 0 ).badNumbers( 2 ).build() ) );
 
     //  3. 채점 4줄 , 실제 등락률 , ECOS 시각
         ScoreEntity score = ScoreEntity.builder().predictionId( 3L ).item( "코스피 방향" ).result( "적중" ).points( new BigDecimal( "30.00" ) ).build();
@@ -250,7 +271,13 @@ class PredictionControllerTest {
                 .andExpect( jsonPath( "$[0].ecosAt" ).value( "2026-11-30T08:00:00" ) )
                 .andExpect( jsonPath( "$[0].basis[0].title" ).value( "이슈 4" ) )
                 .andExpect( jsonPath( "$[0].basis[0].ranking" ).value( 1 ) )
-                .andExpect( jsonPath( "$[0].basis[0].impact" ).value( "주원인" ) )
+                .andExpect( jsonPath( "$[0].basis[0].impact" ).value( "원인 언급" ) )
+                .andExpect( jsonPath( "$[0].footnotes[0].kind" ).value( "지수" ) )
+                .andExpect( jsonPath( "$[0].footnotes[1].sourceKey" ).value( "eqmirae/9001" ) )
+                .andExpect( jsonPath( "$[0].footnotes[1].body" ).value( "미 금리 반등에 전기전자 약세 마감" ) )
+                .andExpect( jsonPath( "$[0].footnotes[1].confirmed" ).value( true ) )
+                .andExpect( jsonPath( "$[0].quality.dropped" ).value( 1 ) )
+                .andExpect( jsonPath( "$[0].quality.badNumbers" ).value( 2 ) )
                 .andExpect( jsonPath( "$[0].basis[1].position" ).value( 2 ) )
                 .andExpect( jsonPath( "$[0].basis[1].fact" ).doesNotExist() )
                 .andExpect( jsonPath( "$[0].feedback" ).value( "모두 맞힘" ) )
