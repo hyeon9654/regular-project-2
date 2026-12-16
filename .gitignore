@@ -83,3 +83,9 @@ CLAUDE.local.md
 
 # 배포용 비밀값 파일 (진짜 값). .example 틀만 올린다
 deploy/*.env
+/ai-server/models/**
+!/ai-server/models/FINK_FDS_V2/
+!/ai-server/models/FINK_FDS_V2/config/
+!/ai-server/models/FINK_FDS_V2/config/model_config.json
+!/ai-server/models/FINK_FDS_V2/models/
+!/ai-server/models/FINK_FDS_V2/models/tuned_6.txt

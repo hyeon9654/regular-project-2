@@ -1,0 +1,7 @@
+{
+  "model_name": "lightgbm",
+  "model_version": "demo-v2-tuned_6",
+  "research_config": "models/FINK_FDS_V2/config/model_config.json",
+  "candidate": "tuned_6",
+  "threshold_key": "detection_threshold_matched_v1"
+}
