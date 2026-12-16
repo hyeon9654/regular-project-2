@@ -285,9 +285,11 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
                     raise RuntimeError(main + " startup failed: " + " ".join(messages[-3:]))
                 try:
                     with socket.create_connection((LOCAL, port), timeout=.2):
-                        return stop
+                        if f"Started {main.rsplit('.', 1)[-1]} in " in log_path.read_text("utf8", errors="replace"):
+                            return stop
                 except OSError:
-                    time.sleep(.25)
+                    pass
+                time.sleep(.25)
             raise RuntimeError(main + " startup timeout")
 
         stop_core = start(internal_cp, "internal.ledger.LocalLedgerServer", core, INTERNAL, "fink_ledger_app", app1,
@@ -348,6 +350,19 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
             print(f"Dispatch stage assertions passed: {assertions}", flush=True)
         if fds:
             from fds_check import exercise_fds
+            from psycopg.conninfo import make_conninfo
+
+            model_env = {}
+            manifest = os.environ.get("FDS_MODEL_MANIFEST")
+            if manifest:
+                reader_password = secrets.token_urlsafe(36)
+                sql("postgres", f"CREATE ROLE fink_fds_reader LOGIN PASSWORD '{reader_password}';"
+                                f"GRANT CONNECT ON DATABASE {EXTERNAL} TO fink_fds_reader;")
+                sql(EXTERNAL, "GRANT SELECT (request_id, request_no, account_id, created_at, processed_at, amount, "
+                              "request_type, to_account_no, status) ON transfer TO fink_fds_reader;")
+                model_env = dict(FDS_ENABLED="true", FDS_MODEL_MANIFEST=str(Path(manifest).resolve()),
+                                 FDS_DB_DSN=make_conninfo(host=LOCAL, port=pg, dbname=EXTERNAL,
+                                                         user="fink_fds_reader", password=reader_password))
 
             def start_fds_edge(port, redis_url):
                 return start(external_cp, "external.transfer.LocalTransferServer", port, EXTERNAL,
@@ -358,12 +373,26 @@ def run(postman, retry_review=False, mtls_read=False, fds=False, history=False, 
                                   AI_JOBS_REDIS_URL=redis_url),
                              ("--fink.local.fds.use-queue=true",))
 
+            @contextmanager
+            def hold_transfer_lock():
+                with subprocess.Popen(psql_args(EXTERNAL), env=env, stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf8") as control:
+                    try:
+                        control.stdin.write("BEGIN; LOCK TABLE transfer IN ACCESS EXCLUSIVE MODE; SELECT 'held';\n")
+                        control.stdin.flush()
+                        if control.stdout.readline().strip() != "held":
+                            raise RuntimeError("Could not lock the isolated transfer table")
+                        yield
+                    finally:
+                        control.stdin.close()
+
             customer = {"Authorization": "Bearer " + jwt(key, 7)}
             service = {"Authorization": "Basic " + base64.b64encode(("fink-external:" + credential).encode()).decode(),
                        "X-Fink-Member": "7"}
             assertions = exercise_fds(sql, INTERNAL, EXTERNAL, free_port, start_fds_edge, customer,
                                       lambda body: http(core, "POST", "/internal/ledger/transfers", body, service),
-                                      http, proxy.posts, edge)
+                                      http, proxy.posts, model_env, hold_transfer_lock,
+                                      lambda account: seed_account_copy(sql, account))
             print(f"FDS assertions passed: {assertions}", flush=True)
         if balance_copy:
             from balance_copy_check import exercise_balance_copy

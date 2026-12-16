@@ -42,9 +42,31 @@ CREATE TABLE request_log(
     status_code integer NOT NULL, time_ms integer NOT NULL, member_id bigint, employee_id bigint,
     created_at timestamp NOT NULL
 );
+CREATE TABLE incident(
+    case_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    case_no varchar(20) NOT NULL UNIQUE, request_id bigint NOT NULL UNIQUE REFERENCES transfer,
+    detection_rule varchar(100) NOT NULL, risk_level varchar(10) NOT NULL,
+    assignee_id bigint, deadline timestamp, created_at timestamp NOT NULL
+);
+CREATE TABLE progress(
+    event_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    case_id bigint NOT NULL REFERENCES incident,
+    stage varchar(20) NOT NULL, actor_id bigint, created_at timestamp NOT NULL
+);
+CREATE TABLE involvement(
+    case_id bigint NOT NULL REFERENCES incident, entry_id bigint NOT NULL REFERENCES ledger,
+    PRIMARY KEY (case_id, entry_id)
+);
+CREATE TABLE notification(
+    notification_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    member_id bigint NOT NULL, type varchar(20) NOT NULL,
+    title varchar(100) NOT NULL, read_at timestamp
+);
 GRANT SELECT ON account, ledger, transfer, transfer_intent TO fink_transfer_app;
 GRANT INSERT ON account, ledger, transfer, transfer_intent, request_log TO fink_transfer_app;
 GRANT SELECT (log_id) ON request_log TO fink_transfer_app;
 GRANT UPDATE (dispatch_stage, fds_failure, rejection) ON transfer_intent TO fink_transfer_app;
 GRANT UPDATE (status, result_tx_no, processed_at) ON transfer TO fink_transfer_app;
+GRANT SELECT, INSERT ON incident, progress, involvement, notification TO fink_transfer_app;
+GRANT UPDATE (read_at) ON notification TO fink_transfer_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO fink_transfer_app;
