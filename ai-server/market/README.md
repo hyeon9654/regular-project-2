@@ -47,6 +47,7 @@
 
 | 파일 | 하는 일 |
 |---|---|
+| `controller.py` | 작업 입구 3개. `job_worker.py`가 작업 종류에 맞게 부르면 받은 값을 꺼내 서비스에 넘깁니다: `issues()` 이슈 묶기(`market`), `feedback()` AI 피드백(`market-feedback`), `assistant()` AI 도우미(`market-assistant`, 오류면 다시 하지 않고 답 없음) |
 | `issue_service.py` | 글 고르기, HDBSCAN 묶기, 점수, Gemini 요약, 같은 소식 합치기, 결과 만들기 |
 | `text_cleaner.py` | 임베딩 전에 글에서 머리말, 출처, 면책 문구, 꾸밈 기호 지우기 |
 | `embedder.py` | 글을 벡터로 바꾸기 (ONNX 모델, 모델 파일이 없으면 서버1 Gemini 임베딩) |
@@ -57,9 +58,9 @@
 | `config.py` | `ai-server/.env`의 `AI_JOBS_REDIS_URL`, `MARKET_EMBEDDING_DIR` 읽기 |
 | `requirements.txt` | 시황에 더 필요한 라이브러리 (numpy, scikit-learn, onnxruntime, tokenizers, langgraph, langchain-core) |
 
-같은 소식 합치기 시험은 `ai-server/test_issue_merge.py`, 머리말 지우기 시험은 `ai-server/test_text_cleaner.py`, 임베딩 시험은 `ai-server/test_embedder.py`, AI 피드백 출처 시험은 `ai-server/test_feedback_sources.py`입니다 (`ai-server` 폴더에서 `python -m unittest test_issue_merge test_text_cleaner test_embedder test_feedback_sources -v`, Gemini·Redis 없이 돕니다. 모델 파일이 없으면 ONNX 시험 2개는 건너뜁니다).
+같은 소식 합치기 시험은 `ai-server/test_issue_merge.py`, 머리말 지우기 시험은 `ai-server/test_text_cleaner.py`, 임베딩 시험은 `ai-server/test_embedder.py`, AI 피드백 출처 시험은 `ai-server/test_feedback_sources.py`, 작업 입구 시험은 `ai-server/test_market_controller.py`입니다 (`ai-server` 폴더에서 `python -m unittest test_market_controller test_issue_merge test_text_cleaner test_embedder test_feedback_sources -v`, Gemini·Redis 없이 돕니다. 모델 파일이 없으면 ONNX 시험 2개는 건너뜁니다).
 
-서버3 `job_worker.py`가 작업 큐 `market`(일꾼 1개), `market-feedback`(1개), `market-assistant`(2개)를 돌립니다. `ai-server/requirements.txt`가 `-r market/requirements.txt`로 시황 라이브러리를 함께 설치합니다(Redis 라이브러리는 `ai-server/requirements.txt`에 있음).
+서버3 `job_worker.py`가 작업 큐 `market`(일꾼 1개), `market-feedback`(1개), `market-assistant`(2개)를 돌리고, 꺼낸 일은 `controller.py`로 넘깁니다. `ai-server/requirements.txt`가 `-r market/requirements.txt`로 시황 라이브러리를 함께 설치합니다(Redis 라이브러리는 `ai-server/requirements.txt`에 있음).
 
 ## 로컬 실행
 
