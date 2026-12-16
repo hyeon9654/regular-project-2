@@ -64,6 +64,40 @@ export const logout = async ( ) => {
     }
 }
 
+// ---------- 1-B. 등록 PC ( 로그인을 서버1 에 연결했을 때만 진짜 , 아니면 예시 ) ----------
+
+// 이 PC 의 이름과 상태 ( 로그인 전 , Nginx 가 확인한 PC 인증서로 서버1 이 찾는다 )
+//   { name : "BANK-PC-001" , state : "등록" | "해지" | "미등록" | "인증서 없음" } , 인증서가 없으면 name 은 null
+export const findPc = async ( ) => {
+    if( !SERVER_LOGIN ){ return { name : data.pc , state : "등록" }; }
+    const response = await client.get( "/api/auth/staff/pc" );
+    return response.data;
+}
+
+// PC 등록 1단계 : 팀장 사번 · 비번 확인 → 문자 , 성공 : { phone , seconds }
+export const sendPcCode = async ( employeeNo , password ) => {
+    const response = await client.post( "/api/auth/staff/pc/code" , { employeeNo , password } );
+    return response.data;
+}
+
+// PC 등록 2단계 : 인증번호 확인 → 이 PC 등록 , 성공 : { name , state : "등록" } ( 로그인은 되지 않는다 )
+export const addPc = async ( employeeNo , code ) => {
+    const response = await client.post( "/api/auth/staff/pc" , { employeeNo , code } );
+    return response.data;
+}
+
+// PC 목록 ( 팀장 ) : [ { name , state , changedAt } , ... ]
+export const findPcs = async ( ) => {
+    if( !SERVER_LOGIN ){ return data.security.pcs; }
+    const response = await client.get( "/api/staff/pcs" );
+    return response.data;
+}
+
+// PC 해지 ( 팀장 , 204 )
+export const stopPc = async ( name ) => {
+    await client.post( "/api/staff/pcs/stop" , { name } );
+}
+
 // ---------- 2. 조회 ----------
 
 // 화면마다 받아 올 값 이름 : 주소
@@ -77,7 +111,7 @@ const paths = {
     approval : "[경로 미정]" ,       // S9 결재할 보고서
     freeze : "[경로 미정]" ,         // S10 동결 요청할 사건
     ledger : "[경로 미정]" ,         // S11 거래내역 사본
-    security : "[경로 미정]"         // S12 등록 PC · 접속 기록 · 감사 로그
+    security : "[경로 미정]"         // S12 접속 기록 · 감사 로그 ( PC 목록은 위 findPcs )
 };
 
 // name : 위 이름 , params : 조회 조건 ( 예 : { caseNo : "CA-..." } )
@@ -87,7 +121,7 @@ export const read = async ( name , params ) => {
     return response.data;
 }
 
-// ---------- 3. 등록 ( 상신 , 결재 , 동결 요청 , PC 등록 ... ) ----------
+// ---------- 3. 등록 ( 상신 , 결재 , 동결 요청 ... ) ----------
 
 // 기록을 고치지 않고 새로 더하는 일이라 모두 POST 를 쓴다
 export const send = async ( what , body ) => {

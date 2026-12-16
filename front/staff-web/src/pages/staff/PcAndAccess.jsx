@@ -1,18 +1,29 @@
 import { useEffect , useState } from "react";
-import { read , send } from "../../api/staffApi";
-import { EXAMPLE , EXAMPLE_TEXT } from "../../api/client";
+import { findPc , findPcs , read , stopPc } from "../../api/staffApi";
+import { errorText , EXAMPLE , EXAMPLE_TEXT , SERVER_LOGIN } from "../../api/client";
 import Tag from "../../components/Tag";
+import { toFullStamp } from "../../utils/time";
 
-// S12 등록 PC · 접속 기록 ( 팀장 )
+// S12 등록 PC · 접속 기록 ( 팀장 ) , PC 목록 · 해지는 서버1 , 접속 기록 · 감사 로그는 아직 예시
+// 새 PC 등록은 그 PC 앞에서 로그인 화면의 "이 PC 등록"( PcRegister )으로 한다
 export default function PcAndAccess( ){
 
     const [ data , setData ] = useState( null );
+    const [ pcs , setPcs ] = useState( [ ] );              // PC 목록
+    const [ myPc , setMyPc ] = useState( null );           // 지금 쓰는 PC 이름
+    const [ asking , setAsking ] = useState( "" );         // 해지할지 묻고 있는 PC 이름 ( 없으면 빈 글 )
+    const [ sending , setSending ] = useState( false );    // 해지하는 중 ( 버튼 연타 막기 )
     const [ message , setMessage ] = useState( "" );
+    const [ error , setError ] = useState( "" );
 
     useEffect( ( ) => {
         const 조회 = async ( ) => {
             const response = await read( "security" );
             setData( response );
+            try {
+                setPcs( await findPcs( ) );
+                setMyPc( ( await findPc( ) ).name );
+            } catch( err ){ setError( errorText( err ) ); }
         };
         조회( );
     } , [ ] );
@@ -20,32 +31,57 @@ export default function PcAndAccess( ){
     // 조회가 끝나기 전에는 그리지 않는다 ( 아래 함수들이 data 를 쓰므로 먼저 확인 )
     if( data === null ){ return null; }
 
-    // 이 PC 등록 , 해지 ( what : PC 등록 / PC 해지 )
-    const onSend = async ( what , name ) => {
-        // 1. 서버1 에 등록
-        await send( what , { name } );
-        if( EXAMPLE ){ setMessage( EXAMPLE_TEXT ); return; }
-        // 2. 바뀐 목록 다시 받기
-        const response = await read( "security" );
-        setData( response );
+    // PC 해지 ( 한 번 더 물어본 뒤 )
+    const onStop = async ( name ) => {
+        if( !SERVER_LOGIN ){ setAsking( "" ); setMessage( EXAMPLE_TEXT ); return; }
+        setSending( true );
+        setMessage( "" );
+        setError( "" );
+        try {
+            // 1. 서버1 에서 해지
+            await stopPc( name );
+            setMessage( name + " 를 해지했습니다" );
+            // 2. 바뀐 목록 다시 받기
+            setPcs( await findPcs( ) );
+        } catch( err ){
+            setError( errorText( err ) );
+        } finally {
+            setAsking( "" );
+            setSending( false );
+        }
     }
+
+    const onCount = pcs.filter( ( row ) => { return row.state === "등록"; } ).length;   // 지금 쓸 수 있는 PC 수
 
     return (
         <>
             <div className="title-line"><h1>등록 PC · 접속 기록</h1><span>{ message || "직원 웹은 등록된 회사 PC에서만 열립니다" }</span></div>
             <div className="cols">
                 <section className="box w2">
-                    <div className="box-head"><h2>등록 PC {data.pcs.length}대</h2><button type="button" className="btn sm" onClick={ ( ) => { onSend( "PC 등록" ); } }>이 PC 등록</button></div>
+                    <div className="box-head"><h2>등록 PC {onCount}대</h2><span>새 PC는 그 PC의 로그인 화면에서 등록</span></div>
+                    { error ? <p className="error pc-error">{error}</p> : null }
                     <table className="table">
                         <thead><tr><th>PC 이름</th><th>상태</th><th>상태 변경</th><th></th></tr></thead>
                         <tbody>
-                            { data.pcs.map( ( row ) => {
+                            { pcs.map( ( row ) => {
                                 return (
                                     <tr key={row.name}>
-                                        <td className="num">{row.name}</td>
+                                        <td className="num">{row.name}{ row.name === myPc ? <small>지금 쓰는 PC</small> : null }</td>
                                         <td><Tag>{row.state}</Tag></td>
-                                        <td className="num">{row.at}</td>
-                                        <td className="right">{ row.state === "등록" ? <button type="button" className="revoke" onClick={ ( ) => { onSend( "PC 해지" , row.name ); } }>해지</button> : null }</td>
+                                        {/* 해지를 누르면 시각 칸까지 합쳐서 한 번 더 묻는다 */}
+                                        { asking === row.name ? (
+                                            <td className="right" colSpan="2">
+                                                <span className="stop-ask">
+                                                    <button type="button" className="revoke" disabled={sending} onClick={ ( ) => { onStop( row.name ); } }>{ row.name === myPc ? "이 PC 정말 해지" : "정말 해지" }</button>
+                                                    <button type="button" disabled={sending} onClick={ ( ) => { setAsking( "" ); } }>취소</button>
+                                                </span>
+                                            </td>
+                                        ) : (
+                                            <>
+                                                <td className="num">{toFullStamp( row.changedAt )}</td>
+                                                <td className="right">{ row.state === "등록" ? <button type="button" className="revoke" aria-label={ row.name + " 해지" } onClick={ ( ) => { setAsking( row.name ); } }>해지</button> : null }</td>
+                                            </>
+                                        ) }
                                     </tr>
                                 );
                             } ) }
@@ -54,7 +90,7 @@ export default function PcAndAccess( ){
                 </section>
                 <div className="stack w3">
                     <section className="box">
-                        <div className="box-head"><h2>접속 기록</h2><span className="num">{data.accessDate}</span></div>
+                        <div className="box-head"><h2>접속 기록</h2><span className="num">{data.accessDate}{ EXAMPLE ? " · 예시 값" : "" }</span></div>
                         <table className="table">
                             <thead><tr><th>일시</th><th>직원</th><th>PC</th><th>구분</th></tr></thead>
                             <tbody>
@@ -65,7 +101,7 @@ export default function PcAndAccess( ){
                         </table>
                     </section>
                     <section className="box">
-                        <div className="box-head"><h2>감사 로그</h2><span>누가 · 언제 · 무엇을</span></div>
+                        <div className="box-head"><h2>감사 로그</h2><span>누가 · 언제 · 무엇을{ EXAMPLE ? " · 예시 값" : "" }</span></div>
                         <table className="table">
                             <thead><tr><th>일시</th><th>누가</th><th>한 일</th><th>대상</th><th>결과</th></tr></thead>
                             <tbody>
