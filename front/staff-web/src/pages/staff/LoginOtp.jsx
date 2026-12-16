@@ -4,7 +4,6 @@ import { checkOtp } from "../../api/staffApi";
 import { errorCode , errorText } from "../../api/client";
 import LoginFrame from "../../components/staff/LoginFrame";
 import { InfoList } from "../../components/staff/Info";
-import { pc } from "../../data/staffData";
 import { toMinute } from "../../utils/time";
 
 const TRY = 5;       // 5번까지 입력 ( 서버1 도 5번째에 인증번호를 지운다 )
@@ -32,7 +31,7 @@ export default function LoginOtp( props ){
 
     // 사번 확인을 거치지 않고 들어왔으면 처음으로
     if( !location.state ){ return <Navigate to="/login" replace></Navigate>; }
-    const { employeeNo , phone , from } = location.state;
+    const { employeeNo , phone , pcName , from } = location.state;
 
     // 사번 · 비번 화면으로 돌아가기 ( 다시 받기도 비번 확인부터 해야 서버1 이 문자를 보낸다 )
     const goBack = ( message ) => {
@@ -70,7 +69,7 @@ export default function LoginOtp( props ){
         <LoginFrame note="인증번호는 3분 동안 쓸 수 있고, 인증 요청과 결과는 접속 기록에 남습니다." onSubmit={onSubmit}>
             <span className="step">2단계 · 문자 본인인증</span>
             <h1>본인인증</h1>
-            <InfoList rows={ [ [ "사번" , employeeNo ] , [ "등록 PC" , pc ] , [ "받는 번호" , phone ] ] }></InfoList>
+            <InfoList rows={ [ [ "사번" , employeeNo ] , [ "등록 PC" , pcName || "확인 안 됨" ] , [ "받는 번호" , phone ] ] }></InfoList>
             <label className="field"><span>인증번호 6자리</span>
                 <input className="input num code" value={code} inputMode="numeric" maxLength="6" autoComplete="one-time-code"
                     onChange={ ( e ) => { setCode( e.target.value.replace( /\D/g , "" ) ); } } /></label>

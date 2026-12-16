@@ -186,7 +186,12 @@
 /* S1 · S2 로그인 */
 .login h1.first{ margin-bottom: 4px; }
 .login .pc b{ font-weight: 600; color: #0C6B5E; }
-.login .pc span{ color: #374151; }
+.login .pc span{ font-weight: 400; color: #374151; }
+.login .pc.bad{ background: #FEF3C7; }
+.login .pc.bad b{ color: #78350F; }
+.login .pc a{ flex-shrink: 0; font-weight: 600; color: #0C6B5E; text-decoration: underline; }
+.login .pc-help{ font-size: 13px; line-height: 1.6; }
+.login .input:disabled{ background: #F3F4F6; }
 .login .next{ margin-top: 6px; }
 .login .step{ font-size: 13px; font-weight: 600; color: #0C6B5E; }
 .login .code{ font-size: 18px; letter-spacing: 4px; }
@@ -239,4 +244,7 @@
 .recon b{ font-weight: 600; }
 
 /* S12 등록 PC */
-.revoke{ font-size: 13px; color: #B91C1C; }
+.revoke{ font-size: 13px; color: #B91C1C; white-space: nowrap; }
+.revoke:disabled{ color: #6B7280; }
+.pc-error{ padding: 12px 20px; }
+.stop-ask{ display: inline-flex; gap: 12px; font-size: 13px; white-space: nowrap; }

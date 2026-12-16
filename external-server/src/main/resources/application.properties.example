@@ -103,3 +103,8 @@ jwt.cookie-secure=false
 
 # 직원 로그인 때 등록된 회사 PC인지 검사 (PC 인증서가 없는 개발 PC만 false, 배포는 꼭 true)
 pc.check-on=true
+
+# 로그를 이 파일에도 씀 (폴더가 없으면 서버가 켜질 때 만듦)
+logging.file.name=C:/fink-logs/external-server.log
+# 파일에는 한 줄을 JSON 하나로 씀 (logstash: 스프링 부트에 들어 있는 JSON 모양 이름)
+logging.structured.format.file=logstash

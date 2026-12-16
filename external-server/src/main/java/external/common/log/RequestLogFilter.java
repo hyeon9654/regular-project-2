@@ -33,6 +33,20 @@ public class RequestLogFilter extends OncePerRequestFilter { // OncePerRequestFi
         }
     }
 
+    // 요청 로그 한 줄을 파일에 쓰기 (요청 번호와 IP는 메모장(MDC)에서 자동으로 들어감)
+    private void writeLog(HttpServletRequest request, int statusCode, int timeMs) {
+        LoginPerson person = LoginPerson.findNow();              // 지금 로그인한 사람 (없으면 둘 다 null)
+
+        log.atInfo()                                             // INFO 로그 한 줄 만들기 시작
+                .addKeyValue("httpMethod", request.getMethod())  // addKeyValue: JSON에 칸 하나 더하기 (GET, POST)
+                .addKeyValue("path", request.getRequestURI())    // 주소 (? 뒤는 빠짐)
+                .addKeyValue("statusCode", statusCode)           // 응답 코드 (200, 401 ...)
+                .addKeyValue("timeMs", timeMs)                   // 걸린 시간 (ms)
+                .addKeyValue("memberId", person.memberId())      // 고객 번호 (고객이 아니면 null)
+                .addKeyValue("employeeId", person.employeeId())  // 직원 번호 (직원이 아니면 null)
+                .log("요청 로그");                                // 여기서 진짜로 씀
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
         String requestId = UUID.randomUUID().toString();
@@ -49,6 +63,7 @@ public class RequestLogFilter extends OncePerRequestFilter { // OncePerRequestFi
         } finally {
             int timeMs = (int) (System.currentTimeMillis() - start); // 걸린 시간
             save(requestId, sourceIp, request, response.getStatus(), timeMs); // 요청 로그 저장
+            writeLog(request, response.getStatus(), timeMs);         // 파일에 한 줄 쓰기
 
             MDC.remove(RequestInfo.REQUEST_ID); // 메모장 지우기 (안 지우면  다음 요청에 섞임)
             MDC.remove(RequestInfo.SOURCE_IP);
