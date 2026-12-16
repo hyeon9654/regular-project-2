@@ -1,4 +1,3 @@
-from datetime import datetime
 import json
 import logging
 import os
@@ -138,29 +137,24 @@ def predict(payload):
     return predict_transfer(request.requestNo)
 
 
+# Market jobs are handled by market/controller.py (issues, feedback, assistant); these only hand the payload over.
 def collect(payload):
-    from market.issue_service import issue_service
+    from market import controller as market_controller
 
-    scheduled = datetime.fromisoformat(payload["scheduledFor"])
-    return issue_service.build_result(scheduled, retry_errors=True)
+    return market_controller.issues(payload)
 
 
 def feedback(payload):
-    from market.feedback_service import feedback_service
+    from market import controller as market_controller
 
-    scheduled = datetime.fromisoformat(payload["scheduledFor"])
-    return feedback_service.build_result(scheduled, retry_errors=True)
+    return market_controller.feedback(payload)
 
 
 def assistant(payload):
-    from market.assistant_service import assistant_service
+    from market import controller as market_controller
 
-    # A staff member is waiting, so answer once instead of retrying; Spring turns a missing text into 502.
-    try:
-        return assistant_service.answer(payload["userId"], payload["messages"])
-    except Exception as error:
-        LOG.warning("Market assistant failed (%s)", type(error).__name__)
-        return {"text": None, "tools": []}
+    # A staff member is waiting, so the controller answers once and returns an empty text on failure (Spring sends 502).
+    return market_controller.assistant(payload)
 
 
 def redis_connection(url):
