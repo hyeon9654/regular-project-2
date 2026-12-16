@@ -1,0 +1,40 @@
+auth_enabled: false                  # 로그인 없음 (그래서 아래에서 이 PC만 들어오게 막음)
+
+server:
+  http_listen_address: 127.0.0.1     # 이 PC에서만 접속
+  http_listen_port: 3100             # 로그를 받고 찾아 주는 문
+  grpc_listen_address: 127.0.0.1     # Loki 안쪽끼리 쓰는 문도 이 PC만
+  grpc_listen_port: 9096
+
+common:
+  instance_addr: 127.0.0.1           # 내 주소
+  path_prefix: C:/loki/data          # 로그를 저장할 폴더
+  replication_factor: 1              # 복사본 없이 하나만 저장
+  ring:
+    kvstore:
+      store: inmemory                # Loki가 한 대뿐이라 상태를 메모리에 둠
+  storage:
+    filesystem:                      # S3 대신 이 PC 디스크에 저장
+      chunks_directory: C:/loki/data/chunks
+      rules_directory: C:/loki/data/rules
+
+schema_config:
+  configs:
+    - from: 2024-01-01               # 이 날짜 뒤의 로그는 아래 방식으로 저장
+      store: tsdb                    # 색인 방식
+      object_store: filesystem       # 로그를 두는 곳 (디스크)
+      schema: v13                    # 저장 모양 버전
+      index:
+        prefix: index_               # 색인 이름 앞에 붙는 글자
+        period: 24h                  # 색인을 하루씩 나눔
+
+limits_config:
+  retention_period: 720h             # 30일 보관
+
+compactor:
+  working_directory: C:/loki/data/compactor
+  retention_enabled: true            # 켜야 30일 지난 로그를 진짜로 지움
+  delete_request_store: filesystem   # 지울 목록을 두는 곳
+
+analytics:
+  reporting_enabled: false           # 사용 통계를 Grafana 회사로 안 보냄
