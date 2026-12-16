@@ -8,6 +8,11 @@ import org.springframework.http.HttpStatus;
 @Getter
 @RequiredArgsConstructor
 enum LedgerErrorCode {
+    ACCOUNT_PASSWORD_REQUIRED(HttpStatus.BAD_REQUEST, "4자리 계좌 비밀번호를 다시 입력하세요"),
+    ACCOUNT_PASSWORD_MISMATCH(HttpStatus.FORBIDDEN, "계좌 비밀번호가 맞지 않습니다"),
+    ACCOUNT_PASSWORD_LOCKED(HttpStatus.LOCKED, "계좌 비밀번호가 잠겼습니다"),
+    ACCOUNT_AUTH_BUSY(HttpStatus.CONFLICT, "계좌 인증을 확인 중입니다"),
+    ACCOUNT_AUTH_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "계좌 인증을 확인할 수 없습니다"),
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "요청 항목과 입출금 금액을 확인하세요"),
     UNTRUSTED_CALLER(HttpStatus.FORBIDDEN, "허용된 서버 호출이 아닙니다"),
     NOT_FOUND(HttpStatus.NOT_FOUND, "조회할 계좌 또는 거래를 찾을 수 없습니다"),

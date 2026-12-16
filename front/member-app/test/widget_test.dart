@@ -10,8 +10,13 @@ import "package:fink_app/screens/account/open_face.dart";
 import "package:fink_app/screens/account/open_id_check.dart";
 import "package:fink_app/screens/account/open_id_photo.dart";
 import "package:fink_app/screens/account/open_password.dart";
+import "package:fink_app/screens/account/open_wait.dart";
 import "package:fink_app/api/account_api.dart";
 import "package:fink_app/api/client.dart";
+import "package:fink_app/api/member_api.dart";
+import "package:fink_app/screens/me/my_info.dart";
+import "package:fink_app/screens/me/my_info_edit.dart";
+import "package:fink_app/screens/me/my_info_pin.dart";
 import "package:fink_app/screens/account/open_product.dart";
 import "package:fink_app/screens/account/open_terms.dart";
 import "package:fink_app/screens/home/account_detail.dart";
@@ -173,6 +178,31 @@ void main() {
     } );
   } );
   testWidgets( "M18 개설 완료", ( tester ) async { await open( tester, () { return const OpenDoneScreen( no: Sample.a1 ); } ); } );
+  testWidgets( "M18-1 개설 접수됨", ( tester ) async { await open( tester, () { return const OpenWaitScreen(); } ); } );
+
+  // 내 정보
+  testWidgets( "내 정보 보기", ( tester ) async {
+    await open( tester, () { return const MyInfoScreen(); }, () async {
+      expect( word( "010-1234-5678" ), findsOneWidget );               // 연락처는 줄표를 넣어 보여 준다
+    } );
+  } );
+  testWidgets( "내 정보 바꾸기", ( tester ) async { await open( tester, () { return MyInfoEditScreen( info: memberApi.example ); } ); } );
+  testWidgets( "내 정보 바꾸기 , 바뀐 게 없으면 다음으로 가지 않는다", ( tester ) async {
+    await open( tester, () { return MyInfoEditScreen( info: memberApi.example ); }, () async {
+      await tester.tap( find.text( "다음" ) );
+      await tester.pump();
+      expect( word( "바뀐 내용이 없어요" ), findsOneWidget );
+      expect( find.byType( MyInfoPinScreen ), findsNothing );
+    } );
+  } );
+  testWidgets( "내 정보 본인 확인 , 6자리를 넣으면 바뀐다", ( tester ) async {
+    await open( tester, () { return const MyInfoPinScreen( email: "new@example.com", address: "서울 강남구 테헤란로 1" ); }, () async {
+      await press( tester, "135790" );
+      await tester.pump();
+      expect( memberApi.example.email, "new@example.com" );
+      expect( memberApi.example.address, "서울 강남구 테헤란로 1" );
+    } );
+  } );
 
   // 홈과 거래 내역
   testWidgets( "M19 홈", ( tester ) async { await open( tester, () { return const HomeScreen(); } ); } );
@@ -197,7 +227,7 @@ void main() {
     } );
   } );
   testWidgets( "개설하면 홈에 새 통장이 한 줄 더 보인다", ( tester ) async {
-    final String no = await accountApi.openAccount( openForm );
+    final String no = ( await accountApi.openAccount( openForm ) )!;      // 예시 상태는 항상 바로 만들어진다
     await open( tester, () { return const HomeScreen(); }, () async {
       expect( find.text( no ), findsOneWidget );
     } );
@@ -213,7 +243,7 @@ void main() {
   testWidgets( "M23 입금 금액 입력", ( tester ) async { await open( tester, () { return const DepositAmountScreen(); } ); } );
   testWidgets( "M24 입금 승인 확인", ( tester ) async { await open( tester, () { return DepositCheckScreen( account: Sample.accounts[0], amount: 100000 ); } ); } );
   testWidgets( "M24-1 입금 계좌 비밀번호", ( tester ) async {
-    await open( tester, () { return PasswordCheckScreen( title: "입금", account: Sample.accounts[0], onDone: () async { } ); } );
+    await open( tester, () { return PasswordCheckScreen( title: "입금", account: Sample.accounts[0], onDone: (_) async { } ); } );
   } );
   testWidgets( "M24 입금하기 다음 계좌 비밀번호를 넣으면 M25 입금 완료", ( tester ) async {
     await open( tester, () { return DepositCheckScreen( account: Sample.accounts[0], amount: 100000 ); }, () async {
@@ -229,10 +259,10 @@ void main() {
   testWidgets( "M26 입금 실패", ( tester ) async { await open( tester, () { return DepositFailScreen( deal: deal( "입금", 100000, "거절" ) ); } ); } );
   testWidgets( "M27 출금 금액 입력", ( tester ) async { await open( tester, () { return const WithdrawAmountScreen(); } ); } );
   testWidgets( "M27-1 출금 계좌 비밀번호", ( tester ) async {
-    await open( tester, () { return PasswordCheckScreen( title: "출금", account: Sample.accounts[0], onDone: () async { } ); } );
+    await open( tester, () { return PasswordCheckScreen( title: "출금", account: Sample.accounts[0], onDone: (_) async { } ); } );
   } );
   testWidgets( "M27-1 계좌 비밀번호가 틀리면 이 화면에서 다시 입력", ( tester ) async {
-    await open( tester, () { return PasswordCheckScreen( title: "출금", account: Sample.accounts[0], onDone: () async { } ); }, () async {
+    await open( tester, () { return PasswordCheckScreen( title: "출금", account: Sample.accounts[0], onDone: (_) async { } ); }, () async {
       await press( tester, "0000" );
       expect( word( "계좌 비밀번호가 맞지 않아요. 다시 입력해 주세요." ), findsOneWidget );
     } );
@@ -258,7 +288,7 @@ void main() {
   testWidgets( "M32 금액 입력", ( tester ) async { await open( tester, () { return TransferAmountScreen( from: Sample.accounts[0], to: Sample.receivers[0] ); } ); } );
   testWidgets( "M33 최종 확인", ( tester ) async { await open( tester, () { return TransferCheckScreen( from: Sample.accounts[0], to: Sample.receivers[0], amount: 50000 ); } ); } );
   testWidgets( "M33-1 이체 계좌 비밀번호", ( tester ) async {
-    await open( tester, () { return PasswordCheckScreen( title: "이체", account: Sample.accounts[0], onDone: () async { } ); } );
+    await open( tester, () { return PasswordCheckScreen( title: "이체", account: Sample.accounts[0], onDone: (_) async { } ); } );
   } );
   testWidgets( "M33 이체하기 다음 계좌 비밀번호를 넣으면 M34 이체 완료", ( tester ) async {
     await open( tester, () { return TransferCheckScreen( from: Sample.accounts[0], to: Sample.receivers[0], amount: 50000 ); }, () async {

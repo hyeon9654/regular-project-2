@@ -1,27 +1,48 @@
 // 직원 업무 화면이 서버1 에 부탁하는 일 모음
 // 직원 API 주소는 팀이 정하기 전이라 비워 두었다. 정해지면 [경로 미정] 자리만 바꾼다
 // ( 서버1 SecurityConfig 기준으로 로그인은 /api/auth/** , 업무는 /api/staff/** 아래에 온다 )
-import client , { EXAMPLE } from "./client";
+import client , { EXAMPLE , SERVER_LOGIN } from "./client";
 import * as data from "../data/staffData";
+
+export const SERVER_EVIDENCE = !EXAMPLE || import.meta.env.VITE_SERVER_EVIDENCE === "true";
+
+export const reviewCases = async () => (await client.get("/api/staff/explanations")).data;
+
+const evidencePath = (caseNo) => "/api/staff/incidents/" + encodeURIComponent(caseNo) + "/evidence";
+
+export const reviewFiles = async (caseNo) => (await client.get(evidencePath(caseNo))).data;
+
+export const downloadEvidence = async (caseNo, fileId) =>
+    (await client.get(evidencePath(caseNo) + "/" + fileId, { responseType: "blob" })).data;
 
 // ---------- 1. 로그인 ----------
 
+// 예시 직원 중에서 사번이 같은 사람 찾기 ( 없으면 서버1 과 같은 문구로 에러 )
+const findExample = ( employeeNo ) => {
+    const employee = data.employees.find( ( row ) => { return row.employeeNo === employeeNo; } );
+    if( !employee ){ throw new Error( "사번 또는 비밀번호가 맞지 않습니다" ); }
+    return employee;
+}
+
 // 1-1. 사번과 비밀번호 확인 → 문자 인증번호 보내기 ( S1 )
+//   성공 : { phone : "010-****-4412" , seconds : 180 }   실패 : 에러를 던진다 ( 화면이 errorText 로 문구를 꺼낸다 )
 export const login = async ( employeeNo , password ) => {
-    if( EXAMPLE ){
-        // 예시 직원 중에서 사번이 같은 사람 찾기
-        return data.employees.find( ( row ) => { return row.employeeNo === employeeNo; } ) || null;
+    if( !SERVER_LOGIN ){
+        const employee = findExample( employeeNo );
+        return { phone : employee.phone , seconds : 180 };
     }
-    const response = await client.post( "[경로 미정]" , { employeeNo , password } );
+    const response = await client.post( "/api/auth/staff/login" , { employeeNo , password } );
     return response.data;
 }
 
-// 1-2. 인증번호 확인 → 로그인 끝 ( S2 ) , 서버1 이 accessToken 쿠키를 내려 준다
+// 1-2. 인증번호 확인 → 로그인 끝 ( S2 ) , 서버1 이 accessToken 쿠키( HttpOnly )를 내려 준다
+//   성공 : { name : "김하늘" , role : "사원" }   실패 : 에러를 던진다
 export const checkOtp = async ( employeeNo , code ) => {
-    if( EXAMPLE ){
-        return data.employees.find( ( row ) => { return row.employeeNo === employeeNo; } ) || null;
+    if( !SERVER_LOGIN ){
+        const employee = findExample( employeeNo );
+        return { name : employee.name , role : employee.role , team : employee.team };
     }
-    const response = await client.post( "[경로 미정]" , { employeeNo , code } );
+    const response = await client.post( "/api/auth/staff/otp" , { employeeNo , code } );
     return response.data;
 }
 
@@ -35,8 +56,46 @@ export const loadUser = ( ) => {
 }
 export const logout = async ( ) => {
     sessionStorage.removeItem( "user" );
-    if( EXAMPLE ){ return; }
-    await client.post( "[경로 미정]" );
+    if( !SERVER_LOGIN ){ return; }
+    try {
+        await client.post( "/api/auth/staff/logout" );   // 서버1 이 accessToken 쿠키를 지운다 ( 204 )
+    } catch {
+        // 서버가 꺼져 있어도 화면은 로그아웃한다 ( 쿠키는 15분 뒤 저절로 사라진다 )
+    }
+}
+
+// ---------- 1-B. 등록 PC ( 로그인을 서버1 에 연결했을 때만 진짜 , 아니면 예시 ) ----------
+
+// 이 PC 의 이름과 상태 ( 로그인 전 , Nginx 가 확인한 PC 인증서로 서버1 이 찾는다 )
+//   { name : "BANK-PC-001" , state : "등록" | "해지" | "미등록" | "인증서 없음" } , 인증서가 없으면 name 은 null
+export const findPc = async ( ) => {
+    if( !SERVER_LOGIN ){ return { name : data.pc , state : "등록" }; }
+    const response = await client.get( "/api/auth/staff/pc" );
+    return response.data;
+}
+
+// PC 등록 1단계 : 팀장 사번 · 비번 확인 → 문자 , 성공 : { phone , seconds }
+export const sendPcCode = async ( employeeNo , password ) => {
+    const response = await client.post( "/api/auth/staff/pc/code" , { employeeNo , password } );
+    return response.data;
+}
+
+// PC 등록 2단계 : 인증번호 확인 → 이 PC 등록 , 성공 : { name , state : "등록" } ( 로그인은 되지 않는다 )
+export const addPc = async ( employeeNo , code ) => {
+    const response = await client.post( "/api/auth/staff/pc" , { employeeNo , code } );
+    return response.data;
+}
+
+// PC 목록 ( 팀장 ) : [ { name , state , changedAt } , ... ]
+export const findPcs = async ( ) => {
+    if( !SERVER_LOGIN ){ return data.security.pcs; }
+    const response = await client.get( "/api/staff/pcs" );
+    return response.data;
+}
+
+// PC 해지 ( 팀장 , 204 )
+export const stopPc = async ( name ) => {
+    await client.post( "/api/staff/pcs/stop" , { name } );
 }
 
 // ---------- 2. 조회 ----------
@@ -52,7 +111,7 @@ const paths = {
     approval : "[경로 미정]" ,       // S9 결재할 보고서
     freeze : "[경로 미정]" ,         // S10 동결 요청할 사건
     ledger : "[경로 미정]" ,         // S11 거래내역 사본
-    security : "[경로 미정]"         // S12 등록 PC · 접속 기록 · 감사 로그
+    security : "[경로 미정]"         // S12 접속 기록 · 감사 로그 ( PC 목록은 위 findPcs )
 };
 
 // name : 위 이름 , params : 조회 조건 ( 예 : { caseNo : "CA-..." } )
@@ -62,7 +121,7 @@ export const read = async ( name , params ) => {
     return response.data;
 }
 
-// ---------- 3. 등록 ( 상신 , 결재 , 동결 요청 , PC 등록 ... ) ----------
+// ---------- 3. 등록 ( 상신 , 결재 , 동결 요청 ... ) ----------
 
 // 기록을 고치지 않고 새로 더하는 일이라 모두 POST 를 쓴다
 export const send = async ( what , body ) => {

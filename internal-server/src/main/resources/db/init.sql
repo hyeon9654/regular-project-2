@@ -81,6 +81,7 @@ CREATE TABLE public.account (
     account_no   VARCHAR(20)  NOT NULL UNIQUE,
     member_id    BIGINT       NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
+    request_id   VARCHAR(36)  UNIQUE,
     created_at   TIMESTAMP    NOT NULL,
     CONSTRAINT fk_account_member
         FOREIGN KEY (member_id) REFERENCES public.member(member_id)

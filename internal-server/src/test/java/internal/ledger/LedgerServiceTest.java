@@ -16,14 +16,41 @@ import static org.mockito.Mockito.*;
 
 // DB 대신 모의 저장소를 연결해 각 거래 조건과 서비스의 거절 사유를 확인한다.
 class LedgerServiceTest {
+    @Test
+    void missingDepositVerifierBlocksNewDeposit() {
+        when(repository.ownsAccount(1L, 7L)).thenReturn(true);
+        LedgerService noApproval = new LedgerService(repository, Optional.of(store), Optional.empty(), Optional.of(authentication));
+        assertCode(LedgerErrorCode.LEDGER_NOT_READY, () -> noApproval.create(7L, request("입금", "500")));
+        verify(repository, never()).insert(any());
+        verify(store, never()).insert(any());
+    }
     private final LedgerRepository repository = mock(LedgerRepository.class);
     private final LedgerRequestStore store = mock(LedgerRequestStore.class);
     private final LedgerDepositVerifier verifier = mock(LedgerDepositVerifier.class);
-    private final LedgerService service = new LedgerService(repository, Optional.of(store), Optional.of(verifier));
+    // 엔진 단위 테스트의 명시적 인증 mock. 실제 BCrypt/실패 제한은 별도 격리 테스트로 검증한다.
+    private final LedgerAccountAuthentication authentication = mock(LedgerAccountAuthentication.class);
+    private final LedgerService service = new LedgerService(repository, Optional.of(store), Optional.of(verifier),
+            Optional.of(authentication));
+
+    @Test
+    void authenticationFailureAndMissingVerifierCannotReachFinancialWrites() {
+        when(repository.ownsAccount(1L, 7L)).thenReturn(true);
+        for (LedgerErrorCode code : List.of(LedgerErrorCode.ACCOUNT_PASSWORD_REQUIRED,
+                LedgerErrorCode.ACCOUNT_PASSWORD_MISMATCH, LedgerErrorCode.ACCOUNT_PASSWORD_LOCKED,
+                LedgerErrorCode.ACCOUNT_AUTH_BUSY, LedgerErrorCode.ACCOUNT_AUTH_UNAVAILABLE)) {
+            doThrow(new LedgerException(code)).when(authentication).verify(7L, 1L, "1234");
+            assertCode(code, () -> service.create(7L, request("출금", "2")));
+        }
+        LedgerService unavailable = new LedgerService(repository, Optional.of(store), Optional.of(verifier), Optional.empty());
+        assertCode(LedgerErrorCode.ACCOUNT_AUTH_UNAVAILABLE, () -> unavailable.create(7L, request("출금", "2")));
+        verify(repository, never()).insert(any());
+        verify(store, never()).insert(any());
+        verify(repository, never()).findLatest(any());
+    }
 
     @Test
     void missingStoreBlocksWritesAndRequestLookupBeforeAccessingTheRepository() {
-        LedgerService disabled = new LedgerService(repository, Optional.empty(), Optional.empty());
+        LedgerService disabled = new LedgerService(repository, Optional.empty(), Optional.empty(), Optional.empty());
         assertCode(LedgerErrorCode.LEDGER_NOT_READY, () -> disabled.create(7L, request("입금", "1")));
         assertCode(LedgerErrorCode.LEDGER_NOT_READY, () -> disabled.readRequest(7L, 1L, "RQ-1"));
         verifyNoInteractions(repository);
@@ -31,7 +58,7 @@ class LedgerServiceTest {
 
     @Test
     void readsOwnedAccountWithoutRequestStore() {
-        LedgerService readOnly = new LedgerService(repository, Optional.empty(), Optional.empty());
+        LedgerService readOnly = new LedgerService(repository, Optional.empty(), Optional.empty(), Optional.empty());
         when(repository.ownsAccount(1L, 7L)).thenReturn(true);
         LedgerEntry entry = entry("1000");
         when(repository.findLatest(1L)).thenReturn(entry);
@@ -131,12 +158,16 @@ class LedgerServiceTest {
         when(store.findByRequestNo("RQ-1")).thenReturn(new LedgerRequestStore.Link("RQ-1", 7L, 1L, "TX-1", null));
         when(repository.findEntry("TX-1", 1L)).thenReturn(posted);
 
+        LedgerTransferRequest withoutPassword = request("출금", "500");
+        withoutPassword.setAccountPassword(null);
+        assertEquals("TX-1", service.create(7L, withoutPassword).getTxNo());
+
         assertEquals("TX-1", service.create(7L, request("출금", "500.00")).getTxNo());
         assertEquals("TX-1", service.readRequest(7L, 1L, "RQ-1").getTxNo());
         assertCode(LedgerErrorCode.REQUEST_CONFLICT, () -> service.create(7L, request("출금", "501")));
         verify(repository, never()).insert(any());
         verify(repository, never()).findLatest(anyLong());
-        verifyNoInteractions(verifier);
+        verifyNoInteractions(verifier, authentication);
     }
 
     @Test
@@ -195,6 +226,7 @@ class LedgerServiceTest {
 
     static LedgerTransferRequest request(String type, String amount) {
         LedgerTransferRequest request = new LedgerTransferRequest();
+        request.setAccountPassword("1234");
         request.setRequestNo("RQ-1");
         request.setAccountId(1L);
         request.setRequestType(type);

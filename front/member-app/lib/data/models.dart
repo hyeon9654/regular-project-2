@@ -1,3 +1,4 @@
+import "dart:typed_data";
 import "../common/format.dart";
 
 // 앱에서 쓰는 값의 모양 ( 클래스 ) 모음
@@ -134,8 +135,9 @@ class Freeze {
 class AttachFile {
   final String name;
   final String size;
+  final Uint8List? bytes;
 
-  AttachFile( this.name, this.size );
+  AttachFile( this.name, this.size, { this.bytes } );
 }
 
 // 6. 소명서류 낼 때 적는 값

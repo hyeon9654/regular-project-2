@@ -1,4 +1,5 @@
 import { NavLink , Outlet } from "react-router-dom";
+import { SERVER_EVIDENCE } from "../../api/staffApi";
 
 // 왼쪽 메뉴 ( to 가 비어 있으면 아직 화면이 없는 메뉴 , count : 건수 , color : 건수 색 )
 const menus = {
@@ -6,8 +7,9 @@ const menus = {
         work : [
             { name : "내 업무" , to : "/" } ,
             { name : "이상거래 알림" , to : "/alerts" , count : "6건" } ,
-            { name : "소명서류" , to : "/evidence/CA-20261126-0007" , count : "1건" , color : "blue" } ,
-            { name : "보고서" , to : "/reports/RP-20261126-0014" }
+            SERVER_EVIDENCE ? { name : "소명서류" , to : "/evidence" }
+                : { name : "소명서류" , to : "/evidence/CA-20261126-0007" , count : "1건" , color : "blue" } ,
+            ...(SERVER_EVIDENCE ? [] : [{ name : "보고서" , to : "/reports/RP-20261126-0014" }])
         ] ,
         safe : [
             { name : "계좌 동결 · 해제" , to : "/freeze" } ,
@@ -16,7 +18,7 @@ const menus = {
     } ,
     "팀장" : {
         work : [
-            { name : "상신 알림" , to : "/approvals" , count : "1건" , color : "green" } ,
+            SERVER_EVIDENCE ? { name : "결재 대기", to : "/approvals" } : { name : "상신 알림" , to : "/approvals" , count : "1건" , color : "green" } ,
             { name : "이상거래 알림" , to : "/alerts" } ,
             { name : "보고서 조회" , to : "" }
         ] ,
@@ -49,7 +51,7 @@ export default function StaffLayout( props ){
                 <span className="server-tag">직원 웹 · 서버1</span>
                 <span className="fill"></span>
                 { user.role === "팀장" ? <span className="role-tag">팀장</span> : null }
-                <span className="me">{user.name} {user.role} · {user.team}</span>
+                <span className="me">{user.name} {user.role}{ user.team ? " · " + user.team : "" }</span>
                 <button type="button" className="logout" onClick={props.onLogout}>로그아웃</button>
             </header>
             <div className="staff-body">

@@ -1,10 +1,7 @@
 package internal.member;
 
 import internal.common.exception.BusinessException;
-import internal.member.dto.MemberAddRequest;
-import internal.member.dto.MemberAddResponse;
-import internal.member.dto.SamePersonRequest;
-import internal.member.dto.SamePersonResponse;
+import internal.member.dto.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,5 +57,41 @@ class MemberService {
                 .orElseThrow(() -> new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND));  // 없으면 404
         boolean same = member.isSamePerson(request.name(), request.birthDate());
         return new SamePersonResponse(same);
+    }
+
+    // 지금 쓰는 최신 판 찾기 (회원 없으면 404, 탈퇴했으면 409) - 조회·수정이 같이 씀
+    private ProfileEntity findNowProfile(Long memberId) {
+        MemberEntity member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND));   // 1. 회원 없음 404
+        ProfileEntity latest = profileRepository.findFirstByMemberOrderByVersionDesc(member)
+                .orElseThrow(() -> new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND));   // 2. 판이 하나도 없으면 회원이 없는 것과 같음
+        if (!latest.isNowUsing()) {                                                            // 3. 최신 판이 탈퇴 줄
+            throw new BusinessException(MemberErrorCode.MEMBER_LEFT);                          //    409
+        }
+        return latest;
+    }
+
+    // 판 한 줄 → 답 (이름·회원 코드는 member에서, 나머지는 판에서)
+    private ProfileResponse toResponse(ProfileEntity profile) {
+        MemberEntity member = profile.getMember();                                             // 이 판의 주인 회원
+        return new ProfileResponse(member.getMemberNo(), member.getName(),
+                profile.getPhone(), profile.getEmail(), profile.getAddress());
+    }
+
+    // 내 정보 찾기
+    @Transactional(readOnly = true)                                                            // 읽기만 함
+    public ProfileResponse findProfile(Long memberId) {
+        return toResponse(findNowProfile(memberId));
+    }
+
+    // 이메일·주소 바꾸기 (바뀐 게 있으면 다음 판 줄을 새로 쌓는다)
+    @Transactional
+    public ProfileResponse changeInfo(Long memberId, InfoChangeRequest request) {
+        ProfileEntity latest = findNowProfile(memberId);                                       // 1~3. 지금 판
+        if (latest.isSameInfo(request.email(), request.address())) {                           // 4. 바뀐 게 없음
+            return toResponse(latest);                                                         //    새 판 없이 지금 값
+        }
+        ProfileEntity next = latest.makeNext(latest.getPhone(), request.email(), request.address()); // 5. 연락처는 그대로, 이메일·주소만 새 값
+        return toResponse(profileRepository.save(next));                                       //    새 줄 저장 후 답
     }
 }

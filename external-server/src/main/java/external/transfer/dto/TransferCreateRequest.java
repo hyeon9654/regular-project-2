@@ -15,6 +15,9 @@ import java.math.BigDecimal;
 @Setter
 @NoArgsConstructor
 public class TransferCreateRequest {
+    // 일시적인 인증 입력. 응답·일반 DTO 직렬화에서는 제외한다.
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    private String accountPassword;
     // 임시 API 계약에서 요청번호는 호출자가 재제출할 때 같은 값을 보낼 수 있도록 받는다.
     @NotBlank
     private String requestNo;

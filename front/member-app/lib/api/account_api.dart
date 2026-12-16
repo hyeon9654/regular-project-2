@@ -96,21 +96,40 @@ class AccountApi {
 
   // 4. 받는 계좌 이름 찾기 ( M31 ) , 없으면 null
   Future<Receiver?> findReceiver( String no ) async {
-    if( isExample ){
+    if( !useServer && isExample ){
       for( final Receiver row in Sample.receivers ){
         if( row.no.replaceAll( "-", "" ) == no.replaceAll( "-", "" ) ){ return row; }      // 줄표는 빼고 비교
       }
       return null;
     }
-    final dynamic data = await client.get( "[경로 미정]" );
-    return data;
+    try {
+      final row = apiMap(await connection.post('/api/customer/transfers/recipients/lookup', {'accountNo': no}));
+      final found = _receiver(row);
+      if (found.no != no) throw ApiError('INVALID_RESPONSE', '조회한 수신 계좌가 입력한 계좌와 다릅니다');
+      return found;
+    } on ApiError catch (e) {
+      if (e.statusCode == 404 && e.code == 'RESOURCE_NOT_FOUND') return null;
+      rethrow;
+    }
   }
 
   // 5. 최근 보낸 계좌 ( M31 )
   Future<List<Receiver>> readRecent() async {
-    if( isExample ){ return Sample.receivers.take( 2 ).toList(); }
-    final dynamic data = await client.get( "[경로 미정]" );
-    return data;
+    if( !useServer && isExample ){ return Sample.receivers.take( 2 ).toList(); }
+    final rows = apiList(await connection.get('/api/customer/transfers/recipients/recent'));
+    if (rows.length > 10) throw ApiError('INVALID_RESPONSE', '최근 계좌 응답을 확인해 주세요');
+    final result = rows.map((r) => _receiver(apiMap(r))).toList();
+    if (result.map((r) => r.no).toSet().length != result.length) throw ApiError('INVALID_RESPONSE', '중복 수신 계좌 응답입니다');
+    return result;
+  }
+
+  Receiver _receiver(Map<String, dynamic> row) {
+    final no = apiText(row['accountNo']);
+    final name = apiText(row['name']);
+    if (no.length > 20 || !RegExp(r'^[0-9]+(-[0-9]+)*$').hasMatch(no) || !name.contains('*')) {
+      throw ApiError('INVALID_RESPONSE', '수신 계좌 응답을 확인해 주세요');
+    }
+    return Receiver(no, name);
   }
 
   // 6. 동결 정보 ( M39 , M41 , M42 , M43 )
@@ -158,10 +177,13 @@ class AccountApi {
     await client.upload( "/api/customer/id-cards/face", "image", photo );
   }
 
-  // 10. 계좌 개설 ( M16 계좌 비밀번호 , M17 간편비밀번호 ) : POST /api/customer/accounts { pin , accountPassword } → 201 { accountNo , balance }
+  // 10. 계좌 개설 ( M16 계좌 비밀번호 , M17 간편비밀번호 ) : POST /api/customer/accounts { pin , accountPassword }
+  //     → 201 { accountNo , balance } : 바로 만들어짐 → 계좌번호를 돌려준다
+  //     → 202 { requestId }           : 원장 서버가 늦어서 접수만 됨 → null 을 돌려준다 ( M18-1 접수 화면에서 checkOpen 으로 묻는다 )
   //     오류 : PIN_MISMATCH , PIN_LOCKED , IDCARD_NOT_DONE , FACE_NOT_DONE ( 10분 지남 , 처음부터 ) , PHOTO_SAVE_FAILED , LEDGER_DOWN
+  //            OPEN_IN_PROGRESS ( 409 , 앞서 접수한 개설이 아직 처리 중 )
   //     예시 상태에서는 새 번호를 지어 내 통장 목록 끝에 잔액 0원으로 더한다 ( 홈으로 가면 한 줄 더 보인다 )
-  Future<String> openAccount( OpenForm form ) async {
+  Future<String?> openAccount( OpenForm form ) async {
     if( joinExample ){
       final int next = Sample.accounts.length + 1;
       final String no = "110-702-${ 118250 + next }";
@@ -169,7 +191,16 @@ class AccountApi {
       return no;
     }
     final dynamic data = await client.post( "/api/customer/accounts", { "pin": form.pin, "accountPassword": form.password } );
-    return data["accountNo"].toString();
+    return data["accountNo"]?.toString();             // 202 면 계좌번호 칸이 비어 있다
+  }
+
+  // 10-1. 접수한 계좌 개설 확인 ( M18-1 ) : GET /api/customer/accounts/open
+  //       → 201 { accountNo } : 다 만들어짐 → 계좌번호 , 202 : 아직 만드는 중 → null
+  //       오류 : OPEN_NOT_FOUND ( 404 , 확인할 개설이 없음 ) , LEDGER_BAD_ANSWER · LEDGER_DOWN ( 개설 실패 , 다시 신청 )
+  Future<String?> checkOpen() async {
+    if( joinExample ){ return null; }
+    final dynamic data = await client.get( "/api/customer/accounts/open" );
+    return data["accountNo"]?.toString();
   }
 
   // 11. 계좌 비밀번호 확인 ( M24-1 입금 , M27-1 출금 , M33-1 이체 ) , 틀리면 서버1 이 오류 { code , message } 를 보낸다

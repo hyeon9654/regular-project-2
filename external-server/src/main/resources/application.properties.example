@@ -90,9 +90,30 @@ face.check-on=true
 
 # 신분증 사본을 저장할 S3 버킷 이름 (PC·서버마다 다름)
 idcard.bucket=
+explanation.ai-token=${EXPLANATION_INBOUND_TOKEN:}
+explanation.ai-url=http://127.0.0.1:8000
+explanation.storage-dir=${EXPLANATION_STORAGE_DIR:./data/explanation-files}
 # 계좌 개설 때 신분증 사본 저장 (AWS 키가 없는 개발 PC만 false, face.check-on이 false면 이것도 false)
 idcard.copy-on=true
 # Midnight DB2 -> DB1 copies; keep disabled on development/production until explicitly enabled.
 # Requires fink.ledger.client.enabled=true, internal.url and the internal mTLS bundle.
 fink.ledger.copy-sync.enabled=false
 fink.ledger.copy-sync.page-size=200
+
+# 직원 토큰 쿠키를 HTTPS에서만 보낼지 (로컬 false, 배포 true)
+jwt.cookie-secure=false
+
+# 직원 로그인 때 등록된 회사 PC인지 검사 (PC 인증서가 없는 개발 PC만 false, 배포는 꼭 true)
+pc.check-on=true
+
+# 로그를 이 파일에도 씀 (폴더가 없으면 서버가 켜질 때 만듦)
+logging.file.name=C:/fink-logs/external-server.log
+# 파일에는 한 줄을 JSON 하나로 씀 (logstash: 스프링 부트에 들어 있는 JSON 모양 이름)
+logging.structured.format.file=logstash
+
+# 파일이 10MB가 되면 새 파일로 나눔 (날짜가 바뀌어도 나눔, 지난 파일은 gz로 압축)
+logging.logback.rollingpolicy.max-file-size=10MB
+# 지난 파일은 7일만 둠
+logging.logback.rollingpolicy.max-history=7
+# 지난 파일을 다 합쳐 1GB를 넘으면 오래된 것부터 지움
+logging.logback.rollingpolicy.total-size-cap=1GB

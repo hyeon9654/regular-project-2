@@ -45,6 +45,7 @@ CREATE TABLE request_log(
 GRANT SELECT ON account, ledger, transfer, transfer_intent TO fink_transfer_app;
 GRANT INSERT ON account, ledger, transfer, transfer_intent, request_log TO fink_transfer_app;
 GRANT SELECT (log_id) ON request_log TO fink_transfer_app;
-GRANT UPDATE (dispatch_stage, fds_failure, rejection) ON transfer_intent TO fink_transfer_app;
+-- 인증 실패 시 전송 세대 CAS 증가를 위한 격리 테스트 권한. 팀 초기화 SQL/실제 DB는 변경하지 않는다.
+GRANT UPDATE (dispatch_stage, fds_failure, rejection, attempts) ON transfer_intent TO fink_transfer_app;
 GRANT UPDATE (status, result_tx_no, processed_at) ON transfer TO fink_transfer_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO fink_transfer_app;

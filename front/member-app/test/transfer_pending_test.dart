@@ -90,15 +90,24 @@ void main() {
           : transferJson(receiptJson(prepared.requestNo, '완료'));
     }, queries: queries);
     prepared = await withdrawal(api);
-    await api.submit(prepared);
+    await api.submit(prepared, accountPassword: '1234');
     await api.lookup(prepared.requestNo, accountId: 123);
     await openPending(
         tester, PendingScreen(deal: pendingDeal(prepared), api: api));
     final dynamic state = tester.state(find.byType(PendingScreen));
-    await state.onCheck(recover: true);
+    final recovery = state.onCheck(recover: true);
+    await tester.pumpAndSettle();
+    expect(find.byType(PasswordCheckScreen), findsOneWidget);
+    expect(posts, 1); // FDS hold has not authenticated the password.
+    final dynamic password = tester.state(find.byType(PasswordCheckScreen));
+    for (final digit in '1234'.split('')) {
+      password.onNumber(digit);
+    }
+    await tester.pumpAndSettle();
+    await recovery;
     await tester.pumpAndSettle();
     expect(posts, 2);
-    expect(gets, 2);
+    expect(gets, 3);
     expect(find.byType(WithdrawDoneScreen), findsOneWidget);
     expect(queries.reads, ['balance:123', 'history:123', 'detail:TX-fixture']);
     expect(word('TX-fixture'), findsOneWidget);

@@ -15,6 +15,59 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TransferExecutionTest {
+    @Test
+    void explicitPreWriteAuthenticationFailuresReleaseOnlyTheirDispatchGeneration() {
+        for (TransferErrorCode code : java.util.List.of(TransferErrorCode.ACCOUNT_PASSWORD_REQUIRED,
+                TransferErrorCode.ACCOUNT_PASSWORD_MISMATCH, TransferErrorCode.ACCOUNT_PASSWORD_LOCKED,
+                TransferErrorCode.ACCOUNT_AUTH_BUSY, TransferErrorCode.ACCOUNT_AUTH_UNAVAILABLE)) {
+            TransferJournal j = mock(TransferJournal.class);
+            LedgerClient c = mock(LedgerClient.class);
+            TransferCreateRequest r = new TransferCreateRequest();
+            r.setRequestNo("RQ-AUTH"); r.setAccountPassword("1234");
+            when(j.reserve(7L, r)).thenReturn(new TransferJournal.Reservation(null, true, 4));
+            when(j.claimDispatch("RQ-AUTH", 4)).thenReturn(true);
+            when(c.post(7L, r)).thenThrow(new BusinessException(code));
+            when(j.releaseAuthenticationFailure("RQ-AUTH", 4)).thenReturn(true);
+            BusinessException error = assertThrows(BusinessException.class,
+                    () -> new TransferExecution(j, c, request -> {}).submit(7L, r));
+            assertEquals(code, error.getErrorCode());
+            verify(j, never()).rejectFirstAttempt(org.mockito.ArgumentMatchers.anyString(),
+                    org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any());
+            verify(j).releaseAuthenticationFailure("RQ-AUTH", 4);
+        }
+    }
+
+    @Test
+    void lostResponseNeverReleasesPossiblySent() {
+        TransferCreateRequest r = successfulLedgerRequest();
+        when(client.post(7L, r)).thenThrow(new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED));
+        assertThrows(BusinessException.class, () -> execution.submit(7L, r));
+        verify(journal, never()).releaseAuthenticationFailure("RQ-TEST", 1);
+        verify(journal, never()).rejectFirstAttempt("RQ-TEST", 1, TransferErrorCode.RESULT_UNCONFIRMED);
+    }
+
+    @Test
+    void authReleaseConflictAndCommitLossStayUnconfirmed() {
+        TransferCreateRequest r = successfulLedgerRequest();
+        when(client.post(7L, r)).thenThrow(new BusinessException(TransferErrorCode.ACCOUNT_PASSWORD_MISMATCH));
+        when(journal.releaseAuthenticationFailure("RQ-TEST", 1)).thenReturn(false);
+        assertEquals(TransferErrorCode.RESULT_UNCONFIRMED,
+                assertThrows(BusinessException.class, () -> execution.submit(7L, r)).getErrorCode());
+        when(journal.releaseAuthenticationFailure("RQ-TEST", 1)).thenThrow(new TransactionSystemException("fixture"));
+        assertEquals(TransferErrorCode.RESULT_UNCONFIRMED,
+                assertThrows(BusinessException.class, () -> execution.submit(7L, r)).getErrorCode());
+    }
+
+    @Test
+    void missingPasswordNeverClaimsDispatchOrCallsRiskCheck() {
+        TransferCreateRequest r = new TransferCreateRequest(); r.setRequestNo("RQ-MISSING");
+        when(journal.reserve(7L, r)).thenReturn(new TransferJournal.Reservation(null, true));
+        TransferRiskCheck risk = mock(TransferRiskCheck.class);
+        assertEquals(TransferErrorCode.ACCOUNT_PASSWORD_REQUIRED,
+                assertThrows(BusinessException.class, () -> new TransferExecution(journal, client, risk).submit(7L, r)).getErrorCode());
+        org.mockito.Mockito.verifyNoInteractions(client, risk);
+        verify(journal, never()).claimDispatch("RQ-MISSING", 1);
+    }
     private final TransferJournal journal = mock(TransferJournal.class);
     private final LedgerClient client = mock(LedgerClient.class);
     private final TransferExecution execution = new TransferExecution(journal, client, request -> {});
@@ -53,8 +106,9 @@ class TransferExecutionTest {
     private TransferCreateRequest successfulLedgerRequest() {
         TransferCreateRequest request = new TransferCreateRequest();
         request.setRequestNo("RQ-TEST");
+        request.setAccountPassword("1234");
         when(journal.reserve(7L, request)).thenReturn(new TransferJournal.Reservation(null, true));
-        when(journal.claimDispatch("RQ-TEST")).thenReturn(true);
+        when(journal.claimDispatch("RQ-TEST", 1)).thenReturn(true);
         when(client.post(7L, request)).thenReturn("TX-TEST");
         when(client.readPosting(7L, request)).thenReturn(posting);
         return request;
@@ -78,8 +132,9 @@ class TransferExecutionTest {
     void claimCommitFailureDoesNotCallLedger() {
         TransferCreateRequest request = new TransferCreateRequest();
         request.setRequestNo("RQ-TEST");
+        request.setAccountPassword("1234");
         when(journal.reserve(7L, request)).thenReturn(new TransferJournal.Reservation(null, true));
-        when(journal.claimDispatch("RQ-TEST")).thenThrow(new TransactionSystemException("fixture commit failure"));
+        when(journal.claimDispatch("RQ-TEST", 1)).thenThrow(new TransactionSystemException("fixture commit failure"));
 
         BusinessException error = assertThrows(BusinessException.class, () -> execution.submit(7L, request));
 
@@ -92,8 +147,9 @@ class TransferExecutionTest {
     void losingClaimCanOnlyRecoverCommittedPosting() {
         TransferCreateRequest request = new TransferCreateRequest();
         request.setRequestNo("RQ-TEST");
+        request.setAccountPassword("1234");
         when(journal.reserve(7L, request)).thenReturn(new TransferJournal.Reservation(null, true));
-        when(journal.claimDispatch("RQ-TEST")).thenReturn(false);
+        when(journal.claimDispatch("RQ-TEST", 1)).thenReturn(false);
         when(client.readPosting(7L, request)).thenReturn(posting);
 
         execution.submit(7L, request);

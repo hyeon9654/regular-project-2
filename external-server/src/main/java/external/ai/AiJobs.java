@@ -23,6 +23,11 @@ public class AiJobs implements DisposableBean {
                 if existing == ARGV[2] then return 0 end
                 return -1
             end
+            local fingerprint = redis.call('HGET', KEYS[1], 'payload_fingerprint')
+            if fingerprint then
+                if fingerprint == redis.sha1hex(ARGV[2]) then return 0 end
+                return -1
+            end
             redis.call('HSET', KEYS[1], 'status', 'QUEUED', 'payload', ARGV[2])
             redis.call('LPUSH', KEYS[2], ARGV[1])
             return 1

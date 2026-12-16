@@ -228,16 +228,16 @@ export const ledger = {
 // S12 등록 PC · 접속 기록 · 감사 로그
 export const security = {
     pcs : [
-        { name : "BANK-PC-001" , state : "등록" , at : "2026.09.01 09:00" } ,
-        { name : "BANK-PC-002" , state : "등록" , at : "2026.09.01 09:10" } ,
-        { name : "BANK-PC-003" , state : "등록" , at : "2026.09.01 09:20" } ,
-        { name : "BANK-PC-004" , state : "등록" , at : "2026.09.01 09:30" } ,
-        { name : "BANK-PC-005" , state : "등록" , at : "2026.09.01 09:40" } ,
-        { name : "BANK-PC-006" , state : "등록" , at : "2026.09.02 10:00" } ,
-        { name : "BANK-PC-007" , state : "등록" , at : "2026.09.02 10:10" } ,
-        { name : "BANK-PC-008" , state : "등록" , at : "2026.09.02 10:20" } ,
-        { name : "BANK-PC-009" , state : "해지" , at : "2026.11.20 18:00" } ,
-        { name : "BANK-PC-010" , state : "등록" , at : "2026.11.21 09:00" }
+        { name : "BANK-PC-001" , state : "등록" , changedAt : "2026-09-01T09:00:00" } ,
+        { name : "BANK-PC-002" , state : "등록" , changedAt : "2026-09-01T09:10:00" } ,
+        { name : "BANK-PC-003" , state : "등록" , changedAt : "2026-09-01T09:20:00" } ,
+        { name : "BANK-PC-004" , state : "등록" , changedAt : "2026-09-01T09:30:00" } ,
+        { name : "BANK-PC-005" , state : "등록" , changedAt : "2026-09-01T09:40:00" } ,
+        { name : "BANK-PC-006" , state : "등록" , changedAt : "2026-09-02T10:00:00" } ,
+        { name : "BANK-PC-007" , state : "등록" , changedAt : "2026-09-02T10:10:00" } ,
+        { name : "BANK-PC-008" , state : "등록" , changedAt : "2026-09-02T10:20:00" } ,
+        { name : "BANK-PC-009" , state : "해지" , changedAt : "2026-11-20T18:00:00" } ,
+        { name : "BANK-PC-010" , state : "등록" , changedAt : "2026-11-21T09:00:00" }
     ] ,
     accessDate : "11.26" ,
     access : [
