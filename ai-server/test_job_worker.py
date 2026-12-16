@@ -36,6 +36,9 @@ class JobWorkerTest(unittest.TestCase):
         self.assertEqual(json.loads(self.redis.hget(self.fds.job_prefix + "one", "result")),
                          {"amount": 10})
         self.assertGreater(self.redis.ttl(self.fds.job_prefix + "one"), 0)
+        self.assertIsNone(self.redis.hget(self.fds.job_prefix + "one", "payload"))
+        self.assertEqual(self.submit(self.fds, "one", {"amount": 10}), 0)
+        self.assertEqual(self.submit(self.fds, "one", {"amount": 20}), -1)
 
     def test_fds_and_market_workers_run_concurrently(self):
         self.submit(self.market, "active", {"runId": 41})

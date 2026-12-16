@@ -9,7 +9,7 @@ const menus = {
             { name : "이상거래 알림" , to : "/alerts" , count : "6건" } ,
             SERVER_EVIDENCE ? { name : "소명서류" , to : "/evidence" }
                 : { name : "소명서류" , to : "/evidence/CA-20261126-0007" , count : "1건" , color : "blue" } ,
-            { name : "보고서" , to : "/reports/RP-20261126-0014" }
+            ...(SERVER_EVIDENCE ? [] : [{ name : "보고서" , to : "/reports/RP-20261126-0014" }])
         ] ,
         safe : [
             { name : "계좌 동결 · 해제" , to : "/freeze" } ,
@@ -18,7 +18,7 @@ const menus = {
     } ,
     "팀장" : {
         work : [
-            { name : "상신 알림" , to : "/approvals" , count : "1건" , color : "green" } ,
+            SERVER_EVIDENCE ? { name : "결재 대기", to : "/approvals" } : { name : "상신 알림" , to : "/approvals" , count : "1건" , color : "green" } ,
             { name : "이상거래 알림" , to : "/alerts" } ,
             { name : "보고서 조회" , to : "" }
         ] ,

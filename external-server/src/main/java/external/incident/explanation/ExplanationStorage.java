@@ -46,10 +46,42 @@ class ExplanationStorage {
         if (file.getSize() > 5L * 1024 * 1024) {
             throw new BusinessException(CommonErrorCode.FILE_TOO_BIG);
         }
+        try {
+            return saveBytes(name, file.getBytes());
+        } catch (IOException error) {
+            throw new BusinessException(ExplanationService.SubmissionError.EVIDENCE_STORAGE_FAILED);
+        }
+    }
+
+    String saveSignature(String data) {
+        String prefix = "data:image/png;base64,";
+        if (data == null || !data.startsWith(prefix) || data.length() > 400000)
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        try {
+            byte[] bytes = java.util.Base64.getDecoder().decode(data.substring(prefix.length()));
+            if (!startsWith(bytes, PNG) || bytes.length < 24) throw new IllegalArgumentException();
+            var header = java.nio.ByteBuffer.wrap(bytes);
+            int width = header.getInt(16), height = header.getInt(20);
+            if (width <= 0 || height <= 0 || width > 4096 || height > 1024) throw new IllegalArgumentException();
+            var image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+            int ink = 0;
+            for (int y = 0; image != null && y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    int pixel = image.getRGB(x,y);
+                    if ((pixel >>> 24) > 40 && (pixel & 255) < 220 && ++ink >= 10)
+                        return saveBytes("signature.png", bytes).key();
+                }
+            }
+        } catch (IOException | IllegalArgumentException ignored) {
+            // 손상된 PNG 또는 올바르지 않은 base64
+        }
+        throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+    }
+
+    private Evidence saveBytes(String name, byte[] bytes) {
         String key = KEY_PREFIX + UUID.randomUUID();
         Path destination = pathFor(key);
         try {
-            byte[] bytes = file.getBytes();
             validateFileType(bytes);
             // TODO(S3): 같은 storageKey로 비공개 버킷에 업로드하도록 바꾼다.
             Files.createDirectories(directory);

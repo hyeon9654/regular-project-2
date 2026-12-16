@@ -24,7 +24,7 @@ class ExplanationCase {
         explanationNo = json["explanationNo"] as String?,
         fileCount = json["fileCount"] as int;
 
-  bool get awaitingExplanation => stage == "소명요청";
+  bool get awaitingExplanation => stage == "소명요청" || stage == "재소명요청";
   bool get canSubmit => awaitingExplanation && _submissionOpen;
 }
 

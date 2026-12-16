@@ -12,7 +12,7 @@ import Dashboard from "./pages/staff/Dashboard";
 import AlertList from "./pages/staff/AlertList";
 import AlertDetail from "./pages/staff/AlertDetail";
 import EvidenceReview from "./pages/staff/EvidenceReview";
-import SubmittedEvidence from "./pages/staff/SubmittedEvidence";
+import SubmittedEvidence from "./pages/staff/explanation/SubmittedEvidence";
 import ReportWrite from "./pages/staff/ReportWrite";
 import SubmitList from "./pages/staff/SubmitList";
 import Approval from "./pages/staff/Approval";
@@ -88,8 +88,8 @@ export default function App( ){
                 { leader ? null : <Route path="/reports/:reportNo" element={ <ReportWrite user={user}></ReportWrite> }></Route> }
                 { leader ? null : <Route path="/freeze" element={ <FreezeRequest></FreezeRequest> }></Route> }
                 {/* 팀장만 */}
-                { leader ? <Route path="/approvals" element={ <SubmitList user={user}></SubmitList> }></Route> : null }
-                { leader ? <Route path="/approvals/:reportNo" element={ <Approval user={user}></Approval> }></Route> : null }
+                { leader ? <Route path="/approvals" element={ SERVER_EVIDENCE ? <SubmittedEvidence leader /> : <SubmitList user={user} /> }></Route> : null }
+                { leader ? <Route path="/approvals/:reportNo" element={ SERVER_EVIDENCE ? <SubmittedEvidence leader /> : <Approval user={user} /> }></Route> : null }
                 { leader ? <Route path="/pcs" element={ <PcAndAccess></PcAndAccess> }></Route> : null }
             </Route>
             {/* 시황 터미널 */}
