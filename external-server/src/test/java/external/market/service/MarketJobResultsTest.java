@@ -107,4 +107,22 @@ class MarketJobResultsTest {
         verify( feedbackService ).applyResult( any( JobDto.class ) , isNull() );
         verify( marketRedis ).finish( "market-feedback" , "active" , payload );
     }
+
+    @Test
+    @DisplayName ("보낸 값이 깨졌거나 run 번호가 비었으면 저장하지 않고 지운다 ( 두면 다음 회차 부탁이 모두 거절된다 )")
+    void brokenPayload(){
+    //  1. JSON 모양이 아님
+        when( jobs.read( "market" , "active" ) ).thenReturn( Map.of( "status" , "QUEUED" , "payload" , "{ 깨짐" ) );
+        marketJobResults.consume( "market" , NOW );
+        verify( marketRedis ).finish( "market" , "active" , "{ 깨짐" );
+
+    //  2. 모양은 맞지만 run 번호가 없음
+        String noRun = "{\"scheduledFor\":\"2026-12-09T07:05:00\",\"submittedAt\":\"2026-12-09T07:05:00\"}";
+        when( jobs.read( "market-feedback" , "active" ) ).thenReturn( Map.of( "status" , "SUCCEEDED" , "payload" , noRun , "result" , "{}" ) );
+        marketJobResults.consume( "market-feedback" , NOW );
+        verify( marketRedis ).finish( "market-feedback" , "active" , noRun );
+
+    //  3. 둘 다 DB 에는 아무것도 저장하지 않는다
+        verifyNoInteractions( issueService , feedbackService );
+    }
 }
