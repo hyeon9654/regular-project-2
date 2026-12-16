@@ -35,16 +35,16 @@
 - [x] S8 `PcService`·`PcController` 목록·해지 시험 통과(12-15): 팀장 200·204, 없는 PC 404, 또 해지 409, 해지 뒤 다시 등록 201, 사원 403. 해지는 `@Audit`(실패도 남음), 등록은 성공만 남음
 - [x] S9 로그인 막기 `WorkstationService.checkPc`(로그인 1·2단계 첫 줄) + `pc.check-on` 시험 통과(12-15): 카드 없음 403·카드 200·2단계만 403·해지 403. **합치기 전 팀에 알리기**: 안 적으면 켜짐, 개발 PC는 `pc.check-on=false`
 - [x] S10 로컬 Nginx(12-15, 설정은 사용자가 침): `deploy/nginx/local.conf`, `C:\nginx-1.30.9`, https://localhost:8443 → `/api/`·`/csrf`는 서버1, 나머지는 Vite(5173). 크롬에서 `BANK-PC-001`을 고르면 "등록", 카드 없이는 "인증서 없음". 서버 인증서는 자기 서명(`C:\fink-pc-certs\web.crt`)이라 크롬 경고가 뜸. 켜기: `nginx.exe -p C:\nginx-1.30.9 -c <저장소>\deploy\nginx\local.conf`(끄기는 뒤에 `-s quit`)
-- [x] S11 직원 웹(Claude, 12-16): 로그인 화면 PC 상태(`PcState`), 이 PC 등록 `/login/pc`(`PcRegister`), `/pcs` 목록·해지. **가짜 서버로 화면만 확인** → 진짜 서버1 + Nginx(8443)로 집 PC에서 한 번 시험하기. 접속 기록·감사 로그 표는 아직 예시 값
-- [ ] **S12 ← 여기부터** 배포 준비: `init2.sql`에 workstation 표·권한, **`role` 조회 권한 빠짐** · `deploy/external-server.properties`에 **`jwt.cookie-secure=true` 빠짐**(없으면 서버1 안 켜짐), `server.address=127.0.0.1`
+- [x] S11 직원 웹(Claude, 12-16): 로그인 화면 PC 상태(`PcState`), 이 PC 등록 `/login/pc`(`PcRegister`), `/pcs` 목록·해지. 진짜 서버1 + Nginx(8443)로 시험 통과(12-16, 집 PC): 팀장 로그인 → 해지 204 → 로그인 403 → 다시 등록 201 → 다시 로그인. 접속 기록·감사 로그 표는 아직 예시 값
+- [ ] **S12 ← 여기부터** 배포 준비(나눔: [ ] S12-1 `init2.sql` workstation 표 · [ ] S12-2 workstation·role 권한 · [ ] S12-3 `deploy/external-server.properties`): `init2.sql`에 workstation 표·권한, **`role` 조회 권한 빠짐** · `deploy/external-server.properties`에 **`jwt.cookie-secure=true` 빠짐**(없으면 서버1 안 켜짐), `server.address=127.0.0.1`
 - 팀에 묻기: Nginx 설정 만든 사람 있는지 · 직원 웹·고객 앱 주소를 나눌지 · 서버3 시황이 8080을 직접 부르는지(그러면 `server.address` 못 막음)
 - 나중: 접속 기록 `access`(시트 22, 없는 사번 실패는 employee_id NOT NULL이라 팀과 정하기) · 쿠키 15분 지나면 401 받고 로그인 화면으로
 
 **요청 로그를 Grafana로 (12-16 planner)** — DB1 `request_log`에 요청마다 INSERT하던 것을 빼려고
 - 정함: 서버1 → JSON 로그 파일 → Alloy → Loki(30일) → Grafana. 모두 직접 설치(로컬·배포 모두 도커 안 씀, 12-16), Nginx 안 거침, 새 라이브러리 없음. 감사로그 `audit`은 DB에 그대로. 로컬 먼저, 배포 설정은 나중
 - 조심: Loki 3100·Grafana 3000·Alloy 12345는 `127.0.0.1`로만 · 라벨은 `app`·`level`만 · 30일 삭제는 compactor도 켜기 · 파일에는 서버1의 모든 로그가 들어가니 전화번호 같은 값이 섞이는지 보기
-- [x] L1 로그 파일 JSON(`C:\fink-logs`) · [x] L2 `RequestLogFilter.writeLog`(DB 저장도 유지, 로그인한 요청의 번호는 아직 확인 안 함) · [x] L3 파일 나누기 10MB·7일·1GB(실제로 나뉘는지는 L8에서 보기) · [x] L4 Loki(`C:\loki`, 3.7.11, 설정 `deploy/loki/local.yml`, 켜기: 저장소 폴더에서 `C:\loki\loki-windows-amd64.exe "-config.file=deploy/loki/local.yml"`) · [x] L5 Alloy(`C:\alloy`, 1.23.0, 704줄 모두 Loki에 들어감, 켜기: 저장소 폴더에서 `C:\alloy\alloy-windows-amd64.exe run deploy/alloy/local.alloy --storage.path=C:/alloy/data --disable-reporting`) · [x] L6 Grafana(`C:\grafana`, 13.4.0, 설정 `deploy/grafana/local.ini`, http://localhost:3000, Loki 주소는 화면에서 넣음, 켜기: 저장소 폴더에서 `C:\grafana\bin\grafana.exe server --homepath C:/grafana --config "$PWD/deploy/grafana/local.ini"`). 탐색에서 요청 로그 2줄 확인, 검색: `{app="external-server"} | json | path != ""` · [ ] **L7 ← 여기부터** 대시보드(첫 막대그래프 "요청 수" 저장함: `sum(count_over_time({app="external-server"} | json | path != "" [5m]))`. 남은 것: 이름 `서버1 요청 로그`로 바꾸기, 에러 수·느린 요청·요청 번호 검색, JSON으로 내보내 `deploy/grafana/`에 넣기) · [ ] L8 DB 줄 수와 비교
-- **다른 PC에서 이어 하려면**: 로그 프로그램·Loki 데이터·대시보드는 노트북(12-16에 한 PC)에만 있음. 그 PC에 `C:\loki`·`C:\alloy`·`C:\grafana`를 같은 버전으로 받고, `application.properties`에 `.example`의 `logging.file`·`logging.structured`·`rollingpolicy` 줄을 넣고, Grafana에서 Loki 주소(`http://127.0.0.1:3100`)와 대시보드를 다시 만들기. 로그 프로그램 3개는 명령마다 저장소 폴더로 `cd` 먼저, 창은 켜 두기
+- [x] L1 로그 파일 JSON(`C:\fink-logs`) · [x] L2 `RequestLogFilter.writeLog`(DB 저장도 유지, 로그인한 요청의 번호는 아직 확인 안 함) · [x] L3 파일 나누기 10MB·7일·1GB(실제로 나뉘는지는 L8에서 보기) · [x] L4 Loki(`C:\loki`, 3.7.11, 설정 `deploy/loki/local.yml`, 켜기: 저장소 폴더에서 `C:\loki\loki-windows-amd64.exe "-config.file=deploy/loki/local.yml"`) · [x] L5 Alloy(`C:\alloy`, 1.23.0, 704줄 모두 Loki에 들어감, 켜기: 저장소 폴더에서 `C:\alloy\alloy-windows-amd64.exe run deploy/alloy/local.alloy --storage.path=C:/alloy/data --disable-reporting`) · [x] L6 Grafana(`C:\grafana`, 13.4.0, 설정 `deploy/grafana/local.ini`, http://localhost:3000, Loki 주소는 화면에서 넣음, 켜기: 저장소 폴더에서 `C:\grafana\bin\grafana.exe server --homepath C:/grafana --config "$PWD/deploy/grafana/local.ini"`). 탐색에서 요청 로그 2줄 확인, 검색: `{app="external-server"} | json | path != ""` · [x] L7 대시보드 `서버1 요청 로그`(집 PC, 12-16): 요청 수·에러 수·느린 요청·요청 번호로 찾기. 파일 `deploy/grafana/server1-request-log.json`(다른 PC는 Grafana에서 가져오기로 이 파일을 넣고 Loki 고르기, 아직 노트북에서 안 해 봄) · [ ] **L8 ← 여기부터** DB 줄 수와 비교
+- **다른 PC에서 이어 하려면**: 로그 프로그램은 노트북과 집 PC에 있음(집 PC는 12-16에 L1~L6까지 설치·확인, 요청 로그 16줄이 파일·Loki 모두 같음). Loki 데이터·대시보드는 PC마다 따로. 새 PC면 `C:\loki`·`C:\alloy`·`C:\grafana`를 같은 버전으로 받고, `application.properties`에 `.example`의 `logging.file`·`logging.structured`·`rollingpolicy` 줄을 넣고, Grafana에서 Loki 주소(`http://127.0.0.1:3100`)를 넣은 뒤 대시보드 파일 가져오기. 로그 프로그램 3개는 명령마다 저장소 폴더로 `cd` 먼저, 창은 켜 두기
 - [ ] L9 DB 저장 빼기: **허유현 님께 먼저 묻기**(`request_log`를 쓰는지, 30일 뒤 `audit.request_id`로 못 찾아도 되는지). `RequestLog` Entity·Repository·Service 삭제, `SecurityConfig`, `init2.sql`(권한 줄까지), 테스트 SQL 2개, 팀 시트. 표 DROP은 코드를 뺀 뒤
 
 **회원정보 수정·탈퇴 (12-11 planner)**
@@ -86,7 +86,7 @@
 
 ## 5. 다음 순서
 
-1. 직원 PC 등록 S11 진짜 서버로 시험 → S12 · 계좌 2개 버그 확인·고치기(`주석암`이 12-15 팀 통합 `d5f30d0`로 main에 이미 들어감)
+1. 직원 PC 등록 S12 · 계좌 2개 버그 확인·고치기(`주석암`이 12-15 팀 통합 `d5f30d0`로 main에 이미 들어감)
 2. 신분증 고치기(서버1 2섹션 + 앱) · 계좌 조회 `GET /api/customer/accounts`(홈에 계좌가 안 보임) · 홈 열 때 접수한 개설이 끝났는지 한 번 묻기(앱)
 3. A2 연락처 → B 탈퇴 · Redis 스트림 팀 공유
 4. 접속 기록(planner) → 서버1 로그 B5~B7 · 서버1·2 깨진 테스트 2개(`AccountOpenRegressionTest`, `AccountReadFixture`)
