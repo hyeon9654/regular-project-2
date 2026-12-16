@@ -1,14 +1,17 @@
 import os
 import secrets
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, Field, PositiveInt, StringConstraints
+from pydantic import BaseModel, Field, PositiveInt, StringConstraints, model_validator
 
-from explanation.schemas import OcrDocument
-from explanation.service import OcrFailure, UnsupportedEvidence, extract_documents, review_consistency
+from explanation.schemas import NonEmptyText, OcrDocument, ReviewFindings
+from explanation.service import (
+    OcrFailure, ReviewFailure, ReviewNotConfigured, UnsupportedEvidence,
+    extract_documents, review_consistency,
+)
 
 
 def require_token(
@@ -29,7 +32,6 @@ FileKey = Annotated[
     str,
     StringConstraints(pattern=r"^explanation/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"),
 ]
-Narrative = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class EvidenceFile(BaseModel):
@@ -48,25 +50,20 @@ class OcrResult(BaseModel):
 
 
 class ReviewRequest(OcrResult):
-    narrative: Narrative
+    narrative: NonEmptyText
+
+    @model_validator(mode="after")
+    def unique_sources(self):
+        if len({doc.fileId for doc in self.documents}) != len(self.documents):
+            raise ValueError("Duplicate fileId")
+        for doc in self.documents:
+            if len({page.page for page in doc.pages}) != len(doc.pages):
+                raise ValueError("Duplicate page number")
+        return self
 
 
-class CitedText(BaseModel):
-    fileId: PositiveInt
-    page: PositiveInt
-    quote: str
-
-
-class Finding(BaseModel):
-    item: str
-    verdict: Literal["일치", "불일치", "확인불가"]
-    reason: str
-    evidence: list[CitedText]
-
-
-class ReviewResult(BaseModel):
+class ReviewResult(ReviewFindings):
     explanationId: PositiveInt
-    findings: list[Finding]
 
 
 def local_file(storage_key: str) -> Path:
@@ -96,6 +93,8 @@ def ocr(request: OcrRequest) -> OcrResult:
 def review(request: ReviewRequest) -> ReviewResult:
     try:
         findings = review_consistency(request.narrative, request.documents)
-    except NotImplementedError as exc:
+    except ReviewNotConfigured as exc:
         raise HTTPException(status_code=501, detail="REVIEW_MODEL_NOT_CONFIGURED") from exc
+    except ReviewFailure as exc:
+        raise HTTPException(status_code=502, detail="REVIEW_FAILED") from exc
     return ReviewResult(explanationId=request.explanationId, findings=findings)
