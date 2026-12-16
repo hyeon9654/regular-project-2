@@ -41,6 +41,10 @@
 -- ** 2026.12.11 변경 내용 (시황 터미널) **
 -- 1) fink_service_app에 employee 조회 권한을 추가했습니다. 로그인한 직원 번호를 사번으로 바꿔 시황 초대 직원(market.analyst)인지 확인합니다.
 --    추가·수정·삭제 권한은 부여하지 않습니다.
+--
+-- ** 2026.12.16 변경 내용 (직원 PC 등록) **
+-- 1) workstation(등록된 회사 PC, 시트 21번) 테이블을 추가했습니다. 시드 데이터는 없습니다.
+-- 2) fink_service_app에 workstation 조회·추가·수정 권한과 role 조회 권한을 추가했습니다.
 ----------------------------------------------------------
 BEGIN;
 SET LOCAL TIME ZONE 'Asia/Seoul';
@@ -1501,6 +1505,15 @@ CREATE TABLE public.identity (
     created_at  TIMESTAMP    NOT NULL
 );
 
+-- workstation 등록된 회사 PC (시트 21번, 시드 데이터 없음)
+CREATE TABLE public.workstation (
+    workstation_id  BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,       -- PC 번호 (DB가 1씩 늘려 줌)
+    device_name     VARCHAR(30) NOT NULL UNIQUE,                                -- PC 이름 (BANK-PC-001)
+    device_key_hash VARCHAR(64) NOT NULL UNIQUE,                                -- 인증서의 SHA-256 해시 64자리
+    status          VARCHAR(10) NOT NULL CHECK (status IN ('등록', '해지')),     -- 두 값만 들어가게 막기
+    created_at      TIMESTAMP   NOT NULL                                        -- 상태가 마지막으로 바뀐 시각
+);
+
 DO $$ BEGIN
 IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fink_service_app') THEN
 -- 비소유자·비슈퍼유저인 fink_service_app이 있을 때 소유자 역할로 권한을 설정합니다.
@@ -1512,6 +1525,11 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON public.account,public.ledger,public.restric
 GRANT USAGE,SELECT ON SEQUENCE public.transfer_request_id_seq,public.incident_case_id_seq,public.device_device_id_seq,public.audit_log_id_seq,public.request_log_log_id_seq,public.identity_identity_id_seq TO fink_service_app;
 -- 시황 터미널: 직원 번호로 사번만 읽습니다(조회 전용).
 GRANT SELECT ON public.employee TO fink_service_app;
+
+-- 직원 로그인과 PC 등록에 사용합니다.
+GRANT SELECT ON public.role TO fink_service_app;                                -- 지금 직급 보기 (조회만)
+GRANT SELECT, INSERT, UPDATE ON public.workstation TO fink_service_app;         -- PC 찾기·등록·해지 (줄을 지우지는 않음)
+GRANT USAGE ON SEQUENCE public.workstation_workstation_id_seq TO fink_service_app;   -- PC 번호 매기기
 
 -- 고객 소명 접수와 담당 직원 증빙 조회에 사용합니다.
 GRANT SELECT, INSERT ON public.progress, public.explanation, public.evidence TO fink_service_app;
@@ -1546,4 +1564,5 @@ UNION ALL SELECT 'credential', COUNT(*) FROM public.credential
 UNION ALL SELECT 'device', COUNT(*) FROM public.device
 UNION ALL SELECT 'audit', COUNT(*) FROM public.audit
 UNION ALL SELECT 'request_log', COUNT(*) FROM public.request_log
-UNION ALL SELECT 'identity', COUNT(*) FROM public.identity;
+UNION ALL SELECT 'identity', COUNT(*) FROM public.identity
+UNION ALL SELECT 'workstation', COUNT(*) FROM public.workstation;
