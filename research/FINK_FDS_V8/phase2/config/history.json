@@ -1,0 +1,90 @@
+{
+  "columns": [
+    "request_id",
+    "request_no",
+    "split",
+    "account_id",
+    "request_type",
+    "amount",
+    "to_account_no",
+    "created_at",
+    "processed_at",
+    "status",
+    "target",
+    "hour",
+    "night_flag",
+    "avg_amount_3m",
+    "count_3m",
+    "completed_count_3m",
+    "same_hour_count_3m",
+    "recent_count_1h",
+    "amount_ratio_3m",
+    "same_recipient_count_7d",
+    "same_recipient_amount_7d",
+    "is_new_recipient",
+    "last_deposit_amount",
+    "last_deposit_time",
+    "rejected_count_1h",
+    "unique_recipients_12h",
+    "deposit_to_transfer_time",
+    "deposit_to_transfer_ratio",
+    "rule_prediction",
+    "__index_level_0__"
+  ],
+  "rows": 314600,
+  "accounts": 10000,
+  "start": "2026-03-02 02:00:40",
+  "end": "2026-10-15 23:59:00",
+  "span": "227 days 21:58:20",
+  "longest_account_span": "227 days 20:27:59.758168",
+  "partitions": {
+    "warmup": {
+      "n": 59600,
+      "accounts": 10000,
+      "start": "2026-03-02 02:00:40",
+      "end": "2026-05-27 17:28:20",
+      "eligible": {
+        "5min": 49600,
+        "1h": 49600,
+        "24h": 49600,
+        "7d": 49500,
+        "30d": 39600,
+        "90d": 0,
+        "180d": 0,
+        "365d": 0
+      }
+    },
+    "train": {
+      "n": 210000,
+      "accounts": 10000,
+      "start": "2026-06-02 17:05:01",
+      "end": "2026-08-31 23:59:00",
+      "eligible": {
+        "5min": 210000,
+        "1h": 210000,
+        "24h": 210000,
+        "7d": 210000,
+        "30d": 209605,
+        "90d": 207449,
+        "180d": 535,
+        "365d": 0
+      }
+    },
+    "validation": {
+      "n": 45000,
+      "accounts": 4500,
+      "start": "2026-09-02 16:00:56",
+      "end": "2026-10-15 23:59:00",
+      "eligible": {
+        "5min": 45000,
+        "1h": 45000,
+        "24h": 45000,
+        "7d": 45000,
+        "30d": 45000,
+        "90d": 45000,
+        "180d": 44506,
+        "365d": 0
+      }
+    }
+  }
+}
