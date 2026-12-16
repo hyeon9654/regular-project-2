@@ -1,4 +1,5 @@
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
@@ -6,12 +7,19 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 
 from controller import router
+from service import FdsService
 from market.controller import router as market_router  # 시황 이슈 묶기 /market/... (옛 서버4)
 
 
 load_dotenv(Path(__file__).with_name(".env"))
 
-app = FastAPI(title="regular-project-2 ai-server")
+@asynccontextmanager
+async def lifespan(app):
+    app.state.fds = FdsService.from_environment()
+    yield
+
+
+app = FastAPI(title="regular-project-2 ai-server", lifespan=lifespan)
 app.include_router(router)
 app.include_router(market_router)
 

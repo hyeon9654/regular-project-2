@@ -130,14 +130,6 @@ def poll(queue, handler):
             wait(1)
 
 
-def predict(payload):
-    from controller import TransferPredictionRequest
-    from service import predict_transfer
-
-    request = TransferPredictionRequest.model_validate(payload)
-    return predict_transfer(request.requestNo)
-
-
 def collect(payload):
     from market.issue_service import issue_service
 
@@ -159,9 +151,18 @@ def redis_connection(url):
 
 
 if __name__ == "__main__":
+    from controller import TransferPredictionRequest
+    from service import FdsService
+
     load_dotenv(Path(__file__).with_name(".env"))
     logging.basicConfig(level=logging.INFO)
     redis = redis_connection(os.environ["AI_JOBS_REDIS_URL"])
+    fds = FdsService.from_environment()
+
+    def predict(payload):
+        request = TransferPredictionRequest.model_validate(payload)
+        return fds.predict(request.requestNo, request.amount)
+
     for _ in range(2):
         threading.Thread(target=poll, args=(JobQueue(redis, "fds"), predict), daemon=True).start()
     # Market work stays serial to respect the Gemini quota. It runs alongside FDS.
