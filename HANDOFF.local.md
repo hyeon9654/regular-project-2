@@ -29,11 +29,13 @@
 - 흐름: Nginx가 인증서 확인 → `X-Pc-Verify`·`X-Pc-Cert` 헤더(항상 덮어씀) → 서버1. 새 PC에서 팀장이 사번·비번·문자로 바로 등록(토큰은 안 줌). PC 확인은 로그인 1·2단계 맨 첫 줄
 - 추천대로 잡아 둠(바꿔도 됨): 해지된 이름 다시 등록 가능 · `pc.check-on` 기본 켜짐 · 해지 뒤 이미 로그인한 사람은 최대 15분
 - 주소: `GET·POST /api/auth/staff/pc`, `POST /api/auth/staff/pc/code`, `GET /api/staff/pcs`, `POST /api/staff/pcs/stop`(팀장만)
-- 끝(12-15, 커밋됨): S1 엔티티 · S2 에러 코드 · S4 Repository · S5 `PcCertReader`·`GET /pc`(curl 통과) · S6 `sendCode`·`checkCode` 나누기(로그인 시험 통과) · S7-1 `isLeader`·`WorkstationSaver` · S7-2 `PcRegisterService`
-- [ ] **S7-3 ← 여기부터**: 있는 `PcAuthController`에 `POST /code`(문자, 200)·`POST`(등록, 201) 더하기. `pcCertReader.read(request)`로 cert를 만들어 `PcRegisterService.sendCode`·`register`에 넘김
-- [ ] S3 인증서 스크립트(Claude, `scripts/`) + 로컬 DB1에 내 번호로 **팀장** 1명(Claude) — S7-3 시험 전에 필요, **시작 전에 물어보기**
-- [ ] S7 시험: 팀장 201(토큰 쿠키 없음)·다시 등록 409·사원 403·인증서 없음 403 · [ ] S8 목록·해지 `PcController`
-- [ ] S9 로그인 막기 `checkPc` + `pc.check-on`(합치기 전 팀에 알리기) · [ ] S10 로컬 Nginx(Claude, `deploy/nginx/`. 저장소에 설정 없음. 학교 PC 바탕화면에 `nginx-1.30.9` 원본만 있음 → 한글 없는 경로로) · [ ] S11 직원 웹(Claude)
+- 끝(12-15, 커밋됨): S1 엔티티 · S2 에러 코드 · S4 Repository · S5 `PcCertReader`·`GET /pc`(curl 통과) · S6 `sendCode`·`checkCode` 나누기(로그인 시험 통과) · S7-1 `isLeader`·`WorkstationSaver` · S7-2 `PcRegisterService` · S7-3 `PcAuthController` `POST /code`·`POST`(컴파일만 확인, 실행 시험은 S7)
+- [x] S3 `scripts/make-pc-cert.ps1`(`C:\fink-pc-certs`, 개인키는 **TPM** 안, 이 PC에 `BANK-PC-001` 넣음, 앱 밖 터미널에서 실행. 노트북은 `-PcName BANK-PC-002`로 따로. 크롬·Nginx와 되는지는 S10에서 확인, 안 되면 `ProviderName`을 Software로) · 로컬 DB1 시험 직원 `TEST-001` 사원·`TEST-002` 팀장(번호·비번 같음)
+- [x] S7 시험 통과(12-15): 인증서 없음 403·사원 403·팀장 201(토큰 쿠키 없음)·다시 등록 409. 이 PC DB1에 `BANK-PC-001` 등록됨
+- [x] S8 `PcService`·`PcController` 목록·해지 시험 통과(12-15): 팀장 200·204, 없는 PC 404, 또 해지 409, 해지 뒤 다시 등록 201, 사원 403. 해지는 `@Audit`(실패도 남음), 등록은 성공만 남음
+- [x] S9 로그인 막기 `WorkstationService.checkPc`(로그인 1·2단계 첫 줄) + `pc.check-on` 시험 통과(12-15): 카드 없음 403·카드 200·2단계만 403·해지 403. **합치기 전 팀에 알리기**: 안 적으면 켜짐, 개발 PC는 `pc.check-on=false`
+- [x] S10 로컬 Nginx(12-15, 설정은 사용자가 침): `deploy/nginx/local.conf`, `C:\nginx-1.30.9`, https://localhost:8443 → `/api/`·`/csrf`는 서버1, 나머지는 Vite(5173). 크롬에서 `BANK-PC-001`을 고르면 "등록", 카드 없이는 "인증서 없음". 서버 인증서는 자기 서명(`C:\fink-pc-certs\web.crt`)이라 크롬 경고가 뜸. 켜기: `nginx.exe -p C:\nginx-1.30.9 -c <저장소>\deploy\nginx\local.conf`(끄기는 뒤에 `-s quit`)
+- [ ] **S11 ← 여기부터** 직원 웹(Claude)
 - [ ] S12 배포 준비: `init2.sql`에 workstation 표·권한, **`role` 조회 권한 빠짐** · `deploy/external-server.properties`에 **`jwt.cookie-secure=true` 빠짐**(없으면 서버1 안 켜짐), `server.address=127.0.0.1`
 - 팀에 묻기: Nginx 설정 만든 사람 있는지 · 직원 웹·고객 앱 주소를 나눌지 · 서버3 시황이 8080을 직접 부르는지(그러면 `server.address` 못 막음)
 - 나중: 접속 기록 `access`(시트 22, 없는 사번 실패는 employee_id NOT NULL이라 팀과 정하기) · 쿠키 15분 지나면 401 받고 로그인 화면으로
@@ -86,6 +88,7 @@
 
 ## 6. 로컬 환경
 
+- **집 PC는 공인 IP가 바로 붙어 있어 8080에 인터넷 스캐너가 들어옴**(12-15 `request_log`에서 발견, 본 것은 모두 401·403). 로컬 `application.properties`에 `server.address=127.0.0.1` 넣기 · 문자 시험은 한 통으로 묶기(솔라피 요금, 집 IP 바뀌면 허용 IP 다시)
 - PostgreSQL 17, DB `external-server`·`internal-server`. `application.properties`는 gitignore(`.example` 참고), mTLS 인증서 `C:\fink-certs`
 - Redis(이 PC): 바탕화면 `Redis-8.12.1-Windows-x64-msys2`. redis-cli는 `& "$env:USERPROFILE\Desktop\Redis-8.12.1-Windows-x64-msys2\redis-cli.exe"`. `XADD ... *`는 redis-cli 창 안에서
 - 시험 회원(이 PC): 회원 6 / 기기 `stream-test-7` / PIN 135790. 실기기는 회원 2 / PIN 135790(12-13 DB1에 다시 넣음). 개설 시험은 `idcard:done:6`·`idcard:photo:6`를 넣고 서버1을 `--face.check-on=false --idcard.copy-on=false`로
