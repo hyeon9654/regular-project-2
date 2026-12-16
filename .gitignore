@@ -87,3 +87,21 @@ CLAUDE.local.md
 !/ai-server/models/FINK_FDS_V2/config/model_config.json
 !/ai-server/models/FINK_FDS_V2/models/
 !/ai-server/models/FINK_FDS_V2/models/tuned_6.txt
+
+# FDS research models, local data and generated packages
+/research/FINK_FDS_V7/results/*.txt
+/research/FINK_FDS_V8/**/exports/*.zip*
+/research/FINK_FDS_V8/**/exports/manifest.sha256
+/research/FINK_FDS_V8/**/logs/fontlist-*.json
+/research/FINK_FDS_V8/**/results/*.csv.gz
+/research/FINK_FDS_V8/results/accounts.csv
+/research/FINK_FDS_V8/phase3/metadata/*.parquet
+/research/FINK_FDS_V8/phase3/metadata/recovered.json
+/research/FINK_FDS_V8/phase3/results/*_accounts.csv
+/research/FINK_FDS_V8/phase3/results/*_rates.csv
+/research/FINK_FDS_V8/phase3/results/feedback_boundary.csv
+/research/FINK_FDS_V8/phase4/models/*.txt
+/research/FINK_FDS_V8/phase4/models/*.npy
+/research/FINK_FDS_V8/phase4/tests/*.parquet
+/research/FINK_FDS_V8/phase4/tests/point.json
+/research/FINK_FDS_V8/phase4/logs/*.json
