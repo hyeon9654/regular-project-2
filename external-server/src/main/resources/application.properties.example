@@ -110,3 +110,10 @@ pc.check-on=true
 logging.file.name=C:/fink-logs/external-server.log
 # 파일에는 한 줄을 JSON 하나로 씀 (logstash: 스프링 부트에 들어 있는 JSON 모양 이름)
 logging.structured.format.file=logstash
+
+# 파일이 10MB가 되면 새 파일로 나눔 (날짜가 바뀌어도 나눔, 지난 파일은 gz로 압축)
+logging.logback.rollingpolicy.max-file-size=10MB
+# 지난 파일은 7일만 둠
+logging.logback.rollingpolicy.max-history=7
+# 지난 파일을 다 합쳐 1GB를 넘으면 오래된 것부터 지움
+logging.logback.rollingpolicy.total-size-cap=1GB
