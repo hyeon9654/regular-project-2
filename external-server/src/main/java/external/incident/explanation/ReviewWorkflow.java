@@ -1,5 +1,7 @@
 package external.incident.explanation;
 
+import external.common.audit.Audit;
+import external.common.audit.AuditTarget;
 import external.common.exception.BusinessException;
 import external.common.exception.CommonErrorCode;
 import external.common.exception.ErrorCode;
@@ -63,8 +65,10 @@ public class ReviewWorkflow {
                 (r,n) -> new QueueItem(r.getString(1), r.getObject(3)==null ? "미배정" : r.getString(2)), employee);
     }
 
+    // 사건을 맡은 직원을 감사로그에 남긴다 (이미 맡은 사건이면 실패로 남음)
+    @Audit("사건 맡기")
     @Transactional
-    public void claim(String no, long employee) {
+    public void claim(@AuditTarget("사건") String no, long employee) {
         requireRole(employee, "사원");
         if (db.update("""
                 UPDATE public.incident i SET assignee_id=? WHERE case_no=? AND assignee_id IS NULL
@@ -95,7 +99,9 @@ public class ReviewWorkflow {
                 row[0]).stream().findFirst().orElseThrow(ReviewWorkflow::conflict);
     }
 
-    public Review review(String no, long employee, boolean leader) {
+    // 직원·팀장이 어느 사건을 봤는지 감사로그에 남긴다
+    @Audit("사건 보기")
+    public Review review(@AuditTarget("사건") String no, long employee, boolean leader) {
         Incident i = incident(no, employee, leader, false);
         Report report = latestReport(i.id);
         List<Leader> leaders = leader ? List.of() : db.query("""
@@ -136,8 +142,10 @@ public class ReviewWorkflow {
                 i.id,stage,actor,time);
     }
 
+    // 고객에게 소명을 요청한 직원을 감사로그에 남긴다 (재소명 포함)
+    @Audit("소명 요청")
     @Transactional
-    public void request(String no, long employee, long eventId) {
+    public void request(@AuditTarget("사건") String no, long employee, long eventId) {
         Incident i = incident(no, employee, false, true);
         if (i.event != eventId || analysis.active(i.explanation)
                 || ("반려".equals(i.stage) && !requiresResubmission(i.stage, latestReport(i.id)))
@@ -165,8 +173,10 @@ public class ReviewWorkflow {
         db.update("INSERT INTO public.notification(member_id,type,title) VALUES (?,?,?)",i.member,type,title);
     }
 
+    // 보고서를 올린 직원을 감사로그에 남긴다
+    @Audit("보고서 올리기")
     @Transactional
-    public void submit(String no, long employee, Draft draft) {
+    public void submit(@AuditTarget("사건") String no, long employee, Draft draft) {
         Incident i = incident(no, employee, false, true);
         if (i.event != draft.eventId || i.explanation == null || !Set.of("소명도착","검토중","반려").contains(i.stage))
             throw conflict();
@@ -194,8 +204,10 @@ public class ReviewWorkflow {
         progress(i,employee,"상신",now);
     }
 
+    // 결재한 팀장을 감사로그에 남긴다 (승인·반려 내용은 approval 표에 있음)
+    @Audit("보고서 결재")
     @Transactional
-    public void decide(String no, long employee, long reportId, Decision decision) {
+    public void decide(@AuditTarget("사건") String no, long employee, long reportId, Decision decision) {
         Incident i = incident(no,employee,true,true);
         if (!"상신".equals(i.stage)) throw conflict();
         Report report = latestReport(i.id);
