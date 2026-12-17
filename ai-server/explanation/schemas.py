@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, StringConstraints, model_validator
 
 
 class OcrPage(BaseModel):
@@ -34,3 +34,41 @@ class Finding(BaseModel):
 class ReviewFindings(BaseModel):
     model_config = ConfigDict(extra="forbid")
     findings: Annotated[list[Finding], Field(min_length=1)]
+
+
+FileKey = Annotated[
+    str,
+    StringConstraints(pattern=r"^explanation/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"),
+]
+
+
+class EvidenceFile(BaseModel):
+    fileId: PositiveInt
+    storageKey: FileKey
+
+
+class OcrRequest(BaseModel):
+    explanationId: PositiveInt
+    files: Annotated[list[EvidenceFile], Field(min_length=1, max_length=5)]
+
+
+class OcrResult(BaseModel):
+    explanationId: PositiveInt
+    documents: Annotated[list[OcrDocument], Field(min_length=1, max_length=5)]
+
+
+class ReviewRequest(OcrResult):
+    narrative: NonEmptyText
+
+    @model_validator(mode="after")
+    def unique_sources(self):
+        if len({doc.fileId for doc in self.documents}) != len(self.documents):
+            raise ValueError("Duplicate fileId")
+        for doc in self.documents:
+            if len({page.page for page in doc.pages}) != len(doc.pages):
+                raise ValueError("Duplicate page number")
+        return self
+
+
+class ReviewResult(ReviewFindings):
+    explanationId: PositiveInt

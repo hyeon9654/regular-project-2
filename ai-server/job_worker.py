@@ -139,8 +139,8 @@ def poll(queue, handler):
 
 
 def predict(payload):
-    from fds.detection import predict_transfer
     from fds.schemas import PredictionRequest
+    from fds.service import predict_transfer
 
     return predict_transfer(PredictionRequest.model_validate(payload)).model_dump()
 

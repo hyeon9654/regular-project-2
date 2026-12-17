@@ -39,7 +39,7 @@ def reply(findings, finish="stop"):
 
 def test_review(client):
     findings = [FINDING, {"item": "목적", "verdict": "확인불가", "reason": "기재 없음", "evidence": []}]
-    with patch("explanation.service.httpx.post", return_value=reply(findings)) as post:
+    with patch("explanation.review.httpx.post", return_value=reply(findings)) as post:
         result = client.post(PATH, json=REQUEST)
     assert result.json() == {"explanationId": 101, "findings": findings}
     kwargs = post.call_args.kwargs
@@ -55,7 +55,7 @@ def test_review(client):
     {"evidence": [dict(CITE, quote="200,000원")]}, {"evidence": [dict(CITE, quote="")]},
 ])
 def test_invalid_finding(client, changes):
-    with patch("explanation.service.httpx.post", return_value=reply([FINDING | changes])):
+    with patch("explanation.review.httpx.post", return_value=reply([FINDING | changes])):
         result = client.post(PATH, json=REQUEST)
     assert result.status_code == 502
     assert result.json() == {"detail": "REVIEW_FAILED"}
@@ -63,13 +63,13 @@ def test_invalid_finding(client, changes):
 
 @pytest.mark.parametrize("response", [reply([]), reply([FINDING], "length"), httpx.ReadTimeout("timeout")])
 def test_model_failure(client, response):
-    with patch("explanation.service.httpx.post", side_effect=[response]):
+    with patch("explanation.review.httpx.post", side_effect=[response]):
         assert client.post(PATH, json=REQUEST).status_code == 502
 
 
 def test_no_model_call(client, monkeypatch):
     monkeypatch.delenv("EXPLANATION_LLM_URL")
-    with patch("explanation.service.httpx.post") as post:
+    with patch("explanation.review.httpx.post") as post:
         assert client.post(PATH, json=REQUEST, headers={"X-Explanation-Token": "bad"}).status_code == 401
         assert client.post(PATH, json=REQUEST).status_code == 501
         post.assert_not_called()
@@ -83,6 +83,6 @@ def test_ambiguous_source(client, duplicate):
         data["documents"].append(doc)
     else:
         doc["pages"].append({"page": 2, "text": "다른 내용"})
-    with patch("explanation.service.httpx.post") as post:
+    with patch("explanation.review.httpx.post") as post:
         assert client.post(PATH, json=data).status_code == 422
         post.assert_not_called()

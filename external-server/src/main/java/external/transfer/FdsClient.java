@@ -3,10 +3,10 @@ package external.transfer;
 import external.ai.AiJobs;
 import external.common.exception.BusinessException;
 import external.transfer.dto.TransferCreateRequest;
+import external.transfer.fds.FdsPredictionResult;
 import external.transfer.fds.FdsTransactions;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -48,22 +48,13 @@ class FdsClient implements TransferRiskCheck {
         if ("QUEUED".equals(status) || "RUNNING".equals(status)) {
             return TransferErrorCode.FDS_PENDING;
         }
-        if ("SUCCEEDED".equals(status) && validPrediction(requestNo, job.get("result"))) {
-            // Validation scores are available in Redis. The model has no approved transfer policy yet.
-            return TransferErrorCode.FDS_PENDING;
+        if ("SUCCEEDED".equals(status) && job.get("result") != null) {
+            FdsPredictionResult result = FdsPredictionResult.fromJson(json.readTree(job.get("result")));
+            if (requestNo.equals(result.requestNo())) {
+                // Scores and classifications are collected in validation mode. Hold the transfer.
+                return TransferErrorCode.FDS_PENDING;
+            }
         }
         return TransferErrorCode.FDS_UNAVAILABLE;
-    }
-
-    private boolean validPrediction(String requestNo, String value) {
-        if (value == null) return false;
-        JsonNode result = json.readTree(value);
-        if (result == null || !result.isObject() || !requestNo.equals(result.path("requestNo").asString())
-                || !"evaluated".equals(result.path("status").asString())
-                || !result.path("riskScore").isNumber() || !result.path("isSuspicious").isBoolean()) {
-            return false;
-        }
-        double score = result.path("riskScore").asDouble();
-        return score >= 0 && score <= 1;
     }
 }

@@ -5,13 +5,10 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, Field, PositiveInt, StringConstraints, model_validator
 
-from explanation.schemas import NonEmptyText, OcrDocument, ReviewFindings
-from explanation.service import (
-    OcrFailure, ReviewFailure, ReviewNotConfigured, UnsupportedEvidence,
-    extract_documents, review_consistency,
-)
+from explanation.review import ReviewFailure, ReviewNotConfigured, review_consistency
+from explanation.schemas import OcrRequest, OcrResult, ReviewRequest, ReviewResult
+from explanation.service import OcrFailure, UnsupportedEvidence, extract_documents
 
 
 def require_token(
@@ -27,44 +24,6 @@ router = APIRouter(
     tags=["explanations"],
     dependencies=[Depends(require_token)],
 )
-
-FileKey = Annotated[
-    str,
-    StringConstraints(pattern=r"^explanation/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"),
-]
-
-
-class EvidenceFile(BaseModel):
-    fileId: PositiveInt
-    storageKey: FileKey
-
-
-class OcrRequest(BaseModel):
-    explanationId: PositiveInt
-    files: Annotated[list[EvidenceFile], Field(min_length=1, max_length=5)]
-
-
-class OcrResult(BaseModel):
-    explanationId: PositiveInt
-    documents: Annotated[list[OcrDocument], Field(min_length=1, max_length=5)]
-
-
-class ReviewRequest(OcrResult):
-    narrative: NonEmptyText
-
-    @model_validator(mode="after")
-    def unique_sources(self):
-        if len({doc.fileId for doc in self.documents}) != len(self.documents):
-            raise ValueError("Duplicate fileId")
-        for doc in self.documents:
-            if len({page.page for page in doc.pages}) != len(doc.pages):
-                raise ValueError("Duplicate page number")
-        return self
-
-
-class ReviewResult(ReviewFindings):
-    explanationId: PositiveInt
-
 
 def local_file(storage_key: str) -> Path:
     # TODO(S3): 같은 storageKey로 비공개 버킷에서 원본을 읽도록 바꾼다.
