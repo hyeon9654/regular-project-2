@@ -467,6 +467,99 @@
             }
           }
         }
+      },
+      "panel-5": {
+        "kind": "Panel",
+        "spec": {
+          "id": 5,
+          "title": "감사로그",
+          "description": "누가 무엇을 했는지 (DB audit 표, 최근 500줄). 요청 번호를 넣으면 그 요청만 보입니다.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "grafana-postgresql-datasource",
+                      "version": "v0",
+                      "spec": {
+                        "editorMode": "code",
+                        "format": "table",
+                        "rawQuery": true,
+                        "rawSql": "SELECT created_at AT TIME ZONE 'Asia/Seoul' AS \"시각\",\n       employee_id AS \"직원 번호\",\n       member_id   AS \"고객 번호\",\n       action      AS \"한 일\",\n       target_type AS \"대상 종류\",\n       target_key  AS \"대상 번호\",\n       CASE WHEN success THEN '성공' ELSE '실패' END AS \"결과\",\n       error_code  AS \"실패 이유\",\n       source_ip   AS \"IP\",\n       request_id  AS \"요청 번호\"\nFROM public.audit\nWHERE $__timeFilter(created_at AT TIME ZONE 'Asia/Seoul')\n  AND (${requestId:sqlstring} = '' OR request_id = ${requestId:sqlstring})\nORDER BY created_at DESC\nLIMIT 500"
+                      },
+                      "labels": {
+                        "grafana.app/export-label": "grafana-postgresql-datasource-1",
+                        "grafana.app/export-datasource-name": "audit-db"
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "table",
+            "version": "13.4.0",
+            "spec": {
+              "options": {
+                "cellHeight": "sm",
+                "showHeader": true
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "custom": {
+                    "align": "auto",
+                    "filterable": true
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "결과"
+                    },
+                    "properties": [
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "type": "value",
+                            "options": {
+                              "성공": {
+                                "color": "green",
+                                "index": 0
+                              },
+                              "실패": {
+                                "color": "red",
+                                "index": 1
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "type": "color-text"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "layout": {
@@ -522,6 +615,19 @@
               "element": {
                 "kind": "ElementReference",
                 "name": "panel-4"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 18,
+              "width": 24,
+              "height": 10,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-5"
               }
             }
           }
