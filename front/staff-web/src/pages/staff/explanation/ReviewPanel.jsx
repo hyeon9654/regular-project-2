@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import client, { errorText } from "../../../api/client";
 import SignBox from "../../../components/staff/SignBox";
 import "./reviewPanel.css";
@@ -7,24 +7,52 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
     const { eventId, stage, report, leaders } = review;
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
-    const [findings, setFindings] = useState([]);
+    const [analysis, setAnalysis] = useState(review.analysis);
     const [signature, setSignature] = useState("");
     const [opinion, setOpinion] = useState(leader ? "" : report?.opinion ?? "");
     const [leaderId, setLeaderId] = useState("");
     const [action, setAction] = useState("");
     const [verdict, setVerdict] = useState("");
-    const editable = !leader && hasFiles && ["소명도착", "검토중", "반려"].includes(stage);
-    const canRequest = !leader && ["탐지", "검토중", "동결", "소명도착", "반려", "기한초과"].includes(stage);
+    const analysisUnavailable = analysis?.status === "UNAVAILABLE";
+    const analyzing = ["QUEUED", "RUNNING"].includes(analysis?.status);
+    const reviewable = !leader && hasFiles && ["소명도착", "검토중", "반려"].includes(stage);
+    const editable = reviewable && !analyzing && !analysisUnavailable && !review.resubmissionRequested;
+    const canRequest = !leader && !analyzing && !analysisUnavailable && (
+        ["탐지", "검토중", "동결", "소명도착", "기한초과"].includes(stage) || review.resubmissionRequested
+    );
     const canDecide = leader && report?.status === "대기" && stage === "상신";
     const pendingRelease = report?.status === "승인" && report.action === "해제" && stage === "상신";
+
+    useEffect(() => {
+        if (!analyzing && !analysisUnavailable) return;
+        let active = true;
+        let timer;
+        async function refresh() {
+            try {
+                const { data } = await client.get(path, { params: { leader } });
+                if (!active) return;
+                if (data.eventId !== eventId) {
+                    done();
+                    return;
+                }
+                setAnalysis(data.analysis);
+                if (!["QUEUED", "RUNNING", "UNAVAILABLE"].includes(data.analysis?.status)) return;
+            } catch {
+                if (!active) return;
+            }
+            timer = setTimeout(refresh, 3000);
+        }
+        timer = setTimeout(refresh, 3000);
+        return () => { active = false; clearTimeout(timer); };
+    }, [analysisUnavailable, analyzing, done, eventId, leader, path]);
 
     async function send(route, body) {
         if (busy) return;
         setBusy(true);
         setError("");
         try {
-            const { data } = await client.post(path + "/" + route, body, { params: { eventId } });
-            if (route === "compare") setFindings(data.findings);
+            await client.post(path + "/" + route, body, { params: { eventId } });
+            if (route === "compare") setAnalysis({ status: "QUEUED" });
             else done();
         } catch (e) {
             setError(errorText(e));
@@ -49,17 +77,26 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
             <p>{report.opinion}</p>
             {report.comment && <p>결재 의견 · {report.comment}</p>}
         </article>}
+        {review.resubmissionRequested && !leader && <p>동결유지 보고서가 반려됐습니다. 재소명을 요청해 주세요.</p>}
+        {analyzing && <p role="status">제출한 서류를 분석 중입니다.</p>}
+        {analysis?.status === "FAILED" && <p>서류 분석에 실패했습니다. 다시 분석하거나 원본을 직접 검토해 주세요.</p>}
+        {analysisUnavailable && <p>분석 상태를 조회할 수 없습니다. 원본 열람은 가능하며, 상태 확인 후 다음 단계가 열립니다.</p>}
+        {analysis?.result && <section aria-label="AI 소명 분석">
+            <h3>증빙 요약</h3>
+            <p>{analysis.result.documentSummary}</p>
+            {analysis.result.findings.map((f, index) => <article key={index}>
+                <strong>{f.item} · {f.verdict}</strong>
+                <p>{f.reason}</p>
+                {f.evidence.map((e, i) => <p key={i}>#{e.fileId} · {e.page}쪽 “{e.quote}”</p>)}
+            </article>)}
+        </section>}
         <fieldset disabled={busy}>
             {canRequest && <button className="btn-line" onClick={() => {
                 if (window.confirm("회원에게 서류 제출을 요청하고 기한을 지금부터 72시간으로 설정할까요?")) send("request");
             }}>{hasFiles ? "재소명 요청" : "소명 요청"}</button>}
+            {reviewable && !review.resubmissionRequested && (!analysis || analysis.status === "FAILED") &&
+                <button className="btn-line" onClick={() => send("compare")}>서류 분석 재요청</button>}
             {editable && <>
-                <button className="btn-line" onClick={() => send("compare")}>최신 소명 AI 대조</button>
-                {findings.map((f, index) => <article key={index}>
-                    <strong>{f.item} · {f.verdict}</strong>
-                    <p>{f.reason}</p>
-                    {f.evidence.map((e, i) => <p key={i}>#{e.fileId} · {e.page}쪽 “{e.quote}”</p>)}
-                </article>)}
                 <h3>담당자 검토 의견</h3>
                 <p>AI 결과는 참고용입니다. 원본과 거래 내용을 확인하고 직접 판정해 주세요.</p>
                 <select aria-label="종합 판정" value={verdict} onChange={e => setVerdict(e.target.value)}>

@@ -31,10 +31,14 @@ EXPLANATION_LLM_MODEL=qwen2.5:7b
 1. 기존 DB1에 `init2.sql`의 소명·결재 테이블이 있다면 DB 소유자 계정으로 [권한 SQL](../../external-server/src/main/resources/db/explanation_workflow_grants.sql)을 적용한다. 기존 DB에 초기화 스크립트 전체를 다시 실행하지 않는다.
 2. 직원 웹의 `front/staff-web/.env.local`에서 `VITE_SERVER_LOGIN=true`, `VITE_SERVER_EVIDENCE=true`를 각각 한 줄에 넣고 Vite를 재시작한다. 회원 앱은 `flutter run --dart-define=IS_EXAMPLE=false --dart-define=SERVER_EXPLANATIONS=true`로 실행한다.
 3. 사원으로 로그인해 `/evidence`에서 담당 사건을 연다. 미배정 테스트 사건(FDS-000)은 먼저 담당하기를 누른다. 소명과 재소명 요청은 요청 시점부터 72시간 동안 제출할 수 있다. 회원이 제출하면 담당자가 파일 원본과 거래 정보를 확인할 수 있다.
-4. AI 대조를 쓰려면 로컬 Ollama에서 `ollama pull qwen2.5:7b`로 모델을 준비한다. 서버1의 `explanation.ai-token`과 AI 서버의 `EXPLANATION_INBOUND_TOKEN`에 같은 비밀값을 설정한다. 서버1은 기본적으로 `http://127.0.0.1:8000`을 호출한다. 각 서버가 같은 증빙 경로를 사용하도록 맞춘다. Google Vision OCR 인증이 필요하며 AI 대조를 누르면 최신 제출 파일 본문이 Google Vision으로 전송된다.
+4. AI 대조를 쓰려면 서버1에 기존 AI 작업용 `AI_JOBS_REDIS_URL`을 설정하고, 서버1의 `explanation.ai-token`과 AI 서버의 `EXPLANATION_INBOUND_TOKEN`을 맞춘다. 서버1은 기본적으로 `http://127.0.0.1:8000`을 호출한다. 각 서버가 같은 증빙 경로를 사용하도록 맞춘다. Google Vision OCR 인증과 LLM 연결이 필요하다. 접수가 완료되면 Spring 작업자가 제출본을 분석하며 담당자는 분석 실패 후 다시 요청할 수 있다.
 5. 담당자가 직접 종합 판정, 조치, 팀장, 검토 의견을 입력하고 서명해 상신한다. AI 장애 시에도 원본을 검토해 상신할 수 있다. 지정 팀장은 `/approvals`에서 원본과 보고서를 보고 서명 후 승인 또는 반려한다. 반려 시 사유를 입력해야 한다. 수정본은 이전 보고서를 참조하는 새 버전으로 저장한다.
 
 동결 유지는 결재 결과와 이력을 기록한다. 해제 승인은 회원과 담당자에게 처리 대기로 표시한다. 이 기능은 원장에 동결을 생성하거나 해제하지 않는다.
+
+## 분석 작업과 보관
+
+기존 PostgreSQL에 소명, 증빙 정보, 직원 판정과 결재 이력을 기록한다. 자동 분석 상태와 AI 결과는 제출본 ID별로 전용 Redis에 저장하며, 성공·실패 기록에는 7일 TTL이 적용된다. Redis 등록에 실패하면 최근 24시간 안에 접수된 최신 소명도착 건을 주기적으로 다시 확인한다. 결과가 만료되면 자동으로 재분석하지 않는다. 직원은 대상 제출본의 증빙을 직접 검토하거나 분석을 다시 요청할 수 있다.
 
 ## PostgreSQL 통합 테스트
 

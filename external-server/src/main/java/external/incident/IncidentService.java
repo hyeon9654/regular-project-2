@@ -23,6 +23,31 @@ public class IncidentService {
     private final IncidentInvolvementRepository incidentInvolvementRepository;
     private final NotificationService notificationService;
 
+    @Transactional(readOnly = true)
+    public boolean hasDetection(String requestNo, long accountId) {
+        return incidentRepository.existsForTransfer(requestNo, accountId);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void registerModelDetection(String requestNo, long accountId, boolean highRisk) {
+        var transfer = incidentRepository.lockPendingTransfer(requestNo, accountId)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+        long requestId = transfer.getRequestId();
+        if (incidentRepository.findExistingCaseNo(requestId).isPresent()) return;
+
+        var registration = incidentRepository.reserveCase();
+        long caseId = registration.getCaseId();
+        var detectedAt = registration.getCreatedAt();
+        String caseNo = String.format(Locale.ROOT, "FD-%016X", caseId);
+        incidentRepository.insertModelIncident(caseId, caseNo, requestId, highRisk ? "고위험" : "저위험",
+                detectedAt, highRisk ? detectedAt.plusHours(72) : null);
+        incidentProgressRepository.insertDetection(caseId, detectedAt);
+        if (highRisk) {
+            incidentProgressRepository.insertAutomaticExplanationRequest(caseId, detectedAt);
+            notificationService.saveNotification(transfer.getMemberId(), "소명요청", "소명서류 요청 · " + caseNo);
+        }
+    }
+
     // 1. detect가 생성한 가상의 사건 등록 -> 모델 학습후 변경 예정
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public MockDetectionResult registerMockDetection(String requestNo, String riskLevel) { // transfer
@@ -39,7 +64,7 @@ public class IncidentService {
             return new MockDetectionResult(existingCaseNo.get(), false);
         }
 
-        var registration = incidentRepository.reserveMockCase();
+        var registration = incidentRepository.reserveCase();
         long caseId = registration.getCaseId();
         long sequence = caseId - 1;
         if (sequence < 0 || sequence > 0xFFFFF) {
