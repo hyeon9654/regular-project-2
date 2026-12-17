@@ -7,6 +7,7 @@ import "../../common/font.dart";
 import "../../common/format.dart";
 import "../../common/frame.dart";
 import "../../common/go.dart";
+import "../../common/inputs.dart";
 import "../../common/parts.dart";
 import "../../common/ui.dart";
 import "../../data/models.dart";
@@ -21,7 +22,7 @@ class DepositCheckScreen extends StatefulWidget {
 
   final AccountApi? queries;
   final TransferApi? api;
-  // Supplied by the explicit isolated fixture, never issued by the app.
+  // 외부에서 전달받은 승인번호가 있으면 같은 번호로 검증한다.
   final String? depositReference;
   const DepositCheckScreen( { super.key, this.queries, this.api, this.depositReference, required this.account, required this.amount } );
 
@@ -42,6 +43,8 @@ class _DepositCheckScreenState extends State<DepositCheckScreen> {
   String error = "";
   bool confirming = false;
   bool sending = false;       // 보내는 중이면 다시 누를 수 없게
+  final approval = TextEditingController();
+  String get depositReference => widget.depositReference ?? approval.text.trim();
 
   @override
   void initState() {
@@ -52,20 +55,21 @@ class _DepositCheckScreenState extends State<DepositCheckScreen> {
   // 입금하기 : 계좌 비밀번호 ( M24-1 ) 를 넣고 맞으면 send
   Future<void> onSend() async {
     if (sending || confirming || !sameSession || !canSend) return;
-    if (api.writesAllowed && (widget.depositReference == null || widget.depositReference!.trim().isEmpty)) {
-      setState(() { error = '검증할 입금 승인번호가 없습니다'; }); return;
+    if (api.writesAllowed && (depositReference.isEmpty || depositReference.length > 100)) {
+      setState(() { error = '발급받은 입금 승인번호를 확인해 주세요'; }); return;
     }
     setState(() { confirming = true; });
-    try { await Go.to(context, PasswordCheckScreen(title: "입금", account: widget.account, onDone: send, exampleMode: example)); }
+    final reference = api.writesAllowed ? depositReference : null;
+    try { await Go.to(context, PasswordCheckScreen(title: "입금", account: widget.account, onDone: (password) => send(password, reference), exampleMode: example)); }
     finally { if (mounted) setState(() { confirming = false; }); }
   }
 
   // 입금 요청 보내기
-  Future<void> send(String accountPassword) async {
+  Future<void> send(String accountPassword, String? reference) async {
     if (sending || !sameSession || !canSend) return;
     setState( () { sending = true; } );
     try {
-      final Deal deal = await api.send( account: widget.account, type: "입금", accountPassword: accountPassword, amount: widget.amount, depositReference: widget.depositReference );
+      final Deal deal = await api.send( account: widget.account, type: "입금", accountPassword: accountPassword, amount: widget.amount, depositReference: reference );
       if( !mounted || !sameSession ){ return; }
       if (deal.status == '완료' && queries.useServer) await queries.readBalance(widget.account);
       if (!mounted || !sameSession) return;
@@ -81,6 +85,7 @@ class _DepositCheckScreenState extends State<DepositCheckScreen> {
   @override
   void dispose() {
     Session.authenticationChanges.removeListener(authenticationChanged);
+    approval.dispose();
     super.dispose();
   }
 
@@ -93,13 +98,15 @@ class _DepositCheckScreenState extends State<DepositCheckScreen> {
         children: [
           if (error.isNotEmpty) errorText(error),
           question( "${won( widget.amount )}을\n입금할까요?", digit: true ),
-          // 승인 방식과 승인 번호는 팀에서 협의 중
           InfoList( [
             InfoRow( "입금 계좌", "${widget.account.name} ${widget.account.no}" ),
             InfoRow( "입금 금액", won( widget.amount ) ),
-            InfoRow( "승인 방식", api.writesAllowed ? "격리 테스트 승인" : "[협의 중]" ),
-            InfoRow( "승인 번호", api.writesAllowed ? widget.depositReference ?? "승인번호 없음" : "[협의 중]" ),
+            InfoRow( "승인 방식", api.writesAllowed ? "서버 승인번호 검증" : "[협의 중]" ),
+            if (!api.writesAllowed || widget.depositReference != null)
+              InfoRow( "승인 번호", api.writesAllowed ? widget.depositReference! : "[협의 중]" ),
           ] ),
+          if (api.writesAllowed && widget.depositReference == null)
+            AppField(label: "입금 승인번호", controller: approval, help: "발급받은 승인번호를 입력해 주세요."),
           const WarnBox( "승인 번호 하나로는 한 번만 입금할 수 있어요." ),
         ],
       ),

@@ -1,6 +1,7 @@
 import "read_mapping.dart";
 import "../data/models.dart";
 import "../data/sample.dart";
+import "../data/session.dart";
 import "client.dart";
 
 // 통장 , 거래 내역 , 계좌 개설
@@ -29,6 +30,8 @@ class AccountApi {
     balanceRequests[account] = ticket;
     account.balance = null;
     account.copyBalance = null;
+    account.balanceFromLedger = false;
+    account.ledgerBalanceAt = null;
     account.balanceState = "조회 중";
     account.balanceError = "";
     try {
@@ -47,10 +50,43 @@ class AccountApi {
       account.balanceState = "사본 잔액";
     } on ApiError catch (e) {
       if (balanceRequests[account] != ticket) return;
-      account.balanceState = (e.code == "LEDGER_COPY_NOT_FOUND" || e.code == "RESOURCE_NOT_FOUND")
-          ? "사본 없음" : "조회 실패";
-      account.balanceError = e.message;
-      if (e.code == "UNAUTHORIZED") rethrow;
+      if (e.statusCode != 404 ||
+          !["LEDGER_COPY_NOT_FOUND", "RESOURCE_NOT_FOUND"].contains(e.code)) {
+        account.balanceState = "조회 실패";
+        account.balanceError = e.message;
+        if (e.code == "UNAUTHORIZED") rethrow;
+        return;
+      }
+      await _readLedgerBalance(account, ticket);
+    }
+  }
+
+  Future<void> _readLedgerBalance(Account account, int ticket) async {
+    try {
+      final row = apiMap(await connection.get(
+          "/api/customer/transfers/accounts/${account.id}/balance"));
+      if (balanceRequests[account] != ticket) return;
+      final amount = apiInt(row["balanceAfter"]);
+      if (apiInt(row["accountId"]) != account.id || amount < 0) invalidResponse();
+      DateTime? occurredAt;
+      if (row["entryId"] == null) {
+        // 기존 원장 API는 거래가 없는 소유 계좌에만 빈 원장 식별자와 0을 반환한다.
+        if (amount != 0 || row["txNo"] != null || row["occurredAt"] != null) invalidResponse();
+      } else {
+        if (apiInt(row["entryId"]) <= 0) invalidResponse();
+        apiText(row["txNo"]);
+        occurredAt = apiDate(row["occurredAt"]);
+      }
+      account.balance = amount;
+      account.ledgerBalanceAt = occurredAt;
+      account.balanceFromLedger = true;
+      account.balanceState = "원장 잔액";
+    } on ApiError catch (error) {
+      if (balanceRequests[account] != ticket) return;
+      account.balanceState = error.statusCode == 404 && error.code == "RESOURCE_NOT_FOUND"
+          ? "계좌 없음" : "조회 실패";
+      account.balanceError = error.message;
+      if (error.code == "UNAUTHORIZED") rethrow;
     }
   }
 
@@ -61,7 +97,7 @@ class AccountApi {
   }
 
   DateTime? balanceAt([Account? account]) => account?.readOnly == true
-      ? account?.copyBalance?.occurredAt : useServer ? null : Sample.balanceAt;
+      ? account?.copyBalance?.occurredAt ?? account?.ledgerBalanceAt : useServer ? null : Sample.balanceAt;
 
   Future<List<Deal>> readDeals(Account account, String type, int page, int size) async {
     if (!useServer) {
@@ -69,9 +105,18 @@ class AccountApi {
           (type == "전체" || deal.type == type)).skip(page * size).take(size).toList();
     }
     final query = Uri(queryParameters: {"type": type, "page": "$page", "size": "$size"}).query;
-    final data = await connection.get(
-        "/api/customer/transfers/accounts/${account.id}/history?$query");
-    return apiList(data).map((row) {
+    List<dynamic> rows;
+    try {
+      rows = apiList(await connection.get(
+          "/api/customer/transfers/accounts/${account.id}/history?$query"));
+    } on ApiError catch (error) {
+      if (error.statusCode != 404 || error.code != "RESOURCE_NOT_FOUND") rethrow;
+      return _readLedgerDeals(account, type, page, size);
+    }
+    if (rows.isEmpty && account.balanceFromLedger && account.ledgerBalanceAt != null) {
+      return _readLedgerDeals(account, type, page, size);
+    }
+    return rows.map((row) {
       final deal = dealFromApi(row, account.id);
       if (deal.accountNo != account.no) {
         throw ApiError("INVALID_RESPONSE", "거래내역 응답의 계좌가 선택한 계좌와 다릅니다");
@@ -80,8 +125,46 @@ class AccountApi {
     }).toList();
   }
 
+  Future<List<Deal>> _readLedgerDeals(Account account, String type, int page, int size) async {
+    final epoch = Session.authEpoch;
+    final deals = <Deal>[];
+    final offset = page * size;
+    final target = offset + size;
+    final batchSize = type == "전체" && target < 100 ? target : 100;
+    int? before;
+    int matched = 0;
+    do {
+      final query = Uri(queryParameters: {
+        "size": "$batchSize",
+        if (before != null) "beforeEntryId": "$before",
+      }).query;
+      final rows = apiList(await connection.get(
+          "/api/customer/transfers/accounts/${account.id}/entries?$query"));
+      if (Session.authEpoch != epoch) {
+        throw ApiError("SESSION_CHANGED", "인증 상태가 변경되어 이전 내역을 사용하지 않습니다");
+      }
+      if (rows.length > batchSize) invalidResponse();
+      for (final value in rows) {
+        final row = apiMap(value);
+        final entryId = apiInt(row["entryId"]);
+        if (apiInt(row["accountId"]) != account.id || entryId <= 0 ||
+            (before != null && entryId >= before)) invalidResponse();
+        before = entryId;
+        final entryType = apiText(row["entryType"]);
+        if (type != "전체" && type != entryType) continue;
+        if (matched++ < offset) continue;
+        deals.add(Deal(accountId: account.id, ownerId: Session.customerId, accountNo: account.no,
+            type: entryType, name: entryType, amount: apiInt(row["amount"]),
+            after: apiInt(row["balanceAfter"]), status: "완료",
+            txNo: apiText(row["txNo"]), at: apiDate(row["occurredAt"]), fromLedger: true));
+        if (deals.length == size) return deals;
+      }
+      if (rows.length < batchSize) return deals;
+    } while (true);
+  }
+
   Future<Deal> readDetail(Deal deal) async {
-    if (!useServer || deal.status != "완료" || deal.accountId == null) return deal;
+    if (!useServer || deal.fromLedger || deal.status != "완료" || deal.accountId == null) return deal;
     if (deal.txNo.isEmpty) {
       throw ApiError("INVALID_RESPONSE", "완료 거래의 원본 거래번호가 없습니다");
     }

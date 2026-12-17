@@ -96,7 +96,7 @@ class _TransferAmountScreenState extends State<TransferAmountScreen> {
             child: Column(
               children: [
                 SmallInfo( "보내는 계좌", widget.from.no ),
-                SmallInfo( widget.from.readOnly ? "사본 잔액 (출금 가능 금액 아님)" : "이체 가능 잔액", widget.from.balanceText ),
+                SmallInfo( widget.from.balanceFromLedger ? "원장 잔액" : widget.from.readOnly ? "사본 잔액 (출금 가능 금액 아님)" : "이체 가능 잔액", widget.from.balanceText ),
                 SmallInfo( "이체 후 예상 잔액", over || balance == null || widget.from.readOnly ? "-" : won( balance - amount ) ),
               ],
             ),

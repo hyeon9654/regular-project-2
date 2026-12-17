@@ -61,18 +61,59 @@ void main() {
     expect(account.copyNotice, contains("출금 가능"));
   });
   for (final code in ["RESOURCE_NOT_FOUND", "LEDGER_COPY_NOT_FOUND", "BALANCE_COPY_UNAVAILABLE"]) {
-    test("$code never becomes zero or triggers live balance fallback", () async {
+    test("$code never becomes zero without confirmation from the ledger", () async {
       final paths = <String>[];
-      final api = mockApi((r) { paths.add(r.url.path); return jsonResponse({"code": code, "message": "fixture"}, code == "BALANCE_COPY_UNAVAILABLE" ? 503 : 404); });
+      final api = mockApi((r) {
+        paths.add(r.url.path);
+        if (r.url.path.endsWith("/balance")) {
+          return jsonResponse({"code": "RESOURCE_NOT_FOUND", "message": "not owned"}, 404);
+        }
+        return jsonResponse({"code": code, "message": "fixture"}, code == "BALANCE_COPY_UNAVAILABLE" ? 503 : 404);
+      });
       final account = remoteAccount();
       await api.readBalance(account);
       expect(account.balance, isNull);
       expect(account.copyBalance, isNull);
       expect(api.balanceAt(account), isNull);
-      expect(account.balanceState, code == "BALANCE_COPY_UNAVAILABLE" ? "조회 실패" : "사본 없음");
-      expect(paths, ["/api/customer/transfers/accounts/123/balance/copy"]);
+      expect(account.balanceState, code == "BALANCE_COPY_UNAVAILABLE" ? "조회 실패" : "계좌 없음");
+      expect(paths, ["/api/customer/transfers/accounts/123/balance/copy",
+        if (code != "BALANCE_COPY_UNAVAILABLE") "/api/customer/transfers/accounts/123/balance"]);
     });
   }
+  test("new account without a DB1 projection shows zero and an empty DB2 history", () async {
+    final account = remoteAccount();
+    final api = mockApi((request) {
+      final path = request.url.path;
+      if (path.endsWith("/entries")) return jsonResponse([]);
+      if (path.endsWith("/balance")) {
+        return jsonResponse({"accountId": 123, "entryId": null, "balanceAfter": 0, "txNo": null, "occurredAt": null});
+      }
+      return jsonResponse({"code": "RESOURCE_NOT_FOUND", "message": "no copy"}, 404);
+    });
+    await api.readBalance(account);
+    expect(account.balance, 0);
+    expect(account.copyNotice, contains("DB1 사본 없음"));
+    expect(account.copyBalance, isNull);
+    expect(await api.readDeals(account, "전체", 0, 5), isEmpty);
+  });
+  test("history reads the DB2 entries when DB1 lacks the account", () async {
+    final account = remoteAccount();
+    final api = mockApi((request) {
+      if (request.url.path.endsWith("/history")) {
+        return jsonResponse({"code": "RESOURCE_NOT_FOUND", "message": "no copy"}, 404);
+      }
+      expect(request.url.path, endsWith("/entries"));
+      return jsonResponse([
+        {"entryId": 9, "accountId": 123, "entryType": "출금", "amount": -200,
+          "balanceAfter": 800, "txNo": "TX-original", "occurredAt": "2026-12-01T10:00:00"},
+      ]);
+    });
+    final row = (await api.readDeals(account, "출금", 0, 5)).single;
+    expect(row.amount, -200);
+    expect(row.after, 800);
+    expect(row.txNo, "TX-original");
+    expect(await api.readDetail(row), same(row));
+  });
   test("failed refresh clears old amount and time", () async {
     var calls = 0;
     final api = mockApi((r) => ++calls == 1 ? jsonResponse(copyJson(balance: 700)) : throw http.ClientException("offline"));

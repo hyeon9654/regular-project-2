@@ -13,8 +13,10 @@ import "../data/session.dart";
 //   false : 서버1 API 를 부른다 (--dart-define=IS_EXAMPLE=false)
 //   joinExample 는 화면 시험 ( flutter test ) 이 서버 없이 돌도록 true 로 바꿀 수 있게 const 가 아니다
 const bool isExample = bool.fromEnvironment("IS_EXAMPLE", defaultValue: true);
-// 조회만 서버로 연결한다. 거래·동결·소명 예시 모드와 독립적이다.
+// 계좌·원장 조회와 금융 요청 전송은 따로 선택한다.
 const bool serverReads = bool.fromEnvironment("SERVER_READS", defaultValue: !isExample);
+const bool serverTransfers = !isExample && serverReads &&
+    bool.fromEnvironment("SERVER_TRANSFERS");
 bool joinExample = false;
 
 // 서버1 주소 : flutter run --dart-define=API_URL=http://... 로 바꿀 수 있다
