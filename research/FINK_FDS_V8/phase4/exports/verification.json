@@ -1,0 +1,11 @@
+{
+  "status": "PASS",
+  "sha256": "ba170f8ca097d59907dfa2d112d357f12308d21f832c30ecacae201c7fbd8693",
+  "bytes": 268608799,
+  "entries": 437,
+  "required": 70,
+  "crc": "PASS",
+  "manifest": "PASS",
+  "figures": 24,
+  "models": 141
+}

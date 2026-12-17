@@ -1,0 +1,24 @@
+{
+  "reproduced": [
+    "V2",
+    "ML02_transaction_hour_deviation_42",
+    "ML02_transaction_hour_deviation_77",
+    "ML02_transaction_hour_deviation_202",
+    "ML03_all_42",
+    "ML03_all_77",
+    "ML03_all_202",
+    "ML13_combo_42",
+    "ML13_combo_77",
+    "ML13_combo_202",
+    "ML10_hour_42",
+    "ML10_hour_77",
+    "ML10_hour_202",
+    "control_77",
+    "control_202"
+  ],
+  "models": 66,
+  "threshold_rows": 330,
+  "rebuild_checks": 354,
+  "figures": 12,
+  "errors": 0
+}

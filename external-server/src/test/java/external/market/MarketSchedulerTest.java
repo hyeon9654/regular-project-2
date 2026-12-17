@@ -196,16 +196,29 @@ class MarketSchedulerTest {
     }
 
     @Test
-    @DisplayName ("다시 확인은 매일 30분마다 ( 한국 ) : 8시 다음은 8시 30분 , 토요일에도 돈다")
+    @DisplayName ("다시 확인은 월~금 8시 ~ 17시 30분 , 30분마다 ( 한국 ) : 밤과 주말에는 쉬고 다음 평일 8시에 돈다")
     void recheckCron() throws Exception {
         Scheduled scheduled = MarketScheduler.class.getMethod( "recheck" ).getAnnotation( Scheduled.class );
         assertEquals( "Asia/Seoul" , scheduled.zone() );
 
         CronExpression cron = CronExpression.parse( scheduled.cron() );
         ZonedDateTime monday8 = ZonedDateTime.of( 2026 , 12 , 7 , 8 , 0 , 0 , 0 , TradeDayService.SEOUL );
+        ZonedDateTime monday17 = ZonedDateTime.of( 2026 , 12 , 7 , 17 , 0 , 0 , 0 , TradeDayService.SEOUL );
+        ZonedDateTime monday1730 = ZonedDateTime.of( 2026 , 12 , 7 , 17 , 30 , 0 , 0 , TradeDayService.SEOUL );
+        ZonedDateTime tuesday8 = ZonedDateTime.of( 2026 , 12 , 8 , 8 , 0 , 0 , 0 , TradeDayService.SEOUL );
+
+    //  1. 낮에는 30분마다 , 17시 30분이 마지막
         assertEquals( monday8.plusMinutes( 30 ) , cron.next( monday8 ) );
+        assertEquals( monday1730 , cron.next( monday17 ) );
+
+    //  2. 17시 30분 다음은 다음 날 8시 ( 밤에는 쉰다 )
+        assertEquals( tuesday8 , cron.next( monday1730 ) );
+
+    //  3. 금요일 17시 30분 다음 , 토요일 낮 다음은 모두 월요일 8시 ( 주말에는 쉰다 )
+        ZonedDateTime friday1730 = ZonedDateTime.of( 2026 , 12 , 4 , 17 , 30 , 0 , 0 , TradeDayService.SEOUL );
         ZonedDateTime saturday = ZonedDateTime.of( 2026 , 12 , 5 , 10 , 0 , 0 , 0 , TradeDayService.SEOUL );
-        assertEquals( saturday.plusMinutes( 30 ) , cron.next( saturday ) );
+        assertEquals( monday8 , cron.next( friday1730 ) );
+        assertEquals( monday8 , cron.next( saturday ) );
     }
 
     @Test

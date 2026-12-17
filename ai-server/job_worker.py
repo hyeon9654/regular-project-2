@@ -1,4 +1,3 @@
-from datetime import datetime
 import json
 import logging
 import os
@@ -26,7 +25,11 @@ for _, id in ipairs(expired) do
     if redis.call('HGET', job, 'status') == 'RUNNING' then
         if tonumber(redis.call('HGET', job, 'attempts')) >= tonumber(ARGV[4]) then
             redis.call('HSET', job, 'status', 'FAILED')
-            if tonumber(ARGV[5]) > 0 then redis.call('EXPIRE', job, ARGV[5]) end
+            if tonumber(ARGV[5]) > 0 then
+                redis.call('HSET', job, 'payload_fingerprint', redis.sha1hex(redis.call('HGET', job, 'payload')))
+                redis.call('HDEL', job, 'payload')
+                redis.call('EXPIRE', job, ARGV[5])
+            end
         else
             redis.call('HSET', job, 'status', 'QUEUED')
             redis.call('LPUSH', KEYS[1], id)
@@ -63,7 +66,11 @@ if action == 'QUEUED' then
     redis.call('LPUSH', KEYS[1], ARGV[1])
 else
     if action == 'SUCCEEDED' then redis.call('HSET', KEYS[3], 'result', ARGV[5]) end
-    if tonumber(ARGV[6]) > 0 then redis.call('EXPIRE', KEYS[3], ARGV[6]) end
+    if tonumber(ARGV[6]) > 0 then
+        redis.call('HSET', KEYS[3], 'payload_fingerprint', redis.sha1hex(redis.call('HGET', KEYS[3], 'payload')))
+        redis.call('HDEL', KEYS[3], 'payload')
+        redis.call('EXPIRE', KEYS[3], ARGV[6])
+    end
 end
 return 1
 """
@@ -131,36 +138,30 @@ def poll(queue, handler):
 
 
 def predict(payload):
-    from controller import TransferPredictionRequest
-    from service import predict_transfer
+    from fds.schemas import PredictionRequest
+    from fds.service import predict_transfer
 
-    request = TransferPredictionRequest.model_validate(payload)
-    return predict_transfer(request.requestNo)
+    return predict_transfer(PredictionRequest.model_validate(payload)).model_dump()
 
 
+# Market jobs are handled by market/controller.py (issues, feedback, assistant); these only hand the payload over.
 def collect(payload):
-    from market.issue_service import issue_service
+    from market import controller as market_controller
 
-    scheduled = datetime.fromisoformat(payload["scheduledFor"])
-    return issue_service.build_result(scheduled, retry_errors=True)
+    return market_controller.issues(payload)
 
 
 def feedback(payload):
-    from market.feedback_service import feedback_service
+    from market import controller as market_controller
 
-    scheduled = datetime.fromisoformat(payload["scheduledFor"])
-    return feedback_service.build_result(scheduled, retry_errors=True)
+    return market_controller.feedback(payload)
 
 
 def assistant(payload):
-    from market.assistant_service import assistant_service
+    from market import controller as market_controller
 
-    # A staff member is waiting, so answer once instead of retrying; Spring turns a missing text into 502.
-    try:
-        return assistant_service.answer(payload["userId"], payload["messages"])
-    except Exception as error:
-        LOG.warning("Market assistant failed (%s)", type(error).__name__)
-        return {"text": None, "tools": []}
+    # A staff member is waiting, so the controller answers once and returns an empty text on failure (Spring sends 502).
+    return market_controller.assistant(payload)
 
 
 def redis_connection(url):

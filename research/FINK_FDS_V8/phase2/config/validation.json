@@ -1,0 +1,92 @@
+﻿{
+  "revision": "P2.1",
+  "frozen_rules": true,
+  "materialized": false,
+  "unit": "account",
+  "reference": {
+    "name": "tuned_6",
+    "threshold": 0.6927625927972455,
+    "recall": [
+      409,
+      450
+    ],
+    "fpr": [
+      1260,
+      44550
+    ]
+  },
+  "roles": {
+    "fit": {
+      "seeds": [
+        4101,
+        4102,
+        4103
+      ],
+      "days": [
+        0,
+        90
+      ]
+    },
+    "calibration": {
+      "seeds": [
+        5101,
+        5102,
+        5103
+      ],
+      "days": [
+        90,
+        120
+      ]
+    },
+    "comparison": {
+      "seeds": [
+        6101,
+        6102,
+        6103
+      ],
+      "days": [
+        120,
+        180
+      ]
+    }
+  },
+  "account_seeds": [
+    3101,
+    3102,
+    3103
+  ],
+  "environments": [
+    "Legacy",
+    "NOVEL-613",
+    "future",
+    "unseen_account",
+    "unseen_scenario",
+    "normal_shift",
+    "one_off_high",
+    "long_shift",
+    "delayed_feedback"
+  ],
+  "comparison_prevalence": 0.01,
+  "fit_prevalence": 0.1,
+  "calibration_prevalence": 0.01,
+  "scenario_holdout": [
+    "N8",
+    "F5"
+  ],
+  "high_amount_exclusive_krw": 5000000,
+  "feedback_delay_days": [
+    0,
+    1,
+    7,
+    30,
+    null
+  ],
+  "bootstrap": {
+    "unit": "account",
+    "paired": true,
+    "repeats": 1000,
+    "seed": 8101,
+    "confidence": 0.95
+  },
+  "independent_test": "forbidden"
+}

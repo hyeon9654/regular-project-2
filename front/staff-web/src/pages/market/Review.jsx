@@ -17,6 +17,51 @@ const toDirection = ( change ) => {
     return change > 0 ? "상승" : "하락";
 }
 
+// 피드백 글 ==>> 조각 ( 12-15 , 문장 끝의 출처 번호 [1,4] 를 떼어 번호 칸으로 그린다 )
+//   "문장 가 [1,4] 문장 나 [3]" ==>> [ { text : "문장 가" , refs : [ 1 , 4 ] } , { text : " 문장 나" , refs : [ 3 ] } ]
+//   /\s*\[([\d,]+)\]/g : 대괄호 안에 숫자와 쉼표만 있는 것 , g = 글 끝까지 차례로 찾기 , exec( ) 가 찾을 때마다 위치 index 와 괄호 안 글 [1] 을 준다
+const toParts = ( text ) => {
+    const parts = [ ];
+    const pattern = /\s*\[([\d,]+)\]/g;
+    let start = 0;
+    let found = pattern.exec( text );
+    while( found !== null ){
+        parts.push( { text : text.substring( start , found.index ) , refs : found[1].split( "," ).map( Number ) } );
+        start = found.index + found[0].length;
+        found = pattern.exec( text );
+    }
+    if( start < text.length ){ parts.push( { text : text.substring( start ) , refs : [ ] } ); }
+    return parts;
+}
+
+// 출처 한 개 ==>> 화면 글 ( 12-15 , kospi : 그날 코스피 등락률 , 업종은 코스피 대비 차이를 함께 )
+const toSource = ( f , kospi ) => {
+    if( f.kind === "지수" ){ return ( f.code === "KOSPI" ? "코스피 " : "코스닥 " ) + toSign( f.value ) + "% · ECOS 종가"; }
+    if( f.kind === "채점" ){ return "총점 " + Number( f.value ) + " · 서버1 채점"; }
+    if( f.kind === "업종" ){ return toSector( f , kospi ) + " · 한국거래소 통계정보"; }
+    if( f.kind === "그날이슈" ){ return "그날 " + ( f.ranking || "" ) + "위 이슈 · " + ( f.title || "" ); }
+    // 후속글 : 채널 · 시각 · 유사도 · AI 가 같은 일이라고 골랐는지
+    return ( f.sourceKey || "" ).split( "/" )[0] + " · " + toStamp( f.postedAt ) + " · 유사도 " + Number( f.similarity ).toFixed( 2 ) + ( f.confirmed ? " · 같은 일" : " · 후보" );
+}
+
+// 업종 출처 ==>> "전기전자 -1.10% · 코스피 대비 -0.46%p"
+const toSector = ( f , kospi ) => {
+    return f.code.replace( "업종:" , "" ) + " " + toSign( f.value ) + "% · 코스피 대비 " + toSign( Number( f.value ) - Number( kospi ) ) + "%p";
+}
+
+// 후속 글 본문 첫 줄 ( 길면 60자까지 )
+const toFirstLine = ( body ) => {
+    const line = ( body || "" ).split( "\n" )[0];
+    return line.length > 60 ? line.substring( 0 , 60 ) : line;
+}
+
+// 검사 기록 ==>> 한 줄 ( 출처 수 , 뺀 문장 , 다시 물은 횟수 )
+const toCheck = ( q , count ) => {
+    if( !q ){ return ""; }
+    const dropped = q.dropped > 0 ? "검사에 걸린 문장 " + q.dropped + "개 뺌" : "검사 통과";
+    return "AI 해석 · 출처 " + count + "개 · " + dropped + ( q.retries > 0 ? " · 다시 물음 " + q.retries + "번" : "" );
+}
+
 // 서버1 이 준 예측 한 개 ==>> 화면 값 ( 채점표 4줄 , 근거 글 , AI 피드백 , 근거 이슈 평가 )
 const toReview = ( p ) => {
     const ecos = "ECOS " + toStamp( p.ecosAt );
@@ -45,13 +90,39 @@ const toReview = ( p ) => {
         submittedAt : toStamp( p.submittedAt ) ,
         basisCount : p.basis.length ,
         feedback : p.feedback ,
+        parts : p.feedback ? toParts( p.feedback ) : [ ] ,
         model : p.model ,
         feedbackAt : toStamp( p.feedbackAt ) ,
-        // 근거 이슈 평가 ( AI 피드백 전이면 평가가 없다 )
+        // 출처 ( 12-15 , 후속글에는 텔레그램 원문 주소 ) , 검사 기록
+        footnotes : ( p.footnotes || [ ] ).map( ( f ) => {
+            return { ...f , label : toSource( f , p.kospiChange ) , link : f.sourceKey ? "https://t.me/" + f.sourceKey : null };
+        } ) ,
+        check : toCheck( p.quality , ( p.footnotes || [ ] ).length ) ,
+        // 근거 이슈 평가 ( AI 피드백 전이면 평가가 없다 ) , 이슈마다 업종 숫자와 AI 가 같은 일이라고 고른 후속 글
         evaluation : p.basis.filter( ( row ) => { return row.fact; } ).map( ( row ) => {
-            return { no : row.position , title : row.title , fact : row.fact , impact : row.impact , reason : row.reason };
+            const mine = ( p.footnotes || [ ] ).filter( ( f ) => { return f.issueId === row.issueId; } );
+            return {
+                no : row.position , title : row.title , fact : row.fact , impact : row.impact , parts : toParts( row.reason ) ,
+                sectors : mine.filter( ( f ) => { return f.kind === "업종"; } ).map( ( f ) => { return toSector( f , p.kospiChange ); } ) ,
+                follows : mine.filter( ( f ) => { return f.kind === "후속글" && f.confirmed; } )
+            };
         } )
     };
+}
+
+// 글 조각들 ==>> 글과 출처 번호 칸 ( 번호 칸을 누르면 아래 출처 목록의 그 줄로 내려간다 , 주소는 바꾸지 않는다 )
+function Cited( props ){
+    const go = ( no ) => {
+        const target = document.getElementById( "src-" + props.date + "-" + no );
+        if( target ){ target.scrollIntoView( { behavior : "smooth" , block : "center" } ); target.focus( ); }
+    };
+    return props.parts.map( ( part , i ) => {
+        return (
+            <span key={i}>{part.text}{ part.refs.map( ( no ) => {
+                return <button type="button" key={no} className="cite" aria-label={ "출처 " + no + " 보기" } onClick={ ( ) => { go( no ); } }>{no}</button>;
+            } ) }</span>
+        );
+    } );
 }
 
 // T5 채점 · AI 피드백
@@ -130,17 +201,43 @@ export default function Review( ){
                 {/* 3. AI 피드백과 근거 이슈 평가 */}
                 <section className="card pad eval">
                     <div className="between base"><h2>AI 피드백</h2><span className="tiny">{ day.model ? "모델 " + day.model + " · " + day.feedbackAt : "피드백 전" } · 100점 밖{ EXAMPLE ? " · 예시" : "" }</span></div>
-                    <p className="feedback">{ day.feedback ? day.feedback : "채점 뒤 AI 피드백을 쓰는 중입니다." }</p>
+                    { day.check ? <p className="check-line">{day.check}</p> : null }
+                    <p className="feedback">{ day.feedback ? <Cited parts={day.parts} date={day.date}></Cited> : "채점 뒤 AI 피드백을 쓰는 중입니다." }</p>
                     <h3>근거 이슈 평가</h3>
                     { day.evaluation.map( ( row ) => {
                         return (
                             <article key={row.no}>
                                 <b><span>{ row.no === 1 ? "1 핵심" : row.no }</span> {row.title}</b>
-                                <div><span className={ row.fact === "일어남" ? "main" : "" }>사실 {row.fact}</span><span className={ row.impact === "주원인" ? "main" : "" }>영향 {row.impact}</span></div>
-                                <p>{row.reason}</p>
+                                <div><span className={ row.fact === "후속 글 있음" ? "main" : "" }>{row.fact}</span><span className={ row.impact === "원인 언급" ? "main" : "" }>{row.impact}</span></div>
+                                { row.sectors.length > 0 ? <p className="fact-line">관련 업종 {row.sectors.join( " · " )} · 같은 날 움직임이며 원인은 아님</p> : null }
+                                <p><Cited parts={row.parts} date={day.date}></Cited></p>
+                                { row.follows.length > 0 ? (
+                                    <ul className="follow">
+                                        { row.follows.map( ( f ) => {
+                                            return <li key={f.no}><a href={f.link} target="_blank" rel="noreferrer">{f.sourceKey.split( "/" )[0]} · {toStamp( f.postedAt )}</a> {toFirstLine( f.body )}</li>;
+                                        } ) }
+                                    </ul>
+                                ) : null }
                             </article>
                         );
                     } ) }
+                    {/* 출처 목록 ( 12-15 , 피드백 글의 번호 칸을 누르면 이 줄로 온다 ) */}
+                    { day.footnotes.length > 0 ? (
+                        <>
+                            <h3>출처</h3>
+                            <ul className="sources">
+                                { day.footnotes.map( ( f ) => {
+                                    return (
+                                        <li key={f.no} id={ "src-" + day.date + "-" + f.no } tabIndex="-1">
+                                            <span className="cite">{f.no}</span>
+                                            <span>{f.label}</span>
+                                            { f.link ? <a href={f.link} target="_blank" rel="noreferrer">원문 보기</a> : null }
+                                        </li>
+                                    );
+                                } ) }
+                            </ul>
+                        </>
+                    ) : null }
                 </section>
             </div>
         </main>

@@ -1,0 +1,64 @@
+﻿{
+  "revision": "P2.1",
+  "windows": [
+    "5min",
+    "1h",
+    "24h",
+    "7d",
+    "30d",
+    "90d",
+    "180d",
+    "365d"
+  ],
+  "primary": [
+    "5min",
+    "1h",
+    "24h",
+    "7d",
+    "30d",
+    "90d"
+  ],
+  "sensitivity": [
+    "180d"
+  ],
+  "disabled": [
+    "365d"
+  ],
+  "half_life_days": [
+    7,
+    14,
+    30,
+    60,
+    90
+  ],
+  "min_amount_n": 5,
+  "robust_n": 10,
+  "shrinkage_n": 20,
+  "ewma_alpha": 0.1,
+  "methods": {
+    "A0": "frozen",
+    "A1": "rolling",
+    "A2": "median_mad",
+    "A3": "ewma",
+    "A4": "time_decay",
+    "A5": "confirmed_normal",
+    "A6": "short_long_reliability"
+  },
+  "states": [
+    "pending",
+    "confirmed_normal",
+    "confirmed_fraud",
+    "disputed"
+  ],
+  "triggers": {
+    "R0": "never",
+    "R1": "14d",
+    "R2": "500_fresh_final",
+    "R3": "two_weekly_PSI_ge_0.20"
+  },
+  "history_modes": [
+    "all",
+    "recent_30d",
+    "recent_30d_and_older_equal_mass"
+  ]
+}

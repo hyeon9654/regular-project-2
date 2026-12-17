@@ -1,0 +1,22 @@
+﻿{
+  "scope": "V8 Phase 2",
+  "revision": "P2.1",
+  "steps": {
+    "V8-04": "PASS",
+    "V8-05": "PASS",
+    "V8-06": "PASS",
+    "V8-07": "WARN"
+  },
+  "checks": {
+    "account_contract": "PASS",
+    "member_mapping": "BLOCKED",
+    "verified_label_feed": "BLOCKED",
+    "window_180d": "WARN",
+    "window_365d": "BLOCKED",
+    "live_schema": "BLOCKED"
+  },
+  "generated": false,
+  "trained": false,
+  "independent_test_access": false,
+  "deployment": false
+}

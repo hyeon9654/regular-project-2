@@ -1,0 +1,5 @@
+source,signature,role,n,matches
+F8,strict,anchor,600,300
+F8,strict,context,8400,0
+F8,broad,anchor,600,300
+F8,broad,context,8400,0

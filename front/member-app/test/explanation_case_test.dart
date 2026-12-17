@@ -24,6 +24,11 @@ void main() {
     expect(item.canSubmit, isFalse);
   });
 
+  test("재소명요청도 기한 내에 다시 제출할 수 있다", () {
+    expect(incident("재소명요청", canSubmit: true).canSubmit, isTrue);
+    expect(incident("재소명요청", canSubmit: false).canSubmit, isFalse);
+  });
+
   test("다른 사건 단계는 제출 화면으로 연결되지 않는다", () {
     for (final stage in ["탐지", "동결해제", "소명도착"]) {
       final item = incident(stage, canSubmit: false);

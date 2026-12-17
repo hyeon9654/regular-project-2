@@ -21,11 +21,25 @@ import java.util.List;
 public class ExplanationService {
     private static final String RECEIVED = "소명도착";
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    // 원장 해제 이벤트가 도착하기 전에는 보고서 승인과 계좌 해제를 구분한다.
+    static final String DISPLAY_STAGE = """
+            CASE WHEN p.stage='상신' AND EXISTS (
+                SELECT 1 FROM public.report r WHERE r.case_id=p.case_id
+                AND r.status='승인' AND r.action='해제'
+                AND r.report_id=(SELECT report_id FROM public.report WHERE case_id=p.case_id
+                                 ORDER BY created_at DESC,report_id DESC LIMIT 1)
+            ) THEN '해제승인·처리대기' ELSE p.stage END
+            """;
     private static final String ASSIGNED_EVIDENCE = """
             FROM public.incident i
             JOIN public.explanation x ON x.case_id = i.case_id
             JOIN public.evidence e ON e.explanation_id = x.explanation_id
-            WHERE i.case_no = ? AND i.assignee_id = ?
+            WHERE i.case_no = ? AND (i.assignee_id = ? OR EXISTS (
+                SELECT 1 FROM public.report r JOIN public.approver l USING(report_id)
+                WHERE r.case_id=i.case_id AND r.status='대기' AND l.step=2 AND l.employee_id=?
+                  AND (SELECT role FROM public.role WHERE employee_id=l.employee_id
+                       AND valid_from <= CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Seoul'
+                       ORDER BY valid_from DESC, version DESC LIMIT 1)='팀장'))
             """;
     private final JdbcTemplate jdbc;
     private final ExplanationStorage storage;
@@ -55,7 +69,7 @@ public class ExplanationService {
                 ORDER BY created_at DESC, event_id DESC LIMIT 1
                 """, (row, number) -> row.getString("stage"), incident.id())
                 .stream().findFirst().orElse("");
-        if (!"소명요청".equals(stage) || incident.deadline() == null || receivedAt.isAfter(incident.deadline())) {
+        if (!isRequested(stage) || incident.deadline() == null || receivedAt.isAfter(incident.deadline())) {
             throw new BusinessException(SubmissionError.EXPLANATION_UNAVAILABLE);
         }
 
@@ -122,15 +136,17 @@ public class ExplanationService {
         LocalDateTime now = LocalDateTime.now(SEOUL);
         return jdbc.query("""
                 SELECT i.case_no, i.deadline,
-                       COALESCE(progress.stage, '진행 이력 없음') AS stage, x.explanation_no,
+                       COALESCE(
+                """ + DISPLAY_STAGE + """
+                , '진행 이력 없음') AS stage, x.explanation_no,
                        (SELECT count(*) FROM public.evidence e WHERE e.explanation_id = x.explanation_id) AS file_count
                 FROM public.incident i
                 JOIN public.transfer t ON t.request_id = i.request_id
                 JOIN public.account a ON a.account_id = t.account_id
                 LEFT JOIN LATERAL (
-                    SELECT p.stage FROM public.progress p WHERE p.case_id = i.case_id
+                    SELECT p.stage,p.case_id FROM public.progress p WHERE p.case_id = i.case_id
                     ORDER BY p.created_at DESC, p.event_id DESC LIMIT 1
-                ) progress ON true
+                ) p ON true
                 LEFT JOIN LATERAL (
                     SELECT explanation_id, explanation_no FROM public.explanation WHERE case_id = i.case_id
                     ORDER BY created_at DESC, explanation_id DESC LIMIT 1
@@ -141,9 +157,13 @@ public class ExplanationService {
             var deadline = row.getObject("deadline", LocalDateTime.class);
             var stage = row.getString("stage");
             return new CustomerCase(row.getString("case_no"), stage, deadline,
-                    "소명요청".equals(stage) && deadline != null && !now.isAfter(deadline),
+                    isRequested(stage) && deadline != null && !now.isAfter(deadline),
                     row.getString("explanation_no"), row.getInt("file_count"));
         }, memberId, caseNo, caseNo);
+    }
+
+    static boolean isRequested(String stage) {
+        return "소명요청".equals(stage) || "재소명요청".equals(stage);
     }
 
     public record CustomerCase(String caseNo, String stage, LocalDateTime deadline, boolean canSubmit,
@@ -162,7 +182,7 @@ public class ExplanationService {
                 """ + ASSIGNED_EVIDENCE + " ORDER BY x.created_at, x.explanation_id, e.file_id",
                 (row, number) -> new ReviewFile(row.getLong("file_id"), row.getString("file_name"),
                         row.getString("explanation_no"), row.getString("relationship"), row.getString("narrative")),
-                caseNo, employeeId);
+                caseNo, employeeId, employeeId);
     }
 
     public List<ReviewCase> casesForReview(long employeeId) {
@@ -184,7 +204,7 @@ public class ExplanationService {
                 SELECT e.file_name, e.storage_key
                 """ + ASSIGNED_EVIDENCE + " AND e.file_id = ?",
                 (row, number) -> new ExplanationStorage.Evidence(row.getString("file_name"),
-                        row.getString("storage_key")), caseNo, employeeId, fileId)
+                        row.getString("storage_key")), caseNo, employeeId, employeeId, fileId)
                 .stream().findFirst().orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
         return new Download(file.name(), storage.read(file.key()));
     }

@@ -98,6 +98,10 @@ class _OpenPasswordScreenState extends State<OpenPasswordScreen> {
         Go.only( context, const OpenWaitScreen() );
         return;
       }
+      if( e.code == "NO_ANSWER" ){                                 // 답을 못 받음 → 만들어졌을 수도 있으니 다시 보내지 않고 결과를 묻는 화면
+        Go.only( context, const OpenWaitScreen( unsure: true ) );
+        return;
+      }
       setState( () {
         pin = "";
         error = e.message;

@@ -26,7 +26,7 @@
 | V5 1차 데이터와 체크포인트 | `FINK_FDS_V5/dataset_manifest.json`, `FINK_FDS_V5/checkpoints/` |
 | V5 2차 동결 설정 및 최종 보고서 | `FINK_FDS_V5/phase2_20261211/checkpoints/novel_freeze.json`, `FINK_FDS_V5/phase2_20261211/reports/final_model_report.md` |
 | V3 딥러닝 자료와 평가 계약 | `FINK_FDS_V3/reports/deep_learning_data_spec.md`, `FINK_FDS_Followup_20261211_v1/common_evaluation_spec.md` |
-| 저장소의 감사 코드 | `ai-server/training/fundamental_audit.py`, `ai-server/training/fundamental_reports.py` |
+| 저장소의 감사 코드 | `ai-server/fds_model/training/fundamental_audit.py`, `ai-server/fds_model/training/fundamental_reports.py` |
 
 감사 코드 기준 커밋은 `5b9a6d2`다. 원본 CSV는 `C:/Users/Public/Documents/fink_fds_full.csv`에 있다. V1은 연구 루트의 `backup/V1`에 있다.
 
@@ -58,14 +58,14 @@ foreach ($file in $required) {
         throw "감사 체크포인트 또는 통계 파일 누락 $file"
     }
 }
-.\.venv\Scripts\python.exe -X utf8 -m training.fundamental_audit --workspace $research --output $audit --resume
+.\.venv\Scripts\python.exe -X utf8 -m fds_model.training.fundamental_audit --workspace $research --output $audit --resume
 ```
 
 **감사를 처음부터 재현**할 때는 재개 승인을 받은 뒤 새 출력 경로를 사용한다. 통계 계산과 저장 모델 재채점이 포함되며 모델을 새로 학습하지 않는다.
 
 ```powershell
 $repro = Join-Path $research ('FINK_FDS_Fundamental_Audit_repro_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
-.\.venv\Scripts\python.exe -X utf8 -m training.fundamental_audit --workspace $research --output $repro
+.\.venv\Scripts\python.exe -X utf8 -m fds_model.training.fundamental_audit --workspace $research --output $repro
 ```
 
 향후 모델 연구 재개 명령은 각각 `FINK_FDS_V5/reproduction_commands.md` 및 `FINK_FDS_V5/phase2_20261211/reports/reproduction_commands.md`에 있다. 이 학습 명령은 체크포인트가 없으면 모델을 적합하므로 현재 중단 상태에서는 실행하지 않는다.

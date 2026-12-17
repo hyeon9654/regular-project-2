@@ -1,10 +1,6 @@
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from explanation.schemas import OcrDocument
-
-if TYPE_CHECKING:
-    from explanation.controller import Finding
 
 
 class UnsupportedEvidence(Exception):
@@ -33,8 +29,3 @@ def extract_documents(files: list[tuple[int, Path]]) -> list[OcrDocument]:
             raise OcrFailure from exc
         documents.append(OcrDocument(fileId=file_id, pages=pages))
     return documents
-
-
-def review_consistency(narrative: str, documents: "list[OcrDocument]") -> "list[Finding]":
-    # TODO(LLM): 고객 사유와 OCR 결과를 대조하고 각 판정의 원문 근거를 반환한다.
-    raise NotImplementedError

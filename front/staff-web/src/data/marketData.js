@@ -47,8 +47,8 @@ const scored26 = {
     kospiDir : "상승" , kospiLo : 0.2 , kospiHi : 1.2 , kosdaqDir : "상승" , kosdaqLo : 0.0 , kosdaqHi : 0.8 ,
     reason : "반도체 규제 우려보다 밤사이 나스닥 강세가 더 크게 작용할 것으로 봄" ,
     basis : [
-        { position : 1 , issueId : 1 , ranking : 2 , title : "미 반도체 수출 규제 추가 발표 가능성" , summary : "" , fact : "안 일어남" , impact : "무관" , reason : "규제 발표는 없었음. 전기전자 강세는 나스닥 강세 영향이 컸음." } ,
-        { position : 2 , issueId : 2 , ranking : 1 , title : "밤사이 나스닥 강세, 대형 기술주 실적 기대" , summary : "" , fact : "일어남" , impact : "주원인" , reason : "나스닥 강세를 이어받아 전기전자 1.42% 상승, 코스피 0.75% 상승." }
+        { position : 1 , issueId : 1 , ranking : 2 , title : "미 반도체 수출 규제 추가 발표 가능성" , summary : "" , fact : "후속 글 없음" , impact : "확인 못 함" , reason : "후속 글 없음. 전기전자 +1.42% ( 코스피 대비 +0.67%p ) [4]" } ,
+        { position : 2 , issueId : 2 , ranking : 1 , title : "밤사이 나스닥 강세, 대형 기술주 실적 기대" , summary : "" , fact : "후속 글 있음" , impact : "원인 언급" , reason : "장 마감 글에서 나스닥 강세가 전기전자 상승의 이유로 언급됨 [6]" }
     ] ,
     submittedAt : "2026-11-26T08:12:00" ,
     totalScore : 70.0 , scoredAt : "2026-11-27T08:01:00" ,
@@ -59,8 +59,19 @@ const scored26 = {
         { item : "코스닥 범위" , result : "적중" , points : 20 }
     ] ,
     kospiChange : 0.75 , kosdaqChange : 0.13 , ecosAt : "2026-11-27T08:00:00" ,
-    feedback : "코스피는 방향과 범위를 모두 맞혔음. 코스닥은 0.13% 올라 보합이었는데 상승으로 봄. 핵심 근거로 고른 반도체 규제는 일어나지 않았고 나스닥 강세가 지수를 끌어올렸으니, 밤사이 미국 증시 흐름을 핵심 근거로 두는 편이 나았음." ,
-    model : "llm-v1" , feedbackAt : "2026-11-27T08:41:00"
+    feedback : "코스피는 +0.75% 올라 방향과 범위를 모두 맞혔음. [1,3] 코스닥은 +0.13%로 보합이었는데 상승으로 봐서 방향 점수를 놓쳤음. [2,3] 근거 2인 나스닥 강세는 장 마감 글에서 전기전자 상승의 이유로 언급됨. [5,6]" ,
+    model : "llm-v1" , feedbackAt : "2026-11-27T08:41:00" ,
+    // 12-15 출처 ( 글 속 번호 순서 ) 와 검사 기록
+    footnotes : [
+        { no : 1 , issueId : null , kind : "지수" , code : "KOSPI" , value : 0.75 , confirmed : false } ,
+        { no : 2 , issueId : null , kind : "지수" , code : "KOSDAQ" , value : 0.13 , confirmed : false } ,
+        { no : 3 , issueId : null , kind : "채점" , code : "총점" , value : 70.0 , confirmed : false } ,
+        { no : 4 , issueId : 1 , kind : "업종" , code : "업종:전기전자" , value : 1.42 , confirmed : false } ,
+        { no : 5 , issueId : 2 , kind : "업종" , code : "업종:전기전자" , value : 1.42 , confirmed : false } ,
+        { no : 6 , issueId : 2 , kind : "후속글" , messageId : 21 , similarity : 0.774 , confirmed : true ,
+          sourceKey : "[채널 A]/20433" , postedAt : "2026-11-26T15:35:00" , body : "나스닥 강세 이어받아 전기전자 1.4% 상승 마감" }
+    ] ,
+    quality : { sentences : 4 , dropped : 1 , retries : 1 , badSources : 0 , badNumbers : 1 }
 };
 
 // 11.27 예측 ( 시트 예시의 예측 3번 , 근거 이슈 4 , 5 , 6 은 이슈 예시와 같은 번호 )
@@ -146,9 +157,9 @@ export const review = [
     {
         ...made27 ,
         basis : [
-            { ...made27.basis[0] , fact : "일어남" , impact : "주원인" , reason : "금리 반등에 전기전자 1.10% 하락, 코스피 0.64% 하락." } ,
-            { ...made27.basis[1] , fact : "일어남" , impact : "일부" , reason : "제약은 0.40% 올라 코스피보다 강했지만 지수에 준 영향은 작았음." } ,
-            { ...made27.basis[2] , fact : "일어남" , impact : "일부" , reason : "화학 1.25% 하락으로 약세 업종 중 하나였음." }
+            { ...made27.basis[0] , fact : "후속 글 있음" , impact : "원인 언급" , reason : "장 마감 글에서 미 금리 반등이 전기전자 약세의 이유로 언급됨 [5]" } ,
+            { ...made27.basis[1] , fact : "후속 글 없음" , impact : "확인 못 함" , reason : "후속 글 없음. 제약 +0.40% ( 코스피 대비 +1.04%p ) [7]" } ,
+            { ...made27.basis[2] , fact : "후속 글 없음" , impact : "확인 못 함" , reason : "후속 글 없음. 화학 -1.25% ( 코스피 대비 -0.61%p ) [8]" }
         ] ,
         submittedAt : "2026-11-27T08:20:00" ,
         totalScore : 96.8 , scoredAt : "2026-11-30T08:01:00" ,
@@ -159,8 +170,22 @@ export const review = [
             { item : "코스닥 범위" , result : "적중" , points : 18 }
         ] ,
         kospiChange : -0.64 , kosdaqChange : -1.06 , ecosAt : "2026-11-30T08:00:00" ,
-        feedback : "코스피와 코스닥의 방향과 범위를 모두 맞혔음. 핵심 근거인 미 금리 반등이 실제로 전기전자 하락의 주원인이었음. 범위 폭을 1%p 안으로 좁혔다면 범위 점수도 만점이었음." ,
-        model : "llm-v1" , feedbackAt : "2026-11-30T08:41:00"
+        feedback : "코스피 -0.64%, 코스닥 -1.06%로 방향과 범위를 모두 맞혔음. [1,2,3] 핵심 근거 업종인 전기전자는 -1.10%로 코스피보다 더 내렸고, 장 마감 글에서도 금리 반등이 이유로 언급됨. [4,5] 범위 점수가 18.8점과 18점이라 폭을 더 좁혔다면 만점이었음. [3]" ,
+        model : "llm-v1" , feedbackAt : "2026-11-30T08:41:00" ,
+        // 12-15 출처 ( 글 속 번호 순서 , 6번은 AI 가 같은 일이 아니라고 본 후보 ) 와 검사 기록
+        footnotes : [
+            { no : 1 , issueId : null , kind : "지수" , code : "KOSPI" , value : -0.64 , confirmed : false } ,
+            { no : 2 , issueId : null , kind : "지수" , code : "KOSDAQ" , value : -1.06 , confirmed : false } ,
+            { no : 3 , issueId : null , kind : "채점" , code : "총점" , value : 96.8 , confirmed : false } ,
+            { no : 4 , issueId : 4 , kind : "업종" , code : "업종:전기전자" , value : -1.10 , confirmed : false } ,
+            { no : 5 , issueId : 4 , kind : "후속글" , messageId : 21 , similarity : 0.812 , confirmed : true ,
+              sourceKey : "[채널 B]/8851" , postedAt : "2026-11-27T15:42:00" , body : "미 금리 반등 부담에 전기전자 약세로 마감, 코스피 0.6% 하락" } ,
+            { no : 6 , issueId : 4 , kind : "후속글" , messageId : 22 , similarity : 0.701 , confirmed : false ,
+              sourceKey : "[채널 D]/3360" , postedAt : "2026-11-27T16:10:00" , body : "외국인 반도체 순매도 이어짐" } ,
+            { no : 7 , issueId : 5 , kind : "업종" , code : "업종:제약" , value : 0.40 , confirmed : false } ,
+            { no : 8 , issueId : 6 , kind : "업종" , code : "업종:화학" , value : -1.25 , confirmed : false }
+        ] ,
+        quality : { sentences : 3 , dropped : 0 , retries : 0 , badSources : 0 , badNumbers : 0 }
     } ,
     scored26
 ];

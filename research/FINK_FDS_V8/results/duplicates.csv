@@ -1,0 +1,9 @@
+﻿key,target,n,hit,same_label,opposite
+request,0,44550,0,0,0
+request,1,450,0,0,0
+V2,0,44550,0,0,0
+V2,1,450,0,0,0
+near,0,44550,375,368,7
+near,1,450,0,0,0
+pattern,0,44550,44314,43821,16052
+pattern,1,450,409,380,239

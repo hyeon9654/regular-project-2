@@ -52,7 +52,7 @@
 <tr>
 <td align="center" width="25%"><h3>서버 4대</h3>관문, 원장, 분석, 시황으로<br />역할과 망을 나눔</td>
 <td align="center" width="25%"><h3>인터넷 1곳</h3>바깥과 이어지는 서버는<br />서버1 하나</td>
-<td align="center" width="25%"><h3>DB 3개, 표 45개</h3>서비스 25, 원장 5, 시황 15</td>
+<td align="center" width="25%"><h3>DB 3개, 표 44개</h3>서비스 25, 원장 5, 시황 14</td>
 <td align="center" width="25%"><h3>화면 70개</h3>회원 앱 50, 직원 웹 12,<br />시황 터미널 8</td>
 </tr>
 </table>
@@ -209,7 +209,7 @@ flowchart LR
         end
         subgraph PRI[사설 서브넷, 인터넷 길 없음]
             S3[서버3 분석<br/>FastAPI<br/>OCR, 이상거래 탐지,<br/>시황 이슈 묶기와 AI]
-            DB1[(DB1 서비스 25개<br/>시황 DB 12개)]
+            DB1[(DB1 서비스 25개<br/>시황 DB 14개)]
         end
     end
 
@@ -329,7 +329,7 @@ stateDiagram-v2
 - **해제도 기록을 고치지 않습니다.** 해제는 새 줄로 남기고, 어떤 동결을 푸는지 `releases_id`로 가리킵니다.
 
 > [!NOTE]
-> 동결 확인과 원장 제약은 서버2에 구현되어 있고, 탐지와 소명, 결재 화면은 설계와 화면 시안 단계입니다. [진행 상황](#-진행-상황)을 함께 봐 주세요.
+> [소명 검토와 결재](ai-server/explanation/README.md)는 직원 웹의 서버 연동 모드에서 사용할 수 있습니다. 팀장의 해제 승인 후 원장 처리 연동은 남아 있습니다. 승인만으로 계좌 상태가 변경되지는 않습니다.
 
 <p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
 
@@ -470,7 +470,11 @@ $$
 $w$는 범위 폭(%p)입니다. 폭이 1%p 이하면 만점, 6%p 이상이면 0점입니다. 두 기준은 써 보면서 조정할 임시 값입니다.
 
 - **입력 규칙**: 코스피와 코스닥마다 방향(상승, 보합, 하락)과 등락률 범위(±30% 안, 아래 ≤ 위)를 내고, 근거 글(2,000자까지)과 근거 이슈 1 ~ 5개(1번이 핵심 근거)를 고릅니다. 대상일 09시 전까지는 다시 제출해 고칠 수 있습니다.
-- **AI 피드백**: 채점 뒤 AI가 예측과 실제 결과를 견준 피드백 글을 쓰고, 근거 이슈마다 실제로 일어났는지(일어남, 안 일어남, 알 수 없음)와 결과에 얼마나 영향을 줬는지(주원인, 일부, 무관)를 평가합니다. 100점과는 따로 봅니다.
+- **AI 피드백**: 채점 뒤 AI가 예측과 실제 결과를 견준 피드백 글을 씁니다. 100점과는 따로 봅니다. 전문가 정답으로 AI 판정의 정확도를 잴 수 없어서, AI 판정을 믿게 만드는 대신 누르면 확인할 수 있는 출처를 붙이고 출처로 확인되지 않는 문장은 저장하지 않습니다.
+  - 피드백 문장마다 출처 번호(ECOS 등락률, 채점, KRX 업종 등락률, 텔레그램 원문, 그날 이슈)를 달고, 서버3이 없는 출처 번호와 출처에 없는 숫자를 검사해 한 번 다시 묻고 그래도 틀린 문장은 뺍니다.
+  - 근거 이슈마다 대상일 장 시작 뒤 같은 일을 다룬 글(ONNX 유사도 0.65 이상 후보 중 AI가 고른 글)이 있으면 "후속 글 있음"과 원문 링크를 보여 주고, 없으면 "후속 글 없음"으로 둡니다(안 일어났다고 단정하지 않음). 그 글이 움직임의 이유로 말했을 때만 "원인 언급"입니다.
+  - 관련 업종의 그날 등락률과 코스피 대비 차이를 코드가 계산해 숫자로 보여 줍니다(원인이 아니라 같은 날 움직임).
+  - 예측마다 검사 기록(문장 수, 뺀 문장, 다시 물은 횟수, 처음 답의 틀린 출처와 숫자)을 남겨 사람 정답 없이도 자동 지표로 봅니다.
 - **AI 도우미**: 이슈 찾기, 시장 값 보기, 내 예측과 피드백, 채점 규칙 4개 도구로 자료를 찾아 답합니다. 방향과 범위를 대신 정해 주지 않고, 종목을 사고팔라는 질문에는 답하지 않습니다. 대화는 저장하지 않습니다.
 
 > [!NOTE]
@@ -508,13 +512,13 @@ $w$는 범위 폭(%p)입니다. 폭이 1%p 이하면 만점, 6%p 이상이면 0�
 
 ## 🗄 데이터베이스
 
-PostgreSQL DB 3개, 표 45개입니다. DB 번호는 서버 번호와 같습니다.
+PostgreSQL DB 3개, 표 44개입니다. DB 번호는 서버 번호와 같습니다.
 
 | DB | 쓰는 서버 | 표 | 담는 것 |
 |---|---|---:|---|
 | DB1 서비스 | 서버1 | 25 | 회원 앱, 직원 업무(사건, 소명, 보고서, 결재), 직원과 보안, DB2 사본 |
 | DB2 원장 | 서버2 | 5 | 회원, 회원 정보 이력, 계좌, 거래, 동결과 해제 |
-| 시황 DB | 서버1 | 15 | 채널, 원문, 이슈, 시장 값, 예측, 채점, 복기 |
+| 시황 DB | 서버1 | 14 | 채널, 원문, 이슈, 시장 값, 예측, 채점, AI 피드백 평가와 출처, 검사 기록 |
 
 ```mermaid
 erDiagram
@@ -572,9 +576,10 @@ erDiagram
     prediction ||--|{ basis : "근거"
     basis ||--o| evaluation : "AI 평가"
     prediction ||--o{ score : "채점"
-    prediction ||--|{ sector : "섹터"
-    prediction ||--o| review : "복기"
-    analyst |o--o{ intraday : "작성"
+    prediction ||--o{ footnote : "피드백 출처"
+    issue ||--o{ footnote : "출처 이슈"
+    message ||--o{ footnote : "후속 글"
+    prediction ||--o| quality : "피드백 검사"
 ```
 
 </details>
@@ -631,7 +636,8 @@ timeline
 
 **앞으로**
 - [ ] 서버3 이상거래 탐지와 OCR 모델
-- [ ] 동결, 소명, 결재 직원 API
+- [x] 소명 요청·재제출, 직원 검토, 보고서 상신, 팀장 승인·반려 API
+- [ ] 동결·해제 원장 실행 연동
 - [ ] EC2, VPC 피어링, RDS, S3
 - [ ] DB2에서 DB1로 1분마다 사본, 00시 대사 (계좌별 건수와 금액 합계)
 - [ ] 시황 수집을 서버1로 옮기기, AI 장중 시황, 채점 스케줄러
@@ -667,7 +673,7 @@ cp internal-server/src/main/resources/application.properties.example internal-se
 | 서버 | 키 |
 |---|---|
 | 서버1 | `spring.datasource.*`, `spring.data.redis.host/port`, `jwt.secret`, `sms.api-key`, `sms.api-secret`, `sms.from`, `spring.ssl.bundle.pem.internal.*`, `internal.url` |
-| 서버2 | `spring.datasource.*` (기본은 H2), `server.ssl.bundle`, `server.ssl.client-auth=need`, `spring.ssl.bundle.pem.server2.*` |
+| 서버2 | `spring.datasource.*` (PostgreSQL, 서버1과 다른 DB), `server.ssl.bundle`, `server.ssl.client-auth=need`, `spring.ssl.bundle.pem.server2.*` |
 | 이체 기능 | `fink.ledger.client.enabled`, `fink.ledger.client.base-url`, `fink.ledger.client.service-secret`, `fink.ledger.store.enabled` |
 | 서버1 시황 | `market.ecos.api-key`, `market.krx.api-key`, `market.telegram.enabled`, `market.gemini.api-key`, `ai.jobs.redis.url` |
 | 서버3 시황 `ai-server/.env` | `AI_JOBS_REDIS_URL` (서버1 `ai.jobs.redis.url` 과 같은 Redis) |
