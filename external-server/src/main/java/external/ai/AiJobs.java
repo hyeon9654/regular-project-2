@@ -73,6 +73,10 @@ public class AiJobs implements DisposableBean {
         return connection().sync().hgetall(jobKey(type, id));
     }
 
+    public <T> T evaluate(String script, ScriptOutputType output, String[] keys, String... args) {
+        return connection().sync().eval(script, output, keys, args);
+    }
+
     public void acknowledgeMarket(String payload) {
         connection().sync().eval(ACK_MARKET, ScriptOutputType.INTEGER,
                 new String[]{jobKey("market", "active")}, payload);

@@ -17,10 +17,13 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Base64;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class ReviewWorkflowTest {
     @TempDir Path directory;
@@ -50,8 +53,25 @@ class ReviewWorkflowTest {
                 System.getenv("REVIEW_TEST_PORT") + "/review_test","postgres","");
         var db = new JdbcTemplate(source);
         var storage = new ExplanationStorage(directory.toString());
-        var service = new ReviewWorkflow(db, storage);
-        var member = new ExplanationService(db, storage);
+        var analysis = mock(ExplanationAnalysis.class);
+        var states = new java.util.HashMap<Long, ExplanationAnalysis.Summary>();
+        doAnswer(call -> {
+            long id = call.getArgument(0);
+            states.put(id, new ExplanationAnalysis.Summary(id, "QUEUED", null, null));
+            return null;
+        }).when(analysis).enqueueAfterCommit(anyLong());
+        doAnswer(call -> {
+            long id = call.getArgument(0);
+            states.put(id, new ExplanationAnalysis.Summary(id, "QUEUED", null, null));
+            return null;
+        }).when(analysis).retry(anyLong());
+        when(analysis.latest(nullable(Long.class))).thenAnswer(call -> states.get(call.getArgument(0)));
+        when(analysis.active(nullable(Long.class))).thenAnswer(call -> {
+            var state = states.get(call.getArgument(0));
+            return state != null && "QUEUED".equals(state.status());
+        });
+        var service = new ReviewWorkflow(db, storage, analysis);
+        var member = new ExplanationService(db, storage, analysis);
         var schema = Files.readString(Path.of("src/main/resources/db/init2.sql"));
         String png = signature(true);
         var file = new MockMultipartFile("file","a.png","image/png",Base64.getDecoder().decode(png.split(",")[1]));
@@ -81,14 +101,21 @@ class ReviewWorkflowTest {
             assertThrows(BusinessException.class, () -> service.claim("A",2));
             service.request("A",1,1);
             member.submit("A",7,"지인","송금",true,List.of(file));
+            assertEquals("QUEUED", member.casesForCustomer(7).get(0).analysisStatus());
+            assertThrows(BusinessException.class, () -> service.request("A",1,service.review("A",1,false).eventId()));
+            failAnalyses(states);
             service.request("A",1,service.review("A",1,false).eventId());
             assertTrue(member.casesForCustomer(7).get(0).canSubmit());
             member.submit("A",7,"지인","추가 서류",true,List.of(file));
-            var ai = new ExplanationAi(db, "http://127.0.0.1:8000", "");
             long event = service.review("A",1,false).eventId();
-            assertThrows(BusinessException.class, () -> ai.compare("A",1,event));
-            assertThrows(BusinessException.class, () -> ai.compare("A",2,event));
-            var draft = new ReviewWorkflow.Draft(service.review("A",1,false).eventId(),3,"해제","검토","일치",png);
+            assertThrows(BusinessException.class, () -> service.retryAnalysis("A",1,event));
+            assertThrows(BusinessException.class, () -> service.retryAnalysis("A",2,event));
+            failAnalyses(states);
+            service.retryAnalysis("A",1,event);
+            assertEquals("QUEUED", service.review("A",1,false).analysis().status());
+            var draft = new ReviewWorkflow.Draft(event,3,action,"검토","일치",png);
+            assertThrows(BusinessException.class, () -> service.submit("A",1,draft));
+            failAnalyses(states);
             assertThrows(BusinessException.class, () -> service.submit("A",2,draft));
             service.submit("A",1,draft);
             assertThrows(BusinessException.class, () -> service.submit("A",1,draft));
@@ -102,6 +129,17 @@ class ReviewWorkflowTest {
             assertThrows(BusinessException.class, () -> service.decide("A",3,id,new ReviewWorkflow.Decision(false," ",png)));
             service.decide("A",3,id,new ReviewWorkflow.Decision(false,"재검토",png));
             assertThrows(BusinessException.class, () -> service.submit("A",1,draft));
+            if ("동결유지".equals(action)) {
+                var rejected = service.review("A",1,false);
+                assertTrue(rejected.resubmissionRequested());
+                assertThrows(BusinessException.class, () -> service.submit("A",1,
+                        new ReviewWorkflow.Draft(rejected.eventId(),3,action,"수정","일치",png)));
+                service.request("A",1,rejected.eventId());
+                member.submit("A",7,"지인","재소명 서류",true,List.of(file));
+                failAnalyses(states);
+            } else {
+                assertFalse(service.review("A",1,false).resubmissionRequested());
+            }
             service.submit("A",1,new ReviewWorkflow.Draft(service.review("A",1,false).eventId(),3,
                     action,"수정","일치",png));
             var second = service.review("A",3,true).report();
@@ -117,6 +155,20 @@ class ReviewWorkflowTest {
             assertEquals(expected,service.queue(1,false).get(0).stage());
             assertTrue(member.filesForReview("A",3).isEmpty());
             assertEquals(0,db.queryForObject("SELECT count(*) FROM public.progress WHERE stage='동결해제'",Integer.class));
+
+            db.update("UPDATE public.incident SET deadline='2020-01-02' WHERE case_no='A'");
+            db.update("INSERT INTO public.progress(case_id,stage,created_at) VALUES (1,'소명요청',?)",
+                    LocalDateTime.now(ZoneId.of("Asia/Seoul")));
+            var deadlines = new ExplanationDeadline(db);
+            deadlines.recordExpiredRequests();
+            deadlines.recordExpiredRequests();
+            assertEquals(1, db.queryForObject("SELECT count(*) FROM public.progress WHERE stage='기한초과'", Integer.class));
+            assertEquals(1, db.queryForObject("SELECT count(*) FROM public.notification WHERE title LIKE '소명 제출 기한%'", Integer.class));
+            assertEquals(0, db.queryForObject("SELECT count(*) FROM public.progress WHERE stage='동결'", Integer.class));
         });
+    }
+
+    private void failAnalyses(java.util.Map<Long, ExplanationAnalysis.Summary> states) {
+        states.replaceAll((id, state) -> new ExplanationAnalysis.Summary(id, "FAILED", null, null));
     }
 }

@@ -43,6 +43,7 @@ public class ExplanationService {
             """;
     private final JdbcTemplate jdbc;
     private final ExplanationStorage storage;
+    private final ExplanationAnalysis analysis;
 
     @Transactional
     public Receipt submit(String caseNo, long memberId, String relationship, String narrative,
@@ -99,6 +100,7 @@ public class ExplanationService {
                 INSERT INTO public.progress (case_id, stage, actor_id, created_at)
                 VALUES (?, ?, NULL, ?)
                 """, incident.id(), RECEIVED, receivedAt);
+        analysis.enqueueAfterCommit(receipt.explanationId());
         return receipt;
     }
 
@@ -134,11 +136,11 @@ public class ExplanationService {
 
     private List<CustomerCase> readCustomerCases(long memberId, String caseNo) {
         LocalDateTime now = LocalDateTime.now(SEOUL);
-        return jdbc.query("""
+        var rows = jdbc.query("""
                 SELECT i.case_no, i.deadline,
                        COALESCE(
                 """ + DISPLAY_STAGE + """
-                , '진행 이력 없음') AS stage, x.explanation_no,
+                , '진행 이력 없음') AS stage, x.explanation_no, x.explanation_id,
                        (SELECT count(*) FROM public.evidence e WHERE e.explanation_id = x.explanation_id) AS file_count
                 FROM public.incident i
                 JOIN public.transfer t ON t.request_id = i.request_id
@@ -156,10 +158,16 @@ public class ExplanationService {
                 """, (row, number) -> {
             var deadline = row.getObject("deadline", LocalDateTime.class);
             var stage = row.getString("stage");
-            return new CustomerCase(row.getString("case_no"), stage, deadline,
+            return new CustomerCaseRow(row.getString("case_no"), stage, deadline,
                     isRequested(stage) && deadline != null && !now.isAfter(deadline),
-                    row.getString("explanation_no"), row.getInt("file_count"));
+                    row.getString("explanation_no"), row.getInt("file_count"),
+                    row.getObject("explanation_id", Long.class));
         }, memberId, caseNo, caseNo);
+        return rows.stream().map(row -> {
+            var summary = analysis.latest(row.explanationId());
+            return new CustomerCase(row.caseNo(), row.stage(), row.deadline(), row.canSubmit(),
+                    row.explanationNo(), row.fileCount(), summary == null ? null : summary.status());
+        }).toList();
     }
 
     static boolean isRequested(String stage) {
@@ -167,7 +175,10 @@ public class ExplanationService {
     }
 
     public record CustomerCase(String caseNo, String stage, LocalDateTime deadline, boolean canSubmit,
-                               String explanationNo, int fileCount) {}
+                               String explanationNo, int fileCount, String analysisStatus) {}
+
+    private record CustomerCaseRow(String caseNo, String stage, LocalDateTime deadline, boolean canSubmit,
+                                   String explanationNo, int fileCount, Long explanationId) {}
 
     public record CustomerCaseDetail(CustomerCase incident, DetectedTrade trade, List<ProgressEvent> history) {}
 

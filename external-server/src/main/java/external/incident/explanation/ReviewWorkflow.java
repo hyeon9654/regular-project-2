@@ -20,6 +20,7 @@ import java.util.Set;
 public class ReviewWorkflow {
     private final JdbcTemplate db;
     private final ExplanationStorage storage;
+    private final ExplanationAnalysis analysis;
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final String CURRENT_ROLE = """
             SELECT DISTINCT ON (employee_id) employee_id, role FROM public.role
@@ -36,7 +37,8 @@ public class ReviewWorkflow {
     public record Report(long id, String number, int version, String status, String action,
                          String opinion, String author, String leader, String comment, String verdict) {}
     public record Review(long eventId, String stage, String risk, String trade, String amount,
-                         LocalDateTime requestedAt, Report report, List<Leader> leaders) {}
+                         LocalDateTime requestedAt, Report report, List<Leader> leaders,
+                         ExplanationAnalysis.Summary analysis, boolean resubmissionRequested) {}
     public record Draft(long eventId, long leaderId, String action, String opinion, String verdict, String signature) {}
     public record Decision(Boolean approve, String comment, String signature) {}
     private record Incident(long id, long member, long event, String stage, Long explanation) {}
@@ -53,7 +55,7 @@ public class ReviewWorkflow {
                 JOIN public.approver l ON l.report_id=r.report_id AND l.step=2
                 WHERE l.employee_id=? AND p.stage='상신'
                 """ : """
-                WHERE i.assignee_id=? OR (i.assignee_id IS NULL AND i.detection_rule='FDS-000'
+                WHERE i.assignee_id=? OR (i.assignee_id IS NULL AND i.detection_rule IN ('FDS-000','FDS-V2-DEMO')
                     AND p.stage IN ('탐지','소명요청','소명도착'))
                 """;
         return db.query("SELECT i.case_no, " + ExplanationService.DISPLAY_STAGE + ", i.assignee_id FROM public.incident i " + LATEST
@@ -66,7 +68,7 @@ public class ReviewWorkflow {
         requireRole(employee, "사원");
         if (db.update("""
                 UPDATE public.incident i SET assignee_id=? WHERE case_no=? AND assignee_id IS NULL
-                AND detection_rule='FDS-000' AND (SELECT stage FROM public.progress WHERE case_id=i.case_id
+                AND detection_rule IN ('FDS-000','FDS-V2-DEMO') AND (SELECT stage FROM public.progress WHERE case_id=i.case_id
                 ORDER BY created_at DESC,event_id DESC LIMIT 1) IN ('탐지','소명요청','소명도착')
                 """, employee, no) != 1) throw conflict();
     }
@@ -100,11 +102,18 @@ public class ReviewWorkflow {
                 SELECT e.employee_id,e.name FROM public.employee e JOIN (
                 """ + CURRENT_ROLE + ") s USING(employee_id) WHERE s.role='팀장' ORDER BY e.employee_id",
                 (r,n) -> new Leader(r.getLong(1), r.getString(2)));
+        var summary = analysis.latest(i.explanation);
+        boolean resubmissionRequested = requiresResubmission(i.stage, report);
         return db.queryForObject("""
                 SELECT i.risk_level,t.request_type,t.amount,t.created_at FROM public.incident i
                 JOIN public.transfer t USING(request_id) WHERE i.case_id=?
                 """, (r,n) -> new Review(i.event, i.stage, r.getString(1),r.getString(2),r.getString(3),
-                r.getObject(4,LocalDateTime.class),report,leaders), i.id);
+                r.getObject(4,LocalDateTime.class),report,leaders,summary,resubmissionRequested), i.id);
+    }
+
+    private boolean requiresResubmission(String stage, Report report) {
+        return "반려".equals(stage) && report != null
+                && "반려".equals(report.status) && "동결유지".equals(report.action);
     }
 
     private Report latestReport(long id) {
@@ -130,13 +139,26 @@ public class ReviewWorkflow {
     @Transactional
     public void request(String no, long employee, long eventId) {
         Incident i = incident(no, employee, false, true);
-        if (i.event != eventId || !Set.of("탐지","검토중","동결","소명도착","반려","기한초과").contains(i.stage))
+        if (i.event != eventId || analysis.active(i.explanation)
+                || ("반려".equals(i.stage) && !requiresResubmission(i.stage, latestReport(i.id)))
+                || !Set.of("탐지","검토중","동결","소명도착","반려","기한초과").contains(i.stage))
             throw conflict();
         LocalDateTime now = LocalDateTime.now(SEOUL);
         String stage = i.explanation == null ? "소명요청" : "재소명요청";
         db.update("UPDATE public.incident SET deadline=? WHERE case_id=?", now.plusHours(72),i.id);
         progress(i,employee,stage,now);
         notifyCustomer(i,"소명요청",stage+" · "+no);
+    }
+
+    @Transactional
+    public void retryAnalysis(String no, long employee, long eventId) {
+        Incident i = incident(no, employee, false, true);
+        if (i.event != eventId || i.explanation == null
+                || !Set.of("소명도착","검토중","반려").contains(i.stage)
+                || requiresResubmission(i.stage, latestReport(i.id))) throw conflict();
+        var previous = analysis.latest(i.explanation);
+        if (previous != null && !"FAILED".equals(previous.status())) throw conflict();
+        analysis.retry(i.explanation);
     }
 
     private void notifyCustomer(Incident i, String type, String title) {
@@ -154,7 +176,8 @@ public class ReviewWorkflow {
                 || !Set.of("일치","불일치","확인불가").contains(draft.verdict)) throw invalid();
         String opinion = text(draft.opinion);
         Report prior = latestReport(i.id);
-        if (prior != null && !"반려".equals(prior.status)) throw conflict();
+        if (analysis.active(i.explanation) || requiresResubmission(i.stage, prior)
+                || (prior != null && !"반려".equals(prior.status))) throw conflict();
         LocalDateTime now = LocalDateTime.now(SEOUL);
         String number = prior == null ? "RP-" + now.toLocalDate().toString().replace("-","") + "-" + i.id : prior.number;
         String key = storage.saveSignature(draft.signature);
@@ -210,7 +233,7 @@ public class ReviewWorkflow {
     @Getter @RequiredArgsConstructor
     enum WorkflowError implements ErrorCode {
         STALE_REVIEW(HttpStatus.CONFLICT,"사건 상태가 변경되었거나 처리할 수 없습니다. 새로고침해 주세요."),
-        AI_UNAVAILABLE(HttpStatus.BAD_GATEWAY,"AI 대조를 완료하지 못했습니다. 서류를 직접 검토해 주세요.");
+        AI_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE,"현재 서류 분석을 요청할 수 없습니다.");
         private final HttpStatus status;
         private final String message;
     }

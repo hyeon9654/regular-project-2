@@ -1,16 +1,14 @@
 package external.incident.explanation;
 
-import external.common.exception.BusinessException;
-import external.common.exception.CommonErrorCode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
+import tools.jackson.databind.JsonNode;
 
 import java.time.Duration;
-import java.util.List;
+import java.time.LocalDateTime;
 import java.util.Map;
 
 @Service
@@ -30,40 +28,40 @@ class ExplanationAi {
     }
 
     record File(long fileId, String storageKey) {}
-    record Input(long id, String narrative, File file) {}
-    record Ocr(long explanationId, List<Object> documents) {}
-    record Result(long explanationId, List<Object> findings) {}
+    record Trade(String requestType, String amount, String requestedAt, String recipientAccount) {}
+    record Input(String narrative, Trade trade, File file) {}
 
-    Result compare(String no, long actor, long event) {
+    JsonNode analyze(long id) {
+        if (token.isBlank()) throw new IllegalStateException("Explanation AI token is missing");
         var rows = db.query("""
-                SELECT x.explanation_id,x.narrative,e.file_id,e.storage_key FROM public.incident i
-                JOIN LATERAL (SELECT * FROM public.explanation WHERE case_id=i.case_id
-                    ORDER BY created_at DESC,explanation_id DESC LIMIT 1) x ON true
-                JOIN public.evidence e USING(explanation_id)
-                WHERE i.case_no=? AND i.assignee_id=? AND ?=(SELECT event_id FROM public.progress
-                    WHERE case_id=i.case_id ORDER BY created_at DESC,event_id DESC LIMIT 1)
-                ORDER BY e.file_id
-                """, (r,n) -> new Input(r.getLong(1),r.getString(2),new File(r.getLong(3),r.getString(4))),
-                no,actor,event);
-        if (rows.isEmpty()) throw new BusinessException(CommonErrorCode.NOT_FOUND);
-        if (token.isBlank()) throw unavailable();
-        var x = rows.get(0);
-        try {
-            Ocr ocr = client.post().uri("/internal/explanations/ocr").header("X-Explanation-Token",token)
-                    .body(Map.of("explanationId",x.id,"files",rows.stream().map(Input::file).toList()))
-                    .retrieve().body(Ocr.class);
-            if (ocr==null || ocr.explanationId!=x.id || ocr.documents==null) throw unavailable();
-            Result result = client.post().uri("/internal/explanations/review").header("X-Explanation-Token",token)
-                    .body(Map.of("explanationId",x.id,"documents",ocr.documents,"narrative",x.narrative))
-                    .retrieve().body(Result.class);
-            if (result==null || result.explanationId!=x.id || result.findings==null) throw unavailable();
-            return result;
-        } catch (RestClientException e) {
-            throw unavailable();
+                SELECT x.narrative, t.request_type, t.amount, t.created_at, t.to_account_no,
+                       e.file_id, e.storage_key
+                FROM public.explanation x JOIN public.incident i USING (case_id)
+                JOIN public.transfer t USING (request_id) JOIN public.evidence e USING (explanation_id)
+                WHERE x.explanation_id=? ORDER BY e.file_id
+                """, (r,n) -> new Input(r.getString("narrative"),
+                new Trade(r.getString("request_type"), r.getBigDecimal("amount").toPlainString(),
+                        r.getObject("created_at", LocalDateTime.class).toString(), r.getString("to_account_no")),
+                new File(r.getLong("file_id"), r.getString("storage_key"))), id);
+        if (rows.isEmpty()) throw new IllegalStateException("No evidence for analysis");
+
+        Input input = rows.get(0);
+        JsonNode result = client.post().uri("/internal/explanations/analyze")
+                .header("X-Explanation-Token", token)
+                .body(Map.of("explanationId", id, "files", rows.stream().map(Input::file).toList(),
+                        "narrative", input.narrative, "trade", input.trade))
+                .retrieve().body(JsonNode.class);
+        if (result == null || !result.path("explanationId").isIntegralNumber()
+                || result.path("explanationId").asLong() != id
+                || !result.path("findings").isArray() || result.path("findings").isEmpty()
+                || !nonBlank(result.path("documentSummary")) || !nonBlank(result.path("modelVersion"))
+                || !nonBlank(result.path("promptVersion"))) {
+            throw new IllegalStateException("Invalid explanation analysis response");
         }
+        return result;
     }
 
-    private BusinessException unavailable() {
-        return new BusinessException(ReviewWorkflow.WorkflowError.AI_UNAVAILABLE);
+    private static boolean nonBlank(JsonNode value) {
+        return value.isString() && !value.asString().isBlank();
     }
 }
