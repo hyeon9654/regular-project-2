@@ -19,6 +19,22 @@ public interface IncidentRepository extends JpaRepository<IncidentEntity, Long> 
             """, nativeQuery = true)
     Optional<TransferOwnerRow> lockTransferRequest(@Param("requestNo") String requestNo);
 
+    @Query(value = """
+            SELECT t.request_id AS "requestId", a.member_id AS "memberId"
+            FROM public.transfer t JOIN public.account a USING (account_id)
+            WHERE t.request_no = :requestNo AND t.account_id = :accountId
+              AND t.status = '처리중' AND t.result_tx_no IS NULL
+            FOR UPDATE OF t
+            """, nativeQuery = true)
+    Optional<TransferOwnerRow> lockPendingTransfer(@Param("requestNo") String requestNo,
+                                                  @Param("accountId") long accountId);
+
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM public.incident i JOIN public.transfer t USING (request_id)
+                           WHERE t.request_no = :requestNo AND t.account_id = :accountId)
+            """, nativeQuery = true)
+    boolean existsForTransfer(@Param("requestNo") String requestNo, @Param("accountId") long accountId);
+
     interface TransferOwnerRow {
         Long getRequestId();
         Long getMemberId();
@@ -37,9 +53,9 @@ public interface IncidentRepository extends JpaRepository<IncidentEntity, Long> 
             SELECT nextval(pg_get_serial_sequence('public.incident', 'case_id')) AS "caseId",
                    LOCALTIMESTAMP AS "createdAt"
             """, nativeQuery = true)
-    MockCaseRegistration reserveMockCase();
+    CaseRegistration reserveCase();
 
-    interface MockCaseRegistration {
+    interface CaseRegistration {
         Long getCaseId();
         LocalDateTime getCreatedAt();
     }
@@ -56,6 +72,27 @@ public interface IncidentRepository extends JpaRepository<IncidentEntity, Long> 
                             @Param("requestId") Long requestId,
                             @Param("riskLevel") String riskLevel,
                             @Param("createdAt") LocalDateTime createdAt);
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO public.incident
+                (case_id, case_no, request_id, detection_rule, risk_level, created_at, deadline, assignee_id)
+            OVERRIDING SYSTEM VALUE
+            VALUES (:caseId, :caseNo, :requestId, 'FDS-V2-DEMO', :riskLevel, :createdAt, :deadline, (
+                SELECT employee_id FROM (
+                    SELECT employee_id, row_number() OVER (ORDER BY employee_id) AS position,
+                           count(*) OVER () AS staff_count
+                    FROM (
+                        SELECT DISTINCT ON (employee_id) employee_id, role
+                        FROM public.role WHERE valid_from <= CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Seoul'
+                        ORDER BY employee_id, valid_from DESC, version DESC
+                    ) current_staff WHERE role='사원'
+                ) staff WHERE position=mod(:caseId - 1, staff_count) + 1
+            ))
+            """, nativeQuery = true)
+    void insertModelIncident(@Param("caseId") long caseId, @Param("caseNo") String caseNo,
+                             @Param("requestId") long requestId, @Param("riskLevel") String riskLevel,
+                             @Param("createdAt") LocalDateTime createdAt, @Param("deadline") LocalDateTime deadline);
 
     @Query(value = """
             SELECT i.case_no AS "caseNo", i.created_at AS "createdAt",

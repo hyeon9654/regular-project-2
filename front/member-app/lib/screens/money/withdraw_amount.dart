@@ -131,7 +131,7 @@ class _WithdrawAmountScreenState extends State<WithdrawAmountScreen> {
                     accounts: accounts,
                     onChanged: ( row ) { setState( () { account = row; } ); },
                   ),
-                  SmallInfo( account!.readOnly ? "사본 잔액 (출금 가능 금액 아님)" : "출금 가능 잔액", account!.balanceText ),
+                  SmallInfo( account!.balanceFromLedger ? "원장 잔액" : account!.readOnly ? "사본 잔액 (출금 가능 금액 아님)" : "출금 가능 잔액", account!.balanceText ),
                 ],
               ),
             ),

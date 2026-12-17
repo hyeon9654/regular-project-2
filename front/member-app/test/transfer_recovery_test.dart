@@ -304,6 +304,33 @@ void main() {
       expect(row.receipt, isNull);
     });
   }
+  test('unready server rejects before acceptance, leaving no false pending transaction', () async {
+    final requestBodies = <Map<String, dynamic>>[];
+    final api = TransferApi(
+      enableWrites: true,
+      store: MemoryTransferRecoveryStore(),
+      connection: Client(url: 'http://localhost:8080', transport: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/customer/transfers');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        requestBodies.add(body);
+        if (requestBodies.length == 1) {
+          return transferJson({'code': 'TRANSFER_STORE_NOT_READY', 'message': 'unready'}, 503);
+        }
+        return transferJson({'code': 'FDS_PENDING', 'message': 'held'}, 503);
+      })),
+    );
+    final account = Account(id: 123, no: '110-123', name: '계좌', balance: 1000, readOnly: true);
+    await expectLater(
+      api.send(account: account, type: '출금', amount: 100, accountPassword: '1234'),
+      throwsA(isA<ApiError>().having((error) => error.code, 'code', 'TRANSFER_STORE_NOT_READY')),
+    );
+    expect(await api.pending(), isEmpty);
+    final held = await api.send(account: account, type: '출금', amount: 200, accountPassword: '1234');
+    expect(held.status, '처리중');
+    expect(requestBodies.last['amount'], 200);
+    expect(requestBodies.last['requestNo'], isNot(requestBodies.first['requestNo']));
+  });
   test(
       'business error becomes rejected only after explicit server status confirmation',
       () async {

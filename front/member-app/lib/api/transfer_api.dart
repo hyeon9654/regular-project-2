@@ -11,7 +11,7 @@ import "read_mapping.dart";
 
 // 입금 , 출금 , 이체 요청
 class TransferApi extends TransferRecovery {
-  TransferApi({super.connection, super.store, super.queries});
+  TransferApi({super.connection, super.store, super.queries, super.enableWrites});
   @visibleForTesting
   TransferApi.isolated(
       {required Client connection,
@@ -28,7 +28,6 @@ class TransferApi extends TransferRecovery {
       Receiver? to,
       String? accountPassword,
       String? depositReference}) async {
-    // 명시적인 루프백 격리 생성자에서만 사용한다. 일반 앱의 금융 전송 차단은 유지한다.
     if (writesAllowed) {
       final original = await prepare(
           accountId: account.id,
@@ -40,6 +39,7 @@ class TransferApi extends TransferRecovery {
           ? await recover(original.requestNo,
               accountId: account.id, accountPassword: accountPassword)
           : await submit(original, accountPassword: accountPassword);
+      if (result.notAccepted) throw ApiError(result.code, result.message);
       // HTTP 오류만으로 거절을 단정하지 않는다. 서버의 저장된 상태를 확인한다.
       if (result.issue == TransferIssue.business) {
         result = await lookup(original.requestNo, accountId: account.id);
@@ -112,4 +112,4 @@ class TransferApi extends TransferRecovery {
   }
 }
 
-final TransferApi transferApi = TransferApi();
+final TransferApi transferApi = TransferApi(enableWrites: serverTransfers);

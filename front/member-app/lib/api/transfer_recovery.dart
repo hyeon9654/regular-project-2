@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import '../data/models.dart';
 import '../data/session.dart';
 import 'transfer_request.dart';
@@ -11,29 +12,37 @@ final TransferRecoveryStore transferRecoveryStore =
     MemoryTransferRecoveryStore();
 final Expando<Map<String, Future<TransferAttempt>>> _coordinators = Expando();
 
-// 금융 쓰기는 일반 생성자에서 항상 차단한다. 앱 설정/환경변수로 해제하지 않는다.
 class TransferRecovery {
   final Client connection;
   final TransferRecoveryStore store;
   final AccountApi queries;
-  final bool _isolated;
+  final bool writesAllowed;
   // 같은 저장소를 사용하는 화면/서비스가 재생성되어도 한 요청의 작업은 공유한다.
   Map<String, Future<TransferAttempt>> get _running =>
       _coordinators[store] ??= {};
 
   TransferRecovery(
-      {Client? connection, TransferRecoveryStore? store, AccountApi? queries})
+      {Client? connection, TransferRecoveryStore? store, AccountApi? queries,
+      bool enableWrites = false})
       : connection = connection ?? client,
         store = store ?? transferRecoveryStore,
-        queries = queries ?? AccountApi(useServer: true),
-        _isolated = false;
+        queries = queries ?? AccountApi(useServer: true, connection: connection),
+        writesAllowed = enableWrites && _secureEndpoint((connection ?? client).url);
+
+  static bool _secureEndpoint(String url) {
+    final endpoint = url.isEmpty && kIsWeb ? Uri.base : Uri.tryParse(url);
+    if (endpoint == null || endpoint.host.isEmpty || endpoint.userInfo.isNotEmpty) return false;
+    return endpoint.scheme == 'https' ||
+        (endpoint.scheme == 'http' &&
+            {'localhost', '127.0.0.1', '::1'}.contains(endpoint.host));
+  }
 
   // 테스트 코드에서 명시한 루프백 fixture에만 사용한다. 운영 URL은 허용하지 않는다.
   TransferRecovery.isolated(
       {required this.connection, required this.store, AccountApi? queries})
       : queries =
             queries ?? AccountApi(useServer: true, connection: connection),
-        _isolated = true {
+        writesAllowed = true {
     final uri = Uri.parse(connection.url);
     if (uri.scheme != 'http' ||
         uri.host != '127.0.0.1' ||
@@ -47,7 +56,6 @@ class TransferRecovery {
     }
   }
 
-  bool get writesAllowed => _isolated;
   String get owner {
     final member = Session.customerId;
     if (member == null) throw ApiError('AUTH_REQUIRED', '같은 회원으로 다시 로그인해 주세요');
@@ -104,7 +112,7 @@ class TransferRecovery {
     final scope = owner;
     final rows = await store.list(scope);
     if (owner != scope) throw ApiError('SESSION_CHANGED', '회원이 변경되었습니다');
-    return rows.where((row) => !row.isFinal).toList();
+    return rows.where((row) => !row.isFinal && !row.notAccepted).toList();
   }
 
   // 화면은 이 결과를 보관하고 submit에 넘긴다. 재진입 시 같은 계좌의 미확정 원본을 재사용한다.
@@ -126,9 +134,9 @@ class TransferRecovery {
           depositReference: depositReference);
       final rows = await store.list(scope);
       _sameSession(scope, epoch);
-      final pending = rows
-          .where((row) => row.accountId == accountId && !row.isFinal)
-          .firstOrNull;
+      final accountRows = rows.where((row) => row.accountId == accountId && !row.isFinal);
+      final pending = accountRows.where((row) => !row.notAccepted).firstOrNull ??
+          accountRows.where((row) => row.original?.sameContent(candidate) == true).firstOrNull;
       if (pending != null) {
         if (pending.original?.sameContent(candidate) == true) return pending;
         throw ApiError('UNRESOLVED_TRANSACTION', '이 계좌의 미확정 요청을 먼저 확인해 주세요');
@@ -207,7 +215,7 @@ class TransferRecovery {
   }
 
   bool canRecover(TransferAttempt? row) =>
-      _isolated &&
+      writesAllowed &&
       row?.original != null &&
       row!.attempted &&
       !row.isFinal &&
@@ -228,7 +236,7 @@ class TransferRecovery {
       if (original!.accountId != accountId)
         throw ApiError('REQUEST_CONFLICT', '원래 계좌 ID와 다릅니다');
       if (original.isFinal) return original;
-      if (!_isolated)
+      if (!writesAllowed)
         throw ApiError('READ_ONLY', '실제 금융 거래와 POST 복구는 비활성 상태입니다');
       final checked = await _lookup(
           requestNo, accountId, scope, epoch); // GET 자체는 재처리하지 않는다.
@@ -248,7 +256,7 @@ class TransferRecovery {
     var row = base;
     String? transientPassword;
     if (post) {
-      if (!_isolated)
+      if (!writesAllowed)
         throw ApiError('READ_ONLY', '실제 금융 거래와 POST 복구는 비활성 상태입니다');
       if (row.original == null)
         throw ApiError('MISSING_ORIGINAL', '최초 거래 원본이 없습니다');
@@ -306,7 +314,11 @@ class TransferRecovery {
                       : '서버에서 처리중인 요청입니다');
     } on ApiError catch (e) {
       final issue = _issue(e, post: post);
+      // 서버1이 첫 요청을 접수하기 전에 반환하는 두 오류만 재전송 불명 상태에서 제외한다.
+      final notAccepted = post && !base.attempted && e.statusCode == 503 &&
+          (e.code == 'TRANSFER_STORE_NOT_READY' || e.code == 'CORE_NOT_CONNECTED');
       row = row.update(
+          attempted: notAccepted ? false : null,
           passwordRequired: post ? _passwordNeeded(e) : base.passwordRequired,
           issue: issue,
           code: e.code,
@@ -429,9 +441,9 @@ class TransferRecovery {
     final warnings = <String>[];
     try {
       await queries.readBalance(account);
-      if (account.copyBalance == null) warnings.add('사본 잔액을 갱신하지 못했습니다');
+      if (account.balance == null) warnings.add('잔액을 갱신하지 못했습니다');
     } on ApiError {
-      warnings.add('사본 잔액 조회에 재인증이 필요할 수 있습니다');
+      warnings.add('잔액 조회에 재인증이 필요할 수 있습니다');
     }
     _sameSession(row.owner, epoch);
     try {

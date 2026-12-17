@@ -2,15 +2,18 @@ package external.transfer;
 
 import external.ai.AiJobs;
 import external.common.exception.BusinessException;
+import external.incident.IncidentService;
 import external.transfer.dto.TransferCreateRequest;
 import external.transfer.fds.FdsPredictionResult;
 import external.transfer.fds.FdsTransactions;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @Component
@@ -19,6 +22,10 @@ class FdsClient implements TransferRiskCheck {
     private final AiJobs jobs;
     private final JsonMapper json;
     private final FdsTransactions transactions;
+    private final Optional<IncidentService> incidents;
+
+    @Value("${fink.fds.demo-policy.enabled:false}")
+    private boolean demoPolicyEnabled;
 
     @Override
     public void requireApproval(TransferCreateRequest request) {
@@ -28,17 +35,23 @@ class FdsClient implements TransferRiskCheck {
         } catch (RuntimeException error) {
             outcome = TransferErrorCode.FDS_UNAVAILABLE;
         }
-        throw new BusinessException(outcome);
+        if (outcome != null) throw new BusinessException(outcome);
     }
 
     private TransferErrorCode check(TransferCreateRequest request) {
         String requestNo = request.getRequestNo();
-        // The raw-history payload uses a different id from the old amount-only job.
-        String id = UUID.nameUUIDFromBytes(("transaction-history:" + requestNo)
+        long accountId = request.getAccountId();
+        IncidentService incidentService = demoPolicyEnabled ? incidents.orElseThrow() : null;
+        if (incidentService != null && incidentService.hasDetection(requestNo, accountId)) {
+            return TransferErrorCode.FDS_PENDING;
+        }
+
+        // Use a separate key for results that include a risk level.
+        String id = UUID.nameUUIDFromBytes(("transaction-history:risk-level:" + requestNo)
                 .getBytes(StandardCharsets.UTF_8)).toString();
         Map<String, String> job = jobs.read("fds", id);
         if (job.isEmpty()) {
-            long submitted = jobs.submit("fds", id, transactions.load(requestNo, request.getAccountId()));
+            long submitted = jobs.submit("fds", id, transactions.load(requestNo, accountId));
             if (submitted > 0) return TransferErrorCode.FDS_PENDING;
             if (submitted < 0) return TransferErrorCode.FDS_UNAVAILABLE;
             job = jobs.read("fds", id);
@@ -51,7 +64,11 @@ class FdsClient implements TransferRiskCheck {
         if ("SUCCEEDED".equals(status) && job.get("result") != null) {
             FdsPredictionResult result = FdsPredictionResult.fromJson(json.readTree(job.get("result")));
             if (requestNo.equals(result.requestNo())) {
-                // Scores and classifications are collected in validation mode. Hold the transfer.
+                if (incidentService == null) return TransferErrorCode.FDS_PENDING;
+                if (result.riskLevel() == FdsPredictionResult.RiskLevel.NORMAL) return null;
+                incidentService.registerModelDetection(requestNo, accountId,
+                        result.riskLevel() == FdsPredictionResult.RiskLevel.HIGH);
+                // Use the existing hold response until the transfer workflow gains a dedicated status.
                 return TransferErrorCode.FDS_PENDING;
             }
         }
