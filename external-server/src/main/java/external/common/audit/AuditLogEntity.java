@@ -34,7 +34,7 @@ public class AuditLogEntity extends BaseTime { // created_at(기록 시각)은 B
     private String errorCode;       // 실패 이유 (에러 코드)
 
     @Column(length = 36)
-    private String requestId;       // 요청 번호 (request_log와 이어 보는 열쇠)
+    private String requestId;       // 요청 번호 (Grafana에서 요청 로그를 찾는 열쇠)
 
     @Column(length = 45)
     private String sourceIp;        // 보낸 IP (어디서 했나, IPv6까지 들어가는 길이)
