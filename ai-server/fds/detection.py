@@ -1,8 +1,8 @@
 """Adapt live transactions to the point-in-time transformations used for training."""
 import pandas as pd
 
-from fds.features import compute_features
-from fds.legacy import rebuild_legacy
+from fds_model.features import compute_features
+from fds_model.legacy import rebuild_legacy
 from fds.schemas import PENDING, PredictionRequest
 
 
