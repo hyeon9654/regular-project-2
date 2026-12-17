@@ -1,0 +1,76 @@
+﻿{
+  "phase": "P4.1",
+  "status": "WARN",
+  "phase5": "WARN",
+  "scope": "합성 계좌 통제 연구만 진행",
+  "direct_v2": "BLOCKED",
+  "oneoff_later_fraud": "BLOCKED",
+  "new_account_B7_seed42": "FAIL",
+  "main_comparison_used": false,
+  "independent_test_used": false,
+  "models": 141,
+  "plots": 24,
+  "stages": {
+    "P4-01": {
+      "status": "WARN",
+      "reason": "기간과 분포 동시 변화"
+    },
+    "P4-02": {
+      "status": "WARN",
+      "reason": "단기 표본 부족"
+    },
+    "P4-03": {
+      "status": "WARN",
+      "reason": "고액 오경보 악화"
+    },
+    "P4-04": {
+      "status": "WARN",
+      "reason": "급변·소액 취약"
+    },
+    "P4-05": {
+      "status": "PASS",
+      "reason": "건수 고정 미관측"
+    },
+    "P4-06": {
+      "status": "WARN",
+      "reason": "신규 상대 취약"
+    },
+    "P4-07": {
+      "status": "PASS",
+      "reason": "전 방식 구현"
+    },
+    "P4-08": {
+      "status": "PASS",
+      "reason": "시점 검사 통과"
+    },
+    "P4-09": {
+      "status": "WARN",
+      "reason": "후속 이상 없음"
+    },
+    "P4-10": {
+      "status": "WARN",
+      "reason": "회복 후 소표본"
+    },
+    "P4-11": {
+      "status": "WARN",
+      "reason": "확정 선택 편향"
+    },
+    "P4-12": {
+      "status": "PASS",
+      "reason": "제거 대조 완료"
+    },
+    "P4-13": {
+      "status": "PASS",
+      "reason": "고정 학습 완료"
+    },
+    "P4-14": {
+      "status": "WARN",
+      "reason": "동결 기준 이동"
+    },
+    "P4-15": {
+      "status": "WARN",
+      "reason": "F5 유사성 및 F8 오경보"
+    }
+  },
+  "backup": "exports/verification.json"
+}

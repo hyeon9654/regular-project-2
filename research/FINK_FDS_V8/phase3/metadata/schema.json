@@ -1,0 +1,2053 @@
+[
+  {
+    "file": "data/development/base/audit.parquet",
+    "rows": 130000,
+    "fields": {
+      "request": "int64",
+      "target": "int8",
+      "scenario": "string",
+      "drift": "string",
+      "change_at": "int64",
+      "duration": "int64",
+      "phase": "string",
+      "base": "int64",
+      "rank": "int64",
+      "pos": "int64",
+      "length": "int64",
+      "regular": "bool",
+      "opportunity_time": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "target": 0,
+      "scenario": 0,
+      "drift": 0,
+      "change_at": 0,
+      "duration": 0,
+      "phase": 0,
+      "base": 0,
+      "rank": 0,
+      "pos": 0,
+      "length": 0,
+      "regular": 0,
+      "opportunity_time": 0
+    },
+    "sha256": "38bd1df79c2ac9896441d5304684c8f9c5fd51b2105fa6c1df58d5befa463763"
+  },
+  {
+    "file": "data/development/base/confirmed_history.parquet",
+    "rows": 130000,
+    "fields": {
+      "request": "int64",
+      "normal_count": "int64",
+      "fraud_count": "int64",
+      "normal_high_count": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "normal_count": 0,
+      "fraud_count": 0,
+      "normal_high_count": 0
+    },
+    "sha256": "c1eea453dab867de5d5b8aa51ac68ea3440ed1a0c899e7f801d4caca0a6337a6"
+  },
+  {
+    "file": "data/development/base/features.parquet",
+    "rows": 130000,
+    "fields": {
+      "request": "int64",
+      "amount": "int64",
+      "kind": "string",
+      "hour": "int64",
+      "minute": "int64",
+      "weekday": "int64",
+      "prior_count": "int64",
+      "prior_mean": "double",
+      "gap_s": "double",
+      "recipient_prior": "double",
+      "sin_time": "double",
+      "cos_time": "double",
+      "n_5m": "double",
+      "n_60m": "double",
+      "n_1440m": "double",
+      "n_10080m": "double",
+      "n_43200m": "double",
+      "n_129600m": "double",
+      "n_259200m": "double",
+      "n_525600m": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "amount": 0,
+      "kind": 0,
+      "hour": 0,
+      "minute": 0,
+      "weekday": 0,
+      "prior_count": 0,
+      "prior_mean": 500,
+      "gap_s": 500,
+      "recipient_prior": 65435,
+      "sin_time": 0,
+      "cos_time": 0,
+      "n_5m": 540,
+      "n_60m": 563,
+      "n_1440m": 693,
+      "n_10080m": 1759,
+      "n_43200m": 11270,
+      "n_129600m": 112979,
+      "n_259200m": 130000,
+      "n_525600m": 130000
+    },
+    "sha256": "5ed092a6cefda6ea312b06b505972dbfc276586de7c1c7d348718ef3de8cf549"
+  },
+  {
+    "file": "data/development/base/feedback.parquet",
+    "rows": 130000,
+    "fields": {
+      "request": "int64",
+      "transaction": "double",
+      "alerted": "bool",
+      "selected": "double",
+      "appealed": "double",
+      "reviewed": "double",
+      "confirmed": "double",
+      "available": "double",
+      "state": "string",
+      "disputed_at": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "transaction": 0,
+      "alerted": 0,
+      "selected": 114648,
+      "appealed": 120037,
+      "reviewed": 114648,
+      "confirmed": 117577,
+      "available": 117577,
+      "state": 0,
+      "disputed_at": 128912
+    },
+    "sha256": "0ec9151579ce0b80d93fc657023ec7515d6cb643da45cb50805f4f2e4d4f6f39"
+  },
+  {
+    "file": "data/development/base/labels.parquet",
+    "rows": 12423,
+    "fields": {
+      "request": "int64",
+      "available": "double",
+      "state": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "available": 0,
+      "state": 0
+    },
+    "sha256": "26bb998ea5d34f4376f6325847024e205e04242a99f4dc1efddacf48d9e6642c"
+  },
+  {
+    "file": "data/development/base/split.parquet",
+    "rows": 130000,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "role": "string",
+      "env": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "role": 0,
+      "env": 0
+    },
+    "sha256": "cfa27e4e4d6897460684b7aae353e813c54e6f432a5ecd9a06b334317169548f"
+  },
+  {
+    "file": "data/development/base/transactions.parquet",
+    "rows": 130000,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "time": "double",
+      "kind": "string",
+      "amount": "int64",
+      "recipient": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "time": 0,
+      "kind": 0,
+      "amount": 0,
+      "recipient": 0
+    },
+    "sha256": "a1d139d9fbcf166ba9fe391eb974324da0310b29789df7810b90cce8f85da879"
+  },
+  {
+    "file": "data/development/G1_82031.parquet",
+    "rows": 264000,
+    "fields": {
+      "account": "int64",
+      "rank": "int64",
+      "size": "int64",
+      "length": "int64",
+      "pos": "int64",
+      "first": "bool",
+      "last": "bool",
+      "frac": "double",
+      "lo": "int64",
+      "hi": "int64",
+      "role": "string",
+      "target": "int8",
+      "time": "double",
+      "amount": "int64",
+      "kind": "string",
+      "recipient": "int64",
+      "request": "int64",
+      "tick": "int64",
+      "hour": "int64",
+      "age": "double",
+      "prior7": "int64"
+    },
+    "nulls": {
+      "account": 0,
+      "rank": 0,
+      "size": 0,
+      "length": 0,
+      "pos": 0,
+      "first": 0,
+      "last": 0,
+      "frac": 0,
+      "lo": 0,
+      "hi": 0,
+      "role": 0,
+      "target": 0,
+      "time": 0,
+      "amount": 0,
+      "kind": 0,
+      "recipient": 0,
+      "request": 0,
+      "tick": 0,
+      "hour": 0,
+      "age": 0,
+      "prior7": 0
+    },
+    "sha256": "98f8a802847de93b651cd0ae373f596d58f9641cbad0ede030460c2168fd4fc1"
+  },
+  {
+    "file": "data/development/rate_1/audit.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "target": "int8",
+      "scenario": "string",
+      "drift": "string",
+      "change_at": "int64",
+      "duration": "int64",
+      "phase": "string",
+      "base": "int64",
+      "rank": "int64",
+      "pos": "int64",
+      "length": "int64",
+      "regular": "bool",
+      "opportunity_time": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "target": 0,
+      "scenario": 0,
+      "drift": 0,
+      "change_at": 0,
+      "duration": 0,
+      "phase": 0,
+      "base": 0,
+      "rank": 0,
+      "pos": 0,
+      "length": 0,
+      "regular": 0,
+      "opportunity_time": 0
+    },
+    "sha256": "f8ca34cf548638472c2d724780c10d5a10c8c5a0f3b48d6828b9884b6e85ffb8"
+  },
+  {
+    "file": "data/development/rate_1/confirmed_history.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "normal_count": "int64",
+      "fraud_count": "int64",
+      "normal_high_count": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "normal_count": 0,
+      "fraud_count": 0,
+      "normal_high_count": 0
+    },
+    "sha256": "e2330e4691957334b93214990b5b5049cab3d797727072860263c33d230c9dce"
+  },
+  {
+    "file": "data/development/rate_1/features.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "amount": "int64",
+      "kind": "string",
+      "hour": "int64",
+      "minute": "int64",
+      "weekday": "int64",
+      "prior_count": "int64",
+      "prior_mean": "double",
+      "gap_s": "double",
+      "recipient_prior": "double",
+      "sin_time": "double",
+      "cos_time": "double",
+      "n_5m": "double",
+      "n_60m": "double",
+      "n_1440m": "double",
+      "n_10080m": "double",
+      "n_43200m": "double",
+      "n_129600m": "double",
+      "n_259200m": "double",
+      "n_525600m": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "amount": 0,
+      "kind": 0,
+      "hour": 0,
+      "minute": 0,
+      "weekday": 0,
+      "prior_count": 0,
+      "prior_mean": 0,
+      "gap_s": 0,
+      "recipient_prior": 51486,
+      "sin_time": 0,
+      "cos_time": 0,
+      "n_5m": 0,
+      "n_60m": 0,
+      "n_1440m": 0,
+      "n_10080m": 0,
+      "n_43200m": 5375,
+      "n_129600m": 100000,
+      "n_259200m": 100000,
+      "n_525600m": 100000
+    },
+    "sha256": "a4696af1a8d4fb83c35188bb4d3b086bb0ca7900fd0dccb04c76d23c7f28b974"
+  },
+  {
+    "file": "data/development/rate_1/feedback.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "transaction": "double",
+      "alerted": "bool",
+      "selected": "double",
+      "appealed": "double",
+      "reviewed": "double",
+      "confirmed": "double",
+      "available": "double",
+      "state": "string",
+      "disputed_at": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "transaction": 0,
+      "alerted": 0,
+      "selected": 88449,
+      "appealed": 92518,
+      "reviewed": 88449,
+      "confirmed": 90640,
+      "available": 90640,
+      "state": 0,
+      "disputed_at": 99185
+    },
+    "sha256": "e1fbd09f4c51833e1609521e2a8ba4e1d9e2ea18c3d75507218ca2bead61a201"
+  },
+  {
+    "file": "data/development/rate_1/labels.parquet",
+    "rows": 9360,
+    "fields": {
+      "request": "int64",
+      "available": "double",
+      "state": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "available": 0,
+      "state": 0
+    },
+    "sha256": "5efb95c184f997e932277b5441fee34e6eea3e68a4ef70e7a1847a058643f7d1"
+  },
+  {
+    "file": "data/development/rate_1/split.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "role": "string",
+      "env": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "role": 0,
+      "env": 0
+    },
+    "sha256": "3535cd311a5eb6723464f4ddc204fdc70b6db085ac228d53556da9b59e870d15"
+  },
+  {
+    "file": "data/development/rate_1/transactions.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "time": "double",
+      "kind": "string",
+      "amount": "int64",
+      "recipient": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "time": 0,
+      "kind": 0,
+      "amount": 0,
+      "recipient": 0
+    },
+    "sha256": "c990c860f48ab1b97951748e9b4a86fef693e3ae615df888a9cb3a8ed6c0825e"
+  },
+  {
+    "file": "data/development/rate_3/audit.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "target": "int8",
+      "scenario": "string",
+      "drift": "string",
+      "change_at": "int64",
+      "duration": "int64",
+      "phase": "string",
+      "base": "int64",
+      "rank": "int64",
+      "pos": "int64",
+      "length": "int64",
+      "regular": "bool",
+      "opportunity_time": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "target": 0,
+      "scenario": 0,
+      "drift": 0,
+      "change_at": 0,
+      "duration": 0,
+      "phase": 0,
+      "base": 0,
+      "rank": 0,
+      "pos": 0,
+      "length": 0,
+      "regular": 0,
+      "opportunity_time": 0
+    },
+    "sha256": "4d09763a1c58cdceaa0d0be0cc18de9cf656a69ba0df28fbab2beee3d82be31c"
+  },
+  {
+    "file": "data/development/rate_3/confirmed_history.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "normal_count": "int64",
+      "fraud_count": "int64",
+      "normal_high_count": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "normal_count": 0,
+      "fraud_count": 0,
+      "normal_high_count": 0
+    },
+    "sha256": "b066bedb9eb2958bd180bbf2d0c7eaabf093554b3a2cb092b7c5bec8d96f569d"
+  },
+  {
+    "file": "data/development/rate_3/features.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "amount": "int64",
+      "kind": "string",
+      "hour": "int64",
+      "minute": "int64",
+      "weekday": "int64",
+      "prior_count": "int64",
+      "prior_mean": "double",
+      "gap_s": "double",
+      "recipient_prior": "double",
+      "sin_time": "double",
+      "cos_time": "double",
+      "n_5m": "double",
+      "n_60m": "double",
+      "n_1440m": "double",
+      "n_10080m": "double",
+      "n_43200m": "double",
+      "n_129600m": "double",
+      "n_259200m": "double",
+      "n_525600m": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "amount": 0,
+      "kind": 0,
+      "hour": 0,
+      "minute": 0,
+      "weekday": 0,
+      "prior_count": 0,
+      "prior_mean": 0,
+      "gap_s": 0,
+      "recipient_prior": 51162,
+      "sin_time": 0,
+      "cos_time": 0,
+      "n_5m": 0,
+      "n_60m": 0,
+      "n_1440m": 0,
+      "n_10080m": 0,
+      "n_43200m": 5389,
+      "n_129600m": 100000,
+      "n_259200m": 100000,
+      "n_525600m": 100000
+    },
+    "sha256": "4a0a51136167ac6f7e78aef33ce25f5c90842926c8f278add4aa632dfe0843e4"
+  },
+  {
+    "file": "data/development/rate_3/feedback.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "transaction": "double",
+      "alerted": "bool",
+      "selected": "double",
+      "appealed": "double",
+      "reviewed": "double",
+      "confirmed": "double",
+      "available": "double",
+      "state": "string",
+      "disputed_at": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "transaction": 0,
+      "alerted": 0,
+      "selected": 88366,
+      "appealed": 92462,
+      "reviewed": 88366,
+      "confirmed": 90579,
+      "available": 90579,
+      "state": 0,
+      "disputed_at": 99172
+    },
+    "sha256": "a8f7929e2a67c9aa1487b7ee2b56ba5fd54f24c667180a7fafcbd2e403bc7e54"
+  },
+  {
+    "file": "data/development/rate_3/labels.parquet",
+    "rows": 9421,
+    "fields": {
+      "request": "int64",
+      "available": "double",
+      "state": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "available": 0,
+      "state": 0
+    },
+    "sha256": "31a1db46b6fc82460ba2e5e9939e62b6c55b229c71d04c95686a85966f3f05bb"
+  },
+  {
+    "file": "data/development/rate_3/split.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "role": "string",
+      "env": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "role": 0,
+      "env": 0
+    },
+    "sha256": "bdf39734749e7cbbfdbc1860a9bc30684ba1c5e011efdfa3729360dc3f706cb8"
+  },
+  {
+    "file": "data/development/rate_3/transactions.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "time": "double",
+      "kind": "string",
+      "amount": "int64",
+      "recipient": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "time": 0,
+      "kind": 0,
+      "amount": 0,
+      "recipient": 0
+    },
+    "sha256": "17176cf8869557d9de26c5baf5d3bbe7f36e6ea4187baf11abab154979d0f9c7"
+  },
+  {
+    "file": "data/development/rate_5/audit.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "target": "int8",
+      "scenario": "string",
+      "drift": "string",
+      "change_at": "int64",
+      "duration": "int64",
+      "phase": "string",
+      "base": "int64",
+      "rank": "int64",
+      "pos": "int64",
+      "length": "int64",
+      "regular": "bool",
+      "opportunity_time": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "target": 0,
+      "scenario": 0,
+      "drift": 0,
+      "change_at": 0,
+      "duration": 0,
+      "phase": 0,
+      "base": 0,
+      "rank": 0,
+      "pos": 0,
+      "length": 0,
+      "regular": 0,
+      "opportunity_time": 0
+    },
+    "sha256": "56fff65cd988f0e3a6d9a775fac65241a49637d2d95da6962a6d19c53b0fad2d"
+  },
+  {
+    "file": "data/development/rate_5/confirmed_history.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "normal_count": "int64",
+      "fraud_count": "int64",
+      "normal_high_count": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "normal_count": 0,
+      "fraud_count": 0,
+      "normal_high_count": 0
+    },
+    "sha256": "932d99823b474b0473bde5181cce7b000f91f6e31e457fe9f8e7aeab4d4c0314"
+  },
+  {
+    "file": "data/development/rate_5/features.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "amount": "int64",
+      "kind": "string",
+      "hour": "int64",
+      "minute": "int64",
+      "weekday": "int64",
+      "prior_count": "int64",
+      "prior_mean": "double",
+      "gap_s": "double",
+      "recipient_prior": "double",
+      "sin_time": "double",
+      "cos_time": "double",
+      "n_5m": "double",
+      "n_60m": "double",
+      "n_1440m": "double",
+      "n_10080m": "double",
+      "n_43200m": "double",
+      "n_129600m": "double",
+      "n_259200m": "double",
+      "n_525600m": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "amount": 0,
+      "kind": 0,
+      "hour": 0,
+      "minute": 0,
+      "weekday": 0,
+      "prior_count": 0,
+      "prior_mean": 0,
+      "gap_s": 0,
+      "recipient_prior": 50813,
+      "sin_time": 0,
+      "cos_time": 0,
+      "n_5m": 0,
+      "n_60m": 0,
+      "n_1440m": 0,
+      "n_10080m": 0,
+      "n_43200m": 5399,
+      "n_129600m": 100000,
+      "n_259200m": 100000,
+      "n_525600m": 100000
+    },
+    "sha256": "886694e22e37b0991a7487776772d53bfc662b354f790ad5a52baa8c1cb266bf"
+  },
+  {
+    "file": "data/development/rate_5/feedback.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "transaction": "double",
+      "alerted": "bool",
+      "selected": "double",
+      "appealed": "double",
+      "reviewed": "double",
+      "confirmed": "double",
+      "available": "double",
+      "state": "string",
+      "disputed_at": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "transaction": 0,
+      "alerted": 0,
+      "selected": 88311,
+      "appealed": 92423,
+      "reviewed": 88311,
+      "confirmed": 90535,
+      "available": 90535,
+      "state": 0,
+      "disputed_at": 99169
+    },
+    "sha256": "310dcf4ac1943957a456edcf083114ded438de54b3e9227232f35844339932f7"
+  },
+  {
+    "file": "data/development/rate_5/labels.parquet",
+    "rows": 9465,
+    "fields": {
+      "request": "int64",
+      "available": "double",
+      "state": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "available": 0,
+      "state": 0
+    },
+    "sha256": "a95c085b85fb99951c1ba50f3802f6ff7012da6ada5f5ca8a1112058fbd587b8"
+  },
+  {
+    "file": "data/development/rate_5/split.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "role": "string",
+      "env": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "role": 0,
+      "env": 0
+    },
+    "sha256": "ea948edaabd2138d4d30bff773c08222864f27611f34e12579c1fa49f21067b5"
+  },
+  {
+    "file": "data/development/rate_5/transactions.parquet",
+    "rows": 100000,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "time": "double",
+      "kind": "string",
+      "amount": "int64",
+      "recipient": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "time": 0,
+      "kind": 0,
+      "amount": 0,
+      "recipient": 0
+    },
+    "sha256": "b6b4fd880afef4439b0eaaa56904d1ac228f678f376f44620877e3a057038215"
+  },
+  {
+    "file": "data/pilot/G1_202.parquet",
+    "rows": 24800,
+    "fields": {
+      "account": "int64",
+      "rank": "int64",
+      "size": "int64",
+      "length": "int64",
+      "pos": "int64",
+      "first": "bool",
+      "last": "bool",
+      "frac": "double",
+      "lo": "int64",
+      "hi": "int64",
+      "role": "string",
+      "target": "int8",
+      "time": "double",
+      "amount": "int64",
+      "kind": "string",
+      "recipient": "int64",
+      "request": "int64",
+      "tick": "int64",
+      "hour": "int64",
+      "age": "double",
+      "prior7": "int64"
+    },
+    "nulls": {
+      "account": 0,
+      "rank": 0,
+      "size": 0,
+      "length": 0,
+      "pos": 0,
+      "first": 0,
+      "last": 0,
+      "frac": 0,
+      "lo": 0,
+      "hi": 0,
+      "role": 0,
+      "target": 0,
+      "time": 0,
+      "amount": 0,
+      "kind": 0,
+      "recipient": 0,
+      "request": 0,
+      "tick": 0,
+      "hour": 0,
+      "age": 0,
+      "prior7": 0
+    },
+    "sha256": "04f88b4c0338a704a75bd32458fec29a429b667e6e601f38629707e9436c2ac2"
+  },
+  {
+    "file": "data/pilot/G1_42.parquet",
+    "rows": 24800,
+    "fields": {
+      "account": "int64",
+      "rank": "int64",
+      "size": "int64",
+      "length": "int64",
+      "pos": "int64",
+      "first": "bool",
+      "last": "bool",
+      "frac": "double",
+      "lo": "int64",
+      "hi": "int64",
+      "role": "string",
+      "target": "int8",
+      "time": "double",
+      "amount": "int64",
+      "kind": "string",
+      "recipient": "int64",
+      "request": "int64",
+      "tick": "int64",
+      "hour": "int64",
+      "age": "double",
+      "prior7": "int64"
+    },
+    "nulls": {
+      "account": 0,
+      "rank": 0,
+      "size": 0,
+      "length": 0,
+      "pos": 0,
+      "first": 0,
+      "last": 0,
+      "frac": 0,
+      "lo": 0,
+      "hi": 0,
+      "role": 0,
+      "target": 0,
+      "time": 0,
+      "amount": 0,
+      "kind": 0,
+      "recipient": 0,
+      "request": 0,
+      "tick": 0,
+      "hour": 0,
+      "age": 0,
+      "prior7": 0
+    },
+    "sha256": "5f50722d2c6f9ba23ff15820855434f5c50e945acb983d5a55f2c5723323e56a"
+  },
+  {
+    "file": "data/pilot/G1_77.parquet",
+    "rows": 24800,
+    "fields": {
+      "account": "int64",
+      "rank": "int64",
+      "size": "int64",
+      "length": "int64",
+      "pos": "int64",
+      "first": "bool",
+      "last": "bool",
+      "frac": "double",
+      "lo": "int64",
+      "hi": "int64",
+      "role": "string",
+      "target": "int8",
+      "time": "double",
+      "amount": "int64",
+      "kind": "string",
+      "recipient": "int64",
+      "request": "int64",
+      "tick": "int64",
+      "hour": "int64",
+      "age": "double",
+      "prior7": "int64"
+    },
+    "nulls": {
+      "account": 0,
+      "rank": 0,
+      "size": 0,
+      "length": 0,
+      "pos": 0,
+      "first": 0,
+      "last": 0,
+      "frac": 0,
+      "lo": 0,
+      "hi": 0,
+      "role": 0,
+      "target": 0,
+      "time": 0,
+      "amount": 0,
+      "kind": 0,
+      "recipient": 0,
+      "request": 0,
+      "tick": 0,
+      "hour": 0,
+      "age": 0,
+      "prior7": 0
+    },
+    "sha256": "1f709bb37840deadf2f99f32ec43d6212aa19cd23158580a44ac940ad7a737fa"
+  },
+  {
+    "file": "data/pilot/G2_202/audit.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "target": "int8",
+      "scenario": "string",
+      "drift": "string",
+      "change_at": "int64",
+      "duration": "int64",
+      "phase": "string",
+      "base": "int64",
+      "rank": "int64",
+      "pos": "int64",
+      "length": "int64",
+      "regular": "bool",
+      "opportunity_time": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "target": 0,
+      "scenario": 0,
+      "drift": 0,
+      "change_at": 0,
+      "duration": 0,
+      "phase": 0,
+      "base": 0,
+      "rank": 0,
+      "pos": 0,
+      "length": 0,
+      "regular": 0,
+      "opportunity_time": 0
+    },
+    "sha256": "d8445b96048bc7a4857533e1196e12027153df649ee1d50ba1345ebc4e8784bd"
+  },
+  {
+    "file": "data/pilot/G2_202/confirmed_history.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "normal_count": "int64",
+      "fraud_count": "int64",
+      "normal_high_count": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "normal_count": 0,
+      "fraud_count": 0,
+      "normal_high_count": 0
+    },
+    "sha256": "975b5b2fe7e73b036c736f4ac9861cb340c5c62ab67caa519f154970760ec77d"
+  },
+  {
+    "file": "data/pilot/G2_202/features.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "amount": "int64",
+      "kind": "string",
+      "hour": "int64",
+      "minute": "int64",
+      "weekday": "int64",
+      "prior_count": "int64",
+      "prior_mean": "double",
+      "gap_s": "double",
+      "recipient_prior": "double",
+      "sin_time": "double",
+      "cos_time": "double",
+      "n_5m": "double",
+      "n_60m": "double",
+      "n_1440m": "double",
+      "n_10080m": "double",
+      "n_43200m": "double",
+      "n_129600m": "double",
+      "n_259200m": "double",
+      "n_525600m": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "amount": 0,
+      "kind": 0,
+      "hour": 0,
+      "minute": 0,
+      "weekday": 0,
+      "prior_count": 0,
+      "prior_mean": 1100,
+      "gap_s": 1100,
+      "recipient_prior": 13094,
+      "sin_time": 0,
+      "cos_time": 0,
+      "n_5m": 1158,
+      "n_60m": 1207,
+      "n_1440m": 1380,
+      "n_10080m": 2702,
+      "n_43200m": 7198,
+      "n_129600m": 17254,
+      "n_259200m": 24737,
+      "n_525600m": 26800
+    },
+    "sha256": "59ae2da539ef688d284732ed797a3b95557b030cc4ce042ceda27fc2a89bafa1"
+  },
+  {
+    "file": "data/pilot/G2_202/feedback.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "transaction": "double",
+      "alerted": "bool",
+      "selected": "double",
+      "appealed": "double",
+      "reviewed": "double",
+      "confirmed": "double",
+      "available": "double",
+      "state": "string",
+      "disputed_at": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "transaction": 0,
+      "alerted": 0,
+      "selected": 23480,
+      "appealed": 24618,
+      "reviewed": 23480,
+      "confirmed": 24102,
+      "available": 24102,
+      "state": 0,
+      "disputed_at": 26558
+    },
+    "sha256": "90afbdc1b514a3f363e9e4825e451effda8c14ee868008cfce90ef080857debf"
+  },
+  {
+    "file": "data/pilot/G2_202/labels.parquet",
+    "rows": 2698,
+    "fields": {
+      "request": "int64",
+      "available": "double",
+      "state": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "available": 0,
+      "state": 0
+    },
+    "sha256": "541a2a7868ffcf073333c3e6e642ee264e32960de5b65b5f607e50dd63417fa3"
+  },
+  {
+    "file": "data/pilot/G2_202/split.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "role": "string",
+      "env": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "role": 0,
+      "env": 0
+    },
+    "sha256": "32d4a74d5b7304b0d78b6316cfb1e08ddfa6530006b3334df73522203a66e585"
+  },
+  {
+    "file": "data/pilot/G2_202/transactions.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "time": "double",
+      "kind": "string",
+      "amount": "int64",
+      "recipient": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "time": 0,
+      "kind": 0,
+      "amount": 0,
+      "recipient": 0
+    },
+    "sha256": "e69308bcb80fb63d2fd98e53fe711856913e633627479d01a69ecb57f86766cd"
+  },
+  {
+    "file": "data/pilot/G2_42/audit.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "target": "int8",
+      "scenario": "string",
+      "drift": "string",
+      "change_at": "int64",
+      "duration": "int64",
+      "phase": "string",
+      "base": "int64",
+      "rank": "int64",
+      "pos": "int64",
+      "length": "int64",
+      "regular": "bool",
+      "opportunity_time": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "target": 0,
+      "scenario": 0,
+      "drift": 0,
+      "change_at": 0,
+      "duration": 0,
+      "phase": 0,
+      "base": 0,
+      "rank": 0,
+      "pos": 0,
+      "length": 0,
+      "regular": 0,
+      "opportunity_time": 0
+    },
+    "sha256": "eefcbbac52ee69766d87a389c46392e59b45a84eaab6703eac240220965edc7f"
+  },
+  {
+    "file": "data/pilot/G2_42/confirmed_history.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "normal_count": "int64",
+      "fraud_count": "int64",
+      "normal_high_count": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "normal_count": 0,
+      "fraud_count": 0,
+      "normal_high_count": 0
+    },
+    "sha256": "df9560131b620959f5cf1091b37efc3cc45191402b3ac889f7c6e4a3839c1068"
+  },
+  {
+    "file": "data/pilot/G2_42/features.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "amount": "int64",
+      "kind": "string",
+      "hour": "int64",
+      "minute": "int64",
+      "weekday": "int64",
+      "prior_count": "int64",
+      "prior_mean": "double",
+      "gap_s": "double",
+      "recipient_prior": "double",
+      "sin_time": "double",
+      "cos_time": "double",
+      "n_5m": "double",
+      "n_60m": "double",
+      "n_1440m": "double",
+      "n_10080m": "double",
+      "n_43200m": "double",
+      "n_129600m": "double",
+      "n_259200m": "double",
+      "n_525600m": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "amount": 0,
+      "kind": 0,
+      "hour": 0,
+      "minute": 0,
+      "weekday": 0,
+      "prior_count": 0,
+      "prior_mean": 1100,
+      "gap_s": 1100,
+      "recipient_prior": 13384,
+      "sin_time": 0,
+      "cos_time": 0,
+      "n_5m": 1165,
+      "n_60m": 1209,
+      "n_1440m": 1405,
+      "n_10080m": 2755,
+      "n_43200m": 7312,
+      "n_129600m": 17239,
+      "n_259200m": 24810,
+      "n_525600m": 26800
+    },
+    "sha256": "588aed1b7f1867a5521a17df40e13cc9192b8c4379279213f76aca6dcf20ba93"
+  },
+  {
+    "file": "data/pilot/G2_42/feedback.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "transaction": "double",
+      "alerted": "bool",
+      "selected": "double",
+      "appealed": "double",
+      "reviewed": "double",
+      "confirmed": "double",
+      "available": "double",
+      "state": "string",
+      "disputed_at": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "transaction": 0,
+      "alerted": 0,
+      "selected": 23332,
+      "appealed": 24539,
+      "reviewed": 23332,
+      "confirmed": 23975,
+      "available": 23975,
+      "state": 0,
+      "disputed_at": 26574
+    },
+    "sha256": "78dae0195803473154b5c53253a6ea7bba2f0f6ac2280892949fe277ec2ebaf6"
+  },
+  {
+    "file": "data/pilot/G2_42/labels.parquet",
+    "rows": 2825,
+    "fields": {
+      "request": "int64",
+      "available": "double",
+      "state": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "available": 0,
+      "state": 0
+    },
+    "sha256": "c0ace5ae9627a2565609a6efa1917f296445f442efb4c3e4b0bbc428826429ee"
+  },
+  {
+    "file": "data/pilot/G2_42/split.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "role": "string",
+      "env": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "role": 0,
+      "env": 0
+    },
+    "sha256": "fe940fceae1fa868018ebdf844121ae857ca041ec66dd55f17067e0100ee39b7"
+  },
+  {
+    "file": "data/pilot/G2_42/transactions.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "time": "double",
+      "kind": "string",
+      "amount": "int64",
+      "recipient": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "time": 0,
+      "kind": 0,
+      "amount": 0,
+      "recipient": 0
+    },
+    "sha256": "ace8deba1e411ac7e986aab45248265bb2d0db8c5f76d16fb182c4225b552186"
+  },
+  {
+    "file": "data/pilot/G2_77/audit.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "target": "int8",
+      "scenario": "string",
+      "drift": "string",
+      "change_at": "int64",
+      "duration": "int64",
+      "phase": "string",
+      "base": "int64",
+      "rank": "int64",
+      "pos": "int64",
+      "length": "int64",
+      "regular": "bool",
+      "opportunity_time": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "target": 0,
+      "scenario": 0,
+      "drift": 0,
+      "change_at": 0,
+      "duration": 0,
+      "phase": 0,
+      "base": 0,
+      "rank": 0,
+      "pos": 0,
+      "length": 0,
+      "regular": 0,
+      "opportunity_time": 0
+    },
+    "sha256": "6b5cb84e54f9342ab6862f1107dabac2216982026098251a8fe91b001a6c373d"
+  },
+  {
+    "file": "data/pilot/G2_77/confirmed_history.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "normal_count": "int64",
+      "fraud_count": "int64",
+      "normal_high_count": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "normal_count": 0,
+      "fraud_count": 0,
+      "normal_high_count": 0
+    },
+    "sha256": "eab3f4d7b9f66e6a165999cb6989ebda3ede88ab31017965c02b4bfb808eb673"
+  },
+  {
+    "file": "data/pilot/G2_77/features.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "amount": "int64",
+      "kind": "string",
+      "hour": "int64",
+      "minute": "int64",
+      "weekday": "int64",
+      "prior_count": "int64",
+      "prior_mean": "double",
+      "gap_s": "double",
+      "recipient_prior": "double",
+      "sin_time": "double",
+      "cos_time": "double",
+      "n_5m": "double",
+      "n_60m": "double",
+      "n_1440m": "double",
+      "n_10080m": "double",
+      "n_43200m": "double",
+      "n_129600m": "double",
+      "n_259200m": "double",
+      "n_525600m": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "amount": 0,
+      "kind": 0,
+      "hour": 0,
+      "minute": 0,
+      "weekday": 0,
+      "prior_count": 0,
+      "prior_mean": 1100,
+      "gap_s": 1100,
+      "recipient_prior": 13426,
+      "sin_time": 0,
+      "cos_time": 0,
+      "n_5m": 1158,
+      "n_60m": 1197,
+      "n_1440m": 1390,
+      "n_10080m": 2749,
+      "n_43200m": 7277,
+      "n_129600m": 17268,
+      "n_259200m": 24729,
+      "n_525600m": 26800
+    },
+    "sha256": "516e37be8e42291ee6ca45b6a33c9fdb40af99b2370f89dde7af62efb29a691c"
+  },
+  {
+    "file": "data/pilot/G2_77/feedback.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "transaction": "double",
+      "alerted": "bool",
+      "selected": "double",
+      "appealed": "double",
+      "reviewed": "double",
+      "confirmed": "double",
+      "available": "double",
+      "state": "string",
+      "disputed_at": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "transaction": 0,
+      "alerted": 0,
+      "selected": 23412,
+      "appealed": 24573,
+      "reviewed": 23412,
+      "confirmed": 24019,
+      "available": 24019,
+      "state": 0,
+      "disputed_at": 26576
+    },
+    "sha256": "18f448dbba4132c489a6b879dc94a5d9db12f1c711421eb3c3651fa571b81737"
+  },
+  {
+    "file": "data/pilot/G2_77/labels.parquet",
+    "rows": 2781,
+    "fields": {
+      "request": "int64",
+      "available": "double",
+      "state": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "available": 0,
+      "state": 0
+    },
+    "sha256": "cf096bc1f17baf3593cac8774fadbae0b633dfd2b01674bf5ad451d3c4241aeb"
+  },
+  {
+    "file": "data/pilot/G2_77/split.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "role": "string",
+      "env": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "role": 0,
+      "env": 0
+    },
+    "sha256": "7153b549067fa73b70463a2455cc7d65a20fcad04435fe87bf717f4458d0b4ac"
+  },
+  {
+    "file": "data/pilot/G2_77/transactions.parquet",
+    "rows": 26800,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "time": "double",
+      "kind": "string",
+      "amount": "int64",
+      "recipient": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "time": 0,
+      "kind": 0,
+      "amount": 0,
+      "recipient": 0
+    },
+    "sha256": "5bb87e8e23f34dd9c176dd4057875b55a3bf87f3bd4aae391fbf04fefaddc062"
+  },
+  {
+    "file": "data/stress/audit.parquet",
+    "rows": 41040,
+    "fields": {
+      "request": "int64",
+      "step": "int64",
+      "scenario": "string",
+      "target": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "step": 0,
+      "scenario": 0,
+      "target": 2520
+    },
+    "sha256": "809614be7a88f285dba1cf38a81071b49bd623ebb1fc6903f4152e78967941aa"
+  },
+  {
+    "file": "data/stress/branches.parquet",
+    "rows": 240,
+    "fields": {
+      "request": "int64",
+      "branch": "int64",
+      "target": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "branch": 0,
+      "target": 0
+    },
+    "sha256": "1cc61d6b7f62b694b4e14df877bae8c8b4be81f21421fd360504f86c5612dedb"
+  },
+  {
+    "file": "data/stress/features.parquet",
+    "rows": 41040,
+    "fields": {
+      "request": "int64",
+      "amount": "int64",
+      "kind": "string",
+      "hour": "int64",
+      "minute": "int64",
+      "weekday": "int64",
+      "prior_count": "int64",
+      "prior_mean": "double",
+      "gap_s": "double",
+      "recipient_prior": "int64",
+      "sin_time": "double",
+      "cos_time": "double",
+      "n_5m": "double",
+      "n_60m": "double",
+      "n_1440m": "double",
+      "n_10080m": "double",
+      "n_43200m": "double",
+      "n_129600m": "double",
+      "n_259200m": "double",
+      "n_525600m": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "amount": 0,
+      "kind": 0,
+      "hour": 0,
+      "minute": 0,
+      "weekday": 0,
+      "prior_count": 0,
+      "prior_mean": 2040,
+      "gap_s": 2040,
+      "recipient_prior": 0,
+      "sin_time": 0,
+      "cos_time": 0,
+      "n_5m": 2040,
+      "n_60m": 2040,
+      "n_1440m": 2040,
+      "n_10080m": 3049,
+      "n_43200m": 10200,
+      "n_129600m": 25680,
+      "n_259200m": 41040,
+      "n_525600m": 41040
+    },
+    "sha256": "95fc878f96c51a57e78c4da1909a6c30bde9f61cdcdd7a3b37d0efc8a28e1a7f"
+  },
+  {
+    "file": "data/stress/feedback.parquet",
+    "rows": 38520,
+    "fields": {
+      "request": "int64",
+      "transaction": "int64",
+      "alerted": "bool",
+      "selected": "double",
+      "appealed": "double",
+      "reviewed": "double",
+      "confirmed": "double",
+      "available": "double",
+      "state": "string",
+      "disputed_at": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "transaction": 0,
+      "alerted": 0,
+      "selected": 33314,
+      "appealed": 35101,
+      "reviewed": 33314,
+      "confirmed": 34279,
+      "available": 34279,
+      "state": 0,
+      "disputed_at": 38177
+    },
+    "sha256": "f09593138612b2af4af83ec1570f1108c435df83ace0936614d226ae825b48e3"
+  },
+  {
+    "file": "data/stress/history.parquet",
+    "rows": 38520,
+    "fields": {
+      "request": "int64",
+      "normal_count": "int64",
+      "fraud_count": "int64",
+      "normal_high_count": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "normal_count": 0,
+      "fraud_count": 0,
+      "normal_high_count": 0
+    },
+    "sha256": "4c4609435407bd15180718e9766389928ff436619a9e35a2acdc9bd413012096"
+  },
+  {
+    "file": "data/stress/transactions.parquet",
+    "rows": 41040,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "time": "int64",
+      "kind": "string",
+      "amount": "int64",
+      "recipient": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "time": 0,
+      "kind": 0,
+      "amount": 0,
+      "recipient": 0
+    },
+    "sha256": "ef843f3fee3c7f6b53fa9dc9996fc556a74f4865400ce551c4b1df8c02cd63ed"
+  },
+  {
+    "file": "data/validation/audit.parquet",
+    "rows": 120000,
+    "fields": {
+      "request": "int64",
+      "target": "int8",
+      "scenario": "string",
+      "drift": "string",
+      "change_at": "int64",
+      "duration": "int64",
+      "phase": "string",
+      "base": "int64",
+      "rank": "int64",
+      "pos": "int64",
+      "length": "int64",
+      "regular": "bool",
+      "opportunity_time": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "target": 0,
+      "scenario": 0,
+      "drift": 0,
+      "change_at": 0,
+      "duration": 0,
+      "phase": 0,
+      "base": 0,
+      "rank": 0,
+      "pos": 0,
+      "length": 0,
+      "regular": 0,
+      "opportunity_time": 0
+    },
+    "sha256": "935918d460b6e548a1e253e7ca627fd55306429b07daa890004545ea264af700"
+  },
+  {
+    "file": "data/validation/confirmed_history.parquet",
+    "rows": 120000,
+    "fields": {
+      "request": "int64",
+      "normal_count": "int64",
+      "fraud_count": "int64",
+      "normal_high_count": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "normal_count": 0,
+      "fraud_count": 0,
+      "normal_high_count": 0
+    },
+    "sha256": "d7311f002eae6c92a29efde9420c9ce84a3209667a72c636e14bef927424cbe0"
+  },
+  {
+    "file": "data/validation/delay_branches.parquet",
+    "rows": 208445,
+    "fields": {
+      "request": "int64",
+      "time": "double",
+      "state": "string",
+      "reviewed": "double",
+      "branch": "string",
+      "available": "double",
+      "normal_count": "int64",
+      "fraud_count": "int64",
+      "normal_high_count": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "time": 0,
+      "state": 0,
+      "reviewed": 182930,
+      "branch": 0,
+      "available": 192149,
+      "normal_count": 0,
+      "fraud_count": 0,
+      "normal_high_count": 0
+    },
+    "sha256": "c82108d2a7c7123edfb196a7f06e66779a709ddde5f8f85631b49221e60baf10"
+  },
+  {
+    "file": "data/validation/features.parquet",
+    "rows": 120000,
+    "fields": {
+      "request": "int64",
+      "amount": "int64",
+      "kind": "string",
+      "hour": "int64",
+      "minute": "int64",
+      "weekday": "int64",
+      "prior_count": "int64",
+      "prior_mean": "double",
+      "gap_s": "double",
+      "recipient_prior": "double",
+      "sin_time": "double",
+      "cos_time": "double",
+      "n_5m": "double",
+      "n_60m": "double",
+      "n_1440m": "double",
+      "n_10080m": "double",
+      "n_43200m": "double",
+      "n_129600m": "double",
+      "n_259200m": "double",
+      "n_525600m": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "amount": 0,
+      "kind": 0,
+      "hour": 0,
+      "minute": 0,
+      "weekday": 0,
+      "prior_count": 0,
+      "prior_mean": 1000,
+      "gap_s": 1000,
+      "recipient_prior": 60433,
+      "sin_time": 0,
+      "cos_time": 0,
+      "n_5m": 1045,
+      "n_60m": 1097,
+      "n_1440m": 1342,
+      "n_10080m": 3268,
+      "n_43200m": 10662,
+      "n_129600m": 18031,
+      "n_259200m": 89351,
+      "n_525600m": 120000
+    },
+    "sha256": "8d4c1d6a876105e962797a304c7a73d17b48e63a6c140a355e32c9a6d5d5056e"
+  },
+  {
+    "file": "data/validation/feedback.parquet",
+    "rows": 120000,
+    "fields": {
+      "request": "int64",
+      "transaction": "double",
+      "alerted": "bool",
+      "selected": "double",
+      "appealed": "double",
+      "reviewed": "double",
+      "confirmed": "double",
+      "available": "double",
+      "state": "string",
+      "disputed_at": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "transaction": 0,
+      "alerted": 0,
+      "selected": 103494,
+      "appealed": 109166,
+      "reviewed": 103494,
+      "confirmed": 106623,
+      "available": 106623,
+      "state": 0,
+      "disputed_at": 118856
+    },
+    "sha256": "5c502eaa91f1a6f6b3ca0422475fa5c5dd3e04ad9aff2756fe11b5cfd1e50248"
+  },
+  {
+    "file": "data/validation/labels.parquet",
+    "rows": 13377,
+    "fields": {
+      "request": "int64",
+      "available": "double",
+      "state": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "available": 0,
+      "state": 0
+    },
+    "sha256": "bb56a56f4a12e6d7b2b64644b3ec74caedb9dfa443bb5b12a75e2d6f88aafb40"
+  },
+  {
+    "file": "data/validation/paired_no_change.parquet",
+    "rows": 36308,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "time": "double",
+      "kind": "string",
+      "amount": "int64",
+      "recipient": "int64",
+      "target": "int8",
+      "scenario": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "time": 0,
+      "kind": 0,
+      "amount": 0,
+      "recipient": 0,
+      "target": 0,
+      "scenario": 0
+    },
+    "sha256": "57efa762d6e3fa9f53ccffa4b1b9a2196e658acac0ebeaece7bbeb4452eff76e"
+  },
+  {
+    "file": "data/validation/split.parquet",
+    "rows": 120000,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "role": "string",
+      "env": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "role": 0,
+      "env": 0
+    },
+    "sha256": "704b45858fa878b6afd2f119e5efce30ee2d4a11b1c9c9b59ba2f666caaac1a7"
+  },
+  {
+    "file": "data/validation/transactions.parquet",
+    "rows": 120000,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "time": "double",
+      "kind": "string",
+      "amount": "int64",
+      "recipient": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "time": 0,
+      "kind": 0,
+      "amount": 0,
+      "recipient": 0
+    },
+    "sha256": "8e0d8384eb947ffce360bfd885a07bde1090e4ec650492fe94c050a16f8026cc"
+  },
+  {
+    "file": "data/warmup/audit.parquet",
+    "rows": 24000,
+    "fields": {
+      "request": "int64",
+      "target": "int8",
+      "scenario": "string",
+      "drift": "string",
+      "change_at": "int64",
+      "duration": "int64",
+      "phase": "string",
+      "base": "int64",
+      "rank": "int64",
+      "pos": "int64",
+      "length": "int64",
+      "regular": "bool",
+      "opportunity_time": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "target": 0,
+      "scenario": 0,
+      "drift": 0,
+      "change_at": 0,
+      "duration": 0,
+      "phase": 0,
+      "base": 0,
+      "rank": 0,
+      "pos": 0,
+      "length": 0,
+      "regular": 0,
+      "opportunity_time": 0
+    },
+    "sha256": "9e98d36a83613c1824849d5624a05f028b2dd72a4976d59485102f8be55ef54e"
+  },
+  {
+    "file": "data/warmup/confirmed_history.parquet",
+    "rows": 24000,
+    "fields": {
+      "request": "int64",
+      "normal_count": "int64",
+      "fraud_count": "int64",
+      "normal_high_count": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "normal_count": 0,
+      "fraud_count": 0,
+      "normal_high_count": 0
+    },
+    "sha256": "9233d93cfb3b95d6615ba44647cd22c4448ec1a79b9a26ce1f515dec2e18853a"
+  },
+  {
+    "file": "data/warmup/features.parquet",
+    "rows": 24000,
+    "fields": {
+      "request": "int64",
+      "amount": "int64",
+      "kind": "string",
+      "hour": "int64",
+      "minute": "int64",
+      "weekday": "int64",
+      "prior_count": "int64",
+      "prior_mean": "double",
+      "gap_s": "double",
+      "recipient_prior": "double",
+      "sin_time": "double",
+      "cos_time": "double",
+      "n_5m": "double",
+      "n_60m": "double",
+      "n_1440m": "double",
+      "n_10080m": "double",
+      "n_43200m": "double",
+      "n_129600m": "double",
+      "n_259200m": "double",
+      "n_525600m": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "amount": 0,
+      "kind": 0,
+      "hour": 0,
+      "minute": 0,
+      "weekday": 0,
+      "prior_count": 0,
+      "prior_mean": 4000,
+      "gap_s": 4000,
+      "recipient_prior": 10455,
+      "sin_time": 0,
+      "cos_time": 0,
+      "n_5m": 4249,
+      "n_60m": 4410,
+      "n_1440m": 5110,
+      "n_10080m": 10262,
+      "n_43200m": 24000,
+      "n_129600m": 24000,
+      "n_259200m": 24000,
+      "n_525600m": 24000
+    },
+    "sha256": "fc57d39ab39aa6546689f87fef93b112b6a5496af47692ec0ba4fd7d55f2d579"
+  },
+  {
+    "file": "data/warmup/feedback.parquet",
+    "rows": 24000,
+    "fields": {
+      "request": "int64",
+      "transaction": "double",
+      "alerted": "bool",
+      "selected": "double",
+      "appealed": "double",
+      "reviewed": "double",
+      "confirmed": "double",
+      "available": "double",
+      "state": "string",
+      "disputed_at": "double"
+    },
+    "nulls": {
+      "request": 0,
+      "transaction": 0,
+      "alerted": 0,
+      "selected": 20995,
+      "appealed": 22009,
+      "reviewed": 20995,
+      "confirmed": 21586,
+      "available": 21586,
+      "state": 0,
+      "disputed_at": 23793
+    },
+    "sha256": "14a224a96a38f8a81beec128db8b84d4f85e63d01412c547457ed11e180b5d79"
+  },
+  {
+    "file": "data/warmup/labels.parquet",
+    "rows": 2414,
+    "fields": {
+      "request": "int64",
+      "available": "double",
+      "state": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "available": 0,
+      "state": 0
+    },
+    "sha256": "6ba351084130118d6c8ae5075f25b32afac093d7f8d25d488c73270f34363597"
+  },
+  {
+    "file": "data/warmup/split.parquet",
+    "rows": 24000,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "role": "string",
+      "env": "string"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "role": 0,
+      "env": 0
+    },
+    "sha256": "11d161ca99f2d4c6525f8fc75d5b6eb899826e11817d76a87e3c8e3e8f890e42"
+  },
+  {
+    "file": "data/warmup/transactions.parquet",
+    "rows": 24000,
+    "fields": {
+      "request": "int64",
+      "account": "int64",
+      "time": "double",
+      "kind": "string",
+      "amount": "int64",
+      "recipient": "int64"
+    },
+    "nulls": {
+      "request": 0,
+      "account": 0,
+      "time": 0,
+      "kind": 0,
+      "amount": 0,
+      "recipient": 0
+    },
+    "sha256": "35c5aa5d3c267bd5a189587048d710448df9beec2f579764897ef57dd55399f2"
+  }
+]

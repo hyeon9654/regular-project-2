@@ -1,0 +1,12 @@
+{
+  "status": "PASS",
+  "sha256": "f27ef92594ded7ee079db082d5a9e8a2c6a86f54b6a3869b16d03ace8bb98f23",
+  "bytes": 96282233,
+  "entries": 265,
+  "crc": "PASS",
+  "entry_sha256": "PASS",
+  "required": 24,
+  "preserved": 221,
+  "figures": 23,
+  "data_parquet": 82
+}

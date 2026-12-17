@@ -1,0 +1,97 @@
+﻿{
+  "revision": "P2.1",
+  "execution": "design_only",
+  "G0": "frozen_legacy",
+  "G1": {
+    "reference": "G0",
+    "switches": [
+      "no_step_drop",
+      "permuted_accounts",
+      "random_event_position",
+      "random_event_assignment"
+    ],
+    "retain": [
+      "amount_templates",
+      "type_templates",
+      "interval_templates",
+      "recipient_offsets",
+      "scenario_catalog"
+    ],
+    "diagnostics": [
+      "one_switch_at_a_time",
+      "all_switches"
+    ]
+  },
+  "G2": {
+    "reference": "G1",
+    "modules": [
+      "activity",
+      "amount",
+      "clock",
+      "gaps",
+      "type",
+      "recipient",
+      "drift",
+      "case"
+    ]
+  },
+  "streams": [
+    "account",
+    "activity",
+    "exposure",
+    "count",
+    "gap",
+    "start",
+    "position",
+    "amount",
+    "clock",
+    "type",
+    "recipient",
+    "label",
+    "scenario",
+    "feedback",
+    "review"
+  ],
+  "controls": {
+    "activity": "fit_only_rate_tertiles",
+    "observation_days": 180,
+    "count": "fit_only_empirical_by_activity",
+    "gap": "fit_only_empirical_positive",
+    "start": "uniform_feasible",
+    "position": "uniform_eligible",
+    "amount": "fit_only_log_quantiles",
+    "type": "fit_only_categorical",
+    "recipient": "fit_only_repeat_or_new",
+    "event": "uniform_without_replacement",
+    "scenario": "balanced_within_class",
+    "prevalence": [
+      0.01,
+      0.1
+    ]
+  },
+  "negative_control": "event_without_behavior_change",
+  "hidden": [
+    "scenario_id",
+    "root_event_id",
+    "position",
+    "block_size",
+    "seed",
+    "target",
+    "change_at",
+    "profile_truth",
+    "review_route",
+    "confirmed_at",
+    "case_id"
+  ],
+  "visible_current": [
+    "request_type",
+    "amount",
+    "local_request_time",
+    "recipient_match"
+  ],
+  "join_only": [
+    "request_id",
+    "account_id",
+    "to_account_no"
+  ]
+}

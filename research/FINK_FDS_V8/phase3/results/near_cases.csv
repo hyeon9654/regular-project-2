@@ -1,0 +1,7 @@
+role,n,near,near_positive,near_relative15,unknown,new_payee
+calibration,30000,1,0,0,0,5995
+comparison,90000,225,145,159,1,18769
+fit,100000,15,6,0,0,20597
+tune,20000,3,0,0,0,3884
+update,10000,1,0,0,0,2657
+warmup,24000,2,0,0,2,7999

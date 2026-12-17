@@ -1,0 +1,11 @@
+﻿feature,target,n,missing,seen_in_train_positive
+type_share,0,44550,0,9001
+type_share,1,450,0,0
+activity_ratio_24h_7d,0,44550,4500,9885
+activity_ratio_24h_7d,1,450,0,45
+request_count_7d,0,44550,0,4500
+request_count_7d,1,450,0,0
+amount,0,44550,0,4612
+amount,1,450,0,316
+hour,0,44550,0,44550
+hour,1,450,0,450

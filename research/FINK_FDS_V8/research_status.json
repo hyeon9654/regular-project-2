@@ -1,0 +1,13 @@
+{
+  "V8-01": "WARN",
+  "V8-02": "WARN",
+  "V8-03": "WARN",
+  "baseline": "PASS",
+  "rebuild": "PASS",
+  "V7_final_reproduction": "PASS",
+  "five_model_intersection": "PASS",
+  "training": false,
+  "independent_test_access": false,
+  "scope": "phase 1",
+  "next": "V8-04 proposed only"
+}
