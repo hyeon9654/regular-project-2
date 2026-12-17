@@ -220,7 +220,9 @@ class AssistantService :
             else :
                 history.append( AIMessage( content = m['text'] ) )
 
-        # 실행 ( 도구를 쓰는 반복은 10번까지 )
+        # 실행 ( recursion_limit : 그래프 단계 수 , agent 한 번 · tools 한 번이 각각 1단계 )
+        #   10단계 ==>> 도구 부르기는 4번까지 ( 한 번에 도구 여러 개를 부르면 1번으로 센다 ) , 그 뒤 답
+        #   5번째 도구 부르기에서 한도를 넘으면 오류 ==>> controller.assistant 가 실패 ( text None ) 로 돌려준다
         result = agent_graph.invoke( { "messages" : history } , config = { "recursion_limit" : 10 } )
 
         # 쓴 도구 모으기 ( 이번 질문에서 부른 것만 , 같은 도구는 한 번 )
