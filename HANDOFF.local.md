@@ -1,6 +1,6 @@
 # 세션 인수인계
 
-마지막 갱신: 2026-12-16 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
+마지막 갱신: 2026-12-17 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
 
 다음 세션의 Claude는 이 파일과 `CLAUDE.local.md`를 먼저 읽고, "지금 하던 것"의 첫 `[ ]`부터 이어서 알려 준다.
 자세한 옛 기록은 `git log`와 이 파일의 지난 커밋(`git log -p HANDOFF.local.md`)에 있다.
@@ -43,9 +43,9 @@
 **요청 로그를 Grafana로 (12-16 planner)** — DB1 `request_log`에 요청마다 INSERT하던 것을 빼려고
 - 정함: 서버1 → JSON 로그 파일 → Alloy → Loki(30일) → Grafana. 모두 직접 설치(로컬·배포 모두 도커 안 씀, 12-16), Nginx 안 거침, 새 라이브러리 없음. 감사로그 `audit`은 DB에 그대로. 로컬 먼저, 배포 설정은 나중
 - 조심: Loki 3100·Grafana 3000·Alloy 12345는 `127.0.0.1`로만 · 라벨은 `app`·`level`만 · 30일 삭제는 compactor도 켜기 · 파일에는 서버1의 모든 로그가 들어가니 전화번호 같은 값이 섞이는지 보기
-- [x] L1 로그 파일 JSON(`C:\fink-logs`) · [x] L2 `RequestLogFilter.writeLog`(DB 저장도 유지, 로그인한 요청의 번호는 아직 확인 안 함) · [x] L3 파일 나누기 10MB·7일·1GB(실제로 나뉘는지는 L8에서 보기) · [x] L4 Loki(`C:\loki`, 3.7.11, 설정 `deploy/loki/local.yml`, 켜기: 저장소 폴더에서 `C:\loki\loki-windows-amd64.exe "-config.file=deploy/loki/local.yml"`) · [x] L5 Alloy(`C:\alloy`, 1.23.0, 704줄 모두 Loki에 들어감, 켜기: 저장소 폴더에서 `C:\alloy\alloy-windows-amd64.exe run deploy/alloy/local.alloy --storage.path=C:/alloy/data --disable-reporting`) · [x] L6 Grafana(`C:\grafana`, 13.4.0, 설정 `deploy/grafana/local.ini`, http://localhost:3000, Loki 주소는 화면에서 넣음, 켜기: 저장소 폴더에서 `C:\grafana\bin\grafana.exe server --homepath C:/grafana --config "$PWD/deploy/grafana/local.ini"`). 탐색에서 요청 로그 2줄 확인, 검색: `{app="external-server"} | json | path != ""` · [x] L7 대시보드 `서버1 요청 로그`(집 PC, 12-16): 요청 수·에러 수·느린 요청·요청 번호로 찾기. 파일 `deploy/grafana/server1-request-log.json`(다른 PC는 Grafana에서 가져오기로 이 파일을 넣고 Loki 고르기, 아직 노트북에서 안 해 봄) · [ ] **L8 ← 여기부터** DB 줄 수와 비교
+- [x] L1 로그 파일 JSON(`C:\fink-logs`) · [x] L2 `RequestLogFilter.writeLog`(DB 저장도 유지, 로그인한 요청의 번호는 아직 확인 안 함) · [x] L3 파일 나누기 10MB·7일·1GB(날짜로 나뉘고 압축되는 것 확인 12-17, 10MB로 나뉘는 것은 아직) · [x] L4 Loki(`C:\loki`, 3.7.11, 설정 `deploy/loki/local.yml`, 켜기: 저장소 폴더에서 `C:\loki\loki-windows-amd64.exe "-config.file=deploy/loki/local.yml"`) · [x] L5 Alloy(`C:\alloy`, 1.23.0, 704줄 모두 Loki에 들어감, 켜기: 저장소 폴더에서 `C:\alloy\alloy-windows-amd64.exe run deploy/alloy/local.alloy --storage.path=C:/alloy/data --disable-reporting`) · [x] L6 Grafana(`C:\grafana`, 13.4.0, 설정 `deploy/grafana/local.ini`, http://localhost:3000, Loki 주소는 화면에서 넣음, 켜기: 저장소 폴더에서 `C:\grafana\bin\grafana.exe server --homepath C:/grafana --config "$PWD/deploy/grafana/local.ini"`). 탐색에서 요청 로그 2줄 확인, 검색: `{app="external-server"} | json | path != ""` · [x] L7 대시보드 `서버1 요청 로그`(집 PC, 12-16): 요청 수·에러 수·느린 요청·요청 번호로 찾기. 파일 `deploy/grafana/server1-request-log.json`(다른 PC는 Grafana에서 가져오기로 이 파일을 넣고 Loki 고르기, 아직 노트북에서 안 해 봄) · [x] L8 DB와 비교(집 PC, 12-17): 오늘 요청 22줄이 DB·Loki 모두 같음(요청 번호·주소·코드·시간까지). 로그인 안 한 요청(401)만 시험함
 - **다른 PC에서 이어 하려면**: 로그 프로그램은 노트북과 집 PC에 있음(집 PC는 12-16에 L1~L6까지 설치·확인, 요청 로그 16줄이 파일·Loki 모두 같음). Loki 데이터·대시보드는 PC마다 따로. 새 PC면 `C:\loki`·`C:\alloy`·`C:\grafana`를 같은 버전으로 받고, `application.properties`에 `.example`의 `logging.file`·`logging.structured`·`rollingpolicy` 줄을 넣고, Grafana에서 Loki 주소(`http://127.0.0.1:3100`)를 넣은 뒤 대시보드 파일 가져오기. 로그 프로그램 3개는 명령마다 저장소 폴더로 `cd` 먼저, 창은 켜 두기
-- [ ] L9 DB 저장 빼기: **허유현 님께 먼저 묻기**(`request_log`를 쓰는지, 30일 뒤 `audit.request_id`로 못 찾아도 되는지). `RequestLog` Entity·Repository·Service 삭제, `SecurityConfig`, `init2.sql`(권한 줄까지), 테스트 SQL 2개, 팀 시트. 표 DROP은 코드를 뺀 뒤
+- [ ] **L9 ← 여기부터** DB 저장 빼기: **허유현 님께 먼저 묻기**(`request_log`를 쓰는지, 30일 뒤 `audit.request_id`로 못 찾아도 되는지). `RequestLog` Entity·Repository·Service 삭제, `SecurityConfig`, `init2.sql`(권한 줄까지), 테스트 SQL 2개, 팀 시트. 표 DROP은 코드를 뺀 뒤
 
 **회원정보 수정·탈퇴 (12-11 planner)**
 - 정함: 수정은 PIN 받음 · 이메일 null 허용, 주소 필수 · 바뀐 게 없으면 새 판 없이 200 · 연락처는 가입용 문자 인증 재사용 · 탈퇴 = 모든 계좌 잔액 0 + 동결 없음, DB1 credential·device 지움, 재가입은 새 memberNo
@@ -87,7 +87,7 @@
 
 ## 5. 다음 순서
 
-1. 요청 로그 L8(DB `request_log`와 Loki 줄 수 비교, 짧음) → 직원 PC 등록 S12-3(배포 설정) · 계좌 2개 버그 확인·고치기(`주석암`이 12-15 팀 통합 `d5f30d0`로 main에 이미 들어감)
+1. 요청 로그 L9(허유현 님 답을 받은 뒤) · 직원 PC 등록 S12-3(배포 설정) · 계좌 2개 버그 확인·고치기(`주석암`이 12-15 팀 통합 `d5f30d0`로 main에 이미 들어감)
 2. 신분증 고치기(서버1 2섹션 + 앱) · 계좌 조회 `GET /api/customer/accounts`(홈에 계좌가 안 보임) · 홈 열 때 접수한 개설이 끝났는지 한 번 묻기(앱)
 3. A2 연락처 → B 탈퇴 · Redis 스트림 팀 공유
 4. 접속 기록(planner) → 서버1 로그 B5~B7 · 서버1·2 깨진 테스트 2개(`AccountOpenRegressionTest`, `AccountReadFixture`)
