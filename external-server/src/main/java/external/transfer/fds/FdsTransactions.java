@@ -1,10 +1,10 @@
 package external.transfer.fds;
 
+import external.transfer.fds.FdsPredictionRequest.Transaction;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,12 +18,9 @@ public class FdsTransactions {
         this.jdbc = jdbc;
     }
 
-    public record Transaction(long request_id, long account_id, String request_type, long amount,
-                              String to_account_no, String created_at, String processed_at, String status) {}
-    public record Prediction(String requestNo, Transaction current, List<Transaction> history) {}
-
-    public Prediction load(String requestNo, long accountId) {
+    public FdsPredictionRequest load(String requestNo, long accountId) {
         Map<String, String> recipients = new HashMap<>();
+        // Keep one older transaction for the last-transaction interval when the three-month window is empty.
         List<Transaction> rows = jdbc.query("""
                 WITH target AS (
                     SELECT request_id, account_id, request_type, amount, to_account_no, created_at
@@ -57,6 +54,6 @@ public class FdsTransactions {
                     processed == null ? null : processed.toString(), r.getString("status"));
         }, requestNo, accountId);
         if (rows.isEmpty()) throw new IllegalStateException("FDS requires a committed pending transaction");
-        return new Prediction(requestNo, rows.get(0), new ArrayList<>(rows.subList(1, rows.size())));
+        return new FdsPredictionRequest(requestNo, rows.get(0), List.copyOf(rows.subList(1, rows.size())));
     }
 }

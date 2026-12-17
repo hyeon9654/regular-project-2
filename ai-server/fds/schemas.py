@@ -3,6 +3,7 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime, PositiveInt, StringConstraints, model_validator
 
 AccountNumber = Annotated[str, StringConstraints(min_length=1, max_length=30)]
+PENDING = "처리중"
 
 
 class Transaction(BaseModel):
@@ -21,7 +22,7 @@ class Transaction(BaseModel):
     def valid_transaction(self) -> Self:
         if (self.request_type == "이체") != (self.to_account_no is not None):
             raise ValueError("Only transfers have a recipient account")
-        if (self.status == "처리중") != (self.processed_at is None):
+        if (self.status == PENDING) != (self.processed_at is None):
             raise ValueError("A completed or rejected request requires a processing time")
         if self.processed_at is not None and self.processed_at < self.created_at:
             raise ValueError("Processing time cannot precede creation time")
@@ -37,7 +38,7 @@ class PredictionRequest(BaseModel):
 
     @model_validator(mode="after")
     def valid_history(self) -> Self:
-        if self.current.status != "처리중":
+        if self.current.status != PENDING:
             raise ValueError("Current transaction must be pending")
         seen = {self.current.request_id}
         for row in self.history:

@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
-from fds.detection import predict_transfer
 from fds.schemas import PredictionRequest, PredictionResult
+from fds.service import predict_transfer
 
 router = APIRouter()
 

@@ -1,15 +1,10 @@
 # 시황(옛 서버4) 라이브러리도 함께 설치: httpx, numpy, scikit-learn
 -r market/requirements.txt
+-r explanation/requirements.txt
+-r fds/requirements.txt
+
 fastapi
 httpx
-google-cloud-vision
-pypdfium2
-Pillow
 uvicorn[standard]
 python-dotenv
-
 redis>=5,<8
-
-
-lightgbm==4.7.0
-pandas==2.3.3
