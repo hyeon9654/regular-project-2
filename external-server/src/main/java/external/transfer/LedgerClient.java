@@ -11,6 +11,7 @@ import external.transfer.dto.LedgerResult;
 import external.transfer.dto.LedgerPosting;
 import external.transfer.dto.HistoryAsk;
 import external.transfer.dto.CopyAsk;
+import external.transfer.dto.PostingAsk;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.ssl.SslBundle;
@@ -188,11 +189,9 @@ public class LedgerClient {
     public LedgerPosting readPosting(Long member, TransferCreateRequest request) {
         LedgerPosting result;
         try {
-            result = successfulBody(http.get()
-                    .uri("/internal/ledger/accounts/{id}/requests/{number}/posting",
-                            request.getAccountId(), request.getRequestNo())
-                    .header("X-Fink-Member", member.toString()).retrieve().toEntity(LedgerPosting.class));
-        } catch (RestClientException error) {
+            result = queue.ask(QueueTypes.FIND_POSTING, member,
+                    new PostingAsk(request.getAccountId(), request.getRequestNo()), LedgerPosting.class); // 요청번호로 기록된 거래 묻기
+        } catch (QueueAnswerException | BusinessException error) {           // 실패 답·답 없음·깨진 답
             // 링크가 아직 없거나 서버가 응답하지 않아도 이전 거래의 실패를 확정할 수 없다.
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }

@@ -16,6 +16,7 @@ public final class QueueTypes {                                 // final: 물려
     public static final String COPY_RANGE = "COPY_RANGE";       // 사본 범위 (지금 계좌·거래 마지막 번호)
     public static final String COPY_ACCOUNTS = "COPY_ACCOUNTS"; // 사본용 계좌 한 쪽
     public static final String COPY_ENTRIES = "COPY_ENTRIES";   // 사본용 거래 한 쪽
+    public static final String FIND_POSTING = "FIND_POSTING";   // 거래 결과 찾기 (요청번호로, 이체 결과 다시 확인)
 
     private QueueTypes() {                                      // 객체로 만들 일이 없으니 생성자를 막음
     }
