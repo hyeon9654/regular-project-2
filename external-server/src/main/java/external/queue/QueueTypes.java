@@ -11,6 +11,8 @@ public final class QueueTypes {                                 // final: 물려
     public static final String FIND_ACCOUNTS = "FIND_ACCOUNTS"; // 내 계좌 목록 찾기
     public static final String FIND_RECIPIENT = "FIND_RECIPIENT"; // 받는 사람 찾기 (계좌번호로)
     public static final String FIND_RECENT = "FIND_RECENT";     // 최근 보낸 받는 사람 목록
+    public static final String FIND_BALANCE = "FIND_BALANCE";   // 계좌 잔액 찾기
+    public static final String FIND_HISTORY = "FIND_HISTORY";   // 계좌 거래 내역 찾기
 
     private QueueTypes() {                                      // 객체로 만들 일이 없으니 생성자를 막음
     }

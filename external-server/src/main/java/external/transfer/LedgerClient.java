@@ -9,6 +9,7 @@ import external.queue.QueueTypes;
 import external.transfer.dto.TransferCreateRequest;
 import external.transfer.dto.LedgerResult;
 import external.transfer.dto.LedgerPosting;
+import external.transfer.dto.HistoryAsk;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.ssl.SslBundle;
@@ -283,39 +284,39 @@ public class LedgerClient {
 
     private void copyInvalid() { throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED); }
 
+    // 계좌 잔액 찾기: 서버2에 FIND_BALANCE 로 묻는다 (남의 계좌 404, 그 밖의 실패는 "결과 확인 안 됨")
     public LedgerResult balance(Long member, Long accountId) {
+        LedgerResult row;
         try {
-            LedgerResult row = successfulBody(http.get().uri("/internal/ledger/accounts/{id}/balance", accountId)
-                    .header("X-Fink-Member", member.toString()).retrieve().toEntity(LedgerResult.class));
-            requireAccount(accountId, row, true);
-            return row;
-        } catch (RestClientResponseException error) {
-            throw translate(error);
-        } catch (RestClientException error) {
+            row = queue.ask(QueueTypes.FIND_BALANCE, member, Map.of("accountId", accountId),
+                    LedgerResult.class);                                     // 본문 {"accountId": 1}
+        } catch (QueueAnswerException error) {                               // 서버2가 실패로 답함
+            throw toError(error);                                            // 서버2 코드 → 서버1 에러
+        } catch (BusinessException error) {                                  // 5초 안에 답 없음·답이 깨짐
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
+        requireAccount(accountId, row, true);                                // 물은 계좌의 답인지 검사 (빈 계좌 잔액 0 허용)
+        return row;
     }
 
+    // 계좌 거래 내역 찾기: 서버2에 FIND_HISTORY 로 묻는다 (before 보다 앞의 것을 size 줄까지)
     public List<LedgerResult> history(Long member, Long accountId, Long before, int size) {
-        String path = "/internal/ledger/accounts/{id}/entries?size=" + size;
-        if (before != null) {
-            path += "&beforeEntryId=" + before;
-        }
+        LedgerResult[] rows;
         try {
-            LedgerResult[] rows = successfulBody(http.get().uri(path, accountId).header("X-Fink-Member", member.toString())
-                    .retrieve().toEntity(LedgerResult[].class));
-            if (rows == null || rows.length > size) {
-                throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
-            }
-            for (LedgerResult row : rows) {
-                requireAccount(accountId, row, false);
-            }
-            return Arrays.asList(rows);
-        } catch (RestClientResponseException error) {
-            throw translate(error);
-        } catch (RestClientException error) {
+            rows = queue.ask(QueueTypes.FIND_HISTORY, member, new HistoryAsk(accountId, before, size),
+                    LedgerResult[].class);                                   // 본문 {"accountId":1,"before":null,"size":20}
+        } catch (QueueAnswerException error) {                               // 서버2가 실패로 답함
+            throw toError(error);                                            // 서버2 코드 → 서버1 에러
+        } catch (BusinessException error) {                                  // 5초 안에 답 없음·답이 깨짐
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
+        if (rows == null || rows.length > size) {                            // 달라는 것보다 많이 오면 이상한 답
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+        for (LedgerResult row : rows) {
+            requireAccount(accountId, row, false);                           // 줄마다 물은 계좌의 거래인지 검사
+        }
+        return Arrays.asList(rows);
     }
 
     private <T> T successfulBody(ResponseEntity<T> response) {
