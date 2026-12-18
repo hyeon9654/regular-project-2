@@ -33,28 +33,38 @@ import java.util.Objects;
 
 // 설정에 지정한 서버만 호출하고 리다이렉트를 따라가지 않는다.
 public class LedgerClient {
+    // 받는 사람 찾기: 서버2에 FIND_RECIPIENT 로 묻는다 (계좌번호 형식 틀림 400, 없으면 404, 그 밖의 실패는 "지금 찾을 수 없음")
     public external.transfer.dto.RecipientResponse recipient(Long member,String no) {
+        external.transfer.dto.RecipientResponse row;
         try {
-            return checkedRecipient(successfulBody(http.post().uri("/internal/ledger/recipients/lookup")
-                .header("X-Fink-Member",member.toString()).contentType(MediaType.APPLICATION_JSON)
-                .body(java.util.Map.of("accountNo",no)).retrieve().toEntity(external.transfer.dto.RecipientResponse.class)));
-        } catch(RestClientResponseException e) {
-            var translated=translate(e);
-            if(translated.getErrorCode()==TransferErrorCode.RESOURCE_NOT_FOUND || translated.getErrorCode()==TransferErrorCode.LEDGER_INVALID_INPUT) throw translated;
+            row = queue.ask(QueueTypes.FIND_RECIPIENT, member, Map.of("accountNo", no),
+                    external.transfer.dto.RecipientResponse.class);          // 본문 {"accountNo": "..."}
+        } catch (QueueAnswerException error) {                               // 서버2가 실패로 답함
+            BusinessException translated = toError(error);                   // 서버2 코드 → 서버1 에러
+            if (translated.getErrorCode() == TransferErrorCode.RESOURCE_NOT_FOUND
+                    || translated.getErrorCode() == TransferErrorCode.LEDGER_INVALID_INPUT) {
+                throw translated;                                            // 없는 계좌·틀린 형식은 고객에게 그대로 알림
+            }
+            throw new BusinessException(TransferErrorCode.RECIPIENT_UNAVAILABLE);
+        } catch (BusinessException error) {                                  // 5초 안에 답 없음(LEDGER_DOWN)·답이 깨짐(LEDGER_BAD_ANSWER)
             throw new BusinessException(TransferErrorCode.RECIPIENT_UNAVAILABLE);
         }
-        catch(RestClientException e) { throw new BusinessException(TransferErrorCode.RECIPIENT_UNAVAILABLE); }
+        return checkedRecipient(row);                                        // 이름이 가려져 왔는지 등 모양 검사
     }
 
+    // 최근 보낸 받는 사람 목록: 서버2에 FIND_RECENT 로 묻는다 (어떤 실패든 "지금 찾을 수 없음")
     public List<external.transfer.dto.RecipientResponse> recentRecipients(Long member) {
+        external.transfer.dto.RecipientResponse[] rows;
         try {
-            var rows=successfulBody(http.get().uri("/internal/ledger/recipients/recent")
-                .header("X-Fink-Member",member.toString()).retrieve().toEntity(external.transfer.dto.RecipientResponse[].class));
-            if(rows==null || rows.length>10) throw new BusinessException(TransferErrorCode.RECIPIENT_UNAVAILABLE);
-            var unique=new java.util.HashSet<String>();
-            for(var row:rows) { checkedRecipient(row); if(!unique.add(row.accountNo())) throw new BusinessException(TransferErrorCode.RECIPIENT_UNAVAILABLE); }
-            return Arrays.asList(rows);
-        } catch(RestClientException e) { throw new BusinessException(TransferErrorCode.RECIPIENT_UNAVAILABLE); }
+            rows = queue.ask(QueueTypes.FIND_RECENT, member, Map.of(),
+                    external.transfer.dto.RecipientResponse[].class);        // 본문은 빈 {} (누구인지는 member로 감)
+        } catch (QueueAnswerException | BusinessException error) {           // 실패 답·답 없음·깨진 답
+            throw new BusinessException(TransferErrorCode.RECIPIENT_UNAVAILABLE);
+        }
+        if(rows==null || rows.length>10) throw new BusinessException(TransferErrorCode.RECIPIENT_UNAVAILABLE);
+        var unique=new java.util.HashSet<String>();
+        for(var row:rows) { checkedRecipient(row); if(!unique.add(row.accountNo())) throw new BusinessException(TransferErrorCode.RECIPIENT_UNAVAILABLE); }
+        return Arrays.asList(rows);
     }
 
     private external.transfer.dto.RecipientResponse checkedRecipient(external.transfer.dto.RecipientResponse row) {
@@ -328,6 +338,7 @@ public class LedgerClient {
                 && row.getAmount() == null && row.getOccurredAt() == null;
     }
 
+    // HTTP 실패 응답 → 서버1 에러 (아직 HTTP로 부르는 메서드용, R10까지 쓰고 R12에서 지움)
     private BusinessException translate(RestClientResponseException error) {
         ErrorBody body;
         try {
@@ -335,33 +346,46 @@ public class LedgerClient {
         } catch (RuntimeException unreadable) {
             return new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
-        if (body != null && body.getCode() != null) {
-            int status = error.getStatusCode().value();
-            for (TransferErrorCode reason : List.of(TransferErrorCode.ACCOUNT_PASSWORD_REQUIRED,
-                    TransferErrorCode.ACCOUNT_PASSWORD_MISMATCH, TransferErrorCode.ACCOUNT_PASSWORD_LOCKED,
-                    TransferErrorCode.ACCOUNT_AUTH_BUSY, TransferErrorCode.ACCOUNT_AUTH_UNAVAILABLE)) {
-                if (reason.name().equals(body.getCode()) && reason.getStatus().value() == status) {
-                    return new BusinessException(reason);
-                }
-            }
-            if (status == 404 && "NOT_FOUND".equals(body.getCode())) {
-                return new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
-            }
-            if (status == 400 && "INVALID_INPUT".equals(body.getCode())) {
-                return new BusinessException(TransferErrorCode.LEDGER_INVALID_INPUT);
-            }
-            if (status == 403 && "DEPOSIT_NOT_APPROVED".equals(body.getCode())) {
-                return new BusinessException(TransferErrorCode.DEPOSIT_NOT_APPROVED);
-            }
-            if (status == 409 && "REQUEST_CONFLICT".equals(body.getCode())) {
-                return new BusinessException(TransferErrorCode.REQUEST_CONFLICT);
-            }
-            if (status == 409 && List.of("INSUFFICIENT_FUNDS", "INVALID_BALANCE", "WITHDRAWAL_RESTRICTED",
-                    "TRANSFER_RESTRICTED").contains(body.getCode())) {
-                return new BusinessException(TransferErrorCode.valueOf(body.getCode()));
+        if (body == null) {
+            return new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+        return toError(error.getStatusCode().value(), body.getCode());
+    }
+
+    // 큐 실패 답 → 서버1 에러 (toError = 에러로 바꾸기)
+    private BusinessException toError(QueueAnswerException error) {
+        return toError(error.getStatus(), error.getCode());          // 서버2가 준 상태 숫자와 코드 이름으로 비교
+    }
+
+    // 서버2의 상태 숫자 + 코드 이름을 서버1 이체 에러로 바꾼다. 모르는 답이면 "결과 확인 안 됨"
+    private BusinessException toError(int status, String code) {
+        if (code == null) {                                          // 코드가 없으면 무슨 실패인지 모름
+            return new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+        for (TransferErrorCode reason : List.of(TransferErrorCode.ACCOUNT_PASSWORD_REQUIRED,
+                TransferErrorCode.ACCOUNT_PASSWORD_MISMATCH, TransferErrorCode.ACCOUNT_PASSWORD_LOCKED,
+                TransferErrorCode.ACCOUNT_AUTH_BUSY, TransferErrorCode.ACCOUNT_AUTH_UNAVAILABLE)) {
+            if (reason.name().equals(code) && reason.getStatus().value() == status) { // 계좌 비밀번호 관련은 이름·숫자 그대로
+                return new BusinessException(reason);
             }
         }
-        return new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        if (status == 404 && "NOT_FOUND".equals(code)) {                 // 계좌·거래 없음
+            return new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
+        }
+        if (status == 400 && "INVALID_INPUT".equals(code)) {             // 서버2가 입력이 틀렸다고 함
+            return new BusinessException(TransferErrorCode.LEDGER_INVALID_INPUT);
+        }
+        if (status == 403 && "DEPOSIT_NOT_APPROVED".equals(code)) {      // 입금 승인 확인 안 됨
+            return new BusinessException(TransferErrorCode.DEPOSIT_NOT_APPROVED);
+        }
+        if (status == 409 && "REQUEST_CONFLICT".equals(code)) {          // 이미 쓴 요청번호
+            return new BusinessException(TransferErrorCode.REQUEST_CONFLICT);
+        }
+        if (status == 409 && List.of("INSUFFICIENT_FUNDS", "INVALID_BALANCE", "WITHDRAWAL_RESTRICTED",
+                "TRANSFER_RESTRICTED").contains(code)) {                 // 잔액 부족·제한 계좌는 같은 이름으로
+            return new BusinessException(TransferErrorCode.valueOf(code));
+        }
+        return new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED); // 그 밖의 답은 결과를 모름
     }
 
     @Getter
