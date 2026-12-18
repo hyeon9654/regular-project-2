@@ -1,13 +1,14 @@
 package internal.ledger;
 
+import internal.common.exception.ErrorCode;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 
 // Controller가 업무 거절과 결과 미확정을 HTTP 상태 및 코드로 구분할 때 사용한다.
-@Getter
+@Getter                                         // getStatus(), getMessage()를 만들어 줌 → ErrorCode 약속을 채움
 @RequiredArgsConstructor
-enum LedgerErrorCode {
+enum LedgerErrorCode implements ErrorCode {     // implements ErrorCode: 공통 에러 코드 약속을 지킨다고 밝힘 (큐 실패 답에 담기려고)
     ACCOUNT_PASSWORD_REQUIRED(HttpStatus.BAD_REQUEST, "4자리 계좌 비밀번호를 다시 입력하세요"),
     ACCOUNT_PASSWORD_MISMATCH(HttpStatus.FORBIDDEN, "계좌 비밀번호가 맞지 않습니다"),
     ACCOUNT_PASSWORD_LOCKED(HttpStatus.LOCKED, "계좌 비밀번호가 잠겼습니다"),
