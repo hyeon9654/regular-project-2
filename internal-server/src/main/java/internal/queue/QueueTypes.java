@@ -8,6 +8,7 @@ public final class QueueTypes {                                 // final: 물려
     public static final String OPEN_ACCOUNT = "OPEN_ACCOUNT";   // 계좌 개설
     public static final String FIND_PROFILE = "FIND_PROFILE";   // 내 정보 보기
     public static final String CHANGE_INFO = "CHANGE_INFO";     // 이메일·주소 바꾸기
+    public static final String FIND_ACCOUNTS = "FIND_ACCOUNTS"; // 내 계좌 목록 찾기
 
     private QueueTypes() {                                      // 객체로 만들 일이 없으니 생성자를 막음
     }
