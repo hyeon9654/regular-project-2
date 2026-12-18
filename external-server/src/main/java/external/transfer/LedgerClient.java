@@ -12,23 +12,9 @@ import external.transfer.dto.LedgerPosting;
 import external.transfer.dto.HistoryAsk;
 import external.transfer.dto.CopyAsk;
 import external.transfer.dto.PostingAsk;
-import lombok.Getter;
-import lombok.Setter;
-import org.springframework.boot.ssl.SslBundle;
-import org.springframework.boot.ssl.SslOptions;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
+import org.springframework.stereotype.Component;
 
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLParameters;
 import java.math.BigDecimal;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +22,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-// 설정에 지정한 서버만 호출하고 리다이렉트를 따라가지 않는다.
+// 서버2(원장)에 묻고 맡기는 곳. 모두 Redis 스트림 큐(LedgerQueue)로 보내고, 받은 답의 모양을 검사한다.
+@Component                                                          // 스프링이 만들어 둠 (예전 TransferLedgerConfiguration 대신)
 public class LedgerClient {
     // 받는 사람 찾기: 서버2에 FIND_RECIPIENT 로 묻는다 (계좌번호 형식 틀림 400, 없으면 404, 그 밖의 실패는 "지금 찾을 수 없음")
     public external.transfer.dto.RecipientResponse recipient(Long member,String no) {
@@ -77,8 +64,7 @@ public class LedgerClient {
                 || row.name()==null || !row.name().contains("*")) throw new BusinessException(TransferErrorCode.RECIPIENT_UNAVAILABLE);
         return row;
     }
-    private final RestClient http;
-    private final LedgerQueue queue;                                // 서버2에 Redis 큐로 묻는 도구 (옮긴 메서드부터 씀)
+    private final LedgerQueue queue;                                // 서버2에 Redis 큐로 묻는 도구
 
     // 내 계좌 목록 찾기: 서버2에 FIND_ACCOUNTS 로 묻는다 (5초 안에 답 없으면 LedgerQueue가 503 LEDGER_DOWN)
     public List<AccountSummary> accounts(Long member) {
@@ -100,53 +86,8 @@ public class LedgerClient {
         return Arrays.asList(rows);
     }
 
-    LedgerClient(String baseUrl, RestClient.Builder builder, SslBundle bundle, LedgerQueue queue) {
-        this.queue = queue;                                         // 큐 도구 담기
-        URI endpoint = ledgerEndpoint(baseUrl);
-        SSLContext tls = bundle.createSslContext();
-        SSLParameters parameters = tls.getDefaultSSLParameters();
-        parameters.setEndpointIdentificationAlgorithm("HTTPS");
-        SslOptions options = bundle.getOptions();
-        if (options.getEnabledProtocols() != null) {
-            parameters.setProtocols(options.getEnabledProtocols());
-        }
-        if (options.getCiphers() != null) {
-            parameters.setCipherSuites(options.getCiphers());
-        }
-        HttpClient transport = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
-                .sslContext(tls).sslParameters(parameters)
-                .followRedirects(HttpClient.Redirect.NEVER).build();
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(transport);
-        factory.setReadTimeout(Duration.ofSeconds(5));
-        http = builder.clone().baseUrl("https://" + endpoint.getRawAuthority()).requestFactory(factory).build();
-    }
-
-    // 격리 회귀 실행기가 제공하는 클라이언트도 같은 요청과 응답 검사를 사용한다.
-    LedgerClient(RestClient http) {
-        this.http = http;
-        this.queue = null;                                          // 옛 HTTP 시험용 (R12에서 이 생성자와 함께 지움)
-    }
-
-    // 큐로 옮긴 메서드를 시험할 때 쓴다 (R12에서 HTTP를 지우면 이 모양만 남음)
-    LedgerClient(LedgerQueue queue) {
-        this.http = null;
+    LedgerClient(LedgerQueue queue) {                               // 스프링이 LedgerQueue를 넣어 줌
         this.queue = queue;
-    }
-
-    private static URI ledgerEndpoint(String baseUrl) {
-        URI uri;
-        try {
-            uri = URI.create(baseUrl == null ? "" : baseUrl);
-        } catch (IllegalArgumentException invalid) {
-            throw new IllegalArgumentException("원장 서버 주소 형식을 확인하세요");
-        }
-        String path = uri.getRawPath();
-        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getPort() == 0 || uri.getPort() > 65535
-                || uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null
-                || (path != null && !path.isEmpty() && !"/".equals(path))) {
-            throw new IllegalArgumentException("원장 서버 주소에는 HTTPS 호스트와 포트만 지정하세요");
-        }
-        return uri;
     }
 
     // 돈 보내기: 서버2에 SEND_MONEY 를 마감 없는 submit 으로 맡긴다 (5초가 지나도 스트림에서 안 지움 → 서버2가 꼭 처리)
@@ -333,13 +274,6 @@ public class LedgerClient {
         return Arrays.asList(rows);
     }
 
-    private <T> T successfulBody(ResponseEntity<T> response) {
-        if (response.getStatusCode().value() != 200) {
-            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
-        }
-        return response.getBody();
-    }
-
     private void requireAccount(Long accountId, LedgerResult row, boolean allowEmptyBalance) {
         if (row == null || !accountId.equals(row.getAccountId()) || row.getBalanceAfter() == null
                 || (!validNumber(row.getTxNo()) && !(allowEmptyBalance && isEmptyBalance(row)))) {
@@ -353,27 +287,10 @@ public class LedgerClient {
                 && row.getAmount() == null && row.getOccurredAt() == null;
     }
 
-    // HTTP 실패 응답 → 서버1 에러 (아직 HTTP로 부르는 메서드용, R10까지 쓰고 R12에서 지움)
-    private BusinessException translate(RestClientResponseException error) {
-        ErrorBody body;
-        try {
-            body = error.getResponseBodyAs(ErrorBody.class);
-        } catch (RuntimeException unreadable) {
-            return new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
-        }
-        if (body == null) {
-            return new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
-        }
-        return toError(error.getStatusCode().value(), body.getCode());
-    }
-
-    // 큐 실패 답 → 서버1 에러 (toError = 에러로 바꾸기)
+    // 큐 실패 답 → 서버1 이체 에러 (toError = 에러로 바꾸기). 모르는 답이면 "결과 확인 안 됨"
     private BusinessException toError(QueueAnswerException error) {
-        return toError(error.getStatus(), error.getCode());          // 서버2가 준 상태 숫자와 코드 이름으로 비교
-    }
-
-    // 서버2의 상태 숫자 + 코드 이름을 서버1 이체 에러로 바꾼다. 모르는 답이면 "결과 확인 안 됨"
-    private BusinessException toError(int status, String code) {
+        int status = error.getStatus();                              // 서버2가 준 상태 숫자
+        String code = error.getCode();                               // 서버2가 준 코드 이름
         if (code == null) {                                          // 코드가 없으면 무슨 실패인지 모름
             return new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
@@ -401,12 +318,6 @@ public class LedgerClient {
             return new BusinessException(TransferErrorCode.valueOf(code));
         }
         return new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED); // 그 밖의 답은 결과를 모름
-    }
-
-    @Getter
-    @Setter
-    public static class ErrorBody {
-        private String code;
     }
 
     // 명시한 금융 원본과 일시 인증 입력만 큐 본문으로 전달한다. 다른 DTO/로그에는 재사용하지 않는다.

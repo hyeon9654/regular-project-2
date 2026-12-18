@@ -15,16 +15,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.web.client.ResourceAccessException;
-import org.springframework.web.client.RestClient;
-
-import java.net.http.HttpClient;
-import java.time.Duration;
-
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 @TestConfiguration(proxyBeanMethods = false)
 // 새로운 개념: @EnableAutoConfiguration은 웹 서버와 데이터소스 등 필요한 Boot 설정을 등록한다.
@@ -46,28 +37,11 @@ import static org.mockito.Mockito.when;
         AiJobs.class, LedgerQueue.class})
 public class LocalTransferServer {
     @Bean
-    RestClient internalClient() {
-        // 회원가입 서비스의 의존성을 채우고, 격리 거래 테스트에서 회원가입 요청이 전송되지 않도록 한다.
-        RestClient client = mock(RestClient.class);
-        when(client.post()).thenThrow(new ResourceAccessException("격리 거래 테스트에서는 회원가입을 실행하지 않습니다"));
-        return client;
-    }
-
-    @Bean
-    LedgerClient ledgerClient(@Value("${fink.local.crash-point:}") String crashPoint,
+    LedgerClient ledgerClient(LedgerQueue queue,
+                              @Value("${fink.local.crash-point:}") String crashPoint,
                               @Value("${fink.local.crash-request:}") String crashRequest) {
-        int port = Integer.parseInt(System.getenv("FINK_LOCAL_CORE_PORT"));
-        String secret = System.getenv("FINK_LOCAL_SERVICE_SECRET");
-        if (port <= 0 || port > 65535 || secret == null || secret.length() < 32) {
-            throw new IllegalArgumentException("격리 원장 서버 설정을 확인하세요");
-        }
-        HttpClient transport = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
-                .followRedirects(HttpClient.Redirect.NEVER).build();
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(transport);
-        factory.setReadTimeout(Duration.ofSeconds(5));
-        RestClient client = RestClient.builder().baseUrl("http://127.0.0.1:" + port).requestFactory(factory)
-                .defaultHeaders(headers -> headers.setBasicAuth("fink-external", secret)).build();
-        return new LedgerClient(client) {
+        // 원장은 실제와 같이 Redis 스트림 큐로 부른다. 지정한 요청만 큐에 넣기 직전에 멈춰 커밋 경계를 확인한다.
+        return new LedgerClient(queue) {
             @Override
             public String post(Long member, TransferCreateRequest request) {
                 haltAt("after-claim", crashPoint, crashRequest, request);
@@ -121,11 +95,11 @@ public class LocalTransferServer {
     }
 
     public static void main(String[] args) {
-        // 거래 쓰기와 HTTP Basic은 격리 회귀 실행기에서만 등록한다.
+        // 거래 쓰기는 격리 회귀 실행기에서만 등록한다.
         // ===== 기존 코드 =====
         // SpringApplication app = new SpringApplication(ExternalApplication.class, LocalTransferServer.class);
         // ===== 변경 이유 =====
-        // 운영 진입점의 전체 스캔은 취합된 mTLS 클라이언트까지 읽어 테스트에 없는 URL과 SSL Bundle을 요구한다.
+        // 운영 진입점의 전체 스캔은 테스트에 필요 없는 Bean까지 읽는다.
         // ===== 변경된 코드 =====
         // 위에서 등록한 테스트 구성으로 서버1을 시작한다.
         SpringApplication.run(LocalTransferServer.class, args);
