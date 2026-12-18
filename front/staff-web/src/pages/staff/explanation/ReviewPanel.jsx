@@ -22,6 +22,7 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
     );
     const canDecide = leader && report?.status === "대기" && stage === "상신";
     const pendingRelease = report?.status === "승인" && report.action === "해제" && stage === "상신";
+    const stageLabel = pendingRelease ? "해제 승인 · 원장 처리 대기" : stage === "동결유지" ? "동결 유지 승인" : stage;
 
     useEffect(() => {
         if (!analyzing && !analysisUnavailable) return;
@@ -53,7 +54,9 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
         try {
             await client.post(path + "/" + route, body, { params: { eventId } });
             if (route === "compare") setAnalysis({ status: "QUEUED" });
-            else done();
+            else done(leader ? body.approve
+                ? report.action === "해제" ? "해제 보고서를 승인했습니다. 원장 처리 대기 중입니다." : "동결유지 보고서를 승인했습니다."
+                : "보고서를 반려했습니다." : undefined);
         } catch (e) {
             setError(errorText(e));
         } finally {
@@ -68,8 +71,10 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
     }
 
     return <section className="box pad review-panel">
-        <h2>{pendingRelease ? "해제 승인 · 원장 처리 대기" : stage} · {review.risk}</h2>
-        <p>{review.requestedAt.replace("T", " ")} · {review.trade} {Number(review.amount).toLocaleString("ko-KR")}원</p>
+        <h2>{stageLabel} · {review.risk}</h2>
+        <p>출금 계좌 원장 상태 · {review.frozen == null ? "미확인" : review.frozen ? "동결" : "동결 없음"}</p>
+        {stage === "기한초과" && <p>소명 제출 기한이 지났습니다.</p>}
+        <p>{review.requestedAt.replace("T", " ")} · {review.trade} {review.amount.replace(/\B(?=(\d{3})+(?:\.|$))/g, ",")}원</p>
         {report && <article>
             <h3>{report.number} · {report.version}차 · {report.status} · {report.action}</h3>
             <p>{report.author} → {report.leader}</p>

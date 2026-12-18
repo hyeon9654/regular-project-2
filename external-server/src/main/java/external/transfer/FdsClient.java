@@ -31,20 +31,21 @@ class FdsClient implements TransferRiskCheck {
     public void requireApproval(TransferCreateRequest request) {
         TransferErrorCode outcome;
         try {
-            outcome = jobs.enabled() ? check(request) : TransferErrorCode.FDS_UNAVAILABLE;
+            IncidentService incidentService = demoPolicyEnabled ? incidents.orElseThrow() : null;
+            if (incidentService != null && incidentService.hasDetection(request.getRequestNo(), request.getAccountId())) {
+                outcome = TransferErrorCode.FDS_HELD;
+            } else {
+                outcome = jobs.enabled() ? check(request, incidentService) : TransferErrorCode.FDS_UNAVAILABLE;
+            }
         } catch (RuntimeException error) {
             outcome = TransferErrorCode.FDS_UNAVAILABLE;
         }
         if (outcome != null) throw new BusinessException(outcome);
     }
 
-    private TransferErrorCode check(TransferCreateRequest request) {
+    private TransferErrorCode check(TransferCreateRequest request, IncidentService incidentService) {
         String requestNo = request.getRequestNo();
         long accountId = request.getAccountId();
-        IncidentService incidentService = demoPolicyEnabled ? incidents.orElseThrow() : null;
-        if (incidentService != null && incidentService.hasDetection(requestNo, accountId)) {
-            return TransferErrorCode.FDS_PENDING;
-        }
 
         // Use a separate key for results that include a risk level.
         String id = UUID.nameUUIDFromBytes(("transaction-history:risk-level:" + requestNo)
@@ -68,8 +69,7 @@ class FdsClient implements TransferRiskCheck {
                 if (result.riskLevel() == FdsPredictionResult.RiskLevel.NORMAL) return null;
                 incidentService.registerModelDetection(requestNo, accountId,
                         result.riskLevel() == FdsPredictionResult.RiskLevel.HIGH);
-                // Use the existing hold response until the transfer workflow gains a dedicated status.
-                return TransferErrorCode.FDS_PENDING;
+                return TransferErrorCode.FDS_HELD;
             }
         }
         return TransferErrorCode.FDS_UNAVAILABLE;

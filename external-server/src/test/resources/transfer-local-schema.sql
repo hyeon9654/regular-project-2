@@ -33,7 +33,7 @@ CREATE TABLE transfer_intent(
     member_id bigint NOT NULL, deposit_reference varchar(100),
     attempts bigint NOT NULL DEFAULT 1 CHECK (attempts > 0), rejection varchar(40),
     dispatch_stage varchar(20) CHECK (dispatch_stage IN ('NOT_SENT', 'POSSIBLY_SENT')),
-    fds_failure varchar(40) CHECK (fds_failure IN ('FDS_PENDING', 'FDS_UNAVAILABLE')),
+    fds_failure varchar(40) CHECK (fds_failure IN ('FDS_PENDING', 'FDS_UNAVAILABLE', 'FDS_HELD')),
     CHECK (fds_failure IS NULL OR dispatch_stage IS NOT DISTINCT FROM 'NOT_SENT')
 );
 CREATE TABLE request_log(

@@ -334,6 +334,9 @@ public class LedgerClient {
         }
         if (body != null && body.getCode() != null) {
             int status = error.getStatusCode().value();
+            if (status == 503 && "RESTRICTION_BUSY".equals(body.getCode())) {
+                return new BusinessException(TransferErrorCode.RESTRICTION_BUSY);
+            }
             for (TransferErrorCode reason : List.of(TransferErrorCode.ACCOUNT_PASSWORD_REQUIRED,
                     TransferErrorCode.ACCOUNT_PASSWORD_MISMATCH, TransferErrorCode.ACCOUNT_PASSWORD_LOCKED,
                     TransferErrorCode.ACCOUNT_AUTH_BUSY, TransferErrorCode.ACCOUNT_AUTH_UNAVAILABLE)) {

@@ -71,8 +71,8 @@ class FdsClientTest {
         enableDemoPolicy();
         when(jobs.read(eq("fds"), anyString())).thenReturn(
                 prediction("LOW", 0.75, true), prediction("HIGH", 0.80, true));
-        check(TransferErrorCode.FDS_PENDING);
-        check(TransferErrorCode.FDS_PENDING);
+        check(TransferErrorCode.FDS_HELD);
+        check(TransferErrorCode.FDS_HELD);
         verify(incidents).registerModelDetection("test-request", 7L, false);
         verify(incidents).registerModelDetection("test-request", 7L, true);
     }
@@ -80,8 +80,9 @@ class FdsClientTest {
     @Test
     void demoKeepsExistingIncidentOnHoldWithoutReadingAnExpiredResult() {
         enableDemoPolicy();
+        when(jobs.enabled()).thenReturn(false);
         when(incidents.hasDetection("test-request", 7L)).thenReturn(true);
-        check(TransferErrorCode.FDS_PENDING);
+        check(TransferErrorCode.FDS_HELD);
         verify(jobs, never()).read(anyString(), anyString());
     }
 

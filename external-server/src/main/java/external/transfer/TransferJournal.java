@@ -24,7 +24,7 @@ public class TransferJournal {
         Reservation(TransferCreateResponse completed, boolean maySend) { this(completed, maySend, 1); }
     }
 
-    private record Intent(String dispatchStage, String rejection, long attempts) {
+    private record Intent(String dispatchStage, String rejection, String fdsFailure, long attempts) {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -51,9 +51,10 @@ public class TransferJournal {
         }
         // 승인 참조도 원 요청의 일부다. transfer와 별도로 승인 참조를 보관하는 로컬 계약이다.
         List<Intent> intents = jdbc.query("""
-                SELECT dispatch_stage, rejection, attempts FROM transfer_intent WHERE request_no = ? AND member_id = ?
+                SELECT dispatch_stage, rejection, fds_failure, attempts FROM transfer_intent WHERE request_no = ? AND member_id = ?
                     AND deposit_reference IS NOT DISTINCT FROM CAST(? AS varchar)
-                """, (rs, index) -> new Intent(rs.getString("dispatch_stage"), rs.getString("rejection"), rs.getLong("attempts")),
+                """, (rs, index) -> new Intent(rs.getString("dispatch_stage"), rs.getString("rejection"),
+                rs.getString("fds_failure"), rs.getLong("attempts")),
                 request.getRequestNo(), member, request.getDepositReference());
         if (intents.size() != 1 || !row.getAccountId().equals(request.getAccountId())
                 || !row.getRequestType().equals(request.getRequestType())
@@ -68,6 +69,9 @@ public class TransferJournal {
         if (intent.rejection() != null) {
             throw new BusinessException(TransferErrorCode.valueOf(intent.rejection()));
         }
+        if ("NOT_SENT".equals(intent.dispatchStage()) && TransferErrorCode.FDS_HELD.name().equals(intent.fdsFailure())) {
+            throw new BusinessException(TransferErrorCode.FDS_HELD);
+        }
         if (!"처리중".equals(row.getStatus())) throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         // 단계가 NULL인 기존 요청은 전송 여부를 알 수 없으므로 조회만 허용한다.
         if (intent.attempts() < 1) throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
@@ -75,20 +79,31 @@ public class TransferJournal {
     }
 
     @Transactional
-    public boolean recordFdsFailure(String requestNo, TransferErrorCode reason) {
-        return jdbc.update("""
-                UPDATE transfer_intent SET fds_failure = ?
+    public TransferErrorCode recordFdsFailure(String requestNo, TransferErrorCode reason) {
+        return jdbc.queryForList("""
+                UPDATE transfer_intent
+                SET fds_failure = CASE WHEN fds_failure = 'FDS_HELD' THEN fds_failure ELSE ? END
                 WHERE request_no = ? AND dispatch_stage = 'NOT_SENT' AND rejection IS NULL
-                """, reason.name(), requestNo) == 1;
+                RETURNING fds_failure
+                """, String.class, reason.name(), requestNo).stream().findFirst()
+                .map(TransferErrorCode::valueOf).orElse(null);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean claimDispatch(String requestNo, long dispatchAttempt) {
         // 경쟁 요청 중 한 건만 미전송 단계를 바꾼다. 이 트랜잭션의 커밋 이후에만 원장 POST를 시작한다.
-        return jdbc.update("""
+        int claimed = jdbc.update("""
                 UPDATE transfer_intent SET dispatch_stage = 'POSSIBLY_SENT', fds_failure = NULL
                 WHERE request_no = ? AND dispatch_stage = 'NOT_SENT' AND attempts = ? AND rejection IS NULL
-                """, requestNo, dispatchAttempt) == 1;
+                  AND fds_failure IS DISTINCT FROM 'FDS_HELD'
+                """, requestNo, dispatchAttempt);
+        if (claimed == 0 && Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM transfer_intent
+                               WHERE request_no = ? AND dispatch_stage = 'NOT_SENT' AND fds_failure = 'FDS_HELD')
+                """, Boolean.class, requestNo))) {
+            throw new BusinessException(TransferErrorCode.FDS_HELD);
+        }
+        return claimed == 1;
     }
 
     @Transactional

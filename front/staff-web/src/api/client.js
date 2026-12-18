@@ -20,9 +20,9 @@ const client = axios.create( {
     xsrfHeaderName : "X-XSRF-TOKEN"
 } );
 
-// 직원 로그인만 서버1 에 연결할지 ( 다른 화면은 아직 예시 값 )
-//   .env.local 에 VITE_SERVER_LOGIN=true 를 넣으면 로그인 · 로그아웃은 서버1 로 간다
-export const SERVER_LOGIN = !EXAMPLE || import.meta.env.VITE_SERVER_LOGIN === "true";
+// .env.local의 VITE_SERVER_LOGIN=true로 직원 로그인과 이상거래·소명 결재 업무를 서버1에 연결한다.
+export const SERVER_LOGIN = !EXAMPLE || import.meta.env.VITE_SERVER_LOGIN === "true"
+    || import.meta.env.VITE_SERVER_EVIDENCE === "true";
 
 // 앱을 켤 때 한 번 : GET /csrf 를 불러 XSRF-TOKEN 쿠키를 받아 둔다 ( 서버로 POST 할 때 필요 )
 export const getCsrf = async ( ) => {

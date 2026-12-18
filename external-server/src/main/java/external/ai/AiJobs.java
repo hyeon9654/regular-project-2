@@ -64,6 +64,10 @@ public class AiJobs implements DisposableBean {
         return client != null;
     }
 
+    public boolean workerAvailable() {
+        return enabled() && "ok".equals(connection().sync().get("ai:worker:heartbeat"));
+    }
+
     public long submit(String type, String id, Object payload) {
         return connection().sync().eval(SUBMIT, ScriptOutputType.INTEGER,
                 new String[]{jobKey(type, id), PREFIX + type + ":ready"}, id, json.writeValueAsString(payload));

@@ -220,6 +220,7 @@ class TransferRecovery {
       row!.attempted &&
       !row.isFinal &&
       !row.recoveryBlocked &&
+      row.code != 'FDS_HELD' &&
       (row.receipt?.status == '처리중' || row.passwordRequired) &&
       row.issue != TransferIssue.queryFailed &&
       row.issue != TransferIssue.authentication;
@@ -288,6 +289,7 @@ class TransferRecovery {
       final keepPasswordHint =
           !post && !receipt.isFinal && base.passwordRequired;
       final keepRejection = !post && receipt.status == '거절' && base.issue == TransferIssue.business;
+      final keepHold = !post && !receipt.isFinal && base.code == 'FDS_HELD';
       row = row.update(
           passwordRequired: keepPasswordHint,
           receipt: receipt,
@@ -300,12 +302,12 @@ class TransferRecovery {
                       ? row.issue
                       : TransferIssue.processing,
           recoveryBlocked: receipt.isFinal ? false : row.recoveryBlocked,
-          code: keepPasswordHint || keepRejection
+          code: keepPasswordHint || keepRejection || keepHold
               ? base.code
               : row.recoveryBlocked && !receipt.isFinal
                   ? row.code
                   : '',
-          message: keepPasswordHint || keepRejection
+          message: keepPasswordHint || keepRejection || keepHold
               ? base.message
               : row.recoveryBlocked && !receipt.isFinal
                   ? row.message
@@ -395,7 +397,8 @@ class TransferRecovery {
     if (error.code == 'REQUEST_CONFLICT') return TransferIssue.conflict;
     if (error.code == 'LEDGER_COPY_MISMATCH') return TransferIssue.mismatch;
     if (!post) return TransferIssue.queryFailed;
-    if (error.code == 'FDS_PENDING' || error.code == 'FDS_UNAVAILABLE')
+    if (error.code == 'FDS_PENDING' || error.code == 'FDS_UNAVAILABLE' ||
+        error.code == 'FDS_HELD' && error.statusCode == 409)
       return TransferIssue.processing;
     if ([
       'INSUFFICIENT_FUNDS',

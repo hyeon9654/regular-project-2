@@ -11,6 +11,7 @@ from redis import Redis
 from redis.exceptions import RedisError
 
 LOG = logging.getLogger(__name__)
+HEALTH_KEY = "ai:worker:heartbeat"
 LEASE_MS = 30_000
 MAX_ATTEMPTS = 3
 FDS_RETENTION_SECONDS = 86_400
@@ -177,6 +178,29 @@ def redis_connection(url):
     return Redis.from_url(url, decode_responses=True, socket_timeout=3, **options)
 
 
+def poll_explanations(redis):
+    from explanation.worker import process_one
+
+    wait = threading.Event().wait
+    while True:
+        try:
+            if not process_one(redis):
+                wait(1)
+        except RedisError:
+            LOG.warning("Redis operation failed for explanation jobs")
+            wait(1)
+
+
+def publish_heartbeat(redis):
+    wait = threading.Event().wait
+    while True:
+        try:
+            redis.set(HEALTH_KEY, "ok", ex=15)
+        except RedisError:
+            LOG.warning("Could not publish AI worker heartbeat")
+        wait(5)
+
+
 if __name__ == "__main__":
     load_dotenv(Path(__file__).with_name(".env"))
     logging.basicConfig(level=logging.INFO)
@@ -186,5 +210,7 @@ if __name__ == "__main__":
     threading.Thread(target=poll, args=(JobQueue(redis, "market-feedback"), feedback), daemon=True).start()
     for _ in range(2):
         threading.Thread(target=poll, args=(JobQueue(redis, "market-assistant"), assistant), daemon=True).start()
+    threading.Thread(target=poll_explanations, args=(redis,), daemon=True).start()
+    threading.Thread(target=publish_heartbeat, args=(redis,), daemon=True).start()
     # Market work stays serial to respect the Gemini quota. It runs alongside FDS.
     poll(JobQueue(redis, "market"), collect)

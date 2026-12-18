@@ -962,11 +962,19 @@ SELECT 'TEST-' || LPAD(n::text, 3, '0'), '테스트 직원 ' || n,
 FROM GENERATE_SERIES(1, 12) AS g(n)
 ORDER BY n;
 
+-- 소명 기한초과 자동 동결의 감사 식별자. 로그인용 비밀번호나 직급을 부여하지 않는다.
+-- 00000001: 원장 등록자 및 progress의 '동결' 처리자(이 행의 employee_id).
+-- 00000002: 원장 승인자 필드에 기록하는 기한 정책 실행 식별자.
+INSERT INTO public.employee (employee_no, name, phone, pw_hash)
+VALUES ('00000001', '자동 동결 시스템 등록', '', '!SYSTEM_NO_LOGIN'),
+       ('00000002', '자동 동결 시스템 정책 실행', '', '!SYSTEM_NO_LOGIN');
+
 INSERT INTO public.role (employee_id, version, role, valid_from)
 SELECT employee_id, 1,
        CASE WHEN employee_no >= 'TEST-011' THEN '팀장' ELSE '사원' END,
        (SELECT MIN(starts_at) FROM seed_period)
 FROM public.employee
+WHERE employee_no NOT IN ('00000001', '00000002')
 ORDER BY employee_id;
 
 CREATE TEMP TABLE seed_case_workflow ON COMMIT DROP AS
@@ -1165,7 +1173,13 @@ ORDER BY e.explanation_id, checks.item;
 
 DO $$
 BEGIN
-    IF (SELECT COUNT(*) FROM public.employee) <> 12
+    IF (SELECT COUNT(*) FROM public.employee WHERE employee_no NOT IN ('00000001', '00000002')) <> 12
+       OR (SELECT COUNT(*) FROM public.employee
+           WHERE employee_no IN ('00000001', '00000002') AND phone = '' AND pw_hash = '!SYSTEM_NO_LOGIN') <> 2
+       OR EXISTS (
+           SELECT 1 FROM public.role AS r JOIN public.employee AS e USING (employee_id)
+           WHERE e.employee_no IN ('00000001', '00000002')
+       )
        OR (SELECT COUNT(*) FROM public.role WHERE role = '사원') <> 10
        OR (SELECT COUNT(*) FROM public.role WHERE role = '팀장') <> 2
        OR (SELECT COUNT(*) FROM public.progress WHERE stage = '탐지')
