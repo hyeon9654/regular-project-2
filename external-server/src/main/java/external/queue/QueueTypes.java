@@ -17,6 +17,7 @@ public final class QueueTypes {                                 // final: 물려
     public static final String COPY_ACCOUNTS = "COPY_ACCOUNTS"; // 사본용 계좌 한 쪽
     public static final String COPY_ENTRIES = "COPY_ENTRIES";   // 사본용 거래 한 쪽
     public static final String FIND_POSTING = "FIND_POSTING";   // 거래 결과 찾기 (요청번호로, 이체 결과 다시 확인)
+    public static final String SEND_MONEY = "SEND_MONEY";       // 돈 보내기 (이체·입출금 원장 기록, 마감 없는 submit)
 
     private QueueTypes() {                                      // 객체로 만들 일이 없으니 생성자를 막음
     }
