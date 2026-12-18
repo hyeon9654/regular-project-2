@@ -1,6 +1,6 @@
 # 세션 인수인계
 
-마지막 갱신: 2026-12-17 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
+마지막 갱신: 2026-12-18 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
 
 다음 세션의 Claude는 이 파일과 `CLAUDE.local.md`를 먼저 읽고, "지금 하던 것"의 첫 `[ ]`부터 이어서 알려 준다.
 자세한 옛 기록은 `git log`와 이 파일의 지난 커밋(`git log -p HANDOFF.local.md`)에 있다.
@@ -11,7 +11,7 @@
 - JWT·Security, 고객 로그인(기기 UUID → PIN, 5회 잠금), 전역 예외 `{code, message}`, 감사로그 AOP, 요청 로그
 - 회원가입 문자 인증(Redis `OtpStore`) → 가입(서버2 `MemberService`, 같은 사람 409 `ALREADY_SIGNED_UP`, 남의 번호 409 `PHONE_TAKEN`)
 - 계좌 개설: 신분증(구글 Vision, 뒷 7자리 가림) → 얼굴(Rekognition 80점) → PIN → 사본(S3 + DB1 `identity`) → 서버2. 실기기로 처음부터 끝까지 통과(12-09)
-- mTLS(사설 CA `fink-ca`, `scripts/make-dev-certs.ps1`). `LedgerClient`(hyeon9654 님, 이체·원장)는 계속 mTLS → 인증서 지우지 않음
+- **서버1 ↔ 서버2 통신을 Redis 스트림 하나로(12-18, R1~R13)**: `LedgerClient`(이체·원장, hyeon9654 님)도 큐로. 읽기 `ask`, 이체 `post`만 `submit`(큐 id 새 UUID, 중복은 서버2 requestNo). 서버1 RestClient·mTLS, 서버2 컨트롤러·x509 지움(서버2 HTTP는 전부 403). 서버1 테스트 199개·서버2 빌드 통과. `fink-ca` 인증서는 AI 서버용으로만 남음
 - **서버1 → 서버2를 Redis 스트림 큐로(12-10~13)**: 가입·같은 사람 확인은 `ask`(5초 뒤 503), 계좌 개설은 `submit`(5초 넘으면 202 + 앱이 `GET /api/customer/accounts/open`으로 물음). 서버2 `QueueWorker`가 30초 넘은 요청 이어받기, 예상 못 한 오류는 5번째에 포기, 결과판 `result:id` 7일. 따닥은 `BusyStore`(쪽지 7일), 같은 요청은 DB2 `account.request_id` UNIQUE. curl 시험 모두 통과. 설명: `docs/redis-queue.md`, 노션 개념 정리 "Redis 스트림 큐"
 - **직원 로그인(12-14, 시험 S14·S15 통과 12-15)**: 사번+비번 → 문자 인증번호 → `accessToken` HttpOnly 쿠키(role STAFF, 직급은 본문). `external.employee`(Employee·Role 엔티티, `findNowRole` JPQL) + `external.auth` `StaffLoginStore`(Redis: 비번 5번 30분 잠금·없는 사번도 셈, 통과 표시 5분, 인증번호 3분·30초 대기, 문자 실패 시 셋 다 지움)·`StaffAuthService`·`StaffAuthController`(`/api/auth/staff/login`·`otp`·`logout`). `jwt.cookie-secure`(배포 true). 직원 웹 `Login`·`LoginOtp`도 연결(`SERVER_LOGIN`)
 
@@ -24,15 +24,12 @@
 
 ## 2. 지금 하던 것
 
-**내일(12-18) 학교 노트북 — 여기부터: Grafana에 감사로그 붙이기.** 끝나면 이 묶음을 지운다. (로그·DB는 PC마다 따로라 집 PC 기록은 안 보이는 게 정상)
-- [ ] N1 `git pull` → `deploy/grafana/audit-reader.sql`이 있는지 보기(없으면 집 PC에서 push를 안 한 것)
-- [ ] N2 켜기: Redis → 서버1 → Loki → Alloy → Grafana(명령은 아래 "요청 로그를 Grafana로" 묶음의 L4~L6). Loki는 1년 설정이 새로 들어왔으니 켜져 있었으면 껐다 켜기. 서버1은 `main` 머지분까지 새로 빌드
-- [ ] N3 읽기 전용 계정: `& "C:\Program Files\PostgreSQL\17\bin\psql.exe" -h localhost -U postgres -d external-server -f deploy/grafana/audit-reader.sql` (DB 이름은 노트북 `application.properties`의 url 끝과 같게, `audit` 표가 없으면 서버1을 한 번 켜기)
-- [ ] N4 비밀번호: 같은 명령에서 `-f ...` 대신 `-c "\password grafana_audit"` (첫 번째는 postgres 비밀번호, 그다음 새 비밀번호 두 번)
-- [ ] N5 Grafana → 연결 → 데이터 소스 → PostgreSQL: `localhost:5432` / DB 이름 / `grafana_audit` / TLS `disable` → 저장 및 테스트. 이름은 맨 위 연필로 `audit-db`
-- [ ] N6 대시보드 → 신규 → 대시보드 가져오기 → `deploy/grafana/server1-request-log.json` → `loki`·`audit-db` 고르기 → 이미 있으면 Import (Overwrite)
-- [ ] N7 확인: 시간을 지난 7일로 → 감사로그 표가 나오나. 노트북 `audit`이 비었으면 신분증 확인을 한 번 실패시켜 한 줄 만들기
-- 그다음 기능은 A2 연락처 바꾸기
+- 그다음 기능은 A2 연락처 바꾸기 (아래 "회원정보 수정·탈퇴" 묶음)
+
+**Redis 스트림 통일 남은 것**
+- [ ] R11 끊김 시험(두 서버 새 코드로 켜기, 서버2 `fink.ledger.write.enabled=true`): 정상 이체 200·ledger +2줄 → 잔액 부족 409·그대로 → 서버2 끄고 이체 `RESULT_UNCONFIRMED` → 켜고 같은 requestNo → 완료·ledger +2줄만
+- [ ] 이 PC `application.properties` 정리: 서버2는 `server.ssl.*`·`spring.ssl.bundle.pem.server2.*` **지워야 켜짐**(인증서 없으면 실패), 서버1의 `internal.url` 등은 남아도 무해
+- 남은 결정: 계좌 비밀번호가 Redis에 평문(배포 Redis TLS, D4) · `internal-server/src/test/ledger-local/`(hyeon9654 님 Python 회귀 시험)은 HTTP 기준이라 안 돌아감 → 지울지 큐로 고칠지 팀과
 
 **직원 PC 등록 (12-15 planner).** 회사 CA 인증서가 있고 DB1 `workstation`(시트 21)에 "등록"된 PC에서만 직원 로그인
 - 정함(12-15): PC 인증서 방식(MAC·쿠키 키 안 씀). PC용 CA `fink-pc-ca`를 `fink-ca`와 따로 · 개인키는 그 PC에서 만들고 못 꺼내게(certreq) · CN = PC 이름 · `device_key_hash` = 인증서(DER) SHA-256 64자리
@@ -58,9 +55,9 @@
 - **보관 기간(12-17 정함, 법 현행 원문 확인)**: 요청 로그 Loki **1년**(전자금융감독규정 13조 가동기록·18조 IP 접속내용) · 감사로그 DB `audit` **5년**(전자금융거래법 시행령 12조 거래 관련 접속기록, 개인정보 안전성 확보조치 기준 8조 1~2년도 같이 지켜짐). 감사로그는 Loki로 안 옮김(Grafana로 보려면 `audit`만 읽는 DB 계정으로)
 - [x] L8-2 Loki 1년 보관 + 한 번에 1년 조회(`retention_period`·`max_query_length`, 집 PC 확인 12-17) · [ ] 배포 때 Loki 데이터 백업
 - [x] L8-3 로그인한 고객 요청도 같음(집 PC 12-17, 50줄 모두 `memberId`까지 DB와 같음. `employeeId`는 다음 직원 로그인 때 보기)
-- [x] L10 감사로그도 같은 Grafana 화면에서 보기(집 PC 12-17, 저장은 DB 그대로). 다른 PC 순서: `deploy/grafana/audit-reader.sql`을 DB1에 실행(`audit`만 읽는 `grafana_audit`) → `psql`의 `\password grafana_audit`로 비밀번호 → Grafana에 PostgreSQL 데이터 소스 `audit-db`(`localhost:5432`, TLS disable) → 대시보드 파일 가져오기(덮어쓰기). 배포 때 비밀번호는 길게
+- [x] L10 감사로그도 같은 Grafana 화면에서 보기(집 PC 12-17, 저장은 DB 그대로). 다른 PC 순서: `deploy/grafana/audit-reader.sql`을 DB1에 실행(`audit`만 읽는 `grafana_audit`) → `psql`의 `\password grafana_audit`로 비밀번호 → Grafana에 PostgreSQL 데이터 소스 `audit-db`(`localhost:5432`, TLS disable) → 대시보드 파일 가져오기(덮어쓰기). 배포 때 비밀번호는 길게. **노트북도 통과(12-18, DB `bank_external`)**: 노트북 DB는 기본 CONNECT 권한이 막혀 있어 `GRANT CONNECT ON DATABASE <DB이름>`이 필요했음 → `audit-reader.sql` 4줄에 추가(지금 `bank_external`로 박혀 있어 다른 PC·RDS는 DB 이름 고쳐서 실행). 그 줄은 원장 DB(`bank_internal`)에 실행하면 안 됨
 - **감사로그 빈 곳(12-17 시작)**: 지금 `@Audit`는 얼굴·신분증 확인, PC 해지 3곳뿐. 정함: 감사로그 저장이 실패해도 하던 일은 그대로 끝냄(이체는 이미 돈이 나간 뒤라서), 대신 `log.error`로 Loki에 남김
-  - [x] A1 `AuditAspect` 저장 실패 막기 + 대상 번호 30자로 자르기(12-17, 평소 저장만 시험함. 저장이 실패하는 경우는 시험 안 함) · [x] A3 `main` 머지(12-17, f8d25d0) · [x] A4-1 소명 서류 목록 보기·내려받기(`ExplanationService`, Claude가 씀, 컴파일만 확인. 집 PC DB에 소명 표가 없어 직원 로그인 시험은 아직) · [x] A4-2·A4-3 사건 보기·맡기·소명 요청·보고서·팀장 결재(`ReviewWorkflow`, Claude가 씀, 컴파일만 확인) · [ ] hsyonii 님께 알리기(두 파일) · [ ] 소명 표가 있는 DB에서 직원 로그인으로 감사로그 시험. 고객 이체·회원정보 바꾸기는 직원 감사로그가 아니라서 뺌. (나중) 이체 IP를 5년 남기려면 `transfer`에 `source_ip`·`request_id` 칸 2개 — hyeon9654 님과 정하기
+  - [x] A1 `AuditAspect` 저장 실패 막기 + 대상 번호 30자로 자르기(12-17, 평소 저장만 시험함. 저장이 실패하는 경우는 시험 안 함) · [x] A3 `main` 머지(12-17, f8d25d0) · [x] A4-1 소명 서류 목록 보기·내려받기(`ExplanationService`, Claude가 씀, 컴파일만 확인. 집 PC DB에 소명 표가 없어 직원 로그인 시험은 아직) · [x] A4-2·A4-3 사건 보기·맡기·소명 요청·보고서·팀장 결재(`ReviewWorkflow`, Claude가 씀, 컴파일만 확인) · [ ] hsyonii 님께 알리기(두 파일) · [ ] 소명 표가 있는 DB에서 직원 로그인으로 감사로그 시험. 고객 이체·회원정보 바꾸기는 직원 감사로그가 아니라서 뺌. 고객 쪽 신분증·얼굴 확인 `@Audit`는 그대로 두기로 함(12-18, 실명확인 실패 기록용). (나중) 이체 IP를 5년 남기려면 `transfer`에 `source_ip`·`request_id` 칸 2개 — hyeon9654 님과 정하기
 - [x] L9 요청 로그 DB 저장 빼기(12-17): 서버1 코드·`init2.sql`·집 PC DB 표·팀 시트 25번에 삭제 표시까지 끝. `RequestLogFilter`는 남음(파일에만 씀). 테스트 SQL 2개는 그대로 두기로 함 · [ ] 노트북 DB 표 DROP(안 해도 됨) · [ ] 허유현 님께 알리기(main 머지 전)
 
 **회원정보 수정·탈퇴 (12-11 planner)**
@@ -74,9 +71,9 @@
 
 **AWS 배포 (내 개인 계정, 서울) — 배포는 12-28. D1-4까지 하고 멈춤**
 - 미리 할 것: EC2 vCPU 한도 · 솔라피 허용 IP(탄력적 IP 먼저) · 도메인 DNS · 하루 전 리허설
-- 구조: 퍼블릭 서버1 EC2(Nginx HTTPS + Spring + Redis 직접 설치) · 프라이빗 서버2·서버3 EC2 · RDS DB1(pgvector)·DB2. ElastiCache·VPN은 안 씀
+- 구조(12-18 그림 `deploy/architecture.html`): 퍼블릭 서브넷 서버1 EC2(Nginx + Spring + Grafana·Loki·Alloy 직접 설치)·ai-server·RDS DB1·ElastiCache Redis · 프라이빗 서브넷 서버2·RDS DB2. VPN은 안 씀
 - **서버3 설정 고치기(12-15 발견, hyeon9654 님과)**: `AI_BASE_URL=http://사설IP`면 `AiClientConfiguration`이 막아 서버1이 안 켜짐(https나 localhost만) · `ai.jobs.redis.url`이 `deploy/`에 없음(이상거래 검사·시황 큐, 다른 컴퓨터면 `rediss://`)
-- [ ] D1 직원 웹 빌드 ← 다음 (D1-1~D1-4 끝: jar, `deploy/` 설정 틀, `fink.ledger.client.enabled=true` 팀에 알리기)
+- [ ] D1 직원 웹 빌드 ← 다음 (D1-1~D1-4 끝: jar, `deploy/` 설정 틀. 원장 HTTP 설정은 R12에서 지움)
 - [ ] D2 VPC·보안그룹·Budgets · [ ] D3 RDS + `timezone=Asia/Seoul` · [ ] D4 EC2 + Redis(비밀번호, `appendonly yes`, `maxmemory-policy noeviction`, 6379는 서버2에만) · [ ] D5 배포용 인증서 · [ ] D6 systemd(`-Duser.timezone=Asia/Seoul`) · [ ] D7 도메인·Nginx·HTTPS · [ ] D8 release APK · [ ] D9 전체 시험
 - 신분증 사본: 팀 계정 새 버킷(SSE-KMS, 5년)·EC2 IAM 역할 · 개설 안 된 사본 정리 `CopyCleanService`
 
@@ -92,8 +89,8 @@
 
 ## 4. 남은 결정·팀 공유
 
-- 큐 Redis 구간 TLS 아직 없음(비밀번호·보안그룹만) · `InternalClientConfig.internalClient`는 이제 안 씀(인증서 묶음은 `LedgerClient`가 씀)
-- **Redis 스트림 공유**: 합칠 때 서버1·2 둘 다 새로 켜기 · DB2 `account.request_id` 칸(팀 시트·init.sql) · 12-02 "메시지 큐 안 씀" 뒤집음 · 이체를 큐로 옮길지와 쪽지 기준(계좌·거래번호) hyeon9654 님과 · 배포 Redis는 프라이빗+AUTH+TLS
+- 큐 Redis 구간 TLS 아직 없음(비밀번호·보안그룹만)
+- **Redis 스트림 공유**: 합칠 때 서버1·2 둘 다 새로 켜기 · DB2 `account.request_id` 칸(팀 시트·init.sql) · 이체도 큐로 옮김(12-18 확정, R1~R13) · 배포 Redis는 프라이빗+AUTH+TLS
 - **SQL에 없는 표(12-16 확인)**: DB1 `market` 스키마 표 12개(코드가 씀, 시황 담당께 만드는 SQL 묻기) · DB1 `transfer_intent`·DB2 `ledger_request_link`(이체를 켤 때 필요, hyeon9654 님) · `access`·`reconciliation`은 코드도 없음
 - 시트·init.sql: credential login_id·pw_hash 삭제, DB2 member.password_hash 삭제, 회원 코드 CHECK, profile.email NOT NULL 빼기, `LedgerEntry` 칸 차이
 - **개인정보 KMS 암호화 (배포 12-28 전에 팀과)**: 대상 DB2 member 이름·생일, profile 번호·이메일·주소, DB1 employee 이름·번호. JPA `@Convert`로 저장 때 잠그고 읽을 때 풀기(봉투 암호화) · 번호는 같은 번호 찾기용 해시 칸 추가 · DB2 기존 줄은 UPDATE 금지라 새 판 줄 or 이전 예외 정하기
@@ -103,21 +100,21 @@
 
 ## 5. 다음 순서
 
-1. 직원 감사로그 실제 시험(소명 표 있는 DB) · 직원 PC 등록 S12-3(배포 설정) · 계좌 2개 버그 실기기 시험(`주석암`이 12-15 팀 통합 `d5f30d0`로 main에 이미 들어감)
-2. 계좌 조회 `GET /api/customer/accounts`(홈에 계좌가 안 보임) · 홈 열 때 접수한 개설이 끝났는지 한 번 묻기(앱)
+1. 직원 감사로그 실제 시험(소명 표 있는 DB) · 직원 PC 등록 S12-3(배포 설정) · 계좌 2개 버그 실기기 시험 · `주석암`에만 있는 커밋 21개(12-18 확인, 감사로그·요청 로그 DB 제거·`LedgerQueue`·`OpenWaitScreen` 등) main에 올리기(HANDOFF 빼고, 충돌 없음 확인)
+2. 계좌 조회 `GET /api/customer/accounts`(홈에 계좌가 안 보임. 추정 원인: 예전 `LedgerClient`는 `fink.ledger.client.enabled`+mTLS가 있어야 생겨서 없으면 503 `LEDGER_DOWN`. R12로 항상 생기고 R2로 큐 `FIND_ACCOUNTS`라 고쳐졌을 듯. 확인: 두 서버 새로 켜고 토큰으로 curl → 목록 JSON이면 끝, 503이면 서버1 로그. 잔액은 DB1 사본 `/balance/copy`라 사본 동기화(5번) 전엔 비어 보일 수 있음) · 홈 열 때 접수한 개설이 끝났는지 한 번 묻기(앱)
 3. A2 연락처 → B 탈퇴 · Redis 스트림 팀 공유
-4. 접속 기록(planner) → 서버1 로그 B5~B7 · 서버1·2 깨진 테스트 2개(`AccountOpenRegressionTest`, `AccountReadFixture`)
+4. 접속 기록(planner) → 서버1 로그 B5~B7 · 서버1 깨진 테스트 `AccountOpenRegressionTest`(`AccountReadFixture`는 R13에서 지움)
 5. 원장 → DB1 사본 동기화(planner)
 6. 작은 것: 회원가입 `OtpService` 문자 실패 시 30초 대기 키 안 지움(직원은 `deleteWait`로 처리) · `GlobalExceptionHandler` 405·415 · `IdCardParser` 이름 2~4/5글자 맞추기 · 면허 기간 검사 · PIN 변경 · (선택) 앱 접수 화면 공통 `WaitScreen`
 
 ## 6. 로컬 환경
 
 - **집 PC는 공인 IP가 바로 붙어 있어 8080에 인터넷 스캐너가 들어옴**(12-15 `request_log`에서 발견, 본 것은 모두 401·403). 로컬 `application.properties`에 `server.address=127.0.0.1` 넣기 · 문자 시험은 한 통으로 묶기(솔라피 요금, 집 IP 바뀌면 허용 IP 다시)
-- PostgreSQL 17, DB `external-server`·`internal-server`. `application.properties`는 gitignore(`.example` 참고), mTLS 인증서 `C:\fink-certs`
+- PostgreSQL 17, DB `external-server`·`internal-server`. `application.properties`는 gitignore(`.example` 참고), 인증서 `C:\fink-certs`(원장 mTLS는 안 씀)
 - Redis(이 PC): 바탕화면 `Redis-8.12.1-Windows-x64-msys2`. redis-cli는 `& "$env:USERPROFILE\Desktop\Redis-8.12.1-Windows-x64-msys2\redis-cli.exe"`. `XADD ... *`는 redis-cli 창 안에서
 - 시험 회원(이 PC): 회원 6 / 기기 `stream-test-7` / PIN 135790. 실기기는 회원 2 / PIN 135790(12-13 DB1에 다시 넣음). 개설 시험은 `idcard:done:6`·`idcard:photo:6`를 넣고 서버1을 `--face.check-on=false --idcard.copy-on=false`로
 - adb는 `$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe`(PATH에 없음). 실기기는 debug APK(`flutter build apk --debug --dart-define=API_URL=http://localhost:8080`) + `adb install -r`
 - Flutter: 한글 경로 문제 → `subst R:` 후 `R:\`에서 `flutter run --dart-define=API_URL=http://localhost:8080`, SDK는 `C:\android-sdk`. `adb reverse`는 자주 풀림
 - 토큰은 PowerShell `$TOKEN = (Invoke-RestMethod ...).accessToken` · 한글 본문 curl은 `--data-binary @파일`
 - 직원 로그인 시험: `TEST-001`(사원, 비번은 `init2.sql` 957줄), 서버1 `jwt.cookie-secure=false`, `front/staff-web/.env.local`에 `VITE_SERVER_LOGIN=true`. `/api/staff/explanations`는 init2 표가 없으면 500
-- 다른 PC: `git pull` → 인증서 스크립트 → 두 서버 properties(mTLS·Redis 줄은 `.example` 보고) → DB 만들기 → AWS 키는 그 PC용으로 새로 → Redis 켜기
+- 다른 PC: `git pull` → 인증서 스크립트 → 두 서버 properties(Redis 줄은 `.example` 보고, 원장 mTLS 줄은 이제 없음) → DB 만들기 → AWS 키는 그 PC용으로 새로 → Redis 켜기
