@@ -1,21 +1,29 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, useNavigate } from "react-router-dom";
+import { Link, useLocation, useParams, useNavigate } from "react-router-dom";
 import client, { errorText } from "../../../api/client";
 import ReviewPanel from "./ReviewPanel";
 import { downloadEvidence, reviewFiles } from "../../../api/staffApi";
 
 export default function SubmittedEvidence({ leader = false }) {
-    const params = useParams();
-    const caseNo = leader ? params.reportNo : params.caseNo;
+    const { caseNo } = useParams();
     const base = leader ? "/approvals" : "/evidence";
     const navigate = useNavigate();
+    const { state } = useLocation();
     const [revision, refresh] = useState(0);
+    const [claiming, setClaiming] = useState(null);
     const path = "/api/staff/reviews" + (caseNo ? "/" + encodeURIComponent(caseNo) : "");
     const claim = async (no) => {
+        setClaiming(no);
+        setDownloadError("");
         try {
             await client.post(path + "/" + encodeURIComponent(no) + "/claim");
             navigate(base + "/" + encodeURIComponent(no));
-        } catch (error) { setDownloadError(errorText(error)); }
+        } catch (error) {
+            setDownloadError(errorText(error));
+            refresh(value => value + 1);
+        } finally {
+            setClaiming(null);
+        }
     };
     const [result, setResult] = useState(null);
     const [downloadError, setDownloadError] = useState("");
@@ -60,17 +68,21 @@ export default function SubmittedEvidence({ leader = false }) {
 
     return (
         <>
-            <div className="title-line"><h1>{leader ? "소명 보고서 결재" : "소명 검토 및 상신"}</h1>{caseNo && <span className="num">{caseNo}</span>}</div>
+        <div className="title-line"><h1>{leader ? "소명 보고서 결재" : "이상거래 사건 및 소명 검토"}</h1>{caseNo && <span className="num">{caseNo}</span>}</div>
             <section className="box pad">
                 {caseNo && <Link to={base}>목록으로</Link>}
-                {!current && <p>소명서류를 불러오는 중입니다.</p>}
-                {current?.error && <p role="alert">{current.error}</p>}
-                {current?.rows?.length === 0 && <p>조회할 수 있는 제출 서류가 없습니다.</p>}
+                {!caseNo && state?.message && <p role="status">{state.message}</p>}
+                {!current && <p>{caseNo ? "사건 상세를 불러오는 중입니다." : "사건 목록을 불러오는 중입니다."}</p>}
+                {current?.error && <><p role="alert">{current.error}</p>
+                    <button className="btn-line" onClick={() => refresh(value => value + 1)}>다시 조회</button></>}
+                {current?.rows?.length === 0 && <p>{caseNo ? "제출된 소명서류가 없습니다."
+                    : leader ? "결재 대기 중인 보고서가 없습니다." : "조회할 수 있는 사건이 없습니다."}</p>}
                 {!caseNo && current?.rows?.length > 0 && (
                     <ul>{current.rows.map((row) => (
                         <li key={row.caseNo}>
                             {row.stage === "미배정"
-                                ? <button className="btn-line" onClick={() => claim(row.caseNo)}>{row.caseNo} 담당하기</button>
+                                ? <button className="btn-line" disabled={claiming !== null}
+                                    onClick={() => claim(row.caseNo)}>{row.caseNo} 담당하기</button>
                                 : <Link to={base + "/" + encodeURIComponent(row.caseNo)}>{row.caseNo}</Link>}
                             {" · "}{row.stage}
                         </li>
@@ -92,8 +104,8 @@ export default function SubmittedEvidence({ leader = false }) {
             </section>
             {current?.review && <ReviewPanel key={caseNo + ":" + revision} leader={leader}
                 review={current.review} path={path} hasFiles={submissions.size > 0}
-                done={() => {
-                    if (leader) navigate(base, { replace: true });
+                done={(message) => {
+                    if (leader) navigate(base, { replace: true, state: { message } });
                     else { setResult(null); refresh(revision + 1); }
                 }} />}
         </>
@@ -102,5 +114,6 @@ export default function SubmittedEvidence({ leader = false }) {
 
 function errorMessage(error) {
     if ([401, 403].includes(error.response?.status)) return "서버 직원 로그인이 필요하거나 조회 권한이 없습니다.";
-    return "서류를 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
+    if (error.response?.status === 404) return "사건을 조회할 수 없습니다. 담당 여부 또는 결재 상태를 확인해 주세요.";
+    return errorText(error);
 }

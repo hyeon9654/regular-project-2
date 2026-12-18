@@ -1,13 +1,14 @@
 import "package:fink_app/api/explain_api.dart";
 import "package:flutter_test/flutter_test.dart";
 
-ExplanationCase incident(String stage, {required bool canSubmit}) {
+ExplanationCase incident(String stage, {required bool canSubmit, String? analysisStatus}) {
   return ExplanationCase.fromJson({
     "caseNo": "MK-20261214-0558C",
     "stage": stage,
     "riskLevel": "저위험",
     "canSubmit": canSubmit,
     "fileCount": 0,
+    "analysisStatus": analysisStatus,
   });
 }
 
@@ -35,5 +36,12 @@ void main() {
       expect(item.awaitingExplanation, isFalse);
       expect(item.canSubmit, isFalse);
     }
+  });
+
+  test("분석 상태, 기한초과, 원장 해제 대기를 구분한다", () {
+    expect(incident("소명도착", canSubmit: false, analysisStatus: "RUNNING").displayStage,
+        "소명 접수 · 서류 분석 중");
+    expect(incident("기한초과", canSubmit: false).displayStage, "기한초과");
+    expect(incident("해제승인·처리대기", canSubmit: false).displayStage, "해제 승인 · 원장 처리 대기");
   });
 }

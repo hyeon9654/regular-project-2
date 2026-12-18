@@ -20,6 +20,6 @@ import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 @AutoConfigurationPackage(basePackageClasses = InternalApplication.class)
 @EnableJpaAuditing
 // 새로운 개념: @Import는 두 테스트가 함께 사용하는 실제 원장 Bean을 지정해 등록한다.
-@Import({LedgerService.class, LedgerRepository.class, LedgerAccountAuthentication.class})
+@Import({LedgerService.class, LedgerRepository.class, LedgerAccountAuthentication.class, LedgerRestrictionService.class})
 class LedgerTestConfiguration {
 }

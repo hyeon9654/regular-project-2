@@ -42,7 +42,11 @@ function MenuItem( props ){
 // 머리글 + 왼쪽 메뉴 + 본문( Outlet )
 export default function StaffLayout( props ){
     const user = props.user;
-    const menu = menus[ user.role ];
+    const menu = SERVER_EVIDENCE ? {
+        work: user.role === "팀장" ? [{ name: "결재 대기", to: "/approvals" }]
+            : [{ name: "이상거래 사건 · 소명 검토", to: "/evidence" }],
+        safe: menus[user.role].safe.filter(row => row.to && row.to !== "/freeze"),
+    } : menus[user.role];
 
     return (
         <div className="staff">

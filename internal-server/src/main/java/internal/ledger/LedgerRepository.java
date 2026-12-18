@@ -1,6 +1,7 @@
 package internal.ledger;
 
 import internal.ledger.dto.LedgerPosting;
+import internal.account.dto.AccountSummary;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Tuple;
@@ -12,6 +13,29 @@ import java.util.List;
 
 @Repository
 public class LedgerRepository {
+    private static final String ACTIVE_FREEZES = """
+            SELECT f.restriction_id FROM restriction f
+            WHERE f.action = '동결' AND NOT EXISTS (
+                SELECT 1 FROM restriction r
+                WHERE r.releases_id = f.restriction_id AND r.action = '해제'
+                  AND r.account_id = f.account_id AND r.restriction_id > f.restriction_id
+                  AND r.created_at >= f.created_at
+            )
+            """;
+
+    public List<AccountSummary> findOwnedAccounts(Long memberId) {
+        List<?> rows = entityManager.createNativeQuery("""
+                SELECT a.account_id, a.account_no, EXISTS (
+                """ + ACTIVE_FREEZES + """
+                    AND f.account_id = a.account_id
+                ) FROM account a WHERE a.member_id = :memberId ORDER BY a.account_id
+                """).setParameter("memberId", memberId).getResultList();
+        return rows.stream().map(row -> {
+            Object[] columns = (Object[]) row;
+            return new AccountSummary(((Number) columns[0]).longValue(), (String) columns[1], (Boolean) columns[2]);
+        }).toList();
+    }
+
     List<?> recipientRows(String accountNo) {
         return entityManager.createNativeQuery("SELECT a.account_no,m.name FROM account a JOIN member m ON m.member_id=a.member_id WHERE a.account_no=:no")
                 .setParameter("no", accountNo).getResultList();
@@ -41,17 +65,31 @@ public class LedgerRepository {
     }
 
     boolean hasUnreleasedFreeze(Long accountId) {
-        Number count = (Number) entityManager.createNativeQuery("""
-                SELECT COUNT(*) FROM restriction f
-                WHERE f.account_id = :accountId AND f.action = '동결'
-                  AND NOT EXISTS (
-                    SELECT 1 FROM restriction r
-                    WHERE r.releases_id = f.restriction_id AND r.action = '해제'
-                      AND r.account_id = f.account_id AND r.restriction_id > f.restriction_id
-                      AND r.created_at >= f.created_at
-                  )
-                """).setParameter("accountId", accountId).getSingleResult();
-        return count.longValue() > 0;
+        return (Boolean) entityManager.createNativeQuery(
+                "SELECT EXISTS (" + ACTIVE_FREEZES + " AND f.account_id = :accountId)")
+                .setParameter("accountId", accountId).getSingleResult();
+    }
+
+    void lockDebit(long accountId) {
+        requireRestrictionLock("SELECT pg_try_advisory_xact_lock_shared(:key)", accountId);
+    }
+
+    void lockRestriction(long accountId) {
+        requireRestrictionLock("SELECT pg_try_advisory_xact_lock(:key)", accountId);
+    }
+
+    private void requireRestrictionLock(String query, long accountId) {
+        // 출금끼리는 기존 직렬화 규칙을 쓰고, 계좌 제한 변경 때만 출금과 충돌시킨다.
+        boolean locked = (Boolean) entityManager.createNativeQuery(query)
+                .setParameter("key", -accountId).getSingleResult();
+        if (!locked) throw new LedgerException(LedgerErrorCode.RESTRICTION_BUSY);
+    }
+
+    List<Long> activeFreezes(long accountId, String caseNo) {
+        List<?> rows = entityManager.createNativeQuery(
+                ACTIVE_FREEZES + " AND f.account_id = :accountId AND f.case_no = :caseNo ORDER BY f.restriction_id LIMIT 2")
+                .setParameter("accountId", accountId).setParameter("caseNo", caseNo).getResultList();
+        return rows.stream().map(row -> ((Number) row).longValue()).toList();
     }
 
     String findAccountNumber(Long accountId) {

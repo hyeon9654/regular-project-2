@@ -83,8 +83,8 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                 spacing: 10,
                 children: [
                   Expanded( child: Text( "계좌 상태", style: font( 14, color: AppColors.sub ) ) ),
-                  AppTag.state( account.readOnly ? "미확인" : account.frozen ? "동결" : "정상" ),
-                  TextTap( "상태 확인", onTap: account.readOnly ? null : () { Go.to( context, const AccountStatusScreen() ); }, color: AppColors.pink ),
+                  AppTag.state( account.freezeStatus ),
+                  TextTap( "상태 확인", onTap: () { Go.to( context, const AccountStatusScreen() ); }, color: AppColors.pink ),
                 ],
               ),
             ),

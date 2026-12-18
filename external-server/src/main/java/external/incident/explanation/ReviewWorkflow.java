@@ -5,6 +5,7 @@ import external.common.audit.AuditTarget;
 import external.common.exception.BusinessException;
 import external.common.exception.CommonErrorCode;
 import external.common.exception.ErrorCode;
+import external.transfer.LedgerClient;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -23,6 +25,8 @@ public class ReviewWorkflow {
     private final JdbcTemplate db;
     private final ExplanationStorage storage;
     private final ExplanationAnalysis analysis;
+    private final Optional<LedgerClient> ledger;
+    private final RestrictionDispatch restrictions;
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final String CURRENT_ROLE = """
             SELECT DISTINCT ON (employee_id) employee_id, role FROM public.role
@@ -40,10 +44,10 @@ public class ReviewWorkflow {
                          String opinion, String author, String leader, String comment, String verdict) {}
     public record Review(long eventId, String stage, String risk, String trade, String amount,
                          LocalDateTime requestedAt, Report report, List<Leader> leaders,
-                         ExplanationAnalysis.Summary analysis, boolean resubmissionRequested) {}
+                         ExplanationAnalysis.Summary analysis, boolean resubmissionRequested, Boolean frozen) {}
     public record Draft(long eventId, long leaderId, String action, String opinion, String verdict, String signature) {}
     public record Decision(Boolean approve, String comment, String signature) {}
-    private record Incident(long id, long member, long event, String stage, Long explanation) {}
+    private record Incident(long id, long member, long account, long event, String stage, Long explanation) {}
 
     private void requireRole(long employee, String expected) {
         if (!db.queryForList("SELECT role FROM (" + CURRENT_ROLE + ") current_staff WHERE employee_id=?",
@@ -58,7 +62,7 @@ public class ReviewWorkflow {
                 WHERE l.employee_id=? AND p.stage='상신'
                 """ : """
                 WHERE i.assignee_id=? OR (i.assignee_id IS NULL AND i.detection_rule IN ('FDS-000','FDS-V2-DEMO')
-                    AND p.stage IN ('탐지','소명요청','소명도착'))
+                    AND p.stage IN ('탐지','소명요청','소명도착','기한초과','동결'))
                 """;
         return db.query("SELECT i.case_no, " + ExplanationService.DISPLAY_STAGE + ", i.assignee_id FROM public.incident i " + LATEST
                 + filter + " ORDER BY p.event_id DESC",
@@ -73,7 +77,7 @@ public class ReviewWorkflow {
         if (db.update("""
                 UPDATE public.incident i SET assignee_id=? WHERE case_no=? AND assignee_id IS NULL
                 AND detection_rule IN ('FDS-000','FDS-V2-DEMO') AND (SELECT stage FROM public.progress WHERE case_id=i.case_id
-                ORDER BY created_at DESC,event_id DESC LIMIT 1) IN ('탐지','소명요청','소명도착')
+                ORDER BY created_at DESC,event_id DESC LIMIT 1) IN ('탐지','소명요청','소명도착','기한초과','동결')
                 """, employee, no) != 1) throw conflict();
     }
 
@@ -84,18 +88,18 @@ public class ReviewWorkflow {
                         WHERE r.case_id=i.case_id AND r.status='대기' AND l.step=2 AND l.employee_id=?)
                 """ : "i.assignee_id=?";
         String query = """
-                SELECT i.case_id, a.member_id FROM public.incident i
+                SELECT i.case_id, a.member_id, a.account_id FROM public.incident i
                 JOIN public.transfer t USING(request_id) JOIN public.account a USING(account_id)
                 WHERE i.case_no=? AND
                 """ + access + (lock ? " FOR UPDATE OF i" : "");
-        var row = db.query(query, (r,n) -> new long[]{r.getLong(1),r.getLong(2)}, no, employee)
+        var row = db.query(query, (r,n) -> new long[]{r.getLong(1),r.getLong(2),r.getLong(3)}, no, employee)
                 .stream().findFirst().orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
         // 사건 잠금을 획득한 뒤 새 쿼리로 최종 이벤트를 읽는다.
         return db.query("""
                 SELECT p.event_id,p.stage,(SELECT explanation_id FROM public.explanation WHERE case_id=p.case_id
                     ORDER BY created_at DESC, explanation_id DESC LIMIT 1) AS explanation_id
                 FROM public.progress p WHERE case_id=? ORDER BY created_at DESC,event_id DESC LIMIT 1
-                """, (r,n) -> new Incident(row[0],row[1],r.getLong(1),r.getString(2),r.getObject(3,Long.class)),
+                """, (r,n) -> new Incident(row[0],row[1],row[2],r.getLong(1),r.getString(2),r.getObject(3,Long.class)),
                 row[0]).stream().findFirst().orElseThrow(ReviewWorkflow::conflict);
     }
 
@@ -110,11 +114,23 @@ public class ReviewWorkflow {
                 (r,n) -> new Leader(r.getLong(1), r.getString(2)));
         var summary = analysis.latest(i.explanation);
         boolean resubmissionRequested = requiresResubmission(i.stage, report);
+        Boolean frozen = accountFrozen(i);
         return db.queryForObject("""
                 SELECT i.risk_level,t.request_type,t.amount,t.created_at FROM public.incident i
                 JOIN public.transfer t USING(request_id) WHERE i.case_id=?
                 """, (r,n) -> new Review(i.event, i.stage, r.getString(1),r.getString(2),r.getString(3),
-                r.getObject(4,LocalDateTime.class),report,leaders,summary,resubmissionRequested), i.id);
+                r.getObject(4,LocalDateTime.class),report,leaders,summary,resubmissionRequested,frozen), i.id);
+    }
+
+    private Boolean accountFrozen(Incident incident) {
+        if (ledger.isEmpty()) return null;
+        try {
+            return ledger.get().accounts(incident.member).stream()
+                    .filter(account -> account.accountId() == incident.account)
+                    .findFirst().map(account -> account.frozen()).orElse(null);
+        } catch (BusinessException unavailable) {
+            return null;
+        }
     }
 
     private boolean requiresResubmission(String stage, Report report) {
@@ -147,6 +163,7 @@ public class ReviewWorkflow {
     @Transactional
     public void request(@AuditTarget("사건") String no, long employee, long eventId) {
         Incident i = incident(no, employee, false, true);
+        if ("기한초과".equals(i.stage) && restrictions.blocksResubmission(i.event)) throw conflict();
         if (i.event != eventId || analysis.active(i.explanation)
                 || ("반려".equals(i.stage) && !requiresResubmission(i.stage, latestReport(i.id)))
                 || !Set.of("탐지","검토중","동결","소명도착","반려","기한초과").contains(i.stage))
@@ -227,7 +244,7 @@ public class ReviewWorkflow {
             progress(i,employee,"반려",now);
         } else if ("동결유지".equals(report.action)) {
             progress(i,employee,"동결유지",now);
-            notifyCustomer(i,"결과","동결 유지 · "+no);
+            notifyCustomer(i,"결과","동결 유지 승인 · "+no);
         } else {
             // 원장 해제 성공 전에 동결해제/홀딩해제 이력을 생성하지 않는다.
             notifyCustomer(i,"결과","해제 승인 · 처리 대기 · "+no);

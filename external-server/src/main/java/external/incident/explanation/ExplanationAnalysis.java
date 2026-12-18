@@ -18,7 +18,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
-import java.util.UUID;
 
 @Slf4j
 @Service
@@ -27,52 +26,20 @@ class ExplanationAnalysis {
     private static final String TYPE = "explanation";
     private static final String JOB_PREFIX = "ai:jobs:" + TYPE + ":job:";
     private static final String SCHEDULE = "ai:jobs:" + TYPE + ":schedule";
-    private static final String RETENTION_SECONDS = "604800";
+    private static final String QUEUE_RETENTION_SECONDS = "604800";
     private static final String ENQUEUE = """
             local status = redis.call('HGET', KEYS[2], 'status')
-            if status and (ARGV[2] ~= 'retry' or status ~= 'FAILED') then return 0 end
+            local backfill = status == 'QUEUED' and redis.call('HEXISTS', KEYS[2], 'payload') == 0
+            if status and not backfill and (ARGV[2] ~= 'retry' or status ~= 'FAILED') then return 0 end
             local now = tonumber(redis.call('TIME')[1])
-            redis.call('PERSIST', KEYS[2])
-            redis.call('HDEL', KEYS[2], 'token', 'result', 'finishedAt')
-            redis.call('HSET', KEYS[2], 'status', 'QUEUED')
+            redis.call('HDEL', KEYS[2], 'token', 'result', 'finishedAt', 'missingSince')
+            redis.call('HSET', KEYS[2], 'status', 'QUEUED', 'payload', ARGV[3])
+            redis.call('EXPIRE', KEYS[2], ARGV[4])
             redis.call('ZADD', KEYS[1], now, ARGV[1])
             return 1
             """;
-    private static final String CLAIM = """
-            local now = tonumber(redis.call('TIME')[1])
-            local due = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', now, 'LIMIT', 0, 1)
-            if #due == 0 then return nil end
-            local id = due[1]
-            local job = ARGV[1] .. id
-            local status = redis.call('HGET', job, 'status')
-            if status == 'QUEUED' then
-                redis.call('HSET', job, 'status', 'RUNNING', 'token', ARGV[2])
-                redis.call('ZADD', KEYS[1], now + 300, id)
-                return id
-            end
-            if status == 'RUNNING' then
-                redis.call('HDEL', job, 'token')
-                redis.call('HSET', job, 'status', 'FAILED', 'finishedAt', now)
-                redis.call('EXPIRE', job, ARGV[3])
-            end
-            redis.call('ZREM', KEYS[1], id)
-            return nil
-            """;
-    private static final String FINISH = """
-            local now = tonumber(redis.call('TIME')[1])
-            local deadline = redis.call('ZSCORE', KEYS[1], ARGV[1])
-            if not deadline or tonumber(deadline) <= now
-                or redis.call('HGET', KEYS[2], 'token') ~= ARGV[2] then return 0 end
-            redis.call('HSET', KEYS[2], 'status', ARGV[3], 'finishedAt', now)
-            if ARGV[3] == 'SUCCEEDED' then redis.call('HSET', KEYS[2], 'result', ARGV[4]) end
-            redis.call('HDEL', KEYS[2], 'token')
-            redis.call('ZREM', KEYS[1], ARGV[1])
-            redis.call('EXPIRE', KEYS[2], ARGV[5])
-            return 1
-            """;
-
     private final JdbcTemplate db;
-    private final ExplanationAi ai;
+    private final ExplanationJobInput input;
     private final JsonMapper json;
     private final AiJobs jobs;
     private final ThreadPoolTaskScheduler explanationScheduler;
@@ -89,7 +56,7 @@ class ExplanationAnalysis {
                     explanationScheduler.execute(() -> {
                         try {
                             enqueue(explanationId, "initial");
-                        } catch (RedisException error) {
+                        } catch (RuntimeException error) {
                             log.warn("Explanation analysis enqueue will be recovered for submission {}", explanationId);
                         }
                     });
@@ -111,7 +78,13 @@ class ExplanationAnalysis {
 
     private boolean enqueue(long explanationId, String mode) {
         String id = Long.toString(explanationId);
-        return jobs.<Long>evaluate(ENQUEUE, ScriptOutputType.INTEGER, keys(id), id, mode) == 1L;
+        var current = jobs.read(TYPE, id);
+        String status = current.get("status");
+        boolean missingPayload = "QUEUED".equals(status) && !current.containsKey("payload");
+        if (status != null && !missingPayload && !("retry".equals(mode) && "FAILED".equals(status))) return false;
+        String payload = json.writeValueAsString(input.load(explanationId));
+        return jobs.<Long>evaluate(ENQUEUE, ScriptOutputType.INTEGER,
+                keys(id), id, mode, payload, QUEUE_RETENTION_SECONDS) == 1L;
     }
 
     Summary latest(Long explanationId) {
@@ -163,42 +136,6 @@ class ExplanationAnalysis {
         } catch (RedisException error) {
             log.debug("Explanation analysis recovery could not reach Redis");
         }
-    }
-
-    @Scheduled(fixedDelay = 1000, scheduler = "explanationScheduler")
-    public void processNext() {
-        if (!jobs.enabled()) return;
-        try {
-            String token = UUID.randomUUID().toString();
-            String id = jobs.evaluate(CLAIM, ScriptOutputType.VALUE, new String[]{SCHEDULE},
-                    JOB_PREFIX, token, RETENTION_SECONDS);
-            if (id == null) return;
-            String result = "";
-            try {
-                long explanationId = Long.parseLong(id);
-                if (isCurrentSubmission(explanationId)) {
-                    result = json.writeValueAsString(ai.analyze(explanationId));
-                }
-            } catch (RuntimeException error) {
-                log.warn("Explanation analysis for submission {} failed ({})", id, error.getClass().getSimpleName());
-            }
-            jobs.evaluate(FINISH, ScriptOutputType.INTEGER, keys(id), id, token,
-                    result.isEmpty() ? "FAILED" : "SUCCEEDED", result, RETENTION_SECONDS);
-        } catch (RedisException error) {
-            log.debug("Explanation analysis worker could not reach Redis");
-        }
-    }
-
-    private boolean isCurrentSubmission(long id) {
-        return Boolean.TRUE.equals(db.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1 FROM public.explanation x WHERE x.explanation_id=?
-                      AND x.explanation_id=(SELECT max(latest.explanation_id) FROM public.explanation latest
-                                            WHERE latest.case_id=x.case_id)
-                      AND (SELECT stage FROM public.progress WHERE case_id=x.case_id
-                           ORDER BY created_at DESC, event_id DESC LIMIT 1) IN ('소명도착','검토중','반려')
-                )
-                """, Boolean.class, id));
     }
 
     private static String[] keys(String id) {

@@ -6,7 +6,7 @@ import "../data/session.dart";
 import "client.dart";
 import "read_mapping.dart";
 
-const bool useServerExplanations = bool.fromEnvironment("SERVER_EXPLANATIONS", defaultValue: !isExample);
+const bool useServerExplanations = bool.fromEnvironment("SERVER_EXPLANATIONS", defaultValue: !isExample || serverReads);
 
 class ExplanationCase {
   final String caseNo;
@@ -15,6 +15,7 @@ class ExplanationCase {
   final bool _submissionOpen;
   final String? explanationNo;
   final int fileCount;
+  final String? analysisStatus;
 
   ExplanationCase.fromJson(Map<String, dynamic> json)
       : caseNo = json["caseNo"] as String,
@@ -22,10 +23,19 @@ class ExplanationCase {
         deadline = DateTime.tryParse(json["deadline"] as String? ?? ""),
         _submissionOpen = json["canSubmit"] as bool,
         explanationNo = json["explanationNo"] as String?,
-        fileCount = json["fileCount"] as int;
+        fileCount = json["fileCount"] as int,
+        analysisStatus = json["analysisStatus"] as String?;
 
   bool get awaitingExplanation => stage == "소명요청" || stage == "재소명요청";
   bool get canSubmit => awaitingExplanation && _submissionOpen;
+  String get displayStage {
+    if (stage == "해제승인·처리대기") return "해제 승인 · 원장 처리 대기";
+    if (stage == "동결유지") return "동결 유지 승인";
+    if (stage == "소명도착" && (analysisStatus == "QUEUED" || analysisStatus == "RUNNING")) {
+      return "소명 접수 · 서류 분석 중";
+    }
+    return stage;
+  }
 }
 
 class ExplanationCaseDetail {

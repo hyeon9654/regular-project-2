@@ -48,6 +48,8 @@ class LedgerPostgresTest {
     @Autowired
     private LedgerService service;
     @Autowired
+    private LedgerRestrictionService restrictions;
+    @Autowired
     private TestRequestStore store;
     @Autowired
     private JdbcTemplate appJdbc;
@@ -111,6 +113,46 @@ class LedgerPostgresTest {
         assertEquals(LedgerErrorCode.WITHDRAWAL_RESTRICTED,
                 assertThrows(LedgerException.class, () -> service.create(7L, withdrawal)).getErrorCode());
         assertEquals(1, admin.queryForObject("SELECT COUNT(*) FROM ledger", Integer.class));
+    }
+
+    @Test
+    void restrictionCommandsReplayAndReleaseOnlyTheTargetCase() throws SQLException {
+        var first = new LedgerRestrictionService.Command(LedgerRestrictionService.Action.FREEZE,
+                1L, "FD-1", "RQ-1", null, null, null);
+        var other = new LedgerRestrictionService.Command(LedgerRestrictionService.Action.FREEZE,
+                1L, "FD-2", "RQ-2", null, null, null);
+        try (var connection = admin.getDataSource().getConnection(); var statement = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            statement.execute("SELECT pg_advisory_xact_lock_shared(-1)");
+            assertEquals(LedgerErrorCode.RESTRICTION_BUSY, assertThrows(LedgerException.class,
+                    () -> restrictions.apply(7, "EX-1", first)).getErrorCode());
+            connection.rollback();
+        }
+        var applied = restrictions.apply(7, "EX-1", first);
+        assertTrue(applied.accountFrozen());
+        assertEquals("00000001", applied.restriction().registeredBy());
+        assertEquals("00000002", applied.restriction().approvedBy());
+        assertEquals(applied, restrictions.apply(7, "EX-1", first));
+        assertEquals(applied, restrictions.read(7, "EX-1"));
+        assertEquals(LedgerErrorCode.NOT_FOUND, assertThrows(LedgerException.class,
+                () -> restrictions.read(8, "EX-1")).getErrorCode());
+        assertEquals(LedgerErrorCode.REQUEST_CONFLICT, assertThrows(LedgerException.class,
+                () -> restrictions.apply(7, "EX-1", other)).getErrorCode());
+        var otherApplied = restrictions.apply(7, "EX-2", other);
+
+        var mismatched = new LedgerRestrictionService.Command(LedgerRestrictionService.Action.RELEASE,
+                1L, "FD-1", "RQ-1", otherApplied.restriction().restrictionId(), "EMP-1", "EMP-2");
+        assertEquals(LedgerErrorCode.REQUEST_CONFLICT, assertThrows(LedgerException.class,
+                () -> restrictions.apply(7, "RL-1", mismatched)).getErrorCode());
+        var release = new LedgerRestrictionService.Command(LedgerRestrictionService.Action.RELEASE,
+                1L, "FD-1", "RQ-1", applied.restriction().restrictionId(), "EMP-1", "EMP-2");
+        var released = restrictions.apply(7, "RL-1", release);
+        assertEquals(released, restrictions.apply(7, "RL-1", release));
+        assertEquals("해제", released.restriction().action());
+        assertTrue(released.accountFrozen());
+        assertEquals(otherApplied, restrictions.active(7, 1, "FD-2"));
+        assertThrows(LedgerException.class, () -> restrictions.active(7, 1, "FD-1"));
+        assertEquals(3, admin.queryForObject("SELECT count(*) FROM public.restriction", Integer.class));
     }
 
     @Test

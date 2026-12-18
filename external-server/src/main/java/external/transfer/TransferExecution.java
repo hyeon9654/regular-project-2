@@ -53,18 +53,19 @@ public class TransferExecution {
             riskCheck.requireApproval(request);
         } catch (BusinessException error) {
             if (!(error.getErrorCode() instanceof TransferErrorCode reason)
-                    || (reason != TransferErrorCode.FDS_PENDING && reason != TransferErrorCode.FDS_UNAVAILABLE)) {
+                    || (reason != TransferErrorCode.FDS_PENDING && reason != TransferErrorCode.FDS_UNAVAILABLE
+                        && reason != TransferErrorCode.FDS_HELD)) {
                 throw error;
             }
+            TransferErrorCode recorded;
             try {
-                if (!journal.recordFdsFailure(requestNo, reason)) {
-                    // 다른 호출이 전송 권한을 이미 얻었다면 FDS 실패 응답 대신 확정 결과를 조회한다.
-                    return null;
-                }
+                recorded = journal.recordFdsFailure(requestNo, reason);
             } catch (DataAccessException | TransactionException persistenceError) {
                 throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
             }
-            throw error;
+            // 다른 호출이 이미 전송 권한을 얻은 경우 확정 원장만 조회한다.
+            if (recorded == null) return null;
+            throw recorded == reason ? error : new BusinessException(recorded);
         }
 
         try {
@@ -76,7 +77,8 @@ public class TransferExecution {
         try {
             return client.post(member, request);
         } catch (BusinessException error) {
-            if (error.getErrorCode() instanceof TransferErrorCode reason && isAuthenticationFailure(reason)) {
+            boolean restrictionBusy = error.getErrorCode() == TransferErrorCode.RESTRICTION_BUSY;
+            if (restrictionBusy || error.getErrorCode() instanceof TransferErrorCode reason && isAuthenticationFailure(reason)) {
                 try {
                     if (!journal.releaseAuthenticationFailure(requestNo, dispatchAttempt)) {
                         throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
@@ -84,6 +86,7 @@ public class TransferExecution {
                 } catch (DataAccessException | TransactionException persistenceError) {
                     throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
                 }
+                if (restrictionBusy) throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
                 throw error;
             }
             if (error.getErrorCode() instanceof TransferErrorCode reason && reason != TransferErrorCode.RESULT_UNCONFIRMED) {

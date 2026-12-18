@@ -23,7 +23,8 @@ enum LedgerErrorCode {
     INVALID_BALANCE(HttpStatus.CONFLICT, "거래 후 잔액이 원장 허용 범위를 벗어납니다"),
     REQUEST_CONFLICT(HttpStatus.CONFLICT, "이미 사용된 요청번호 또는 입금 승인 참조번호입니다"),
     LEDGER_NOT_READY(HttpStatus.SERVICE_UNAVAILABLE, "원장 연동 준비가 완료되지 않았습니다"),
-    LEDGER_RETRY(HttpStatus.SERVICE_UNAVAILABLE, "같은 요청번호로 다시 시도하세요");
+    LEDGER_RETRY(HttpStatus.SERVICE_UNAVAILABLE, "같은 요청번호로 다시 시도하세요"),
+    RESTRICTION_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "계좌 제한 상태가 변경 중입니다");
 
     private final HttpStatus status;
     private final String message;

@@ -1,5 +1,5 @@
 import { useEffect , useState } from "react";
-import { Navigate , Route , Routes , useLocation } from "react-router-dom";
+import { Navigate , Route , Routes , useLocation , useParams , useSearchParams } from "react-router-dom";
 import { getCsrf } from "./api/client";
 import { loadUser , logout , saveUser , SERVER_EVIDENCE } from "./api/staffApi";
 import StaffLayout from "./components/staff/StaffLayout";
@@ -39,13 +39,20 @@ function AfterLogin( ){
     return <Navigate to={ location.state?.from || "/" } replace></Navigate>;
 }
 
+function ReviewRedirect() {
+    const { caseNo } = useParams();
+    const [params] = useSearchParams();
+    const selected = caseNo || params.get("caseNo");
+    return <Navigate to={selected ? "/evidence/" + encodeURIComponent(selected) : "/evidence"} replace />;
+}
+
 export default function App( ){
 
     // 로그인한 직원 ( 없으면 null )
     const [ user , setUser ] = useState( loadUser( ) );
 
     // 앱을 켤 때 한 번 : 서버1 에서 XSRF-TOKEN 쿠키 받기
-    useEffect( ( ) => { getCsrf( ); } , [ ] );
+    useEffect( ( ) => { getCsrf( ).catch(() => {}); } , [ ] );
 
     // 로그인 : 직원을 기억한다 ( user 가 바뀌면 아래 2번 경로에서 AfterLogin 이 화면을 옮긴다 )
     const onLogin = ( newUser ) => {
@@ -76,20 +83,24 @@ export default function App( ){
         <Routes>
             {/* 이상거래 업무 */}
             <Route element={ <StaffLayout user={user} onLogout={onLogout}></StaffLayout> }>
-                <Route path="/" element={ leader ? <Navigate to="/approvals" replace></Navigate> : <Dashboard></Dashboard> }></Route>
-                <Route path="/alerts" element={ <AlertList user={user}></AlertList> }></Route>
-                <Route path="/alerts/:caseNo" element={ <AlertDetail user={user}></AlertDetail> }></Route>
-                {SERVER_EVIDENCE && <Route path="/evidence" element={<SubmittedEvidence />} />}
-                <Route path="/evidence/:caseNo" element={SERVER_EVIDENCE
-                    ? <SubmittedEvidence />
-                    : <EvidenceReview user={user} />} />
+                <Route path="/" element={leader ? <Navigate to="/approvals" replace />
+                    : SERVER_EVIDENCE ? <ReviewRedirect /> : <Dashboard />} />
+                <Route path="/alerts" element={SERVER_EVIDENCE
+                    ? leader ? <Navigate to="/approvals" replace /> : <ReviewRedirect />
+                    : <AlertList user={user} />} />
+                <Route path="/alerts/:caseNo" element={SERVER_EVIDENCE
+                    ? leader ? <Navigate to="/approvals" replace /> : <ReviewRedirect />
+                    : <AlertDetail user={user} />} />
+                {SERVER_EVIDENCE && !leader && <Route path="/evidence/:caseNo?" element={<SubmittedEvidence />} />}
+                {!SERVER_EVIDENCE && <Route path="/evidence/:caseNo" element={<EvidenceReview user={user} />} />}
                 <Route path="/ledger" element={ <LedgerList></LedgerList> }></Route>
                 {/* 사원만 */}
-                { leader ? null : <Route path="/reports/:reportNo" element={ <ReportWrite user={user}></ReportWrite> }></Route> }
-                { leader ? null : <Route path="/freeze" element={ <FreezeRequest></FreezeRequest> }></Route> }
+                { !leader && <Route path="/reports/:reportNo" element={SERVER_EVIDENCE ? <ReviewRedirect /> : <ReportWrite user={user} />} /> }
+                { !leader && <Route path="/freeze" element={SERVER_EVIDENCE ? <ReviewRedirect /> : <FreezeRequest />} /> }
                 {/* 팀장만 */}
                 { leader ? <Route path="/approvals" element={ SERVER_EVIDENCE ? <SubmittedEvidence leader /> : <SubmitList user={user} /> }></Route> : null }
-                { leader ? <Route path="/approvals/:reportNo" element={ SERVER_EVIDENCE ? <SubmittedEvidence leader /> : <Approval user={user} /> }></Route> : null }
+                { leader && SERVER_EVIDENCE && <Route path="/approvals/:caseNo" element={<SubmittedEvidence leader />} /> }
+                { leader && !SERVER_EVIDENCE && <Route path="/approvals/:reportNo" element={<Approval user={user} />} /> }
                 { leader ? <Route path="/pcs" element={ <PcAndAccess></PcAndAccess> }></Route> : null }
             </Route>
             {/* 시황 터미널 */}

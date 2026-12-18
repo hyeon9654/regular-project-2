@@ -1,6 +1,8 @@
 package external.incident.explanation;
 
 import external.common.exception.BusinessException;
+import external.account.dto.AccountSummary;
+import external.transfer.LedgerClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -21,6 +23,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -70,16 +73,21 @@ class ReviewWorkflowTest {
             var state = states.get(call.getArgument(0));
             return state != null && "QUEUED".equals(state.status());
         });
-        var service = new ReviewWorkflow(db, storage, analysis);
+        var ledger = mock(LedgerClient.class);
+        when(ledger.accounts(7L)).thenReturn(List.of(new AccountSummary(1L, "110-1", true)));
+        var manager = new DataSourceTransactionManager(source);
+        var restrictionQueue = mock(RestrictionQueue.class);
+        var dispatch = new RestrictionDispatch(db, restrictionQueue, manager, "2020-01-01T00:00:00");
+        var service = new ReviewWorkflow(db, storage, analysis, Optional.of(ledger), dispatch);
         var member = new ExplanationService(db, storage, analysis);
         var schema = Files.readString(Path.of("src/main/resources/db/init2.sql"));
         String png = signature(true);
         var file = new MockMultipartFile("file","a.png","image/png",Base64.getDecoder().decode(png.split(",")[1]));
-        new TransactionTemplate(new DataSourceTransactionManager(source)).executeWithoutResult(tx -> {
+        new TransactionTemplate(manager).executeWithoutResult(tx -> {
             tx.setRollbackOnly();
             db.execute("""
                     CREATE TABLE public.account(account_id bigint PRIMARY KEY, member_id bigint);
-                    CREATE TABLE public.transfer(request_id bigint PRIMARY KEY,account_id bigint,request_type text,
+                    CREATE TABLE public.transfer(request_id bigint PRIMARY KEY,account_id bigint,request_no text,request_type text,
                         amount numeric,created_at timestamp);
                     CREATE TABLE public.ledger(entry_id bigint PRIMARY KEY);
                     """);
@@ -90,14 +98,16 @@ class ReviewWorkflowTest {
                         SELECT id::text,'직원'||id,'000','test' FROM generate_series(1,4) AS id;
                     INSERT INTO public.role(employee_id,version,role,valid_from)
                         SELECT employee_id,1,CASE WHEN employee_id<3 THEN '사원' ELSE '팀장' END,'2020-01-01' FROM public.employee;
+                    INSERT INTO public.employee(employee_no,name,phone,pw_hash) VALUES('00000001','시스템','','!');
                     INSERT INTO public.account VALUES(1,7);
-                    INSERT INTO public.transfer VALUES(1,1,'이체',30000,'2020-01-01');
+                    INSERT INTO public.transfer VALUES(1,1,'RQ-1','이체',30000,'2020-01-01');
                     INSERT INTO public.incident(case_no,request_id,detection_rule,risk_level,created_at)
                         VALUES('A',1,'FDS-000','고위험','2020-01-01');
                     INSERT INTO public.progress(case_id,stage,created_at) VALUES(1,'탐지','2020-01-01');
                     """);
             assertEquals("미배정", service.queue(1,false).get(0).stage());
             service.claim("A",1);
+            assertEquals(Boolean.TRUE, service.review("A",1,false).frozen());
             assertThrows(BusinessException.class, () -> service.claim("A",2));
             service.request("A",1,1);
             member.submit("A",7,"지인","송금",true,List.of(file));
@@ -155,6 +165,17 @@ class ReviewWorkflowTest {
             assertEquals(expected,service.queue(1,false).get(0).stage());
             assertTrue(member.filesForReview("A",3).isEmpty());
             assertEquals(0,db.queryForObject("SELECT count(*) FROM public.progress WHERE stage='동결해제'",Integer.class));
+            if ("해제".equals(action)) {
+                String command = "RL-" + second.id();
+                var date = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
+                when(restrictionQueue.restrictionResult(7L, command)).thenReturn(Optional.of(new RestrictionQueue.RestrictionResult(
+                        new RestrictionQueue.Restriction(9L, command, 1L, "해제", "A", 8L, "1", "3", date), false)));
+                dispatch.dispatch();
+                assertEquals("동결해제", member.casesForCustomer(7).get(0).stage());
+                assertEquals(1, db.queryForObject("SELECT count(*) FROM public.progress WHERE stage='동결해제'", Integer.class));
+                dispatch.dispatch();
+                verify(restrictionQueue).restrictionResult(7L, command);
+            }
 
             db.update("UPDATE public.incident SET deadline='2020-01-02' WHERE case_no='A'");
             db.update("INSERT INTO public.progress(case_id,stage,created_at) VALUES (1,'소명요청',?)",
@@ -165,6 +186,27 @@ class ReviewWorkflowTest {
             assertEquals(1, db.queryForObject("SELECT count(*) FROM public.progress WHERE stage='기한초과'", Integer.class));
             assertEquals(1, db.queryForObject("SELECT count(*) FROM public.notification WHERE title LIKE '소명 제출 기한%'", Integer.class));
             assertEquals(0, db.queryForObject("SELECT count(*) FROM public.progress WHERE stage='동결'", Integer.class));
+            db.update("UPDATE public.incident SET assignee_id=NULL WHERE case_no='A'");
+            assertEquals("미배정", service.queue(2,false).get(0).stage());
+            service.claim("A",2);
+            assertEquals("기한초과", service.review("A",2,false).stage());
+            long expired = service.review("A",2,false).eventId();
+            assertThrows(BusinessException.class, () -> service.request("A",2,expired));
+            when(restrictionQueue.applyRestriction(eq(7L), startsWith("EX-"), any()))
+                    .thenThrow(new IllegalStateException("response lost"))
+                    .thenReturn(new RestrictionQueue.RestrictionResult(new RestrictionQueue.Restriction(10L, "EX-TEST",
+                            1L, "동결", "A", null, "00000001", "00000002", LocalDateTime.now()), true));
+            dispatch.dispatch();
+            assertEquals("기한초과", service.review("A",2,false).stage());
+            dispatch.dispatch();
+            dispatch.dispatch();
+            assertEquals("동결", service.review("A",2,false).stage());
+            assertEquals("00000001", db.queryForObject("""
+                    SELECT e.employee_no FROM public.progress p JOIN public.employee e ON e.employee_id=p.actor_id
+                    WHERE p.stage='동결'
+                    """, String.class));
+            assertEquals(1, db.queryForObject("SELECT count(*) FROM public.notification WHERE title='계좌 동결 · A'", Integer.class));
+            verify(restrictionQueue, times(2)).applyRestriction(eq(7L), startsWith("EX-"), any());
         });
     }
 

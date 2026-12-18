@@ -42,9 +42,19 @@ void main() {
         expect(accounts[i].name, "계좌"); // 일반 라벨이며 상품명이 아니다.
         expect(accounts[i].balance, isNull);
         expect(accounts[i].readOnly, isTrue);
+        expect(accounts[i].freezeStatus, "미확인");
       }
     });
   }
+  test("계좌별 원장 동결 상태와 미확인 상태를 구분한다", () async {
+    final api = mockApi((_) => jsonResponse([
+      {"accountId": 1, "accountNo": "110-1", "frozen": true},
+      {"accountId": 2, "accountNo": "110-2", "frozen": false},
+      {"accountId": 3, "accountNo": "110-3", "frozen": null},
+    ]));
+    final accounts = await api.readAccounts();
+    expect(accounts.map((account) => account.freezeStatus), ["동결", "정상", "미확인"]);
+  });
   test("zero is a recorded copy, with original and copy timestamps", () async {
     final account = remoteAccount();
     final api = mockApi((request) {

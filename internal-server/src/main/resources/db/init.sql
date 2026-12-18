@@ -114,6 +114,8 @@ CREATE TABLE public.ledger (
 
 
 -- restriction 동결/해제
+-- 소명 기한초과 자동 동결은 registered_by = '00000001', approved_by = '00000002'를 사용한다.
+-- 두 값은 init2.sql에 등록된 시스템 식별자이며, 00000002는 기한 정책 실행을 나타낸다.
 CREATE TABLE public.restriction (
     restriction_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     record_no      VARCHAR(20) NOT NULL UNIQUE,

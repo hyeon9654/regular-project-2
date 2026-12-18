@@ -4,7 +4,7 @@
 import client , { EXAMPLE , SERVER_LOGIN } from "./client";
 import * as data from "../data/staffData";
 
-export const SERVER_EVIDENCE = !EXAMPLE || import.meta.env.VITE_SERVER_EVIDENCE === "true";
+export const SERVER_EVIDENCE = SERVER_LOGIN;
 
 export const reviewCases = async () => (await client.get("/api/staff/explanations")).data;
 

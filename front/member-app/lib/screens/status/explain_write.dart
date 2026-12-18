@@ -103,13 +103,11 @@ class _ExplainWriteScreenState extends State<ExplainWriteScreen> {
       ]);
       if (file == null || !mounted) return;
       final size = await file.length();
-      final total = form.files.fold<int>(0, (sum, item) => sum + item.bytes!.length);
-      if (size == 0 || size > 5 * 1024 * 1024 || total + size > 5 * 1024 * 1024) {
-        throw ApiError("FILE_TOO_BIG", "첨부 파일은 합계 5MB까지 제출할 수 있어요.");
-      }
+      checkAttachmentSize(size);
       final bytes = await file.readAsBytes();
       if (!mounted) return;
-      setState(() { form.files.add(AttachFile(file.name, "${(size / 1024).ceil()}KB", bytes: bytes)); });
+      checkAttachmentSize(bytes.length);
+      setState(() { form.files.add(AttachFile(file.name, "${(bytes.length / 1024).ceil()}KB", bytes: bytes)); });
     } catch (e) {
       if (!mounted) return;
       setState(() { error = e is ApiError ? e.message : "파일을 열 수 없어요."; });
@@ -118,11 +116,27 @@ class _ExplainWriteScreenState extends State<ExplainWriteScreen> {
     }
   }
 
+  void checkAttachmentSize(int size) {
+    final total = form.files.fold<int>(0, (sum, item) => sum + (item.bytes?.length ?? 0));
+    if (size == 0 || total + size > explanationAttachmentLimit) {
+      throw ApiError("FILE_TOO_BIG", "첨부 파일은 합계 5MB까지 제출할 수 있어요.");
+    }
+  }
+
   // 3. 촬영 ( M44 에서 찍은 파일을 받아 온다 )
   Future<void> onCamera() async {
-    final AttachFile? file = await openCamera( context, form.files.length + 1 );
-    if( !mounted || file == null ){ return; }
-    setState( () { form.files.add( file ); } );
+    if (picking || sending || form.files.length >= AttachBox.max) return;
+    setState(() { picking = true; error = ""; });
+    try {
+      final file = await openCamera(context, form.files.length + 1, capture: useServerExplanations);
+      if (!mounted || file == null) return;
+      if (useServerExplanations) checkAttachmentSize(file.bytes?.length ?? 0);
+      setState(() { form.files.add(file); });
+    } on ApiError catch (e) {
+      if (mounted) setState(() { error = e.message; });
+    } finally {
+      if (mounted) setState(() { picking = false; });
+    }
   }
 
   // 4. 모두 적었는지
@@ -196,7 +210,7 @@ class _ExplainWriteScreenState extends State<ExplainWriteScreen> {
             title: "증빙 서류",
             files: form.files,
             onAttach: onAttach,
-            onCamera: useServerExplanations ? null : onCamera,
+            onCamera: onCamera,
             onDelete: (file) { if (!sending) setState(() { form.files.remove(file); }); },
           ),
           // 4. 사실 확인
@@ -230,7 +244,7 @@ class _ExplainWriteScreenState extends State<ExplainWriteScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 4,
                 children: [
-                  Text(item.stage),
+                  Text(item.displayStage),
                   if (item.deadline != null) Text("제출 기한 ${dayText(item.deadline!)}"),
                   if (item.explanationNo != null)
                     Text("접수번호 ${item.explanationNo} · 제출 서류 ${item.fileCount}개"),

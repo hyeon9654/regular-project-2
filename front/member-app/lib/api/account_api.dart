@@ -19,8 +19,10 @@ class AccountApi {
     final data = await connection.get("/api/customer/accounts");
     return apiList(data).map((value) {
       final row = apiMap(value);
+      final frozen = row["frozen"];
+      if (frozen != null && frozen is! bool) invalidResponse();
       return Account(id: apiInt(row["accountId"]), no: apiText(row["accountNo"]),
-          name: "계좌", balance: null, readOnly: true);
+          name: "계좌", balance: null, readOnly: true, frozen: frozen as bool?);
     }).toList();
   }
 

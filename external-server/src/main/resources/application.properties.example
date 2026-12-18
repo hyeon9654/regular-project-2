@@ -49,13 +49,6 @@ internal.url=https://localhost:8081
 # 원장 부르는 부품(LedgerClient) 켜기. 꺼져 있으면 계좌 조회와 받는 사람 조회가 안 됨
 fink.ledger.client.enabled=true
 
-# AI 서버 주소
-ai.base-url=${AI_BASE_URL:http://127.0.0.1:8000}
-# Nginx mTLS 사용 시 AI_BASE_URL을 https://localhost:443으로 설정하고 아래 PEM 경로를 지정한다.
-# spring.ssl.bundle.pem.ai.keystore.certificate=${AI_CLIENT_CERT}
-# spring.ssl.bundle.pem.ai.keystore.private-key=${AI_CLIENT_KEY}
-# spring.ssl.bundle.pem.ai.truststore.certificate=${AI_SERVER_CA}
-
 # 서버2 등 바깥 서버를 부를 때 시간 제한 (연결 3초, 응답 5초)
 spring.http.clients.connect-timeout=3s
 spring.http.clients.read-timeout=5s
@@ -89,8 +82,6 @@ face.check-on=true
 
 # 신분증 사본을 저장할 S3 버킷 이름 (PC·서버마다 다름)
 idcard.bucket=
-explanation.ai-token=${EXPLANATION_INBOUND_TOKEN:}
-explanation.ai-url=http://127.0.0.1:8000
 explanation.storage-dir=${EXPLANATION_STORAGE_DIR:./data/explanation-files}
 # 계좌 개설 때 신분증 사본 저장 (AWS 키가 없는 개발 PC만 false, face.check-on이 false면 이것도 false)
 idcard.copy-on=true
@@ -116,3 +107,5 @@ logging.logback.rollingpolicy.max-file-size=10MB
 logging.logback.rollingpolicy.max-history=7
 # 지난 파일을 다 합쳐 1GB를 넘으면 오래된 것부터 지움
 logging.logback.rollingpolicy.total-size-cap=1GB
+# 원장 동결·해제 자동 반영 시작 시각(서울, ISO-8601). 이 시각 이전 사건과 결재를 자동 실행하지 않는다.
+# fink.ledger.restrictions.start-at=2026-12-28T09:00:00

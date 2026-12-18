@@ -10,6 +10,8 @@ class Account {
   final String name;        // 통장 이름
   int? balance;             // null은 잔액 미확인 (0원과 구분)
   bool frozen;              // 동결이면 true
+  final bool freezeStatusKnown;
+  String get freezeStatus => !freezeStatusKnown ? "미확인" : frozen ? "동결" : "정상";
   final bool readOnly;
   CopyBalance? copyBalance;
   bool balanceFromLedger = false;
@@ -17,7 +19,9 @@ class Account {
   String balanceState = "조회 전";
   String balanceError = "";
 
-  Account( { required this.id, required this.no, required this.name, required this.balance, this.frozen = false, this.readOnly = false } );
+  Account( { required this.id, required this.no, required this.name, required this.balance,
+    bool? frozen, this.readOnly = false } )
+      : frozen = frozen ?? false, freezeStatusKnown = frozen != null || !readOnly;
 
   String get balanceText => balance == null ? balanceState : won(balance!);
   String get copyNotice {

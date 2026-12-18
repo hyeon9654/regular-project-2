@@ -304,6 +304,28 @@ void main() {
       expect(row.receipt, isNull);
     });
   }
+  test('평가 완료 보류는 상태 조회 뒤에도 유지되고 원장을 다시 요청하지 않는다', () async {
+    late TransferAttempt prepared;
+    var posts = 0;
+    final api = isolatedApi((request) {
+      if (request.method == 'POST') {
+        posts++;
+        return transferJson({'code': 'FDS_HELD', 'message': '검토가 필요한 거래로 확인되어 거래가 보류되었습니다'}, 409);
+      }
+      return transferJson(readReceipt(prepared.original!, '처리중'));
+    });
+    prepared = await withdrawal(api);
+    final held = await api.submit(prepared, accountPassword: '1234');
+    expect(held.code, 'FDS_HELD');
+    expect(held.issue, TransferIssue.processing);
+    expect(held.isFinal, isFalse);
+    expect(held.passwordRequired, isFalse);
+    final checked = await api.recover(prepared.requestNo, accountId: 123);
+    expect(checked.code, 'FDS_HELD');
+    expect(checked.message, held.message);
+    expect(api.canRecover(checked), isFalse);
+    expect(posts, 1);
+  });
   test('unready server rejects before acceptance, leaving no false pending transaction', () async {
     final requestBodies = <Map<String, dynamic>>[];
     final api = TransferApi(

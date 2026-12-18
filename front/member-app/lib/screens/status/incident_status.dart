@@ -54,7 +54,8 @@ class _IncidentStatusScreenState extends State<IncidentStatusScreen> {
             gap: 12,
             children: [
               Text(incident.caseNo, style: font(16, weight: 600)),
-              Text("현재 단계 · ${incident.stage}"),
+              Text("현재 단계 · ${incident.displayStage}"),
+              if (incident.stage == "기한초과") const Text("소명 제출 기한이 지났어요. 출금·이체 제한 여부는 계좌 상태에서 확인해 주세요."),
               if (deadline != null) Text("소명 제출 기한 · ${dayText(deadline)}"),
               if (receipt != null) Text("접수번호 $receipt · 제출 서류 ${incident.fileCount}개"),
               Text("탐지 대상 거래", style: font(16, weight: 600)),
@@ -63,10 +64,11 @@ class _IncidentStatusScreenState extends State<IncidentStatusScreen> {
               Text("거래 요청번호 · ${trade.requestNo}"),
               Text("요청 시각 · ${fullText(trade.requestedAt)}"),
               if (incident.canSubmit)
-                AppButton("소명서류 제출", onTap: () async {
+                AppButton(incident.stage == "재소명요청" ? "재소명 서류 제출" : "소명서류 제출", onTap: () async {
                   await Go.to(context, ExplainWriteScreen(incident: incident));
                   if (mounted) reload();
                 }),
+              AppButton("진행 현황 다시 조회", kind: "line", onTap: reload),
               Text("진행 이력", style: font(16, weight: 600)),
               if (data.history.isEmpty) const Text("등록된 진행 이력이 없어요."),
               for (final event in data.history)
