@@ -33,6 +33,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 
 // 설정에 지정한 서버만 호출하고 리다이렉트를 따라가지 않는다.
 public class LedgerClient {
@@ -147,21 +149,26 @@ public class LedgerClient {
         return uri;
     }
 
+    // 돈 보내기: 서버2에 SEND_MONEY 를 마감 없는 submit 으로 맡긴다 (5초가 지나도 스트림에서 안 지움 → 서버2가 꼭 처리)
+    // 5초 안에 결과를 못 받거나 큐가 이상하면 꼭 RESULT_UNCONFIRMED 로 바꾼다.
+    // 그래야 TransferExecution 이 "거절"로 적지 않고, 같은 requestNo 로 readPosting 해서 결과를 되찾는다.
     public String post(Long member, TransferCreateRequest request) {
-        LedgerResult result;
+        Optional<LedgerResult> answer;
         try {
-            ResponseEntity<LedgerResult> response = http.post().uri("/internal/ledger/transfers")
-                    .header("X-Fink-Member", member.toString()).contentType(MediaType.APPLICATION_JSON)
-                    .body(new AuthenticatedTransfer(request.getRequestNo(), request.getAccountId(),
+            answer = queue.submit(UUID.randomUUID().toString(), QueueTypes.SEND_MONEY, member, // 큐 번호는 보낼 때마다 새로 (이전 시도의 늦은 답과 안 섞이게)
+                    new AuthenticatedTransfer(request.getRequestNo(), request.getAccountId(),
                             request.getRequestType(), request.getAmount(), request.getToAccountNo(),
-                            request.getToBank(), request.getDepositReference(), request.getAccountPassword()))
-                    .retrieve().toEntity(LedgerResult.class);
-            result = successfulBody(response);
-        } catch (RestClientResponseException error) {
-            throw translate(error);
-        } catch (RestClientException error) {
+                            request.getToBank(), request.getDepositReference(), request.getAccountPassword()),
+                    LedgerResult.class);                                     // 같은 거래인지는 서버2가 requestNo 로 알아봄
+        } catch (QueueAnswerException error) {                               // 서버2가 확실히 거절함 (잔액 부족, 비밀번호 틀림 등)
+            throw toError(error);                                            // 서버2 코드 → 서버1 에러 (모르는 코드는 RESULT_UNCONFIRMED)
+        } catch (BusinessException error) {                                  // 스트림에 못 씀(LEDGER_DOWN)·답이 깨짐(LEDGER_BAD_ANSWER)
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED); // 돈이 나갔을 수도 있으니 "결과 확인 안 됨"
+        }
+        if (answer.isEmpty()) {                                              // 5초 안에 안 끝남 (서버2가 나중에 처리할 수 있음)
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
+        LedgerResult result = answer.get();                                  // 서버2가 기록한 거래
         // 서버2의 처리 결과가 방금 보낸 거래와 일치하는지 검사한다. expected는 비교용 표시 금액이다.
         boolean transfer = TransferEntity.TRANSFER.equals(request.getRequestType());
         String type = transfer ? "이체출금" : request.getRequestType();
@@ -402,7 +409,7 @@ public class LedgerClient {
         private String code;
     }
 
-    // 명시한 금융 원본과 일시 인증 입력만 mTLS POST로 전달한다. 다른 DTO/로그에는 재사용하지 않는다.
+    // 명시한 금융 원본과 일시 인증 입력만 큐 본문으로 전달한다. 다른 DTO/로그에는 재사용하지 않는다.
     private record AuthenticatedTransfer(String requestNo, Long accountId, String requestType,
             BigDecimal amount, String toAccountNo, String toBank, String depositReference, String accountPassword) {
         @Override public String toString() { return "AuthenticatedTransfer[redacted]"; }
