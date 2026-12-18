@@ -3,6 +3,9 @@ package external.transfer;
 import external.common.exception.BusinessException;
 import external.common.exception.InternalErrorCode;
 import external.account.dto.AccountSummary;
+import external.queue.LedgerQueue;
+import external.queue.QueueAnswerException;
+import external.queue.QueueTypes;
 import external.transfer.dto.TransferCreateRequest;
 import external.transfer.dto.LedgerResult;
 import external.transfer.dto.LedgerPosting;
@@ -25,6 +28,7 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 // 설정에 지정한 서버만 호출하고 리다이렉트를 따라가지 않는다.
@@ -59,18 +63,15 @@ public class LedgerClient {
         return row;
     }
     private final RestClient http;
+    private final LedgerQueue queue;                                // 서버2에 Redis 큐로 묻는 도구 (옮긴 메서드부터 씀)
 
+    // 내 계좌 목록 찾기: 서버2에 FIND_ACCOUNTS 로 묻는다 (5초 안에 답 없으면 LedgerQueue가 503 LEDGER_DOWN)
     public List<AccountSummary> accounts(Long member) {
         AccountSummary[] rows;
         try {
-            ResponseEntity<AccountSummary[]> response = http.get().uri("/internal/accounts")
-                    .header("X-Fink-Member", member.toString()).retrieve().toEntity(AccountSummary[].class);
-            if (response.getStatusCode().value() != 200) {
-                throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);
-            }
-            rows = response.getBody();
-        } catch (RestClientException error) {
-            throw new BusinessException(InternalErrorCode.LEDGER_DOWN);
+            rows = queue.ask(QueueTypes.FIND_ACCOUNTS, member, Map.of(), AccountSummary[].class); // 본문은 빈 {} (누구인지는 member로 감)
+        } catch (QueueAnswerException error) {                       // 서버2가 실패로 답함 (회원 번호가 이상함 등)
+            throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER); // 502: 서버1이 보낸 값이 틀린 것이라 고객 잘못이 아님
         }
         if (rows == null) throw new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER);
         long previous = 0;
@@ -84,7 +85,8 @@ public class LedgerClient {
         return Arrays.asList(rows);
     }
 
-    LedgerClient(String baseUrl, RestClient.Builder builder, SslBundle bundle) {
+    LedgerClient(String baseUrl, RestClient.Builder builder, SslBundle bundle, LedgerQueue queue) {
+        this.queue = queue;                                         // 큐 도구 담기
         URI endpoint = ledgerEndpoint(baseUrl);
         SSLContext tls = bundle.createSslContext();
         SSLParameters parameters = tls.getDefaultSSLParameters();
@@ -107,6 +109,7 @@ public class LedgerClient {
     // 격리 회귀 실행기가 제공하는 클라이언트도 같은 요청과 응답 검사를 사용한다.
     LedgerClient(RestClient http) {
         this.http = http;
+        this.queue = null;                                          // 옛 HTTP 시험용 (R12에서 이 생성자와 함께 지움)
     }
 
     private static URI ledgerEndpoint(String baseUrl) {
