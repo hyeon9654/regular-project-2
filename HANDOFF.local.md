@@ -44,6 +44,10 @@
 - [x] S10 로컬 Nginx(12-15, 설정은 사용자가 침): `deploy/nginx/local.conf`, `C:\nginx-1.30.9`, https://localhost:8443 → `/api/`·`/csrf`는 서버1, 나머지는 Vite(5173). 크롬에서 `BANK-PC-001`을 고르면 "등록", 카드 없이는 "인증서 없음". 서버 인증서는 자기 서명(`C:\fink-pc-certs\web.crt`)이라 크롬 경고가 뜸. 켜기: `nginx.exe -p C:\nginx-1.30.9 -c <저장소>\deploy\nginx\local.conf`(끄기는 뒤에 `-s quit`)
 - [x] S11 직원 웹(Claude, 12-16): 로그인 화면 PC 상태(`PcState`), 이 PC 등록 `/login/pc`(`PcRegister`), `/pcs` 목록·해지. 진짜 서버1 + Nginx(8443)로 시험 통과(12-16, 집 PC): 팀장 로그인 → 해지 204 → 로그인 403 → 다시 등록 201 → 다시 로그인. 접속 기록·감사 로그 표는 아직 예시 값
 - [ ] **S12 ← 여기부터** 배포 준비(나눔: [x] S12-1 `init2.sql` workstation 표 · [x] S12-2 workstation·role 권한(Claude가 씀 12-16, 아직 실행 안 해 봄) · [ ] **S12-3 ← 여기부터** `deploy/external-server.properties`, `ddl-auto` update/none 정하기): `deploy/external-server.properties`에 **`jwt.cookie-secure=true` 빠짐**(없으면 서버1 안 켜짐), `server.address=127.0.0.1`
+- **남은 결정: 배포 때 직원 PC 인증서를 어떻게 나눠 줄지(12-18, 아직 안 정함)**. 지금 `make-pc-cert.ps1`은 같은 PC의 `ca.key`로 도장까지 찍어 개발용만 됨(직원 PC에 `ca.key`를 주면 안 됨). 웹 버튼으로 스크립트 자동 실행은 불가능
+  - ① 보안 프로그램(에이전트): 한 번 설치(.exe, Inno Setup) → 웹 버튼 `fink-pc://register?code=` → 에이전트가 TPM 키·CSR → 서버1에 보냄 → 팀장 승인 → 서버가 CA 도장 → 에이전트가 설치. TPM 원칙 지킴, 일이 많음(에이전트 C# 또는 PowerShell, 서버1 주소 3개, 서명 없으면 SmartScreen 경고)
+  - ② `.pfx` 받기: 서버가 키·인증서를 만들어 비밀번호 건 `.pfx`로 → 더블클릭 설치. 쉬움, 대신 키가 서버에서 태어나고 복사하면 다른 PC도 됨(TPM 원칙 깨짐) → 1회용·10분 링크, 비밀번호는 팀장 문자
+  - 둘 다 서버가 도장 → CA 위치도 정하기: AWS Private CA(한 달 400달러, 리전 첫 CA 30일 무료, 꼭 지우기) · KMS 서명 키(싸지만 인증서 만드는 코드 직접) · (안 됨) Secrets Manager에 `ca.key`. 정하면 planner로 흐름표부터
 - 팀에 묻기: Nginx 설정 만든 사람 있는지 · 직원 웹·고객 앱 주소를 나눌지 · 서버3 시황이 8080을 직접 부르는지(그러면 `server.address` 못 막음)
 - 나중: 접속 기록 `access`(시트 22, 없는 사번 실패는 employee_id NOT NULL이라 팀과 정하기) · 쿠키 15분 지나면 401 받고 로그인 화면으로
 
