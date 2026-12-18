@@ -9,6 +9,8 @@ public final class QueueTypes {                                 // final: 물려
     public static final String FIND_PROFILE = "FIND_PROFILE";   // 내 정보 보기
     public static final String CHANGE_INFO = "CHANGE_INFO";     // 이메일·주소 바꾸기
     public static final String FIND_ACCOUNTS = "FIND_ACCOUNTS"; // 내 계좌 목록 찾기
+    public static final String FIND_RECIPIENT = "FIND_RECIPIENT"; // 받는 사람 찾기 (계좌번호로)
+    public static final String FIND_RECENT = "FIND_RECENT";     // 최근 보낸 받는 사람 목록
 
     private QueueTypes() {                                      // 객체로 만들 일이 없으니 생성자를 막음
     }
