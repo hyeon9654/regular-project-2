@@ -13,6 +13,9 @@ public final class QueueTypes {                                 // final: 물려
     public static final String FIND_RECENT = "FIND_RECENT";     // 최근 보낸 받는 사람 목록
     public static final String FIND_BALANCE = "FIND_BALANCE";   // 계좌 잔액 찾기
     public static final String FIND_HISTORY = "FIND_HISTORY";   // 계좌 거래 내역 찾기
+    public static final String COPY_RANGE = "COPY_RANGE";       // 사본 범위 (지금 계좌·거래 마지막 번호)
+    public static final String COPY_ACCOUNTS = "COPY_ACCOUNTS"; // 사본용 계좌 한 쪽
+    public static final String COPY_ENTRIES = "COPY_ENTRIES";   // 사본용 거래 한 쪽
 
     private QueueTypes() {                                      // 객체로 만들 일이 없으니 생성자를 막음
     }

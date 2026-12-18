@@ -10,6 +10,7 @@ import external.transfer.dto.TransferCreateRequest;
 import external.transfer.dto.LedgerResult;
 import external.transfer.dto.LedgerPosting;
 import external.transfer.dto.HistoryAsk;
+import external.transfer.dto.CopyAsk;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.ssl.SslBundle;
@@ -123,6 +124,12 @@ public class LedgerClient {
         this.queue = null;                                          // 옛 HTTP 시험용 (R12에서 이 생성자와 함께 지움)
     }
 
+    // 큐로 옮긴 메서드를 시험할 때 쓴다 (R12에서 HTTP를 지우면 이 모양만 남음)
+    LedgerClient(LedgerQueue queue) {
+        this.http = null;
+        this.queue = queue;
+    }
+
     private static URI ledgerEndpoint(String baseUrl) {
         URI uri;
         try {
@@ -230,21 +237,22 @@ public class LedgerClient {
     }
 
     public external.transfer.dto.LedgerCopyBounds copyBounds() {
-        var b = copyGet("/bounds", external.transfer.dto.LedgerCopyBounds.class);
+        var b = copyAsk(QueueTypes.COPY_RANGE, Map.of(), external.transfer.dto.LedgerCopyBounds.class); // 지금 계좌·거래 마지막 번호
         if (b == null || b.accountUpper() == null || b.entryUpper() == null || b.accountUpper() < 0 || b.entryUpper() < 0) copyInvalid();
         return b;
     }
 
-    private <T> T copyGet(String path, Class<T> type) {
+    // 사본용으로 서버2에 묻는다. 서버끼리 하는 일이라 회원 번호는 null, 어떤 실패든 "결과 확인 안 됨"
+    private <T> T copyAsk(String type, Object request, Class<T> answerType) {
         try {
-            return successfulBody(http.get().uri("/internal/ledger/copies" + path).retrieve().toEntity(type));
-        } catch (RestClientException error) {
+            return queue.ask(type, null, request, answerType);              // 5초 안에 답 받기
+        } catch (QueueAnswerException | BusinessException error) {           // 실패 답·답 없음·깨진 답
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
     }
 
     public List<LedgerPosting.Account> copyAccounts(long after, long upper, int size) {
-        var rows = copyGet("/accounts?after="+after+"&upper="+upper+"&size="+size, LedgerPosting.Account[].class);
+        var rows = copyAsk(QueueTypes.COPY_ACCOUNTS, new CopyAsk(after, upper, size), LedgerPosting.Account[].class); // after 다음 계좌 size 줄
         if (rows == null || rows.length > size) copyInvalid();
         long previous = after;
         for (var a : rows) {
@@ -255,7 +263,7 @@ public class LedgerClient {
     }
 
     public List<LedgerPosting.Entry> copyEntries(long after, long upper, long accountUpper, int size) {
-        var rows = copyGet("/entries?after="+after+"&upper="+upper+"&size="+size, LedgerPosting.Entry[].class);
+        var rows = copyAsk(QueueTypes.COPY_ENTRIES, new CopyAsk(after, upper, size), LedgerPosting.Entry[].class); // after 다음 거래 size 줄
         if (rows == null || rows.length > size) copyInvalid();
         long previous = after;
         for (var e : rows) {
