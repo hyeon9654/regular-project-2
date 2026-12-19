@@ -1,6 +1,6 @@
 # 세션 인수인계
 
-마지막 갱신: 2026-12-18 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
+마지막 갱신: 2026-12-19 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
 
 다음 세션의 Claude는 이 파일과 `CLAUDE.local.md`를 먼저 읽고, "지금 하던 것"의 첫 `[ ]`부터 이어서 알려 준다.
 자세한 옛 기록은 `git log`와 이 파일의 지난 커밋(`git log -p HANDOFF.local.md`)에 있다.
@@ -31,25 +31,21 @@
 - [ ] 이 PC `application.properties` 정리: 서버2는 `server.ssl.*`·`spring.ssl.bundle.pem.server2.*` **지워야 켜짐**(인증서 없으면 실패), 서버1의 `internal.url` 등은 남아도 무해
 - 남은 결정: 계좌 비밀번호가 Redis에 평문(배포 Redis TLS, D4) · `internal-server/src/test/ledger-local/`(hyeon9654 님 Python 회귀 시험)은 HTTP 기준이라 안 돌아감 → 지울지 큐로 고칠지 팀과
 
-**직원 PC 등록 (12-15 planner).** 회사 CA 인증서가 있고 DB1 `workstation`(시트 21)에 "등록"된 PC에서만 직원 로그인
-- 정함(12-15): PC 인증서 방식(MAC·쿠키 키 안 씀). PC용 CA `fink-pc-ca`를 `fink-ca`와 따로 · 개인키는 그 PC에서 만들고 못 꺼내게(certreq) · CN = PC 이름 · `device_key_hash` = 인증서(DER) SHA-256 64자리
-- 흐름: Nginx가 인증서 확인 → `X-Pc-Verify`·`X-Pc-Cert` 헤더(항상 덮어씀) → 서버1. 새 PC에서 팀장이 사번·비번·문자로 바로 등록(토큰은 안 줌). PC 확인은 로그인 1·2단계 맨 첫 줄
+**직원 PC 등록: 내 몫 끝(12-19, S1~S11·P1~P12).** 회사 CA 인증서가 있고 DB1 `workstation`(시트 21)에 "등록"된 PC에서만 직원 로그인. 남은 것은 배포(넘김)와 "나중"
+- 정함: PC 인증서 방식(MAC·쿠키 키 안 씀). PC용 CA `fink-pc-ca`를 `fink-ca`와 따로 · CN = PC 이름 · `device_key_hash` = 인증서(DER) SHA-256 64자리
+- 흐름: Nginx가 인증서 확인 → `X-Pc-Verify`·`X-Pc-Cert` 헤더(항상 덮어씀) → 서버1 `checkPc`(로그인 1·2단계 맨 첫 줄)
 - 추천대로 잡아 둠(바꿔도 됨): 해지된 이름 다시 등록 가능 · `pc.check-on` 기본 켜짐 · 해지 뒤 이미 로그인한 사람은 최대 15분
-- 주소: `GET·POST /api/auth/staff/pc`, `POST /api/auth/staff/pc/code`, `GET /api/staff/pcs`, `POST /api/staff/pcs/stop`(팀장만)
-- 끝(12-15, 커밋됨): S1 엔티티 · S2 에러 코드 · S4 Repository · S5 `PcCertReader`·`GET /pc`(curl 통과) · S6 `sendCode`·`checkCode` 나누기(로그인 시험 통과) · S7-1 `isLeader`·`WorkstationSaver` · S7-2 `PcRegisterService` · S7-3 `PcAuthController` `POST /code`·`POST`(컴파일만 확인, 실행 시험은 S7)
-- [x] S3 `scripts/make-pc-cert.ps1`(`C:\fink-pc-certs`, 개인키는 **TPM** 안, 이 PC에 `BANK-PC-001` 넣음, 앱 밖 터미널에서 실행. 노트북은 `-PcName BANK-PC-002`로 따로. 크롬·Nginx와 되는지는 S10에서 확인, 안 되면 `ProviderName`을 Software로) · 로컬 DB1 시험 직원 `TEST-001` 사원·`TEST-002` 팀장(번호·비번 같음)
-- [x] S7 시험 통과(12-15): 인증서 없음 403·사원 403·팀장 201(토큰 쿠키 없음)·다시 등록 409. 이 PC DB1에 `BANK-PC-001` 등록됨
-- [x] S8 `PcService`·`PcController` 목록·해지 시험 통과(12-15): 팀장 200·204, 없는 PC 404, 또 해지 409, 해지 뒤 다시 등록 201, 사원 403. 해지는 `@Audit`(실패도 남음), 등록은 성공만 남음
-- [x] S9 로그인 막기 `WorkstationService.checkPc`(로그인 1·2단계 첫 줄) + `pc.check-on` 시험 통과(12-15): 카드 없음 403·카드 200·2단계만 403·해지 403. **합치기 전 팀에 알리기**: 안 적으면 켜짐, 개발 PC는 `pc.check-on=false`
-- [x] S10 로컬 Nginx(12-15, 설정은 사용자가 침): `deploy/nginx/local.conf`, `C:\nginx-1.30.9`, https://localhost:8443 → `/api/`·`/csrf`는 서버1, 나머지는 Vite(5173). 크롬에서 `BANK-PC-001`을 고르면 "등록", 카드 없이는 "인증서 없음". 서버 인증서는 자기 서명(`C:\fink-pc-certs\web.crt`)이라 크롬 경고가 뜸. 켜기: `nginx.exe -p C:\nginx-1.30.9 -c <저장소>\deploy\nginx\local.conf`(끄기는 뒤에 `-s quit`)
-- [x] S11 직원 웹(Claude, 12-16): 로그인 화면 PC 상태(`PcState`), 이 PC 등록 `/login/pc`(`PcRegister`), `/pcs` 목록·해지. 진짜 서버1 + Nginx(8443)로 시험 통과(12-16, 집 PC): 팀장 로그인 → 해지 204 → 로그인 403 → 다시 등록 201 → 다시 로그인. 접속 기록·감사 로그 표는 아직 예시 값
-- [ ] **S12 ← 여기부터** 배포 준비(나눔: [x] S12-1 `init2.sql` workstation 표 · [x] S12-2 workstation·role 권한(Claude가 씀 12-16, 아직 실행 안 해 봄) · [ ] **S12-3 ← 여기부터** `deploy/external-server.properties`, `ddl-auto` update/none 정하기): `deploy/external-server.properties`에 **`jwt.cookie-secure=true` 빠짐**(없으면 서버1 안 켜짐), `server.address=127.0.0.1`
-- **남은 결정: 배포 때 직원 PC 인증서를 어떻게 나눠 줄지(12-18, 아직 안 정함)**. 지금 `make-pc-cert.ps1`은 같은 PC의 `ca.key`로 도장까지 찍어 개발용만 됨(직원 PC에 `ca.key`를 주면 안 됨). 웹 버튼으로 스크립트 자동 실행은 불가능
-  - ① 보안 프로그램(에이전트): 한 번 설치(.exe, Inno Setup) → 웹 버튼 `fink-pc://register?code=` → 에이전트가 TPM 키·CSR → 서버1에 보냄 → 팀장 승인 → 서버가 CA 도장 → 에이전트가 설치. TPM 원칙 지킴, 일이 많음(에이전트 C# 또는 PowerShell, 서버1 주소 3개, 서명 없으면 SmartScreen 경고)
-  - ② `.pfx` 받기: 서버가 키·인증서를 만들어 비밀번호 건 `.pfx`로 → 더블클릭 설치. 쉬움, 대신 키가 서버에서 태어나고 복사하면 다른 PC도 됨(TPM 원칙 깨짐) → 1회용·10분 링크, 비밀번호는 팀장 문자
-  - 둘 다 서버가 도장 → CA 위치도 정하기: AWS Private CA(한 달 400달러, 리전 첫 CA 30일 무료, 꼭 지우기) · KMS 서명 키(싸지만 인증서 만드는 코드 직접) · (안 됨) Secrets Manager에 `ca.key`. 정하면 planner로 흐름표부터
+- 주소: `GET /api/auth/staff/pc`(이 PC 상태), `GET·POST /api/staff/pcs`, `POST /api/staff/pcs/stop`(팀장만)
+- 시험 통과(12-19, 집 PC, 진짜 서버1 + Nginx 8443 + 크롬): 팀장이 `/pcs`에서 등록 → `.pfx` 설치 → 새 PC 인증서로 로그인 → 해지 → 로그인 403. `BANK-PC-001`만 등록, 003·005·006은 해지
+- 찾은 문제(고침): `.pfx` 키 이름이 모두 `pc`라 한 PC에 명령·마법사로 섞어 설치하면 남의 키를 씀(크롬 `ERR_SSL_DECRYPT_ERROR_ALERT`) → 키 이름에 인증서 일련번호
+- 로컬 Nginx: `deploy/nginx/local.conf`, https://localhost:8443. 켜기 `nginx.exe -p C:\nginx-1.30.9 -c <저장소>\deploy\nginx\local.conf`(끄기는 뒤에 `-s quit`). 크롬은 고른 인증서를 기억하니 바꾸려면 시크릿 창을 모두 닫기
+- 개발 PC용 `scripts/make-pc-cert.ps1`(키가 TPM 안, 앱 밖 터미널에서). **합치기 전 팀에 알리기**: `pc.check-on`은 안 적으면 켜짐, 개발 PC는 `pc.check-on=false`
+- S12 배포 준비(나눔: [x] S12-1 `init2.sql` workstation 표 · [x] S12-2 workstation·role 권한(Claude가 씀 12-16, 아직 실행 안 해 봄) · **[넘김]** S12-3(배포 담당, 12-19) `deploy/external-server.properties`, `ddl-auto` update/none 정하기): `deploy/external-server.properties`에 **`jwt.cookie-secure=true` 빠짐**(없으면 서버1 안 켜짐), `server.address=127.0.0.1`
+- **배포 때 PC 인증서 나눠 주기: `.pfx` 간단 방식으로 정함(12-19)**. 팀장이 직원 웹 `/pcs`에서 PC 이름 → 서버1이 키·인증서·CA 도장·workstation 등록을 한 번에 → `.pfx`를 바로 팀장에게 내려줌(비밀번호는 화면에 한 번) → 팀장이 USB·메신저로 새 PC에 옮겨 설치. 링크·Redis 보관·비번 문자는 안 함. 알고 고른 단점: 키가 서버에서 태어나고 `.pfx`를 복사하면 다른 PC도 됨. 에이전트·CSR 방식 안 함. `make-pc-cert.ps1`은 개발용으로만
+  - 남은 결정(배포 담당과): CA 위치 — 추천 KMS 서명 키(로컬 `FileStamp`·배포 `KmsStamp`, 인증서 만드는 코드는 하나) vs AWS Private CA(월 400달러, 30일 무료, 코드 두 갈래)
+  - **[넘김]** P13 `KmsStamp` · P14 `PcCaMaker` 배포 CA 인증서(배포 담당, KMS일 때만. 서버1 코드라 누가 짤지는 그때 정하기). 로컬 CA는 2027-12-15에 끝남
 - 팀에 묻기: Nginx 설정 만든 사람 있는지 · 직원 웹·고객 앱 주소를 나눌지 · 서버3 시황이 8080을 직접 부르는지(그러면 `server.address` 못 막음)
-- 나중: 접속 기록 `access`(시트 22, 없는 사번 실패는 employee_id NOT NULL이라 팀과 정하기) · 쿠키 15분 지나면 401 받고 로그인 화면으로
+- 나중: 접속 기록 `access`(지금은 로그인한 직원·PC가 어디에도 안 남음, `/pcs`의 접속 기록·감사 로그 표는 예시 값)(시트 22, 없는 사번 실패는 employee_id NOT NULL이라 팀과 정하기) · 쿠키 15분 지나면 401 받고 로그인 화면으로
 
 **요청 로그를 Grafana로 (12-16 planner)** — DB1 `request_log`에 요청마다 INSERT하던 것을 빼려고
 - 정함: 서버1 → JSON 로그 파일 → Alloy → Loki(1년) → Grafana. 모두 직접 설치(로컬·배포 모두 도커 안 씀, 12-16), Nginx 안 거침, 새 라이브러리 없음. 감사로그 `audit`은 DB에 그대로. 로컬 먼저, 배포 설정은 나중
@@ -73,12 +69,13 @@
 - A2 연락처: [ ] A2-1 `isUsedByOther` 빼기 · [ ] A2-2 서버2 `changePhone`·처리기 · [ ] A2-3 서버1 `PUT /me/phone`
 - B 탈퇴: [ ] B-1 `makeLeft` · [ ] B-2 `HAS_MONEY`·`ACCOUNT_FROZEN` · [ ] B-3 잔액·동결 확인 메서드(**hyeon9654 님께 부탁**) · [ ] B-4 서버2 `leave` · [ ] B-5 `LeaveSaver.deleteLogin` · [ ] B-6 보내기 · [ ] B-7 서비스·컨트롤러
 
-**AWS 배포 (내 개인 계정, 서울) — 배포는 12-28. D1-4까지 하고 멈춤**
+**AWS 배포 [넘김] (12-19, 배포는 내가 안 함. D1~D9 모두 배포 담당이 함) — 배포는 12-28. D1-4까지 해 둠**
+- [ ] 배포 담당에게 알리기: PC 인증서 CA 열쇠 위치(KMS 또는 EC2 파일) · Nginx가 `X-Pc-Verify`·`X-Pc-Cert`를 항상 덮어쓰기(`deploy/nginx/local.conf` 참고) · 서버1 8080은 밖에서 막기(가짜 헤더) · `jwt.cookie-secure=true` · 아래 "미리 할 것"과 서버3 설정
 - 미리 할 것: EC2 vCPU 한도 · 솔라피 허용 IP(탄력적 IP 먼저) · 도메인 DNS · 하루 전 리허설
 - 구조(12-18 그림 `deploy/architecture.html`): 퍼블릭 서브넷 서버1 EC2(Nginx + Spring + Grafana·Loki·Alloy 직접 설치)·ai-server·RDS DB1·ElastiCache Redis · 프라이빗 서브넷 서버2·RDS DB2. VPN은 안 씀
 - **서버3 설정 고치기(12-15 발견, hyeon9654 님과)**: `AI_BASE_URL=http://사설IP`면 `AiClientConfiguration`이 막아 서버1이 안 켜짐(https나 localhost만) · `ai.jobs.redis.url`이 `deploy/`에 없음(이상거래 검사·시황 큐, 다른 컴퓨터면 `rediss://`)
-- [ ] D1 직원 웹 빌드 ← 다음 (D1-1~D1-4 끝: jar, `deploy/` 설정 틀. 원장 HTTP 설정은 R12에서 지움)
-- [ ] D2 VPC·보안그룹·Budgets · [ ] D3 RDS + `timezone=Asia/Seoul` · [ ] D4 EC2 + Redis(비밀번호, `appendonly yes`, `maxmemory-policy noeviction`, 6379는 서버2에만) · [ ] D5 배포용 인증서 · [ ] D6 systemd(`-Duser.timezone=Asia/Seoul`) · [ ] D7 도메인·Nginx·HTTPS · [ ] D8 release APK · [ ] D9 전체 시험
+- [넘김] D1 직원 웹 빌드 (D1-1~D1-4 끝: jar, `deploy/` 설정 틀. 원장 HTTP 설정은 R12에서 지움)
+- [넘김] D2 VPC·보안그룹·Budgets · D3 RDS + `timezone=Asia/Seoul` · D4 EC2 + Redis(비밀번호, `appendonly yes`, `maxmemory-policy noeviction`, 6379는 서버2에만) · D5 배포용 인증서 · D6 systemd(`-Duser.timezone=Asia/Seoul`) · D7 도메인·Nginx·HTTPS · D8 release APK · D9 전체 시험
 - 신분증 사본: 팀 계정 새 버킷(SSE-KMS, 5년)·EC2 IAM 역할 · 개설 안 된 사본 정리 `CopyCleanService`
 
 ## 3. 정한 것
@@ -104,7 +101,7 @@
 
 ## 5. 다음 순서
 
-1. 직원 감사로그 실제 시험(소명 표 있는 DB) · 직원 PC 등록 S12-3(배포 설정) · 계좌 2개 버그 실기기 시험 · `주석암`에만 있는 커밋 21개(12-18 확인, 감사로그·요청 로그 DB 제거·`LedgerQueue`·`OpenWaitScreen` 등) main에 올리기(HANDOFF 빼고, 충돌 없음 확인)
+1. 직원 감사로그 실제 시험(소명 표 있는 DB) · 계좌 2개 버그 실기기 시험 · `주석암`에만 있는 커밋 21개(12-18 확인, 감사로그·요청 로그 DB 제거·`LedgerQueue`·`OpenWaitScreen` 등) main에 올리기(HANDOFF 빼고, 충돌 없음 확인)
 2. 계좌 조회 `GET /api/customer/accounts`(홈에 계좌가 안 보임. 추정 원인: 예전 `LedgerClient`는 `fink.ledger.client.enabled`+mTLS가 있어야 생겨서 없으면 503 `LEDGER_DOWN`. R12로 항상 생기고 R2로 큐 `FIND_ACCOUNTS`라 고쳐졌을 듯. 확인: 두 서버 새로 켜고 토큰으로 curl → 목록 JSON이면 끝, 503이면 서버1 로그. 잔액은 DB1 사본 `/balance/copy`라 사본 동기화(5번) 전엔 비어 보일 수 있음) · 홈 열 때 접수한 개설이 끝났는지 한 번 묻기(앱)
 3. A2 연락처 → B 탈퇴 · Redis 스트림 팀 공유
 4. 접속 기록(planner) → 서버1 로그 B5~B7 · 서버1 깨진 테스트 `AccountOpenRegressionTest`(`AccountReadFixture`는 R13에서 지움)
@@ -120,5 +117,5 @@
 - adb는 `$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe`(PATH에 없음). 실기기는 debug APK(`flutter build apk --debug --dart-define=API_URL=http://localhost:8080`) + `adb install -r`
 - Flutter: 한글 경로 문제 → `subst R:` 후 `R:\`에서 `flutter run --dart-define=API_URL=http://localhost:8080`, SDK는 `C:\android-sdk`. `adb reverse`는 자주 풀림
 - 토큰은 PowerShell `$TOKEN = (Invoke-RestMethod ...).accessToken` · 한글 본문 curl은 `--data-binary @파일`
-- 직원 로그인 시험: `TEST-001`(사원, 비번은 `init2.sql` 957줄), 서버1 `jwt.cookie-secure=false`, `front/staff-web/.env.local`에 `VITE_SERVER_LOGIN=true`. `/api/staff/explanations`는 init2 표가 없으면 500
+- 직원 로그인 시험: `TEST-001` 사원·`TEST-002` 팀장(비번은 `init2.sql` 964줄, 집 PC DB도 12-19에 맞춤). Nginx 없이 하려면 실행 인자 `--pc.check-on=false --server.address=127.0.0.1`(끝나면 지우기) · 솔라피 허용 IP는 `/24`까지만 됨(모두 허용 안 됨), 서버1 `jwt.cookie-secure=false`, `front/staff-web/.env.local`에 `VITE_SERVER_LOGIN=true`. `/api/staff/explanations`는 init2 표가 없으면 500
 - 다른 PC: `git pull` → 인증서 스크립트 → 두 서버 properties(Redis 줄은 `.example` 보고, 원장 mTLS 줄은 이제 없음) → DB 만들기 → AWS 키는 그 PC용으로 새로 → Redis 켜기
