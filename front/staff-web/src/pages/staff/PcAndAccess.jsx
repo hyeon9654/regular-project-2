@@ -2,10 +2,11 @@ import { useEffect , useState } from "react";
 import { findPc , findPcs , read , stopPc } from "../../api/staffApi";
 import { errorText , EXAMPLE , EXAMPLE_TEXT , SERVER_LOGIN } from "../../api/client";
 import Tag from "../../components/Tag";
+import PcMake from "../../components/staff/PcMake";
 import { toFullStamp } from "../../utils/time";
 
 // S12 등록 PC · 접속 기록 ( 팀장 ) , PC 목록 · 해지는 서버1 , 접속 기록 · 감사 로그는 아직 예시
-// 새 PC 등록은 그 PC 앞에서 로그인 화면의 "이 PC 등록"( PcRegister )으로 한다
+// 새 PC 등록은 PcMake ( 서버1 이 만든 인증서 파일을 받아 새 PC 에 설치한다 )
 export default function PcAndAccess( ){
 
     const [ data , setData ] = useState( null );
@@ -51,6 +52,12 @@ export default function PcAndAccess( ){
         }
     }
 
+    // 새 PC 를 등록한 뒤 목록만 다시 받기
+    const onMade = async ( ) => {
+        try { setPcs( await findPcs( ) ); setError( "" ); }
+        catch( err ){ setError( errorText( err ) ); }
+    }
+
     const onCount = pcs.filter( ( row ) => { return row.state === "등록"; } ).length;   // 지금 쓸 수 있는 PC 수
 
     return (
@@ -58,7 +65,8 @@ export default function PcAndAccess( ){
             <div className="title-line"><h1>등록 PC · 접속 기록</h1><span>{ message || "직원 웹은 등록된 회사 PC에서만 열립니다" }</span></div>
             <div className="cols">
                 <section className="box w2">
-                    <div className="box-head"><h2>등록 PC {onCount}대</h2><span>새 PC는 그 PC의 로그인 화면에서 등록</span></div>
+                    <div className="box-head"><h2>등록 PC {onCount}대</h2></div>
+                    <PcMake onMade={onMade}></PcMake>
                     { error ? <p className="error pc-error">{error}</p> : null }
                     <table className="table">
                         <thead><tr><th>PC 이름</th><th>상태</th><th>상태 변경</th><th></th></tr></thead>

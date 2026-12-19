@@ -7,7 +7,6 @@ import MarketLayout from "./components/market/MarketLayout";
 // 직원 업무 12화면
 import Login from "./pages/staff/Login";
 import LoginOtp from "./pages/staff/LoginOtp";
-import PcRegister from "./pages/staff/PcRegister";
 import Dashboard from "./pages/staff/Dashboard";
 import AlertList from "./pages/staff/AlertList";
 import AlertDetail from "./pages/staff/AlertDetail";
@@ -64,7 +63,6 @@ export default function App( ){
             <Routes>
                 <Route path="/login" element={ <Login></Login> }></Route>
                 <Route path="/login/otp" element={ <LoginOtp onLogin={onLogin}></LoginOtp> }></Route>
-                <Route path="/login/pc" element={ <PcRegister></PcRegister> }></Route>
                 <Route path="*" element={ <NeedLogin></NeedLogin> }></Route>
             </Routes>
         );

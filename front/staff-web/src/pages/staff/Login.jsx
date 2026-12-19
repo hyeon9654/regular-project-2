@@ -50,8 +50,7 @@ export default function Login( ){
     return (
         <LoginFrame note={ <>등록된 회사 PC에서만 로그인할 수 있습니다.<br />로그인할 때마다 문자 본인인증을 하고, 접속 기록을 남깁니다.</> } onSubmit={onSubmit}>
             <h1 className="first">직원 로그인</h1>
-            <PcState pc={pc} link></PcState>
-            { location.state?.done && !error ? <p className="green pc-help">{location.state.done}</p> : null }
+            <PcState pc={pc}></PcState>
             <label className="field"><span>사번</span>
                 <input className="input num" value={employeeNo} inputMode="numeric" autoComplete="username"
                     onChange={ ( e ) => { setEmployeeNo( e.target.value ); } } /></label>

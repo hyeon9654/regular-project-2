@@ -74,22 +74,17 @@ export const findPc = async ( ) => {
     return response.data;
 }
 
-// PC 등록 1단계 : 팀장 사번 · 비번 확인 → 문자 , 성공 : { phone , seconds }
-export const sendPcCode = async ( employeeNo , password ) => {
-    const response = await client.post( "/api/auth/staff/pc/code" , { employeeNo , password } );
-    return response.data;
-}
-
-// PC 등록 2단계 : 인증번호 확인 → 이 PC 등록 , 성공 : { name , state : "등록" } ( 로그인은 되지 않는다 )
-export const addPc = async ( employeeNo , code ) => {
-    const response = await client.post( "/api/auth/staff/pc" , { employeeNo , code } );
-    return response.data;
-}
-
 // PC 목록 ( 팀장 ) : [ { name , state , changedAt } , ... ]
 export const findPcs = async ( ) => {
     if( !SERVER_LOGIN ){ return data.security.pcs; }
     const response = await client.get( "/api/staff/pcs" );
+    return response.data;
+}
+
+// 새 PC 등록 ( 팀장 , 201 ) : { name , password , file : pfx 파일 내용( Base64 글자 ) }
+//   비밀번호는 이 답에서 한 번만 온다 ( 서버에 남지 않는다 )
+export const makePc = async ( name ) => {
+    const response = await client.post( "/api/staff/pcs" , { name } );
     return response.data;
 }
 

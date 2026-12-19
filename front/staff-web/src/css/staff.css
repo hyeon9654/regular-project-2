@@ -189,9 +189,6 @@
 .login .pc span{ font-weight: 400; color: #374151; }
 .login .pc.bad{ background: #FEF3C7; }
 .login .pc.bad b{ color: #78350F; }
-.login .pc a{ flex-shrink: 0; font-weight: 600; color: #0C6B5E; text-decoration: underline; }
-.login .pc-help{ font-size: 13px; line-height: 1.6; }
-.login .input:disabled{ background: #F3F4F6; }
 .login .next{ margin-top: 6px; }
 .login .step{ font-size: 13px; font-weight: 600; color: #0C6B5E; }
 .login .code{ font-size: 18px; letter-spacing: 4px; }
@@ -248,3 +245,11 @@
 .revoke:disabled{ color: #6B7280; }
 .pc-error{ padding: 12px 20px; }
 .stop-ask{ display: inline-flex; gap: 12px; font-size: 13px; white-space: nowrap; }
+.pc-make{ padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid #E5E7EB; font-size: 14px; line-height: 1.6; }
+.pc-make p{ font-size: 13px; }
+.pc-make b{ font-weight: 600; }
+.pc-password{ display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: #F3F4F6; }
+.pc-password span{ font-size: 13px; color: #4B5563; }
+.pc-password code{ flex: 1; font-size: 17px; letter-spacing: 1px; user-select: all; }
+.pc-password button{ font-size: 13px; font-weight: 600; color: #0C6B5E; white-space: nowrap; }
+.pc-buttons{ display: flex; flex-wrap: wrap; gap: 8px; }
