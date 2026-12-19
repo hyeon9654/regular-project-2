@@ -65,6 +65,8 @@ dependencies {
     // 텔레그램 공개 채널 웹 페이지 읽기 (시황 수집, 정적페이지 크롤링 공부 때와 같은 버전)
     implementation 'org.jsoup:jsoup:1.23.2'
 
+    // Bouncy Castle: 인증서를 새로 만들고 CA 도장을 찍는 라이브러리 (PC 인증서 .pfx 발급용)
+    implementation 'org.bouncycastle:bcpkix-jdk18on:1.81'
 }
 
 tasks.named('test') {
