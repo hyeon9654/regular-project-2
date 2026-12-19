@@ -52,7 +52,6 @@ public class StaffEvidenceController {
     }
 
     private final ReviewWorkflow workflow;
-    private final ExplanationAi ai;
 
     @GetMapping("/reviews")
     public ResponseEntity<List<ReviewWorkflow.QueueItem>> queue(
@@ -77,8 +76,9 @@ public class StaffEvidenceController {
     }
 
     @PostMapping("/reviews/{no}/compare")
-    public ExplanationAi.Result compare(@PathVariable("no") String no, @RequestParam("eventId") long eventId) {
-        return ai.compare(no,employeeId(),eventId);
+    public ResponseEntity<Void> compare(@PathVariable("no") String no, @RequestParam("eventId") long eventId) {
+        workflow.retryAnalysis(no,employeeId(),eventId);
+        return ResponseEntity.accepted().build();
     }
 
     @PostMapping("/reviews/{no}/reports")

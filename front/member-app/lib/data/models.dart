@@ -10,17 +10,28 @@ class Account {
   final String name;        // 통장 이름
   int? balance;             // null은 잔액 미확인 (0원과 구분)
   bool frozen;              // 동결이면 true
+  final bool freezeStatusKnown;
+  String get freezeStatus => !freezeStatusKnown ? "미확인" : frozen ? "동결" : "정상";
   final bool readOnly;
   CopyBalance? copyBalance;
+  bool balanceFromLedger = false;
+  DateTime? ledgerBalanceAt;
   String balanceState = "조회 전";
   String balanceError = "";
 
-  Account( { required this.id, required this.no, required this.name, required this.balance, this.frozen = false, this.readOnly = false } );
+  Account( { required this.id, required this.no, required this.name, required this.balance,
+    bool? frozen, this.readOnly = false } )
+      : frozen = frozen ?? false, freezeStatusKnown = frozen != null || !readOnly;
 
   String get balanceText => balance == null ? balanceState : won(balance!);
-  String get copyNotice => !readOnly ? "" : copyBalance == null
-      ? "DB1 사본 잔액 · $balanceState${balanceError.isEmpty ? '' : ' · $balanceError'}"
-      : "DB1 사본 · ${copyBalance!.occurredAt} 기준\n사본 저장 ${copyBalance!.copiedAt}\n최신 잔액·출금 가능 금액을 보장하지 않습니다";
+  String get copyNotice {
+    if (!readOnly) return "";
+    if (balanceFromLedger) return "DB2 원장 잔액 · DB1 사본 없음";
+    if (copyBalance == null) {
+      return "DB1 사본 잔액 · $balanceState${balanceError.isEmpty ? '' : ' · $balanceError'}";
+    }
+    return "DB1 사본 · ${copyBalance!.occurredAt} 기준\n사본 저장 ${copyBalance!.copiedAt}\n최신 잔액·출금 가능 금액을 보장하지 않습니다";
+  }
 }
 
 class CopyBalance {
@@ -37,6 +48,7 @@ class Deal {
   final String? ownerId;
   final DateTime? createdAt, processedAt;
   final String queryWarning;
+  final bool fromLedger;
   final String accountNo;       // 내 계좌번호
   final String type;            // 입금 , 출금 , 이체입금 , 이체출금 , 이자
   final String name;            // 목록에 보일 이름
@@ -55,6 +67,7 @@ class Deal {
     this.createdAt,
     this.processedAt,
     this.queryWarning = "",
+    this.fromLedger = false,
     required this.accountNo,
     required this.type,
     required this.name,
@@ -77,6 +90,7 @@ class Deal {
       createdAt: createdAt ?? this.createdAt,
       processedAt: processedAt ?? this.processedAt,
       queryWarning: queryWarning ?? this.queryWarning,
+      fromLedger: fromLedger,
       accountNo: accountNo,
       type: type,
       name: name,

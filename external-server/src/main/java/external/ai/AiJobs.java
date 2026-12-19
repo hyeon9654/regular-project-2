@@ -64,6 +64,10 @@ public class AiJobs implements DisposableBean {
         return client != null;
     }
 
+    public boolean workerAvailable() {
+        return enabled() && "ok".equals(connection().sync().get("ai:worker:heartbeat"));
+    }
+
     public long submit(String type, String id, Object payload) {
         return connection().sync().eval(SUBMIT, ScriptOutputType.INTEGER,
                 new String[]{jobKey(type, id), PREFIX + type + ":ready"}, id, json.writeValueAsString(payload));
@@ -71,6 +75,10 @@ public class AiJobs implements DisposableBean {
 
     public Map<String, String> read(String type, String id) {
         return connection().sync().hgetall(jobKey(type, id));
+    }
+
+    public <T> T evaluate(String script, ScriptOutputType output, String[] keys, String... args) {
+        return connection().sync().eval(script, output, keys, args);
     }
 
     public void acknowledgeMarket(String payload) {

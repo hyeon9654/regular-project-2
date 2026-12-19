@@ -61,15 +61,24 @@ public class LedgerQueue {
         QueueMessage message = new QueueMessage(id, type, memberId,
                 jsonMapper.writeValueAsString(request), deadline);                  // 봉투 만들기 (본문은 DTO → JSON 글자)
         String raw = jsonMapper.writeValueAsString(message);                        // 봉투 → 글자 (Redis는 글자만 저장)
+        RecordId recordId;                                                          // 장부 번호표
         try {
-            RecordId recordId = redis.opsForStream().add(STREAM_KEY, Map.of("message", raw)); // 장부에 한 줄 쓰고 번호표 받기 (XADD)
-            String answer = redis.opsForList().leftPop(REPLY_KEY + id, WAIT);       // 내 답 자리에서 꺼내기, 없으면 5초까지 기다림 (BLPOP)
+            recordId = redis.opsForStream().add(STREAM_KEY, Map.of("message", raw)); // 1. 장부에 한 줄 쓰기 (XADD)
+        } catch (DataAccessException e) {                                           // 쓰다가 Redis 에러
+            throw new BusinessException(InternalErrorCode.LEDGER_DOWN);             // 503
+        }
+
+        try {
+            String answer = redis.opsForList().leftPop(REPLY_KEY + id, WAIT);   // 2. 답을 5초까지 기다리기 (BLPOP)
             if (answer == null && deadline > 0) {                                   // 답이 없고 마감 있는 요청이면
-                redis.opsForStream().delete(STREAM_KEY, recordId);                  // 장부에서 지우기 (XDEL) — 마감 0이면 남겨 둠
+                redis.opsForStream().delete(STREAM_KEY, recordId);                  // 장부에서 지우기 (XDEL)
             }
             return answer;                                                          // 답 글자, 또는 null
-        } catch (DataAccessException e) {                                           // Redis 연결 실패
-            throw new BusinessException(InternalErrorCode.LEDGER_DOWN);
+        } catch (DataAccessException e) {                                           // 장부에 쓴 뒤 Redis 에러
+            if (deadline == 0) {                                                    // 마감 없는 요청은 서버2가 나중에 처리함
+                return null;                                                        // 에러 말고 "접수됨"으로 알림
+            }
+            throw new BusinessException(InternalErrorCode.LEDGER_DOWN);             // 마감 있는 요청은 전처럼 503
         }
     }
 

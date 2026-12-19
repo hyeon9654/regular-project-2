@@ -111,6 +111,8 @@ GRANT SELECT ON account, restriction, ledger TO fink_ledger_app;
 GRANT SELECT (member_id, name) ON member TO fink_ledger_app;
 GRANT INSERT ON ledger TO fink_ledger_app;
 GRANT USAGE ON SEQUENCE ledger_entry_id_seq TO fink_ledger_app;
+GRANT INSERT ON restriction TO fink_ledger_app;
+GRANT USAGE ON SEQUENCE restriction_restriction_id_seq TO fink_ledger_app;
 
 INSERT INTO member(member_id, member_no, name, birth_date, created_at, password_hash)
 OVERRIDING SYSTEM VALUE VALUES

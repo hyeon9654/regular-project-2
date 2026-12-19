@@ -304,6 +304,55 @@ void main() {
       expect(row.receipt, isNull);
     });
   }
+  test('평가 완료 보류는 상태 조회 뒤에도 유지되고 원장을 다시 요청하지 않는다', () async {
+    late TransferAttempt prepared;
+    var posts = 0;
+    final api = isolatedApi((request) {
+      if (request.method == 'POST') {
+        posts++;
+        return transferJson({'code': 'FDS_HELD', 'message': '검토가 필요한 거래로 확인되어 거래가 보류되었습니다'}, 409);
+      }
+      return transferJson(readReceipt(prepared.original!, '처리중'));
+    });
+    prepared = await withdrawal(api);
+    final held = await api.submit(prepared, accountPassword: '1234');
+    expect(held.code, 'FDS_HELD');
+    expect(held.issue, TransferIssue.processing);
+    expect(held.isFinal, isFalse);
+    expect(held.passwordRequired, isFalse);
+    final checked = await api.recover(prepared.requestNo, accountId: 123);
+    expect(checked.code, 'FDS_HELD');
+    expect(checked.message, held.message);
+    expect(api.canRecover(checked), isFalse);
+    expect(posts, 1);
+  });
+  test('unready server rejects before acceptance, leaving no false pending transaction', () async {
+    final requestBodies = <Map<String, dynamic>>[];
+    final api = TransferApi(
+      enableWrites: true,
+      store: MemoryTransferRecoveryStore(),
+      connection: Client(url: 'http://localhost:8080', transport: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/customer/transfers');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        requestBodies.add(body);
+        if (requestBodies.length == 1) {
+          return transferJson({'code': 'TRANSFER_STORE_NOT_READY', 'message': 'unready'}, 503);
+        }
+        return transferJson({'code': 'FDS_PENDING', 'message': 'held'}, 503);
+      })),
+    );
+    final account = Account(id: 123, no: '110-123', name: '계좌', balance: 1000, readOnly: true);
+    await expectLater(
+      api.send(account: account, type: '출금', amount: 100, accountPassword: '1234'),
+      throwsA(isA<ApiError>().having((error) => error.code, 'code', 'TRANSFER_STORE_NOT_READY')),
+    );
+    expect(await api.pending(), isEmpty);
+    final held = await api.send(account: account, type: '출금', amount: 200, accountPassword: '1234');
+    expect(held.status, '처리중');
+    expect(requestBodies.last['amount'], 200);
+    expect(requestBodies.last['requestNo'], isNot(requestBodies.first['requestNo']));
+  });
   test(
       'business error becomes rejected only after explicit server status confirmation',
       () async {

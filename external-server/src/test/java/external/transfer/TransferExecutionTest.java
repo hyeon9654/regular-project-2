@@ -12,9 +12,27 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class TransferExecutionTest {
+    @Test
+    void evaluatedHoldPersistsBeforeClaimingDispatch() {
+        TransferCreateRequest request = new TransferCreateRequest();
+        request.setRequestNo("RQ-HELD");
+        request.setAccountPassword("1234");
+        when(journal.reserve(7L, request)).thenReturn(new TransferJournal.Reservation(null, true));
+        when(journal.recordFdsFailure("RQ-HELD", TransferErrorCode.FDS_HELD)).thenReturn(TransferErrorCode.FDS_HELD);
+        var held = new TransferExecution(journal, client, ignored -> {
+            throw new BusinessException(TransferErrorCode.FDS_HELD);
+        });
+        assertEquals(TransferErrorCode.FDS_HELD,
+                assertThrows(BusinessException.class, () -> held.submit(7L, request)).getErrorCode());
+        verify(journal).recordFdsFailure("RQ-HELD", TransferErrorCode.FDS_HELD);
+        verify(journal, never()).claimDispatch("RQ-HELD", 1);
+        verifyNoInteractions(client);
+    }
+
     @Test
     void explicitPreWriteAuthenticationFailuresReleaseOnlyTheirDispatchGeneration() {
         for (TransferErrorCode code : java.util.List.of(TransferErrorCode.ACCOUNT_PASSWORD_REQUIRED,

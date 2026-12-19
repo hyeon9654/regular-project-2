@@ -1,5 +1,7 @@
 from datetime import datetime
+from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from fds.detection import build_feature_row
@@ -52,3 +54,25 @@ def test_score_with_no_history_and_reject_unrelated_history():
     payload["history"] = [transaction(2, "2026-12-15T10:00:00", account_id=2)]
     with TestClient(app) as client:
         assert client.post("/predict", json=payload).status_code == 422
+
+
+@pytest.mark.parametrize(("score", "level"), [
+    (0.0, "NORMAL"),
+    (0.6974496078110600, "NORMAL"),
+    (0.6974496078110601, "LOW"),
+    (0.7999999999999999, "LOW"),
+    (0.80, "HIGH"),
+    (1.0, "HIGH"),
+])
+def test_prediction_risk_level_boundaries(monkeypatch, score, level):
+    monkeypatch.setattr("fds.service.load_model", lambda: SimpleNamespace(
+        threshold=0.6974496078110601, score=lambda frame: score,
+    ))
+    result = predict({
+        "requestNo": "TEST-LEVEL",
+        "current": transaction(1, "2026-12-16T10:00:00"),
+        "history": [],
+    })
+    assert result["riskLevel"] == level
+    assert result["riskScore"] == score
+    assert result["isSuspicious"] is (level != "NORMAL")

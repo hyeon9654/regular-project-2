@@ -36,6 +36,10 @@ class ReviewFindings(BaseModel):
     findings: Annotated[list[Finding], Field(min_length=1)]
 
 
+class AnalysisFindings(ReviewFindings):
+    documentSummary: NonEmptyText
+
+
 FileKey = Annotated[
     str,
     StringConstraints(pattern=r"^explanation/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"),
@@ -72,3 +76,27 @@ class ReviewRequest(OcrResult):
 
 class ReviewResult(ReviewFindings):
     explanationId: PositiveInt
+
+
+class TradeContext(BaseModel):
+    requestType: Literal["입금", "출금", "이체"]
+    amount: NonEmptyText
+    requestedAt: NonEmptyText
+    recipientAccount: str | None = None
+
+
+class AnalyzeRequest(OcrRequest):
+    narrative: NonEmptyText
+    trade: TradeContext
+
+    @model_validator(mode="after")
+    def unique_files(self):
+        if len({file.fileId for file in self.files}) != len(self.files):
+            raise ValueError("Duplicate fileId")
+        return self
+
+
+class AnalyzeResult(AnalysisFindings):
+    explanationId: PositiveInt
+    modelVersion: NonEmptyText
+    promptVersion: NonEmptyText

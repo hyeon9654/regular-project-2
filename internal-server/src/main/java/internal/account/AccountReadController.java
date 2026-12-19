@@ -2,6 +2,7 @@ package internal.account;
 
 import internal.account.dto.AccountSummary;
 import internal.ledger.LedgerCallerVerifier;
+import internal.ledger.LedgerRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.CacheControl;
@@ -17,7 +18,7 @@ import java.util.Optional;
 @RestController
 @RequiredArgsConstructor
 public class AccountReadController {
-    private final AccountRepository repository;
+    private final LedgerRepository repository;
     private final Optional<LedgerCallerVerifier> verifier;
 
     @GetMapping("/internal/accounts")

@@ -1,6 +1,6 @@
 # 세션 인수인계
 
-마지막 갱신: 2026-12-16 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
+마지막 갱신: 2026-12-17 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
 
 다음 세션의 Claude는 이 파일과 `CLAUDE.local.md`를 먼저 읽고, "지금 하던 것"의 첫 `[ ]`부터 이어서 알려 준다.
 자세한 옛 기록은 `git log`와 이 파일의 지난 커밋(`git log -p HANDOFF.local.md`)에 있다.
@@ -24,7 +24,17 @@
 
 ## 2. 지금 하던 것
 
-**직원 PC 등록 (12-15 planner) — 여기부터.** 회사 CA 인증서가 있고 DB1 `workstation`(시트 21)에 "등록"된 PC에서만 직원 로그인
+**내일(12-18) 학교 노트북 — 여기부터: Grafana에 감사로그 붙이기.** 끝나면 이 묶음을 지운다. (로그·DB는 PC마다 따로라 집 PC 기록은 안 보이는 게 정상)
+- [ ] N1 `git pull` → `deploy/grafana/audit-reader.sql`이 있는지 보기(없으면 집 PC에서 push를 안 한 것)
+- [ ] N2 켜기: Redis → 서버1 → Loki → Alloy → Grafana(명령은 아래 "요청 로그를 Grafana로" 묶음의 L4~L6). Loki는 1년 설정이 새로 들어왔으니 켜져 있었으면 껐다 켜기. 서버1은 `main` 머지분까지 새로 빌드
+- [ ] N3 읽기 전용 계정: `& "C:\Program Files\PostgreSQL\17\bin\psql.exe" -h localhost -U postgres -d external-server -f deploy/grafana/audit-reader.sql` (DB 이름은 노트북 `application.properties`의 url 끝과 같게, `audit` 표가 없으면 서버1을 한 번 켜기)
+- [ ] N4 비밀번호: 같은 명령에서 `-f ...` 대신 `-c "\password grafana_audit"` (첫 번째는 postgres 비밀번호, 그다음 새 비밀번호 두 번)
+- [ ] N5 Grafana → 연결 → 데이터 소스 → PostgreSQL: `localhost:5432` / DB 이름 / `grafana_audit` / TLS `disable` → 저장 및 테스트. 이름은 맨 위 연필로 `audit-db`
+- [ ] N6 대시보드 → 신규 → 대시보드 가져오기 → `deploy/grafana/server1-request-log.json` → `loki`·`audit-db` 고르기 → 이미 있으면 Import (Overwrite)
+- [ ] N7 확인: 시간을 지난 7일로 → 감사로그 표가 나오나. 노트북 `audit`이 비었으면 신분증 확인을 한 번 실패시켜 한 줄 만들기
+- 그다음 기능은 A2 연락처 바꾸기
+
+**직원 PC 등록 (12-15 planner).** 회사 CA 인증서가 있고 DB1 `workstation`(시트 21)에 "등록"된 PC에서만 직원 로그인
 - 정함(12-15): PC 인증서 방식(MAC·쿠키 키 안 씀). PC용 CA `fink-pc-ca`를 `fink-ca`와 따로 · 개인키는 그 PC에서 만들고 못 꺼내게(certreq) · CN = PC 이름 · `device_key_hash` = 인증서(DER) SHA-256 64자리
 - 흐름: Nginx가 인증서 확인 → `X-Pc-Verify`·`X-Pc-Cert` 헤더(항상 덮어씀) → 서버1. 새 PC에서 팀장이 사번·비번·문자로 바로 등록(토큰은 안 줌). PC 확인은 로그인 1·2단계 맨 첫 줄
 - 추천대로 잡아 둠(바꿔도 됨): 해지된 이름 다시 등록 가능 · `pc.check-on` 기본 켜짐 · 해지 뒤 이미 로그인한 사람은 최대 15분
@@ -35,24 +45,30 @@
 - [x] S8 `PcService`·`PcController` 목록·해지 시험 통과(12-15): 팀장 200·204, 없는 PC 404, 또 해지 409, 해지 뒤 다시 등록 201, 사원 403. 해지는 `@Audit`(실패도 남음), 등록은 성공만 남음
 - [x] S9 로그인 막기 `WorkstationService.checkPc`(로그인 1·2단계 첫 줄) + `pc.check-on` 시험 통과(12-15): 카드 없음 403·카드 200·2단계만 403·해지 403. **합치기 전 팀에 알리기**: 안 적으면 켜짐, 개발 PC는 `pc.check-on=false`
 - [x] S10 로컬 Nginx(12-15, 설정은 사용자가 침): `deploy/nginx/local.conf`, `C:\nginx-1.30.9`, https://localhost:8443 → `/api/`·`/csrf`는 서버1, 나머지는 Vite(5173). 크롬에서 `BANK-PC-001`을 고르면 "등록", 카드 없이는 "인증서 없음". 서버 인증서는 자기 서명(`C:\fink-pc-certs\web.crt`)이라 크롬 경고가 뜸. 켜기: `nginx.exe -p C:\nginx-1.30.9 -c <저장소>\deploy\nginx\local.conf`(끄기는 뒤에 `-s quit`)
-- [x] S11 직원 웹(Claude, 12-16): 로그인 화면 PC 상태(`PcState`), 이 PC 등록 `/login/pc`(`PcRegister`), `/pcs` 목록·해지. **가짜 서버로 화면만 확인** → 진짜 서버1 + Nginx(8443)로 집 PC에서 한 번 시험하기. 접속 기록·감사 로그 표는 아직 예시 값
-- [ ] **S12 ← 여기부터** 배포 준비: `init2.sql`에 workstation 표·권한, **`role` 조회 권한 빠짐** · `deploy/external-server.properties`에 **`jwt.cookie-secure=true` 빠짐**(없으면 서버1 안 켜짐), `server.address=127.0.0.1`
+- [x] S11 직원 웹(Claude, 12-16): 로그인 화면 PC 상태(`PcState`), 이 PC 등록 `/login/pc`(`PcRegister`), `/pcs` 목록·해지. 진짜 서버1 + Nginx(8443)로 시험 통과(12-16, 집 PC): 팀장 로그인 → 해지 204 → 로그인 403 → 다시 등록 201 → 다시 로그인. 접속 기록·감사 로그 표는 아직 예시 값
+- [ ] **S12 ← 여기부터** 배포 준비(나눔: [x] S12-1 `init2.sql` workstation 표 · [x] S12-2 workstation·role 권한(Claude가 씀 12-16, 아직 실행 안 해 봄) · [ ] **S12-3 ← 여기부터** `deploy/external-server.properties`, `ddl-auto` update/none 정하기): `deploy/external-server.properties`에 **`jwt.cookie-secure=true` 빠짐**(없으면 서버1 안 켜짐), `server.address=127.0.0.1`
 - 팀에 묻기: Nginx 설정 만든 사람 있는지 · 직원 웹·고객 앱 주소를 나눌지 · 서버3 시황이 8080을 직접 부르는지(그러면 `server.address` 못 막음)
 - 나중: 접속 기록 `access`(시트 22, 없는 사번 실패는 employee_id NOT NULL이라 팀과 정하기) · 쿠키 15분 지나면 401 받고 로그인 화면으로
 
 **요청 로그를 Grafana로 (12-16 planner)** — DB1 `request_log`에 요청마다 INSERT하던 것을 빼려고
-- 정함: 서버1 → JSON 로그 파일 → Alloy → Loki(30일) → Grafana. 모두 직접 설치(로컬·배포 모두 도커 안 씀, 12-16), Nginx 안 거침, 새 라이브러리 없음. 감사로그 `audit`은 DB에 그대로. 로컬 먼저, 배포 설정은 나중
-- 조심: Loki 3100·Grafana 3000·Alloy 12345는 `127.0.0.1`로만 · 라벨은 `app`·`level`만 · 30일 삭제는 compactor도 켜기 · 파일에는 서버1의 모든 로그가 들어가니 전화번호 같은 값이 섞이는지 보기
-- [x] L1 로그 파일 JSON(`C:\fink-logs`) · [x] L2 `RequestLogFilter.writeLog`(DB 저장도 유지, 로그인한 요청의 번호는 아직 확인 안 함) · [x] L3 파일 나누기 10MB·7일·1GB(실제로 나뉘는지는 L8에서 보기) · [x] L4 Loki(`C:\loki`, 3.7.11, 설정 `deploy/loki/local.yml`, 켜기: 저장소 폴더에서 `C:\loki\loki-windows-amd64.exe "-config.file=deploy/loki/local.yml"`) · [x] L5 Alloy(`C:\alloy`, 1.23.0, 704줄 모두 Loki에 들어감, 켜기: 저장소 폴더에서 `C:\alloy\alloy-windows-amd64.exe run deploy/alloy/local.alloy --storage.path=C:/alloy/data --disable-reporting`) · [x] L6 Grafana(`C:\grafana`, 13.4.0, 설정 `deploy/grafana/local.ini`, http://localhost:3000, Loki 주소는 화면에서 넣음, 켜기: 저장소 폴더에서 `C:\grafana\bin\grafana.exe server --homepath C:/grafana --config "$PWD/deploy/grafana/local.ini"`). 탐색에서 요청 로그 2줄 확인, 검색: `{app="external-server"} | json | path != ""` · [ ] **L7 ← 여기부터** 대시보드(첫 막대그래프 "요청 수" 저장함: `sum(count_over_time({app="external-server"} | json | path != "" [5m]))`. 남은 것: 이름 `서버1 요청 로그`로 바꾸기, 에러 수·느린 요청·요청 번호 검색, JSON으로 내보내 `deploy/grafana/`에 넣기) · [ ] L8 DB 줄 수와 비교
-- **다른 PC에서 이어 하려면**: 로그 프로그램·Loki 데이터·대시보드는 노트북(12-16에 한 PC)에만 있음. 그 PC에 `C:\loki`·`C:\alloy`·`C:\grafana`를 같은 버전으로 받고, `application.properties`에 `.example`의 `logging.file`·`logging.structured`·`rollingpolicy` 줄을 넣고, Grafana에서 Loki 주소(`http://127.0.0.1:3100`)와 대시보드를 다시 만들기. 로그 프로그램 3개는 명령마다 저장소 폴더로 `cd` 먼저, 창은 켜 두기
-- [ ] L9 DB 저장 빼기: **허유현 님께 먼저 묻기**(`request_log`를 쓰는지, 30일 뒤 `audit.request_id`로 못 찾아도 되는지). `RequestLog` Entity·Repository·Service 삭제, `SecurityConfig`, `init2.sql`(권한 줄까지), 테스트 SQL 2개, 팀 시트. 표 DROP은 코드를 뺀 뒤
+- 정함: 서버1 → JSON 로그 파일 → Alloy → Loki(1년) → Grafana. 모두 직접 설치(로컬·배포 모두 도커 안 씀, 12-16), Nginx 안 거침, 새 라이브러리 없음. 감사로그 `audit`은 DB에 그대로. 로컬 먼저, 배포 설정은 나중
+- 조심: Loki 3100·Grafana 3000·Alloy 12345는 `127.0.0.1`로만 · 라벨은 `app`·`level`만 · 오래된 로그 삭제는 compactor도 켜기 · 파일에는 서버1의 모든 로그가 들어가니 전화번호 같은 값이 섞이는지 보기
+- [x] L1 로그 파일 JSON(`C:\fink-logs`) · [x] L2 `RequestLogFilter.writeLog`(DB 저장도 유지, 로그인한 요청의 번호는 아직 확인 안 함) · [x] L3 파일 나누기 10MB·7일·1GB(날짜로 나뉘고 압축되는 것 확인 12-17, 10MB로 나뉘는 것은 아직) · [x] L4 Loki(`C:\loki`, 3.7.11, 설정 `deploy/loki/local.yml`, 켜기: 저장소 폴더에서 `C:\loki\loki-windows-amd64.exe "-config.file=deploy/loki/local.yml"`) · [x] L5 Alloy(`C:\alloy`, 1.23.0, 704줄 모두 Loki에 들어감, 켜기: 저장소 폴더에서 `C:\alloy\alloy-windows-amd64.exe run deploy/alloy/local.alloy --storage.path=C:/alloy/data --disable-reporting`) · [x] L6 Grafana(`C:\grafana`, 13.4.0, 설정 `deploy/grafana/local.ini`, http://localhost:3000, Loki 주소는 화면에서 넣음, 켜기: 저장소 폴더에서 `C:\grafana\bin\grafana.exe server --homepath C:/grafana --config "$PWD/deploy/grafana/local.ini"`). 탐색에서 요청 로그 2줄 확인, 검색: `{app="external-server"} | json | path != ""` · [x] L7 대시보드 `서버1 요청 로그`(집 PC, 12-16): 요청 수·에러 수·느린 요청·요청 번호로 찾기. 파일 `deploy/grafana/server1-request-log.json`(다른 PC는 Grafana에서 가져오기로 이 파일을 넣고 Loki 고르기, 아직 노트북에서 안 해 봄) · [x] L8 DB와 비교(집 PC, 12-17): 오늘 요청 22줄이 DB·Loki 모두 같음(요청 번호·주소·코드·시간까지). 로그인 안 한 요청(401)만 시험함
+- **다른 PC에서 이어 하려면**: 로그 프로그램은 노트북과 집 PC에 있음(집 PC는 12-16에 L1~L6까지 설치·확인, 요청 로그 16줄이 파일·Loki 모두 같음). Loki 데이터·대시보드는 PC마다 따로. 새 PC면 `C:\loki`·`C:\alloy`·`C:\grafana`를 같은 버전으로 받고, `application.properties`에 `.example`의 `logging.file`·`logging.structured`·`rollingpolicy` 줄을 넣고, Grafana에서 Loki 주소(`http://127.0.0.1:3100`)를 넣은 뒤 대시보드 파일 가져오기. 로그 프로그램 3개는 명령마다 저장소 폴더로 `cd` 먼저, 창은 켜 두기
+- **보관 기간(12-17 정함, 법 현행 원문 확인)**: 요청 로그 Loki **1년**(전자금융감독규정 13조 가동기록·18조 IP 접속내용) · 감사로그 DB `audit` **5년**(전자금융거래법 시행령 12조 거래 관련 접속기록, 개인정보 안전성 확보조치 기준 8조 1~2년도 같이 지켜짐). 감사로그는 Loki로 안 옮김(Grafana로 보려면 `audit`만 읽는 DB 계정으로)
+- [x] L8-2 Loki 1년 보관 + 한 번에 1년 조회(`retention_period`·`max_query_length`, 집 PC 확인 12-17) · [ ] 배포 때 Loki 데이터 백업
+- [x] L8-3 로그인한 고객 요청도 같음(집 PC 12-17, 50줄 모두 `memberId`까지 DB와 같음. `employeeId`는 다음 직원 로그인 때 보기)
+- [x] L10 감사로그도 같은 Grafana 화면에서 보기(집 PC 12-17, 저장은 DB 그대로). 다른 PC 순서: `deploy/grafana/audit-reader.sql`을 DB1에 실행(`audit`만 읽는 `grafana_audit`) → `psql`의 `\password grafana_audit`로 비밀번호 → Grafana에 PostgreSQL 데이터 소스 `audit-db`(`localhost:5432`, TLS disable) → 대시보드 파일 가져오기(덮어쓰기). 배포 때 비밀번호는 길게
+- **감사로그 빈 곳(12-17 시작)**: 지금 `@Audit`는 얼굴·신분증 확인, PC 해지 3곳뿐. 정함: 감사로그 저장이 실패해도 하던 일은 그대로 끝냄(이체는 이미 돈이 나간 뒤라서), 대신 `log.error`로 Loki에 남김
+  - [x] A1 `AuditAspect` 저장 실패 막기 + 대상 번호 30자로 자르기(12-17, 평소 저장만 시험함. 저장이 실패하는 경우는 시험 안 함) · [x] A3 `main` 머지(12-17, f8d25d0) · [x] A4-1 소명 서류 목록 보기·내려받기(`ExplanationService`, Claude가 씀, 컴파일만 확인. 집 PC DB에 소명 표가 없어 직원 로그인 시험은 아직) · [x] A4-2·A4-3 사건 보기·맡기·소명 요청·보고서·팀장 결재(`ReviewWorkflow`, Claude가 씀, 컴파일만 확인) · [ ] hsyonii 님께 알리기(두 파일) · [ ] 소명 표가 있는 DB에서 직원 로그인으로 감사로그 시험. 고객 이체·회원정보 바꾸기는 직원 감사로그가 아니라서 뺌. (나중) 이체 IP를 5년 남기려면 `transfer`에 `source_ip`·`request_id` 칸 2개 — hyeon9654 님과 정하기
+- [x] L9 요청 로그 DB 저장 빼기(12-17): 서버1 코드·`init2.sql`·집 PC DB 표·팀 시트 25번에 삭제 표시까지 끝. `RequestLogFilter`는 남음(파일에만 씀). 테스트 SQL 2개는 그대로 두기로 함 · [ ] 노트북 DB 표 DROP(안 해도 됨) · [ ] 허유현 님께 알리기(main 머지 전)
 
 **회원정보 수정·탈퇴 (12-11 planner)**
 - 정함: 수정은 PIN 받음 · 이메일 null 허용, 주소 필수 · 바뀐 게 없으면 새 판 없이 200 · 연락처는 가입용 문자 인증 재사용 · 탈퇴 = 모든 계좌 잔액 0 + 동결 없음, DB1 credential·device 지움, 재가입은 새 memberNo
 - 서버1 `external.member`: `GET·PUT /api/customer/me`, `PUT /me/phone`, `POST /me/leave`(204, `@Audit`). 큐 `FIND_PROFILE`·`CHANGE_INFO`·`CHANGE_PHONE`·`LEAVE_MEMBER`(`ask`). DB2는 profile 다음 판 줄만 추가
 - A1 보기·이메일·주소 끝(서버1 `MemberService`·`MemberController` `GET·PUT /api/customer/me`, 앱 실기기 통과 12-13) · (선택) 앱 C 다시 개설 → 409
-- [ ] **계좌 2개 버그 ← 먼저 (main 머지 전, 12-14 학교에서 팀원과)**: 팀원이 합친 코드(`INTEGRATION-15-SYNC`)에서 "서버 연결 오류" 뒤 다시 신청하니 계좌 2개. 쪽지는 "동시에 두 번"만 막고 "뗀 뒤 다시"는 못 막음. 길 ① 앱↔서버1이 끊김·30초 초과(첫 개설은 끝나서 쪽지 뗌) ② `AccountService` catch가 XADD 뒤 에러에도 쪽지 뗌. 먼저 서버1 로그로 어느 길인지 확인 → 고칠 방향: 앱은 연결 오류 시 `findOpen`으로 묻기(Claude) · 서버1은 장부에 쓴 뒤 에러면 쪽지 남기기
-- [ ] **신분증 고치기**: M14 "맞아요"에서 찍힌 글자를 고칠 수 있게. 새 API 없음 — 서버1 `IdCardConfirmRequest`(이름·생년월일·발급일자) + `confirmCard`가 본문으로 받아 그 값으로 서버2에 묻기, 앱 `open_id_check.dart`(Claude). (나중) 찍힌 값·고친 값 감사로그
+- [x] 계좌 2개 버그(e19b8ac 서버1, a657d9d 앱): 12-17 코드로 확인, 두 길 다 막힘(답 못 받으면 다시 안 보내고 묻기, 이미 끝났으면 홈에서 확인 안내). [ ] 실기기로 끊어 보는 시험은 아직. 남은 작은 틈: XADD가 실제로는 써졌는데 에러가 나면(드묾) 쪽지를 떼서 다시 신청됨
+- 신분증 글자 고치기(M14): **안 하기로 함**(12-17). 잘못 읽으면 다시 찍기
 - A2 연락처: [ ] A2-1 `isUsedByOther` 빼기 · [ ] A2-2 서버2 `changePhone`·처리기 · [ ] A2-3 서버1 `PUT /me/phone`
 - B 탈퇴: [ ] B-1 `makeLeft` · [ ] B-2 `HAS_MONEY`·`ACCOUNT_FROZEN` · [ ] B-3 잔액·동결 확인 메서드(**hyeon9654 님께 부탁**) · [ ] B-4 서버2 `leave` · [ ] B-5 `LeaveSaver.deleteLogin` · [ ] B-6 보내기 · [ ] B-7 서비스·컨트롤러
 
@@ -78,6 +94,7 @@
 
 - 큐 Redis 구간 TLS 아직 없음(비밀번호·보안그룹만) · `InternalClientConfig.internalClient`는 이제 안 씀(인증서 묶음은 `LedgerClient`가 씀)
 - **Redis 스트림 공유**: 합칠 때 서버1·2 둘 다 새로 켜기 · DB2 `account.request_id` 칸(팀 시트·init.sql) · 12-02 "메시지 큐 안 씀" 뒤집음 · 이체를 큐로 옮길지와 쪽지 기준(계좌·거래번호) hyeon9654 님과 · 배포 Redis는 프라이빗+AUTH+TLS
+- **SQL에 없는 표(12-16 확인)**: DB1 `market` 스키마 표 12개(코드가 씀, 시황 담당께 만드는 SQL 묻기) · DB1 `transfer_intent`·DB2 `ledger_request_link`(이체를 켤 때 필요, hyeon9654 님) · `access`·`reconciliation`은 코드도 없음
 - 시트·init.sql: credential login_id·pw_hash 삭제, DB2 member.password_hash 삭제, 회원 코드 CHECK, profile.email NOT NULL 빼기, `LedgerEntry` 칸 차이
 - **개인정보 KMS 암호화 (배포 12-28 전에 팀과)**: 대상 DB2 member 이름·생일, profile 번호·이메일·주소, DB1 employee 이름·번호. JPA `@Convert`로 저장 때 잠그고 읽을 때 풀기(봉투 암호화) · 번호는 같은 번호 찾기용 해시 칸 추가 · DB2 기존 줄은 UPDATE 금지라 새 판 줄 or 이전 예외 정하기
 - 서버 시간대 한국으로 통일(코드 vs `-Duser.timezone`) · `fink-front` Gitlink · `origin/main`의 HANDOFF 지우기
@@ -86,8 +103,8 @@
 
 ## 5. 다음 순서
 
-1. 직원 PC 등록 S11 진짜 서버로 시험 → S12 · 계좌 2개 버그 확인·고치기(`주석암`이 12-15 팀 통합 `d5f30d0`로 main에 이미 들어감)
-2. 신분증 고치기(서버1 2섹션 + 앱) · 계좌 조회 `GET /api/customer/accounts`(홈에 계좌가 안 보임) · 홈 열 때 접수한 개설이 끝났는지 한 번 묻기(앱)
+1. 직원 감사로그 실제 시험(소명 표 있는 DB) · 직원 PC 등록 S12-3(배포 설정) · 계좌 2개 버그 실기기 시험(`주석암`이 12-15 팀 통합 `d5f30d0`로 main에 이미 들어감)
+2. 계좌 조회 `GET /api/customer/accounts`(홈에 계좌가 안 보임) · 홈 열 때 접수한 개설이 끝났는지 한 번 묻기(앱)
 3. A2 연락처 → B 탈퇴 · Redis 스트림 팀 공유
 4. 접속 기록(planner) → 서버1 로그 B5~B7 · 서버1·2 깨진 테스트 2개(`AccountOpenRegressionTest`, `AccountReadFixture`)
 5. 원장 → DB1 사본 동기화(planner)

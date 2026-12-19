@@ -139,6 +139,8 @@ class TransferAttempt {
       this.code = '',
       this.message = ''});
   bool get isFinal => receipt?.isFinal == true;
+  bool get notAccepted => !attempted &&
+      (code == 'TRANSFER_STORE_NOT_READY' || code == 'CORE_NOT_CONNECTED');
   bool get accountAuthenticationFailed => const [
         TransferIssue.accountPassword,
         TransferIssue.accountLocked,

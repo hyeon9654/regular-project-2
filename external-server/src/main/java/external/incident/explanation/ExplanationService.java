@@ -1,5 +1,7 @@
 package external.incident.explanation;
 
+import external.common.audit.Audit;
+import external.common.audit.AuditTarget;
 import external.common.exception.BusinessException;
 import external.common.exception.CommonErrorCode;
 import external.common.exception.ErrorCode;
@@ -43,6 +45,7 @@ public class ExplanationService {
             """;
     private final JdbcTemplate jdbc;
     private final ExplanationStorage storage;
+    private final ExplanationAnalysis analysis;
 
     @Transactional
     public Receipt submit(String caseNo, long memberId, String relationship, String narrative,
@@ -99,6 +102,7 @@ public class ExplanationService {
                 INSERT INTO public.progress (case_id, stage, actor_id, created_at)
                 VALUES (?, ?, NULL, ?)
                 """, incident.id(), RECEIVED, receivedAt);
+        analysis.enqueueAfterCommit(receipt.explanationId());
         return receipt;
     }
 
@@ -134,11 +138,11 @@ public class ExplanationService {
 
     private List<CustomerCase> readCustomerCases(long memberId, String caseNo) {
         LocalDateTime now = LocalDateTime.now(SEOUL);
-        return jdbc.query("""
+        var rows = jdbc.query("""
                 SELECT i.case_no, i.deadline,
                        COALESCE(
                 """ + DISPLAY_STAGE + """
-                , '진행 이력 없음') AS stage, x.explanation_no,
+                , '진행 이력 없음') AS stage, x.explanation_no, x.explanation_id,
                        (SELECT count(*) FROM public.evidence e WHERE e.explanation_id = x.explanation_id) AS file_count
                 FROM public.incident i
                 JOIN public.transfer t ON t.request_id = i.request_id
@@ -156,10 +160,16 @@ public class ExplanationService {
                 """, (row, number) -> {
             var deadline = row.getObject("deadline", LocalDateTime.class);
             var stage = row.getString("stage");
-            return new CustomerCase(row.getString("case_no"), stage, deadline,
+            return new CustomerCaseRow(row.getString("case_no"), stage, deadline,
                     isRequested(stage) && deadline != null && !now.isAfter(deadline),
-                    row.getString("explanation_no"), row.getInt("file_count"));
+                    row.getString("explanation_no"), row.getInt("file_count"),
+                    row.getObject("explanation_id", Long.class));
         }, memberId, caseNo, caseNo);
+        return rows.stream().map(row -> {
+            var summary = analysis.latest(row.explanationId());
+            return new CustomerCase(row.caseNo(), row.stage(), row.deadline(), row.canSubmit(),
+                    row.explanationNo(), row.fileCount(), summary == null ? null : summary.status());
+        }).toList();
     }
 
     static boolean isRequested(String stage) {
@@ -167,7 +177,10 @@ public class ExplanationService {
     }
 
     public record CustomerCase(String caseNo, String stage, LocalDateTime deadline, boolean canSubmit,
-                               String explanationNo, int fileCount) {}
+                               String explanationNo, int fileCount, String analysisStatus) {}
+
+    private record CustomerCaseRow(String caseNo, String stage, LocalDateTime deadline, boolean canSubmit,
+                                   String explanationNo, int fileCount, Long explanationId) {}
 
     public record CustomerCaseDetail(CustomerCase incident, DetectedTrade trade, List<ProgressEvent> history) {}
 
@@ -176,7 +189,9 @@ public class ExplanationService {
 
     public record ProgressEvent(String stage, LocalDateTime occurredAt) {}
 
-    public List<ReviewFile> filesForReview(String caseNo, long employeeId) {
+    // 어느 직원이 어느 사건의 서류를 봤는지 감사로그에 남긴다 (직원 번호는 로그인 토큰에서 꺼냄)
+    @Audit("소명 서류 목록 보기")
+    public List<ReviewFile> filesForReview(@AuditTarget("사건") String caseNo, long employeeId) {
         return jdbc.query("""
                 SELECT e.file_id, e.file_name, x.explanation_no, x.relationship, x.narrative
                 """ + ASSIGNED_EVIDENCE + " ORDER BY x.created_at, x.explanation_id, e.file_id",
@@ -199,7 +214,9 @@ public class ExplanationService {
 
     public record ReviewCase(String caseNo, LocalDateTime submittedAt) {}
 
-    public Download downloadForReview(String caseNo, long employeeId, long fileId) {
+    // 내려받은 파일 번호를 감사로그에 남긴다 (없는 파일·담당이 아닌 사건은 실패로 남음)
+    @Audit("소명 서류 내려받기")
+    public Download downloadForReview(String caseNo, long employeeId, @AuditTarget("증빙 파일") long fileId) {
         ExplanationStorage.Evidence file = jdbc.query("""
                 SELECT e.file_name, e.storage_key
                 """ + ASSIGNED_EVIDENCE + " AND e.file_id = ?",

@@ -29,7 +29,8 @@ schema_config:
         period: 24h                  # 색인을 하루씩 나눔
 
 limits_config:
-  retention_period: 720h             # 30일 보관
+  retention_period: 8760h            # 1년 보관 (365일 × 24시간)
+  max_query_length: 8761h            # 한 번에 조회할 수 있는 기간 (1년 + 1시간)
 
 compactor:
   working_directory: C:/loki/data/compactor

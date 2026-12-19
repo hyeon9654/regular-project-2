@@ -24,7 +24,7 @@ void main() {
     await openPending(tester,DepositCheckScreen(account:queries.accounts.first,amount:300,queries:queries,depositReference:'NOT-AN-APPROVAL'));
     final dynamic state=tester.state(find.byType(DepositCheckScreen));
     expect(state.canSend,false);
-    await state.onSend(); await state.send('1234'); await tester.pumpAndSettle();
+    await state.onSend(); await state.send('1234', null); await tester.pumpAndSettle();
     expect(find.byType(PasswordCheckScreen),findsNothing);
   });
   testWidgets('missing approval prevents even isolated POST and preserves no transaction original', (tester) async {

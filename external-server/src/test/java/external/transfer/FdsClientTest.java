@@ -2,15 +2,18 @@ package external.transfer;
 
 import external.ai.AiJobs;
 import external.common.exception.BusinessException;
+import external.incident.IncidentService;
 import external.transfer.dto.TransferCreateRequest;
 import external.transfer.fds.FdsPredictionRequest;
 import external.transfer.fds.FdsTransactions;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -20,7 +23,8 @@ import static org.mockito.Mockito.*;
 class FdsClientTest {
     private final AiJobs jobs = mock(AiJobs.class);
     private final FdsTransactions transactions = mock(FdsTransactions.class);
-    private final FdsClient client = new FdsClient(jobs, JsonMapper.builder().build(), transactions);
+    private final IncidentService incidents = mock(IncidentService.class);
+    private final FdsClient client = new FdsClient(jobs, JsonMapper.builder().build(), transactions, Optional.of(incidents));
 
     @BeforeEach
     void setup() {
@@ -49,10 +53,56 @@ class FdsClientTest {
     @Test
     void completedPredictionDoesNotAuthorizeATransfer() {
         when(jobs.enabled()).thenReturn(true);
-        when(jobs.read(eq("fds"), anyString())).thenReturn(Map.of(
-                "status", "SUCCEEDED", "result",
-                "{\"requestNo\":\"test-request\",\"status\":\"evaluated\",\"riskScore\":0.1,\"isSuspicious\":false}"));
+        when(jobs.read(eq("fds"), anyString())).thenReturn(prediction("NORMAL", 0.1, false));
         check(TransferErrorCode.FDS_PENDING);
+        verifyNoInteractions(incidents);
+    }
+
+    @Test
+    void demoAllowsNormalPrediction() {
+        enableDemoPolicy();
+        when(jobs.read(eq("fds"), anyString())).thenReturn(prediction("NORMAL", 0.1, false));
+        assertDoesNotThrow(() -> client.requireApproval(request()));
+        verify(incidents, never()).registerModelDetection(anyString(), anyLong(), anyBoolean());
+    }
+
+    @Test
+    void demoRegistersLowAndHighPredictionsAndHoldsBoth() {
+        enableDemoPolicy();
+        when(jobs.read(eq("fds"), anyString())).thenReturn(
+                prediction("LOW", 0.75, true), prediction("HIGH", 0.80, true));
+        check(TransferErrorCode.FDS_HELD);
+        check(TransferErrorCode.FDS_HELD);
+        verify(incidents).registerModelDetection("test-request", 7L, false);
+        verify(incidents).registerModelDetection("test-request", 7L, true);
+    }
+
+    @Test
+    void demoKeepsExistingIncidentOnHoldWithoutReadingAnExpiredResult() {
+        enableDemoPolicy();
+        when(jobs.enabled()).thenReturn(false);
+        when(incidents.hasDetection("test-request", 7L)).thenReturn(true);
+        check(TransferErrorCode.FDS_HELD);
+        verify(jobs, never()).read(anyString(), anyString());
+    }
+
+    @Test
+    void demoRejectsInconsistentRiskContract() {
+        enableDemoPolicy();
+        when(jobs.read(eq("fds"), anyString())).thenReturn(prediction("NORMAL", 0.85, true));
+        check(TransferErrorCode.FDS_UNAVAILABLE);
+        verify(incidents, never()).registerModelDetection(anyString(), anyLong(), anyBoolean());
+    }
+
+    private void enableDemoPolicy() {
+        ReflectionTestUtils.setField(client, "demoPolicyEnabled", true);
+        when(jobs.enabled()).thenReturn(true);
+    }
+
+    private Map<String, String> prediction(String level, double score, boolean suspicious) {
+        return Map.of("status", "SUCCEEDED", "result", """
+                {"requestNo":"test-request","status":"evaluated","riskScore":%s,"isSuspicious":%s,"riskLevel":"%s"}
+                """.formatted(score, suspicious, level));
     }
 
     @Test

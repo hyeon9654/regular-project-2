@@ -41,6 +41,13 @@
 -- ** 2026.12.11 변경 내용 (시황 터미널) **
 -- 1) fink_service_app에 employee 조회 권한을 추가했습니다. 로그인한 직원 번호를 사번으로 바꿔 시황 초대 직원(market.analyst)인지 확인합니다.
 --    추가·수정·삭제 권한은 부여하지 않습니다.
+--
+-- ** 2026.12.16 변경 내용 (직원 PC 등록) **
+-- 1) workstation(등록된 회사 PC, 시트 21번) 테이블을 추가했습니다. 시드 데이터는 없습니다.
+-- 2) fink_service_app에 workstation 조회·추가·수정 권한과 role 조회 권한을 추가했습니다.
+--
+-- ** 2026.12.17 변경 내용 (요청 로그) **
+-- 1) request_log 테이블과 권한을 뺐습니다. 요청 로그는 로그 파일로 남기고 Loki에 1년 보관합니다.
 ----------------------------------------------------------
 BEGIN;
 SET LOCAL TIME ZONE 'Asia/Seoul';
@@ -962,11 +969,19 @@ SELECT 'TEST-' || LPAD(n::text, 3, '0'), '테스트 직원 ' || n,
 FROM GENERATE_SERIES(1, 12) AS g(n)
 ORDER BY n;
 
+-- 소명 기한초과 자동 동결의 감사 식별자. 로그인용 비밀번호나 직급을 부여하지 않는다.
+-- 00000001: 원장 등록자 및 progress의 '동결' 처리자(이 행의 employee_id).
+-- 00000002: 원장 승인자 필드에 기록하는 기한 정책 실행 식별자.
+INSERT INTO public.employee (employee_no, name, phone, pw_hash)
+VALUES ('00000001', '자동 동결 시스템 등록', '', '!SYSTEM_NO_LOGIN'),
+       ('00000002', '자동 동결 시스템 정책 실행', '', '!SYSTEM_NO_LOGIN');
+
 INSERT INTO public.role (employee_id, version, role, valid_from)
 SELECT employee_id, 1,
        CASE WHEN employee_no >= 'TEST-011' THEN '팀장' ELSE '사원' END,
        (SELECT MIN(starts_at) FROM seed_period)
 FROM public.employee
+WHERE employee_no NOT IN ('00000001', '00000002')
 ORDER BY employee_id;
 
 CREATE TEMP TABLE seed_case_workflow ON COMMIT DROP AS
@@ -1165,7 +1180,13 @@ ORDER BY e.explanation_id, checks.item;
 
 DO $$
 BEGIN
-    IF (SELECT COUNT(*) FROM public.employee) <> 12
+    IF (SELECT COUNT(*) FROM public.employee WHERE employee_no NOT IN ('00000001', '00000002')) <> 12
+       OR (SELECT COUNT(*) FROM public.employee
+           WHERE employee_no IN ('00000001', '00000002') AND phone = '' AND pw_hash = '!SYSTEM_NO_LOGIN') <> 2
+       OR EXISTS (
+           SELECT 1 FROM public.role AS r JOIN public.employee AS e USING (employee_id)
+           WHERE e.employee_no IN ('00000001', '00000002')
+       )
        OR (SELECT COUNT(*) FROM public.role WHERE role = '사원') <> 10
        OR (SELECT COUNT(*) FROM public.role WHERE role = '팀장') <> 2
        OR (SELECT COUNT(*) FROM public.progress WHERE stage = '탐지')
@@ -1475,20 +1496,6 @@ CREATE TABLE public.audit (
     created_at  TIMESTAMP    NOT NULL
 );
 
--- request_log 요청 로그 (created_at은 시트에 없는 추가 칸)
-CREATE TABLE public.request_log (
-    log_id      BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    request_id  VARCHAR(36)  NOT NULL UNIQUE,
-    source_ip   VARCHAR(45),
-    http_method VARCHAR(10)  NOT NULL,
-    path        VARCHAR(200) NOT NULL,
-    status_code INT          NOT NULL,
-    time_ms     INT          NOT NULL,
-    member_id   BIGINT,
-    employee_id BIGINT       REFERENCES public.employee(employee_id),
-    created_at  TIMESTAMP    NOT NULL
-);
-
 -- identity 본인 확인 결과 (주민번호와 셀카는 저장하지 않음, 시트에 없는 새 테이블)
 CREATE TABLE public.identity (
     identity_id BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -1501,15 +1508,24 @@ CREATE TABLE public.identity (
     created_at  TIMESTAMP    NOT NULL
 );
 
+-- workstation 등록된 회사 PC (시트 21번, 시드 데이터 없음)
+CREATE TABLE public.workstation (
+    workstation_id  BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,       -- PC 번호 (DB가 1씩 늘려 줌)
+    device_name     VARCHAR(30) NOT NULL UNIQUE,                                -- PC 이름 (BANK-PC-001)
+    device_key_hash VARCHAR(64) NOT NULL UNIQUE,                                -- 인증서의 SHA-256 해시 64자리
+    status          VARCHAR(10) NOT NULL CHECK (status IN ('등록', '해지')),     -- 두 값만 들어가게 막기
+    created_at      TIMESTAMP   NOT NULL                                        -- 상태가 마지막으로 바뀐 시각
+);
+
 DO $$ BEGIN
 IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fink_service_app') THEN
 -- 비소유자·비슈퍼유저인 fink_service_app이 있을 때 소유자 역할로 권한을 설정합니다.
 -- 서비스 테이블 5개에 조회·추가·수정·삭제 권한을 부여합니다. 외래 키 제약은 적용되며 TRUNCATE 권한은 부여하지 않습니다.
 
 GRANT USAGE ON SCHEMA public TO fink_service_app;
-REVOKE ALL ON public.account,public.ledger,public.restriction,public.transfer,public.incident,public.credential,public.device,public.audit,public.request_log,public.identity FROM fink_service_app;
-GRANT SELECT,INSERT,UPDATE,DELETE ON public.account,public.ledger,public.restriction,public.transfer,public.incident,public.credential,public.device,public.audit,public.request_log,public.identity TO fink_service_app;
-GRANT USAGE,SELECT ON SEQUENCE public.transfer_request_id_seq,public.incident_case_id_seq,public.device_device_id_seq,public.audit_log_id_seq,public.request_log_log_id_seq,public.identity_identity_id_seq TO fink_service_app;
+REVOKE ALL ON public.account,public.ledger,public.restriction,public.transfer,public.incident,public.credential,public.device,public.audit,public.identity FROM fink_service_app;
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.account,public.ledger,public.restriction,public.transfer,public.incident,public.credential,public.device,public.audit,public.identity TO fink_service_app;
+GRANT USAGE,SELECT ON SEQUENCE public.transfer_request_id_seq,public.incident_case_id_seq,public.device_device_id_seq,public.audit_log_id_seq,public.identity_identity_id_seq TO fink_service_app;
 -- 시황 터미널: 직원 번호로 사번만 읽습니다(조회 전용).
 GRANT SELECT ON public.role TO fink_service_app;
 GRANT SELECT, INSERT ON public.report, public.approver, public.approval, public.verification TO fink_service_app;
@@ -1517,6 +1533,11 @@ GRANT UPDATE (status) ON public.report TO fink_service_app;
 GRANT USAGE ON SEQUENCE public.report_report_id_seq, public.approver_line_id_seq,
     public.approval_decision_id_seq, public.verification_check_id_seq TO fink_service_app;
 GRANT SELECT ON public.employee TO fink_service_app;
+
+-- 직원 로그인과 PC 등록에 사용합니다.
+GRANT SELECT ON public.role TO fink_service_app;                                -- 지금 직급 보기 (조회만)
+GRANT SELECT, INSERT, UPDATE ON public.workstation TO fink_service_app;         -- PC 찾기·등록·해지 (줄을 지우지는 않음)
+GRANT USAGE ON SEQUENCE public.workstation_workstation_id_seq TO fink_service_app;   -- PC 번호 매기기
 
 -- 고객 소명 접수와 담당 직원 증빙 조회에 사용합니다.
 GRANT SELECT, INSERT ON public.progress, public.explanation, public.evidence TO fink_service_app;
@@ -1550,5 +1571,5 @@ UNION ALL SELECT 'approval', COUNT(*) FROM public.approval
 UNION ALL SELECT 'credential', COUNT(*) FROM public.credential
 UNION ALL SELECT 'device', COUNT(*) FROM public.device
 UNION ALL SELECT 'audit', COUNT(*) FROM public.audit
-UNION ALL SELECT 'request_log', COUNT(*) FROM public.request_log
-UNION ALL SELECT 'identity', COUNT(*) FROM public.identity;
+UNION ALL SELECT 'identity', COUNT(*) FROM public.identity
+UNION ALL SELECT 'workstation', COUNT(*) FROM public.workstation;

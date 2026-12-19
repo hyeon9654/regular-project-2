@@ -197,13 +197,14 @@ class _PendingScreenState extends State<PendingScreen> {
     }
     // 이체출금은 화면에서 이체라고 부른다
     final String type = deal.type == "이체출금" ? "이체" : deal.type;
+    final bool held = attempt?.code == "FDS_HELD" && attempt?.isFinal != true;
     return ResultScreen(
       kind: "go",
-      title: "거래를 처리하고 있어요",
+      title: held ? "거래가 보류됐어요" : "거래를 처리하고 있어요",
       text: "같은 거래를 다시 보내지 마세요",
       rows: [
         InfoRow("처리 상태",
-            !example && attempt?.receipt == null ? "결과 미확정" : deal.status),
+            held ? "보류" : !example && attempt?.receipt == null ? "결과 미확정" : deal.status),
         InfoRow("거래 유형", type),
         InfoRow("$type 계좌", deal.accountNo),
         InfoRow("$type 금액", deal.money),

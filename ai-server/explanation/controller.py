@@ -6,8 +6,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 
-from explanation.review import ReviewFailure, ReviewNotConfigured, review_consistency
-from explanation.schemas import OcrRequest, OcrResult, ReviewRequest, ReviewResult
+from explanation.review import ANALYSIS_PROMPT_VERSION, ReviewFailure, ReviewNotConfigured, review_consistency
+from explanation.schemas import AnalyzeRequest, AnalyzeResult, OcrRequest, OcrResult, ReviewRequest, ReviewResult
 from explanation.service import OcrFailure, UnsupportedEvidence, extract_documents
 
 
@@ -51,9 +51,24 @@ def ocr(request: OcrRequest) -> OcrResult:
 @router.post("/review", response_model=ReviewResult, responses={501: {"description": "LLM 모델 미연결"}})
 def review(request: ReviewRequest) -> ReviewResult:
     try:
-        findings = review_consistency(request.narrative, request.documents)
+        result, _ = review_consistency(request.narrative, request.documents)
     except ReviewNotConfigured as exc:
         raise HTTPException(status_code=501, detail="REVIEW_MODEL_NOT_CONFIGURED") from exc
     except ReviewFailure as exc:
         raise HTTPException(status_code=502, detail="REVIEW_FAILED") from exc
-    return ReviewResult(explanationId=request.explanationId, findings=findings)
+    return ReviewResult(explanationId=request.explanationId, findings=result.findings)
+
+
+@router.post("/analyze")
+def analyze(request: AnalyzeRequest) -> AnalyzeResult:
+    documents = ocr(request).documents
+    if any(not any(page.text.strip() for page in doc.pages) for doc in documents):
+        raise HTTPException(status_code=502, detail="EVIDENCE_TEXT_UNAVAILABLE")
+    try:
+        result, model = review_consistency(request.narrative, documents, request.trade)
+    except ReviewNotConfigured as exc:
+        raise HTTPException(status_code=501, detail="REVIEW_MODEL_NOT_CONFIGURED") from exc
+    except ReviewFailure as exc:
+        raise HTTPException(status_code=502, detail="REVIEW_FAILED") from exc
+    return AnalyzeResult(explanationId=request.explanationId, modelVersion=model,
+                         promptVersion=ANALYSIS_PROMPT_VERSION, **result.model_dump())

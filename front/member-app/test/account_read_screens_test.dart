@@ -36,18 +36,18 @@ void main() {
     expect(word("fixture server down"), findsOneWidget);
   });
 
-  testWidgets("M19 shows DB1 zero, copy absence and response timestamps", (tester) async {
+  testWidgets("M19 shows zero for a DB1 copy and a new DB2 account", (tester) async {
     final api = mockApi((r) {
       if (r.url.path == "/api/customer/accounts") return jsonResponse([
         {"accountId": 123, "accountNo": "110-123"}, {"accountId": 124, "accountNo": "110-124"},
       ]);
       if (r.url.path.endsWith("/123/balance/copy")) return jsonResponse(copyJson());
       if (r.url.path.endsWith("/124/balance/copy")) return jsonResponse({"code": "LEDGER_COPY_NOT_FOUND", "message": "copy not ready"}, 404);
+      if (r.url.path.endsWith("/124/balance")) return jsonResponse({"accountId": 124, "balanceAfter": 0, "entryId": null});
       return jsonResponse([historyJson()]);
     });
     await showScreen(tester, HomeScreen(api: api));
-    expect(find.text("0원"), findsOneWidget);
-    expect(find.text("사본 없음"), findsOneWidget);
+    expect(find.text("0원"), findsNWidgets(2));
     expect(find.textContaining("2026-11-01"), findsWidgets);
     expect(find.textContaining("2026-11-02"), findsWidgets);
     expect(tester.takeException(), isNull);

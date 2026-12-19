@@ -16,7 +16,7 @@ class DepositAmountScreen extends StatefulWidget {
   final Account? account;
   final AccountApi? queries;
   final TransferApi? api;
-  // Supplied by the explicit isolated fixture, never issued by the app.
+  // 기존 호출부가 승인번호를 이미 받은 경우 확인 화면에 전달한다.
   final String? depositReference;
   const DepositAmountScreen( { super.key, this.queries, this.api, this.depositReference, this.account } );
 

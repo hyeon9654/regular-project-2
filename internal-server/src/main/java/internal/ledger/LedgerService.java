@@ -64,6 +64,7 @@ public class LedgerService {
             throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
         }
         Long accountId = request.getAccountId();
+        if (!DEPOSIT.equals(request.getRequestType())) repository.lockDebit(accountId);
         requireOwnedAccount(memberId, accountId);
         BigDecimal requestedAmount = request.getAmount().setScale(0);
         boolean isDeposit = DEPOSIT.equals(request.getRequestType());

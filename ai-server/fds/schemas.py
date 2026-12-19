@@ -55,3 +55,4 @@ class PredictionResult(BaseModel):
     status: Literal["evaluated"] = "evaluated"
     riskScore: Annotated[float, Field(ge=0, le=1)]
     isSuspicious: bool
+    riskLevel: Literal["NORMAL", "LOW", "HIGH"]
