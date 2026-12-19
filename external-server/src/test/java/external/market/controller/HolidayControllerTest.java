@@ -14,6 +14,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -24,13 +25,15 @@ import external.market.model.entity.HolidayEntity;
 import external.market.model.repository.HolidayRepository;
 import external.market.service.HolidayService;
 import external.market.service.TradeDayService;
+import external.market.service.AnalystService;
 
 //  휴장일 API 시험 ( DB 대신 mock 저장소 , 오늘 날짜도 mock 으로 정한다 )
 class HolidayControllerTest {
 
     private final HolidayRepository holidayRepository = mock( HolidayRepository.class );
     private final TradeDayService tradeDayService = mock( TradeDayService.class );
-    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup( new HolidayController( new HolidayService( holidayRepository , tradeDayService ) ) ).build();
+    private final AnalystService analystService = mock( AnalystService.class );
+    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup( new HolidayController( new HolidayService( holidayRepository , tradeDayService ) , analystService ) ).build();
 
 //  휴장일 추가 요청 ( POST )
     private ResultActions add( String json ) throws Exception {
@@ -40,6 +43,13 @@ class HolidayControllerTest {
 //  휴장일 삭제 요청 ( DELETE , 날짜는 주소 ? 뒤에 )
     private ResultActions remove( String tradeDate ) throws Exception {
         return mockMvc.perform( delete( "/api/staff/market/holidays" ).param( "tradeDate" , tradeDate ) );
+    }
+
+//  로그인한 직원은 시황에 초대된 관리자 ( 사용자 번호 1 ) , 초대 확인은 AnalystServiceTest 에서 따로 본다
+    @BeforeEach
+    void setUp(){
+        when( analystService.findUserId() ).thenReturn( 1L );
+        when( analystService.isAdmin() ).thenReturn( true );
     }
 
     @Test
@@ -129,6 +139,29 @@ class HolidayControllerTest {
         mockMvc.perform( delete( "/api/staff/market/holidays" ) ).andExpect( status().isBadRequest() );
 
         verify( holidayRepository , never() ).deleteById( any( LocalDate.class ) );
+    }
+
+    @Test
+    @DisplayName ("시황에 초대되지 않은 직원은 보기 · 추가 · 삭제 모두 403 ( DB 를 보지 않는다 )")
+    void notInvited() throws Exception {
+        when( analystService.findUserId() ).thenReturn( null );
+        when( analystService.isAdmin() ).thenReturn( false );
+        mockMvc.perform( get( "/api/staff/market/holidays" ) ).andExpect( status().isForbidden() );
+        add( "{ \"tradeDate\" : \"2026-12-31\" , \"name\" : \"연말 휴장일\" }" ).andExpect( status().isForbidden() );
+        remove( "2026-12-31" ).andExpect( status().isForbidden() );
+        verifyNoInteractions( holidayRepository , tradeDayService );
+    }
+
+    @Test
+    @DisplayName ("관리자가 아닌 시황 사용자는 휴장일을 볼 수만 있고 추가 · 삭제는 403")
+    void notAdmin() throws Exception {
+        when( analystService.isAdmin() ).thenReturn( false );
+        when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 7 ) );
+        mockMvc.perform( get( "/api/staff/market/holidays" ) ).andExpect( status().isOk() );
+        add( "{ \"tradeDate\" : \"2026-12-31\" , \"name\" : \"연말 휴장일\" }" ).andExpect( status().isForbidden() );
+        remove( "2026-12-31" ).andExpect( status().isForbidden() );
+        verify( holidayRepository ).findByTradeDateGreaterThanEqualOrderByTradeDateAsc( LocalDate.of( 2026 , 12 , 7 ) );
+        verifyNoMoreInteractions( holidayRepository );
     }
 
 }

@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import external.market.model.dto.PredictionDto;
+import external.market.service.AnalystService;
 import external.market.service.PredictionService;
 import lombok.RequiredArgsConstructor;
 
@@ -27,11 +28,12 @@ import lombok.RequiredArgsConstructor;
 public class PredictionController {
 
     private final PredictionService predictionService;
+    private final AnalystService analystService;
 
 //  GET /api/staff/market/predictions/now : 지금 쓰는 예측 ( 대상일 , 잠기는 시각 , 제출했으면 그 값 )
     @GetMapping ("/now")
     public ResponseEntity<PredictionDto> findNow(){
-        Long userId = predictionService.findUserId();
+        Long userId = analystService.findUserId();
         if( userId == null ){ return ResponseEntity.status( HttpStatus.FORBIDDEN ).build(); }
         return ResponseEntity.ok( predictionService.findNow( userId ) );
     }
@@ -40,7 +42,7 @@ public class PredictionController {
 //  대상일 9시 전까지는 다시 제출하면 고친다 , 저장했으면 true , 잠겼거나 값이 틀리면 false
     @PostMapping ("")
     public ResponseEntity<Boolean> submit( @RequestBody PredictionDto predictionDto ){
-        Long userId = predictionService.findUserId();
+        Long userId = analystService.findUserId();
         if( userId == null ){ return ResponseEntity.status( HttpStatus.FORBIDDEN ).build(); }
         return ResponseEntity.ok( predictionService.submit( userId , predictionDto ) );
     }
@@ -48,7 +50,7 @@ public class PredictionController {
 //  GET /api/staff/market/predictions : 내 최근 예측 5개 ( 대상일이 늦은 것부터 , 채점 · AI 피드백 포함 )
     @GetMapping ("")
     public ResponseEntity<List<PredictionDto>> findRecent(){
-        Long userId = predictionService.findUserId();
+        Long userId = analystService.findUserId();
         if( userId == null ){ return ResponseEntity.status( HttpStatus.FORBIDDEN ).build(); }
         return ResponseEntity.ok( predictionService.findRecent( userId ) );
     }

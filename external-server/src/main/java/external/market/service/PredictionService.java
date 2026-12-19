@@ -14,7 +14,6 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import external.common.log.LoginPerson;
 import external.market.model.dto.BasisDto;
 import external.market.model.dto.FootnoteDto;
 import external.market.model.dto.IndicatorDto;
@@ -23,7 +22,6 @@ import external.market.model.dto.MessageDto;
 import external.market.model.dto.PredictionDto;
 import external.market.model.dto.QualityDto;
 import external.market.model.dto.ScoreDto;
-import external.market.model.entity.AnalystEntity;
 import external.market.model.entity.BasisEntity;
 import external.market.model.entity.CitationEntity;
 import external.market.model.entity.EvaluationEntity;
@@ -35,7 +33,6 @@ import external.market.model.entity.PredictionEntity;
 import external.market.model.entity.QualityEntity;
 import external.market.model.entity.RunEntity;
 import external.market.model.entity.ScoreEntity;
-import external.market.model.repository.AnalystRepository;
 import external.market.model.repository.BasisRepository;
 import external.market.model.repository.CitationRepository;
 import external.market.model.repository.EvaluationRepository;
@@ -53,7 +50,7 @@ import lombok.RequiredArgsConstructor;
 /*
     예측 ( T3 · T8 예측 작성 , T1 · T7 내 예측과 최근 점수 , T5 채점 · AI 피드백 )
 
-    [1] 누구 : 로그인 토큰의 직원 번호 ==>> 직원 표의 사번 ==>> 시황 사용자 ( analyst ) , 초대되지 않은 직원은 쓸 수 없다
+    [1] 누구 : 시황 사용자 ( analyst ) 번호 , 12-19 다른 시황 API 도 같이 쓰게 AnalystService 로 옮김 ( 초대되지 않은 직원은 쓸 수 없다 )
     [2] 어느 날 : 오늘이 거래일이고 9시 전이면 오늘 , 아니면 다음 거래일 ( 대상일 9시에 잠긴다 )
     [3] 제출 : 대상일 9시 전까지는 다시 제출해서 고칠 수 있다 ( 한 사람 하루 한 줄 , 근거 이슈는 지우고 새로 넣는다 )
         임시 저장은 브라우저에만 두고 DB 에는 제출한 예측만 둔다
@@ -84,7 +81,6 @@ public class PredictionService {
     private static final int BASIS_MESSAGE_MAX = 5;
     private static final int BODY_MAX = 300;
 
-    private final AnalystRepository analystRepository;
     private final PredictionRepository predictionRepository;
     private final BasisRepository basisRepository;
     private final ScoreRepository scoreRepository;
@@ -98,16 +94,6 @@ public class PredictionService {
     private final MessageRepository messageRepository;
     private final FootnoteRepository footnoteRepository;
     private final QualityRepository qualityRepository;
-
-
-//  [1] 로그인한 직원의 시황 사용자 번호 ( 직원 로그인이 아니거나 초대되지 않았으면 null )
-    public Long findUserId(){
-        Long employeeId = LoginPerson.findNow().employeeId();
-        if( employeeId == null ){ return null; }
-        Optional<AnalystEntity> optional = analystRepository.findByEmployeeId( employeeId );
-        if( optional.isEmpty() ){ return null; }
-        return optional.get().getUserId();
-    }
 
 
 //  [2] 지금 쓰는 예측의 대상일 ( 오늘이 거래일이고 9시 전이면 오늘 , 아니면 다음 거래일 )
