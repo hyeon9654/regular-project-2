@@ -38,7 +38,7 @@ public class StaffAuthService {
         return sendCode(request);
     }
 
-    // 사번·비번 확인하고 인증번호 문자 보내기 (로그인과 PC 등록이 같이 씀)
+    // 사번·비번 확인하고 인증번호 문자 보내기
     public StaffLoginResponse sendCode(StaffLoginRequest request) {
         String employeeNo = request.employeeNo();                              // 사번 (Redis 키에도 씀)
 
@@ -96,7 +96,7 @@ public class StaffAuthService {
 
     }
 
-    // 인증번호 확인하고 직원 번호 돌려주기 (로그인과 PC 등록이 같이 씀)
+    // 인증번호 확인하고 직원 번호 돌려주기
     public Long checkCode(StaffOtpRequest request) {
         String employeeNo = request.employeeNo();
 
