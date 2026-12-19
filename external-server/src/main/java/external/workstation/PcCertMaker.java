@@ -92,7 +92,8 @@ public class PcCertMaker {
             box.load(null, null);                             // 읽을 파일 없이 빈 상자로 시작
 
             // 2. 개인키와 인증서 넣기
-            box.setKeyEntry("pc", kit.privateKey(), lock,               // 넣을 이름, 개인키, 개인키를 잠글 비밀번호
+            String keyName = "pc-" + kit.cert().getSerialNumber();           // 키 이름: 인증서마다 다른 일련번호를 붙여 안 겹치게
+            box.setKeyEntry(keyName, kit.privateKey(), lock,                 // 넣을 이름, 개인키, 개인키를 잠글 비밀번호
                     new Certificate[]{kit.cert()});                          // 개인키와 짝인 인증서
 
             // 3. 상자를 잠가서 파일 내용으로 바꾸기
