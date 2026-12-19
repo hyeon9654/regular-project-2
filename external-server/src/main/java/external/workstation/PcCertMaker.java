@@ -1,5 +1,7 @@
 package external.workstation;
-
+import java.io.ByteArrayOutputStream;
+import java.security.KeyStore;
+import java.security.cert.Certificate;
 import external.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,10 +17,7 @@ import org.springframework.stereotype.Component;
 import javax.security.auth.x500.X500Principal;
 import java.io.IOException;
 import java.math.BigInteger;
-import java.security.GeneralSecurityException;
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.SecureRandom;
+import java.security.*;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.time.Instant;
@@ -31,6 +30,8 @@ import java.util.Date;
 public class PcCertMaker {
 
     private final PcStamp pcStamp;                           // CA 도장
+    private static final String LETTERS =
+            "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"; // 비밀번호에 쓸 글자
 
     // PC 이름을 받아 열쇠와 인증서 만들기
     public PcKit make(String name) {
@@ -66,6 +67,40 @@ public class PcCertMaker {
             return new PcKit(keys.getPrivate(), cert);                       // 개인키와 인증서를 같이 주기
         } catch (GeneralSecurityException | IOException e) {
             log.error("PC 인증서를 만들지 못했습니다", e);                      // 자세한 원인은 로그에만 남기기
+            throw new BusinessException(WorkstationErrorCode.CERT_MAKE_FAIL); // 화면에는 짧은 문구만
+        }
+    }
+
+    // pfx를 잠글 비밀번호 12자리 만들기
+    public String makePassword() {
+        SecureRandom random = new SecureRandom();              // 맞히기 어려운 무작위 숫자를 주는 도구
+        StringBuilder password = new StringBuilder();          // 글자를 이어 붙일 곳
+        for (int i = 0; i < 12; i++) {                         // 12번 되풀이
+            int spot = random.nextInt(LETTERS.length());       // 글자 묶음에서 뽑을 자리
+            password.append(LETTERS.charAt(spot));             // 그 자리의 글자를 붙이기
+        }
+        return password.toString();                            // 완성된 비밀번호
+    }
+
+    // 개인키와 인증서를 묶어 비밀번호로 잠근 pfx 파일 만들기
+    public byte[] makeFile(PcKit kit, String password) {
+        try {
+            char[] lock = password.toCharArray();                            // 자바 도구가 글자 배열로 받아서 바꾸기
+
+            // 1. 빈 봉투 준비하기
+            KeyStore box = KeyStore.getInstance("PKCS12");              // 열쇠와 인증서를 담는 상자 (PKCS12 = pfx 모양)
+            box.load(null, null);                             // 읽을 파일 없이 빈 상자로 시작
+
+            // 2. 개인키와 인증서 넣기
+            box.setKeyEntry("pc", kit.privateKey(), lock,               // 넣을 이름, 개인키, 개인키를 잠글 비밀번호
+                    new Certificate[]{kit.cert()});                          // 개인키와 짝인 인증서
+
+            // 3. 상자를 잠가서 파일 내용으로 바꾸기
+            ByteArrayOutputStream out = new ByteArrayOutputStream();         // 디스크 대신 메모리에 쓰는 곳
+            box.store(out, lock);                                            // 비밀번호로 잠가서 쓰기
+            return out.toByteArray();                                        // 파일 내용을 바이트로 주기
+        } catch (GeneralSecurityException | IOException e) {
+            log.error("pfx 파일을 만들지 못했습니다", e);                      // 자세한 원인은 로그에만 남기기
             throw new BusinessException(WorkstationErrorCode.CERT_MAKE_FAIL); // 화면에는 짧은 문구만
         }
     }
