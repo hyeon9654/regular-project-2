@@ -106,3 +106,10 @@ logging.logback.rollingpolicy.max-file-size=10MB
 logging.logback.rollingpolicy.max-history=7
 # 지난 파일을 다 합쳐 1GB를 넘으면 오래된 것부터 지움
 logging.logback.rollingpolicy.total-size-cap=1GB
+
+# 새 PC 인증서에 CA 도장을 찍는 방법 (file: 아래 파일로 찍음)
+pc.ca.type=file
+# CA 개인키 파일 위치 (도장 찍는 열쇠, git에 올리지 않기)
+pc.ca.key-file=C:/fink-pc-certs/ca.key
+# CA 인증서 파일 위치 (도장 주인의 신분증)
+pc.ca.cert-file=C:/fink-pc-certs/ca.crt
