@@ -1,5 +1,7 @@
 package external.workstation;
 
+import external.workstation.dto.PcMakeRequest;
+import external.workstation.dto.PcMakeResponse;
 import external.workstation.dto.PcResponse;
 import external.workstation.dto.PcStopRequest;
 import jakarta.validation.Valid;
@@ -29,6 +31,15 @@ public class PcController {
     public List<PcResponse> findAll(@AuthenticationPrincipal Jwt jwt) {
         Long employeeId = Long.valueOf(jwt.getSubject());   // 토큰 sub = 직원 번호
         return pcService.findAll(employeeId);               // 팀장이 아니면 서비스가 403을 던짐
+    }
+
+    // 새 PC 등록하고 인증서 파일 받기
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)                     // 성공하면 201
+    public PcMakeResponse makePc(@AuthenticationPrincipal Jwt jwt,           // 누가 등록하는지
+                                 @Valid @RequestBody PcMakeRequest body) {   // 새 PC 이름
+        Long employeeId = Long.valueOf(jwt.getSubject());   // 토큰 sub = 직원 번호
+        return pcService.makePc(employeeId, body.name());   // 이름·비밀번호·파일 돌려주기
     }
 
     // PC 해지하기
