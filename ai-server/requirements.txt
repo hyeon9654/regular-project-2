@@ -2,6 +2,7 @@
 -r market/requirements.txt
 -r explanation/requirements.txt
 -r fds/requirements.txt
+-r rule/requirements.txt
 
 fastapi
 httpx
