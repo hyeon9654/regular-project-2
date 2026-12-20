@@ -75,6 +75,8 @@ def split_doc(file_name):
     for article in split_article(lines):
         # 조항 글에서 개정 표시 지우기
         text = clean_text(article["text"])
+        # 조각 앞에 붙일 이름 만들기 (법 이름 + 조항 번호 + 제목)
+        head = lines[0] + " " + article["no"] + "(" + article["title"] + ") "
         # 조각 번호는 1부터
         part_no = 1
         # ①②③ 조각을 하나씩 보기
@@ -88,7 +90,7 @@ def split_doc(file_name):
                     "no": article["no"],        # 조항 번호
                     "title": article["title"],  # 조항 제목
                     "part_no": part_no,         # 몇 번째 조각
-                    "content": piece,           # 조각 글
+                    "content": head+piece,           # 조각 글
                     "full_text": text,          # 조항 전체 글
                 })
                 # 다음 조각 번호
@@ -103,5 +105,5 @@ if __name__ == "__main__":
     # 조각 개수 보기
     print(len(chunks))
     # 제2조의2 조각 4개 보기
-    for chunk in chunks[2:6]:
-        print(chunk["no"], chunk["part_no"], chunk["content"][:20])
+    for chunk in chunks[12:16]:
+        print(chunk["no"], chunk["part_no"], chunk["content"][:50])
