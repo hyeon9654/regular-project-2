@@ -57,19 +57,41 @@ def split_part(text):
     # 조각 목록 돌려주기
     return parts
 
-# 4) 이 파일을 실행하면 결과 보기
+# 5) 법령 하나를 조각 목록으로 만들기
+def split_doc(file_name):
+    # 파일을 줄 목록으로 읽기
+    lines = read_doc(file_name)
+    # 조각을 담을 빈 목록
+    chunks = []
+    # 조항을 하나씩 보기
+    for article in split_article(lines):
+        # 조항 글에서 개정 표시 지우기
+        text = clean_text(article["text"])
+        # 조각 번호는 1부터
+        part_no = 1
+        # ①②③ 조각을 하나씩 보기
+        for part in split_part(text):
+            # 조각에 이름표를 붙여 담기
+            chunks.append({
+                "law_name": lines[0],       # 법 이름
+                "law_date": lines[1],       # 시행일
+                "no": article["no"],        # 조항 번호
+                "title": article["title"],  # 조항 제목
+                "part_no": part_no,         # 몇 번째 조각
+                "content": part,            # 조각 글
+                "full_text": text,          # 조항 전체 글
+            })
+            # 다음 조각 번호
+            part_no += 1
+    # 조각 목록 돌려주기
+    return chunks
+
+# 6) 이 파일을 실행하면 결과 보기
 if __name__ == "__main__":
-    lines = read_doc("refund_law.txt")
-    articles = split_article(lines)
-    print(lines[0], lines[1], len(articles))
-    print(articles[0]["no"], articles[0]["title"])
-    print(articles[-1]["no"], articles[-1]["title"])
-    # 첫 조항을 깨끗하게 한 글 보기
-    print(clean_text(articles[0]["text"]))
-    # 제4조를 깨끗하게 하고 나누기 (0부터 세고 제2조의2 등이 있어서 9번)
-    parts = split_part(clean_text(articles[9]["text"]))
+    # 법령을 조각으로 나누기
+    chunks = split_doc("refund_law.txt")
     # 조각 개수 보기
-    print(len(parts))
-    # 조각마다 앞 30글자만 보기
-    for part in parts:
-        print(part[:30])
+    print(len(chunks))
+    # 제2조의2 조각 4개 보기
+    for chunk in chunks[2:6]:
+        print(chunk["no"], chunk["part_no"], chunk["content"][:20])
