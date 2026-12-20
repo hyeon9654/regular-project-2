@@ -37,9 +37,9 @@
 - 조심: `tokenizers`는 0.23.3으로 고정(1.0.0은 `encode`가 없어 시황 `embedder.py`도 오류 → abjsky1 님께 알리기) · 기다리기 50초(Nginx 60초) · 법령 폴더 이름 `data` 금지(gitignore) · 부칙은 버림 · `laws`는 LLM 글이 아니라 도구가 찾은 목록으로
 - 모델 파일 2개(`model.onnx`·`tokenizer.json`)는 `ai-server/rule/model/`에, git에 안 올림(PC마다 허깅페이스에서 받기) · 배포하면 `ai.jobs.redis.url`(`deploy/`에 없음)·`CREATE EXTENSION vector`
 - [x] S1 법령 글 `rule/law/refund_law.txt`(32개 조항, 시행 2026-10-02, 부칙 뺌. 전자금융거래법은 S9 뒤에 추가) · [x] S2 `split_doc`(조항 → ①②③ → 250자, 앞에 조항 이름, 조각 128개·최대 174토큰) · [x] S3 `rule/embedding.py` `get_embedding`(숫자 384개 나옴)
-- [x] S4 표 `db/rule_chunk.sql`(이 PC에 만듦, 0줄) · [x] S5 DB 계정 `fink_ai_app`(권한은 `rule_chunk.sql` 아래쪽. 배포 RDS에서는 `CREATE ROLE`을 손으로 먼저 → 이 SQL, 비밀번호는 파일에 안 적음) · [ ] **S6 ← 다음 여기부터**: S6-1 `psycopg2-binary`를 `rule/requirements.txt`에 넣고 설치 → `ai-server/.env`에 `RULE_DB_HOST·PORT·NAME·USER·PASSWORD` → `rule/db.py` `get_conn`, `python -m rule.db`가 `0`(안내만 했고 아직 안 침) · S6-2 `ingest_doc`(두 번 넣어도 128줄) · S7~S10은 없어짐
-- [ ] S11 `search_chunks`·유사도 기준(0.35부터, "지급정지"처럼 단어만 친 질문도 시험: 12-20에 단어끼리는 글자 겹치는 쪽에 끌림)
-- [ ] S12 `@tool search_rule` · [ ] S13 `agent_node`·`workFlow`·`rag_agent`(12-24까지 안 되면 그래프 빼고 `rag_gemini` 방식)
+- [x] S4 표 `db/rule_chunk.sql`(집 PC `external-server`에 만듦. 예전 DB `db2`에도 빈 표가 있음 → SQL 실행 전에 `SELECT current_database()` 확인) · [x] S5 DB 계정 `fink_ai_app`(권한은 `rule_chunk.sql` 아래쪽. 배포 RDS에서는 `CREATE ROLE`을 손으로 먼저 → 이 SQL, 비밀번호는 파일에 안 적음) · [x] S6 `rule/db.py` `get_conn` · `rule/save.py` `save_doc`(집 PC DB에 128줄 들어감, 실행 `python -m rule.save` 20초) · S7~S10은 없어짐
+- [x] S11 `rule/search.py` `search_chunks`(가까운 3줄, `MIN_SCORE` 0.35, `law_name·no·title·full_text·score` 딕셔너리). 22개 시험(12-20): 법 질문 1등 0.45~0.64, 단어만 0.39~0.54, 엉뚱 0.16~0.38("비밀번호 바꾸는 법" 0.38) → 기준만으로 다 못 거르니 Gemini에게 "조항에 없으면 찾지 못했다고 답하기"를 꼭 시킴. 같은 조항이 두 번 나오면 `full_text`는 한 번만 보냄
+- [ ] **S12 ← 다음** `@tool search_rule` · [ ] S13 `agent_node`·`workFlow`·`rag_agent`(12-24까지 안 되면 그래프 빼고 `rag_gemini` 방식)
 - [ ] S14 `ask_rule`·`rule_worker.py` · [ ] S15 `RuleErrorCode`·묻기 DTO · [ ] S16 `RuleAskService` · [ ] S17 `RuleController`(200·400·403·502) · [ ] S18 직원 웹 `/rules`(front-build, 고객 정보 쓰지 말라는 안내) · [ ] S19 배포용 권한 SQL
 
 **Redis 스트림 통일 남은 것**
@@ -135,7 +135,7 @@
 4. 확인 1(DB 없이 됨): `python -m rule.ingest` → 맨 위 `128`, `python -m rule.embedding` → `384`
 5. pgvector 0.8.6(PostgreSQL 17에): Visual Studio Build Tools 2022의 "C++를 사용한 데스크톱 개발" 설치 → **관리자** "x64 Native Tools Command Prompt"에서 `set "PGROOT=C:\Program Files\PostgreSQL\17"` → `git clone --branch v0.8.6 https://github.com/pgvector/pgvector.git` → `cd pgvector` → `nmake /F Makefile.win` → `nmake /F Makefile.win install`
 6. DB `external-server`에서 관리자 계정으로: `CREATE ROLE fink_ai_app LOGIN PASSWORD '직접 정하기'` → `external-server/src/main/resources/db/rule_chunk.sql` 실행 → `SELECT count(*) FROM rule_chunk` = 0
-7. 그다음은 "지금 하던 것"의 S6-1부터(`ai-server/.env`도 이때 만듦. 비밀번호는 채팅·파일에 안 남기기)
+7. `ai-server/.env` 만들기(`rule` 안이 아님): `RULE_DB_HOST=localhost`·`RULE_DB_PORT=5432`·`RULE_DB_NAME=external-server`·`RULE_DB_USER=fink_ai_app`·`RULE_DB_PASSWORD=6번에서 정한 것`(채팅에 안 쓰기) → `python -m rule.db` = 0 → `python -m rule.save` = 128 → "지금 하던 것"의 S11부터
 
 **Claude가 가르칠 때(12-20에 받은 말, 노트북에는 집 PC 메모리가 없음)**: 파이썬은 자바에 빗대지 말고 짧은 예와 실제로 나오는 값으로 · 한 번에 몇 줄만 · 전체 그림 먼저 · 왜 그렇게 하는지 같이
 
