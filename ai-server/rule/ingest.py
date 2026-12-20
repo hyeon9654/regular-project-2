@@ -1,5 +1,13 @@
 import re
 
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+# 긴 글을 자르는 도구
+splitter = RecursiveCharacterTextSplitter(
+    chunk_size=250,                # 한 조각은 250자까지
+    chunk_overlap=25,              # 앞 조각의 끝부분을 25자까지 겹치기
+    separators=["\n", " ", ""],    # 줄바꿈에서 먼저 자르고, 안 되면 빈칸에서
+)
 
 # 1) 법령 파일 읽기
 def read_doc(file_name):
@@ -71,18 +79,20 @@ def split_doc(file_name):
         part_no = 1
         # ①②③ 조각을 하나씩 보기
         for part in split_part(text):
-            # 조각에 이름표를 붙여 담기
-            chunks.append({
-                "law_name": lines[0],       # 법 이름
-                "law_date": lines[1],       # 시행일
-                "no": article["no"],        # 조항 번호
-                "title": article["title"],  # 조항 제목
-                "part_no": part_no,         # 몇 번째 조각
-                "content": part,            # 조각 글
-                "full_text": text,          # 조항 전체 글
-            })
-            # 다음 조각 번호
-            part_no += 1
+            # 250자가 넘으면 더 작게 자르기
+            for piece in splitter.split_text(part):
+                # 조각에 이름표를 붙여 담기
+                chunks.append({
+                    "law_name": lines[0],       # 법 이름
+                    "law_date": lines[1],       # 시행일
+                    "no": article["no"],        # 조항 번호
+                    "title": article["title"],  # 조항 제목
+                    "part_no": part_no,         # 몇 번째 조각
+                    "content": piece,           # 조각 글
+                    "full_text": text,          # 조항 전체 글
+                })
+                # 다음 조각 번호
+                part_no += 1
     # 조각 목록 돌려주기
     return chunks
 
