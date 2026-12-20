@@ -42,6 +42,21 @@ def clean_text(text):
     # 앞뒤 빈칸을 떼고 돌려주기
     return text.strip()
 
+# 4) 조항을 ①②③으로 나누기
+def split_part(text):
+    # 조각을 담을 빈 목록
+    parts = []
+    # 한 줄씩 보기
+    for line in text.split("\n"):
+        # 첫 줄이거나 ①②③으로 시작하면 새 조각
+        if parts == [] or re.match("[①-⑮]", line):
+            parts.append(line)
+        # 아니면 마지막 조각에 이어 붙이기
+        else:
+            parts[-1] += "\n" + line
+    # 조각 목록 돌려주기
+    return parts
+
 # 4) 이 파일을 실행하면 결과 보기
 if __name__ == "__main__":
     lines = read_doc("refund_law.txt")
@@ -51,3 +66,10 @@ if __name__ == "__main__":
     print(articles[-1]["no"], articles[-1]["title"])
     # 첫 조항을 깨끗하게 한 글 보기
     print(clean_text(articles[0]["text"]))
+    # 제4조를 깨끗하게 하고 나누기 (0부터 세고 제2조의2 등이 있어서 9번)
+    parts = split_part(clean_text(articles[9]["text"]))
+    # 조각 개수 보기
+    print(len(parts))
+    # 조각마다 앞 30글자만 보기
+    for part in parts:
+        print(part[:30])
