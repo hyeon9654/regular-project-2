@@ -1,6 +1,6 @@
 # 세션 인수인계
 
-마지막 갱신: 2026-12-19 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
+마지막 갱신: 2026-12-20 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
 
 다음 세션의 Claude는 이 파일과 `CLAUDE.local.md`를 먼저 읽고, "지금 하던 것"의 첫 `[ ]`부터 이어서 알려 준다.
 자세한 옛 기록은 `git log`와 이 파일의 지난 커밋(`git log -p HANDOFF.local.md`)에 있다.
@@ -24,7 +24,23 @@
 
 ## 2. 지금 하던 것
 
-- 그다음 기능은 A2 연락처 바꾸기 (아래 "회원정보 수정·탈퇴" 묶음)
+- 지금은 업무 규정 도우미. 그다음 기능은 A2 연락처 바꾸기 (아래 "회원정보 수정·탈퇴" 묶음)
+
+**업무 규정 도우미 (12-20 planner)** — 직원이 물으면 공개 법령 조항을 벡터로 찾아 근거와 함께 답함. `python_study/day25_RAG` 모양(함수, 번호 주석, `ingest_doc`·`search_chunks`·`agent_node`·`workFlow`)을 따름
+- 정함: 시황 도우미와 따로 만듦. 시황 코드는 불러다 쓰기만 하고 안 고침 · 공개 법령만(Gemini 무료 등급이라 사건·고객 정보는 안 보냄) · pgvector는 DB1에(0.8.6, RDS PG 17.12와 같은 버전, 이 PC `external-server` DB에 켬 12-20. 팀원 PC에는 없으니 `init2.sql`에 안 넣고 JPA 엔티티도 안 만듦 → `JdbcTemplate`)
+- 추천대로 잡아 둠(바꿔도 됨): 일꾼은 `rule_worker.py`로 따로 켬 · 대화 기억 없음 · 법 2개(통신사기피해환급법·전자금융거래법)로 끝까지 만든 뒤 감독규정 추가 · 배포에 넣을지는 12-26에 정함
+- 구조(12-20 바꿈): 저장·검색은 파이썬이 DB1 `rule_chunk`에 바로(day25 방식, `psycopg2`). AI 서버용 계정 `fink_ai_app`은 이 표만 조회·추가·삭제. 질문은 직원 웹 → 서버1 `POST /api/staff/rules/ask` `{question}` → 작업 큐 종류 `rule` → 서버3 → `{answer, laws:[{lawName, articleNo, title, text, lawDate, score}]}`
+- **팀에 묻기**: `infra/README.md`는 서버3이 DB 비밀번호를 안 받는다고 함 → `rule_chunk`만 되는 계정으로 직접 연결해도 되는지. 배포 때 보안그룹에서 서버3 → DB1 열기. 안 된다고 하면 저장·검색만 서버1로
+- 정함(12-20): Gemini도 파이썬에서 바로 부름(day25 방식). 키는 `ai-server/.env`에만. 시황 `chat` 요청은 안 씀. 배포 때 AI 서버가 인터넷에 나갈 수 있어야 함(`explanation/ocr.py`의 Google Vision도 같음)
+- 표 `rule_chunk`: chunk_id, law_name, article_no, title, part_no, content(검색용 조각), full_text(조항 전체), law_date, embedding vector(384), created_at · UNIQUE(law_name, article_no, part_no) · 다시 넣을 때는 한 거래에서 그 법만 지우고 새로
+- 임베딩 모델(12-20): `exp-models/dragonkue-KoEn-E5-Tiny`(384칸, 512토큰, 150MB, Apache 2.0). 우리 법령에 질문 20개로 비교해 3등 안 20/20(ko-sroberta 18/20) → 시황 `embedder`는 안 씀. 질문 앞 `query: `, 조각 앞 `passage: `, 평균 풀링을 직접. 유사도는 업무 질문 0.43 이상·엉뚱한 질문 0.24 이하
+- 조심: `tokenizers`는 0.23.3으로 고정(1.0.0은 `encode`가 없어 시황 `embedder.py`도 오류 → abjsky1 님께 알리기) · 기다리기 50초(Nginx 60초) · 법령 폴더 이름 `data` 금지(gitignore) · 부칙은 버림 · `laws`는 LLM 글이 아니라 도구가 찾은 목록으로
+- 모델 파일 2개(`model.onnx`·`tokenizer.json`)는 `ai-server/rule/model/`에, git에 안 올림(PC마다 허깅페이스에서 받기) · 배포하면 `ai.jobs.redis.url`(`deploy/`에 없음)·`CREATE EXTENSION vector`
+- [x] S1 법령 글 `rule/law/refund_law.txt`(32개 조항, 시행 2026-10-02, 부칙 뺌. 전자금융거래법은 S9 뒤에 추가) · [x] S2 `split_doc`(조항 → ①②③ → 250자, 앞에 조항 이름, 조각 128개·최대 174토큰) · [x] S3 `rule/embedding.py` `get_embedding`(숫자 384개 나옴)
+- [x] S4 표 `db/rule_chunk.sql`(이 PC에 만듦, 0줄) · [x] S5 DB 계정 `fink_ai_app`(권한은 `rule_chunk.sql` 아래쪽. 배포 RDS에서는 `CREATE ROLE`을 손으로 먼저 → 이 SQL, 비밀번호는 파일에 안 적음) · [ ] **S6 ← 다음 여기부터**: S6-1 `psycopg2-binary`를 `rule/requirements.txt`에 넣고 설치 → `ai-server/.env`에 `RULE_DB_HOST·PORT·NAME·USER·PASSWORD` → `rule/db.py` `get_conn`, `python -m rule.db`가 `0`(안내만 했고 아직 안 침) · S6-2 `ingest_doc`(두 번 넣어도 128줄) · S7~S10은 없어짐
+- [ ] S11 `search_chunks`·유사도 기준(0.35부터, "지급정지"처럼 단어만 친 질문도 시험: 12-20에 단어끼리는 글자 겹치는 쪽에 끌림)
+- [ ] S12 `@tool search_rule` · [ ] S13 `agent_node`·`workFlow`·`rag_agent`(12-24까지 안 되면 그래프 빼고 `rag_gemini` 방식)
+- [ ] S14 `ask_rule`·`rule_worker.py` · [ ] S15 `RuleErrorCode`·묻기 DTO · [ ] S16 `RuleAskService` · [ ] S17 `RuleController`(200·400·403·502) · [ ] S18 직원 웹 `/rules`(front-build, 고객 정보 쓰지 말라는 안내) · [ ] S19 배포용 권한 SQL
 
 **Redis 스트림 통일 남은 것**
 - [ ] R11 끊김 시험(두 서버 새 코드로 켜기, 서버2 `fink.ledger.write.enabled=true`): 정상 이체 200·ledger +2줄 → 잔액 부족 409·그대로 → 서버2 끄고 이체 `RESULT_UNCONFIRMED` → 켜고 같은 requestNo → 완료·ledger +2줄만
@@ -109,6 +125,20 @@
 6. 작은 것: 회원가입 `OtpService` 문자 실패 시 30초 대기 키 안 지움(직원은 `deleteWait`로 처리) · `GlobalExceptionHandler` 405·415 · `IdCardParser` 이름 2~4/5글자 맞추기 · 면허 기간 검사 · PIN 변경 · (선택) 앱 접수 화면 공통 `WaitScreen`
 
 ## 6. 로컬 환경
+
+**노트북에서 업무 규정 도우미 이어 하기 (12-21, 위에서부터 차례로. 이미 된 것은 건너뛰기)**
+1. `git pull`(브랜치 `주석암`). `python_study`는 git에 없음(따로 있는 저장소) → `git add .` 쓰지 않기
+2. Python 3.12: `py install 3.12` → `ai-server`에서 `py -3.12 -m venv .venv` → `.venv\Scripts\Activate.ps1` → `python -m pip install -r requirements.txt`. IntelliJ는 `ai-server`를 새 창으로 열고 이 `.venv`를 인터프리터로
+3. 모델 파일 2개(`ai-server`에서. 폴더와 `.gitignore`는 pull로 옴):
+   - `curl.exe -L -o rule/model/model.onnx "https://huggingface.co/exp-models/dragonkue-KoEn-E5-Tiny/resolve/main/onnx/model.onnx"` → 149,755,303바이트
+   - `curl.exe -L -o rule/model/tokenizer.json "https://huggingface.co/exp-models/dragonkue-KoEn-E5-Tiny/resolve/main/tokenizer.json"` → 2,931,715바이트
+4. 확인 1(DB 없이 됨): `python -m rule.ingest` → 맨 위 `128`, `python -m rule.embedding` → `384`
+5. pgvector 0.8.6(PostgreSQL 17에): Visual Studio Build Tools 2022의 "C++를 사용한 데스크톱 개발" 설치 → **관리자** "x64 Native Tools Command Prompt"에서 `set "PGROOT=C:\Program Files\PostgreSQL\17"` → `git clone --branch v0.8.6 https://github.com/pgvector/pgvector.git` → `cd pgvector` → `nmake /F Makefile.win` → `nmake /F Makefile.win install`
+6. DB `external-server`에서 관리자 계정으로: `CREATE ROLE fink_ai_app LOGIN PASSWORD '직접 정하기'` → `external-server/src/main/resources/db/rule_chunk.sql` 실행 → `SELECT count(*) FROM rule_chunk` = 0
+7. 그다음은 "지금 하던 것"의 S6-1부터(`ai-server/.env`도 이때 만듦. 비밀번호는 채팅·파일에 안 남기기)
+
+**Claude가 가르칠 때(12-20에 받은 말, 노트북에는 집 PC 메모리가 없음)**: 파이썬은 자바에 빗대지 말고 짧은 예와 실제로 나오는 값으로 · 한 번에 몇 줄만 · 전체 그림 먼저 · 왜 그렇게 하는지 같이
+
 
 - **집 PC는 공인 IP가 바로 붙어 있어 8080에 인터넷 스캐너가 들어옴**(12-15 `request_log`에서 발견, 본 것은 모두 401·403). 로컬 `application.properties`에 `server.address=127.0.0.1` 넣기 · 문자 시험은 한 통으로 묶기(솔라피 요금, 집 IP 바뀌면 허용 IP 다시)
 - PostgreSQL 17, DB `external-server`·`internal-server`. `application.properties`는 gitignore(`.example` 참고), 인증서 `C:\fink-certs`(원장 mTLS는 안 씀)
