@@ -33,11 +33,21 @@ def split_article(lines):
     # 조항 목록 돌려주기
     return articles
 
+# 3) 필요 없는 표시 지우기
+def clean_text(text):
+    # <개정 ...>, <신설 ...> 지우기
+    text = re.sub("<.*?>", "", text)
+    # [전문개정 ...], [본조신설 ...] 지우기
+    text = re.sub(r"\[.*?\]", "", text)
+    # 앞뒤 빈칸을 떼고 돌려주기
+    return text.strip()
 
-# 3) 이 파일을 실행하면 결과 보기
+# 4) 이 파일을 실행하면 결과 보기
 if __name__ == "__main__":
     lines = read_doc("refund_law.txt")
     articles = split_article(lines)
     print(lines[0], lines[1], len(articles))
     print(articles[0]["no"], articles[0]["title"])
     print(articles[-1]["no"], articles[-1]["title"])
+    # 첫 조항을 깨끗하게 한 글 보기
+    print(clean_text(articles[0]["text"]))
