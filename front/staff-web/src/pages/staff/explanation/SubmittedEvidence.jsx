@@ -70,7 +70,9 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
     };
 
     const current = result?.caseNo === caseNo ? result : null;
-    const rows = current?.rows ?? [];
+    const rows = (current?.rows ?? []).filter(row =>
+        caseNo || view !== "alerts" || row.stage !== "홀딩해제"
+    );
     const stageCounts = new Map();
     for (const row of rows) {
         stageCounts.set(row.stage, (stageCounts.get(row.stage) ?? 0) + 1);
