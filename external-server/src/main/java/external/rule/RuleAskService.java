@@ -1,0 +1,58 @@
+package external.rule;
+
+import external.ai.AiJobs;
+import external.market.MarketRedis;
+import external.rule.dto.RuleAskRequest;
+import external.rule.dto.RuleAskResponse;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.Map;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class RuleAskService {
+
+    static final String KIND = "rule";                 // 작업 큐 종류 (서버3 rule_worker.py의 JobQueue(redis, "rule")와 같아야 함)
+    private static final long WAIT_MILLIS = 50000;     // 답을 기다리는 최대 시간 50초 (Nginx 60초보다 짧게)
+    private static final long CHECK_MILLIS = 500;      // 결과 칸을 보는 간격 0.5초
+
+    private final AiJobs jobs;                 // 서버3 작업 큐에 넣기·읽기 (불러다 쓰기만)
+    private final MarketRedis marketRedis;     // 다 쓴 일감 지우기 (시황 코드, 불러다 쓰기만)
+    private final JsonMapper jsonMapper;
+
+
+    // 결과 칸을 0.5초마다 보다가 답을 돌려줌 (서버3 실패, 50초 넘김, 서버 꺼짐이면 null)
+    private RuleAskResponse waitAnswer(String id) {
+        long deadline = System.currentTimeMillis() + WAIT_MILLIS;    // 이 시각까지만 기다림
+        try {
+            while (System.currentTimeMillis() < deadline) {          // 기다릴 시간이 남아 있으면 계속
+                Map<String, String> job = jobs.read(KIND, id);       // 일감 칸 전체 읽기 (status, result 등)
+                String status = job.get("status");                   // 지금 상태
+                if ("SUCCEEDED".equals(status)) {                    // 서버3이 끝냈으면
+                    return jsonMapper.readValue(job.get("result"), RuleAskResponse.class);   // 결과 JSON을 답 DTO로 바꿔 돌려줌
+                }
+                if ("FAILED".equals(status)) {                       // 서버3이 실패로 남겼으면 (일꾼이 죽어 30초 잡아 두기가 3번 끝남 등)
+                    return null;                                     // 답 없음
+                }
+                Thread.sleep(CHECK_MILLIS);                          // 0.5초 쉬고 다시 보기
+            }
+            return null;                                             // 50초가 지남
+        } catch (InterruptedException e) {                           // 서버가 꺼지는 중이라 기다리기가 끊김
+            Thread.currentThread().interrupt();                      // 끊겼다는 표시를 다시 세워 둠 (자바 스레드 규칙)
+            return null;                                             // 답 없음
+        }
+    }
+
+    // 다 쓴 일감을 Redis에서 지움 (아직 안 꺼낸 일감이면 대기 줄에서도 뺌, 실패해도 로그만 남김)
+    private void deleteJob(String id, RuleAskRequest request) {
+        try {
+            marketRedis.finish(KIND, id, jsonMapper.writeValueAsString(request));   // 넣을 때와 같은 JSON 글자를 줘야 지워짐
+        } catch (RuntimeException e) {                                              // Redis가 끊겼으면
+            log.warn("규정 일감 지우기 실패 {}", e.getClass().getSimpleName());       // 오류 종류만 남김 (질문 글은 로그에 안 남김)
+        }
+    }
+}
