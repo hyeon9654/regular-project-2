@@ -1,7 +1,7 @@
 // 직원 업무 화면이 서버1 에 부탁하는 일 모음
 // 직원 API 주소는 팀이 정하기 전이라 비워 두었다. 정해지면 [경로 미정] 자리만 바꾼다
 // ( 서버1 SecurityConfig 기준으로 로그인은 /api/auth/** , 업무는 /api/staff/** 아래에 온다 )
-import client , { EXAMPLE , SERVER_LOGIN } from "./client";
+import client , { EXAMPLE , EXAMPLE_TEXT , SERVER_LOGIN } from "./client";
 import * as data from "../data/staffData";
 
 export const SERVER_EVIDENCE = !EXAMPLE || import.meta.env.VITE_SERVER_EVIDENCE === "true";
@@ -125,5 +125,16 @@ export const send = async ( what , body ) => {
         return true;
     }
     const response = await client.post( "[경로 미정]" , body );
+    return response.data;
+}
+
+// ---------- 4. 업무 규정 도우미 ----------
+
+// 규정 묻기 ( 서버1 이 서버3 에 물어 답한다 , 보통 3~10초 · 최대 50초 )
+//   성공 : { answer : "답 글" , laws : [ { lawName , articleNo , title , text , lawDate , score } , ... ] }
+//   예시 상태면 서버에 보내지 않고 에러를 던진다 ( 가짜 답은 만들지 않는다 )
+export const askRule = async ( question ) => {
+    if( !SERVER_LOGIN ){ throw new Error( EXAMPLE_TEXT ); }
+    const response = await client.post( "/api/staff/rules/ask" , { question } );
     return response.data;
 }

@@ -253,3 +253,20 @@
 .pc-password code{ flex: 1; font-size: 17px; letter-spacing: 1px; user-select: all; }
 .pc-password button{ font-size: 13px; font-weight: 600; color: #0C6B5E; white-space: nowrap; }
 .pc-buttons{ display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* 업무 규정 도우미 */
+.rule-note{ font-size: 14px; font-weight: 500; }
+.btns .rule-count{ margin-right: auto; font-size: 13px; color: #4B5563; font-variant-numeric: tabular-nums; }
+.rule-wait{ font-size: 13px; color: #0C6B5E; }
+.rule-answer{ padding: 20px; font-size: 14px; line-height: 1.7; color: #111827; white-space: pre-wrap; }
+.rule-laws{ padding: 16px 20px 20px; border-top: 1px solid #E5E7EB; display: flex; flex-direction: column; gap: 4px; }
+.rule-laws h3{ font-size: 14px; font-weight: 600; }
+.rule-laws small{ font-size: 12px; color: #4B5563; }
+.rule-laws ul{ margin-top: 8px; border-top: 1px solid #EEF0F2; }
+.law{ border-bottom: 1px solid #EEF0F2; }
+.law button{ width: 100%; min-height: 44px; padding: 0 4px; display: flex; align-items: center; gap: 16px; font-size: 14px; color: #111827; text-align: left; }
+.law button b{ flex: 1; font-weight: 500; }
+.law button span{ font-size: 13px; color: #4B5563; white-space: nowrap; }
+.law button i{ font-style: normal; font-size: 13px; font-weight: 500; color: #0C6B5E; white-space: nowrap; }
+.law.on button{ background: #F0F7F5; }
+.law-text{ padding: 12px 14px; margin-bottom: 8px; background: #F9FAFB; border: 1px solid #E5E7EB; font-size: 13px; line-height: 1.7; color: #374151; white-space: pre-wrap; }
