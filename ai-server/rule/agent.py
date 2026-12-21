@@ -6,18 +6,19 @@ from rule.search import search_chunks
 from langchain_core.messages import SystemMessage
 from langgraph.graph import StateGraph, MessagesState, START
 from langgraph.prebuilt import ToolNode, tools_condition
-from langchain_core.messages import SystemMessage, HumanMessage
+from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
+
 
 
 # 1) 규정 찾기 도구 (Gemini가 필요할 때 부름)
-@tool
+@tool(response_format="content_and_artifact") # 돌려준 두 값 중 첫째는 Gemini에게, 둘째는 ToolMessage.artifact에 담아 우리만 씀
 def search_rule(question: str):          # 질문 글 하나를 받음 (타입 str을 꼭 적기: LLM이 무엇을 넣을지 이걸 보고 앎)
     """은행 업무 규정과 법령(통신사기피해환급법: 지급정지, 피해구제, 채권소멸, 사기이용계좌 등)을 찾을 때 사용합니다."""
     # 질문과 가까운 조각 찾기
     chunks = search_chunks(question)
     # 찾은 조각이 없으면 없다고 알려 주기
     if not chunks:
-        return "관련 조항을 찾지 못했습니다."
+        return "관련 조항을 찾지 못했습니다.",[]
         # 넣은 조항 이름을 담을 빈 모음 (같은 조항을 두 번 넣지 않으려고)
     used = set()
     # 돌려줄 글을 담을 빈 문자열
@@ -34,7 +35,7 @@ def search_rule(question: str):          # 질문 글 하나를 받음 (타입 s
         # [이름(제목)] 다음 줄에 조항 전체 글을 이어 붙이기
         text += f"[{name}({chunk['title']})]\n{chunk['full_text']}\n\n"
     # 이어 붙인 글 돌려주기
-    return text
+    return text, chunks
 
 # .env 파일에 적은 값 읽어 두기
 load_dotenv(".env")
@@ -83,8 +84,35 @@ def rag_agent(question):
     # 답이 목록 모양이면 첫 칸의 글만 꺼내기
     if isinstance(answer, list):
         answer = answer[0]["text"]
-    # 답 글 돌려주기
-    return answer
+    # 근거 조항 목록 (서버1에 보낼 laws)
+    laws = []
+    # 넣은 조항 이름 (같은 조항을 한 번만 넣으려고)
+    used = set()
+    # 대화 목록을 처음부터 하나씩 보기
+    for message in result["messages"]:
+        # 도구 결과가 아니면 건너뛰기
+        if not isinstance(message, ToolMessage):
+            continue
+        # 도구가 붙여 둔 조각 목록을 하나씩 보기 (도구가 오류로 끝나 없으면 빈 목록)
+        for chunk in message.artifact or []:
+            # 법 이름과 조항 번호로 이름 만들기
+            name = f"{chunk['law_name']} {chunk['no']}"
+            # 이미 넣은 조항이면 건너뛰기
+            if name in used:
+                continue
+            # 넣었다고 적어 두기
+            used.add(name)
+            # 서버1이 받을 이름으로 바꿔 담기
+            laws.append({
+                "lawName": chunk["law_name"],        # 법 이름
+                "articleNo": chunk["no"],            # 조항 번호
+                "title": chunk["title"],             # 조항 제목
+                "text": chunk["full_text"],          # 조항 전체 글
+                "lawDate": chunk["law_date"],        # 시행일
+                "score": round(chunk["score"], 2),   # 유사도 (소수 둘째 자리까지)
+            })
+    # 답 글과 근거 조항 목록을 같이 돌려주기
+    return {"answer": answer, "laws": laws}
 
 
 # 6) 이 파일을 실행하면 질문 두 개로 시험해 보기
@@ -93,7 +121,10 @@ if __name__ == "__main__":
     for question in ["지급정지는 언제 해야 해?", "오늘 점심 메뉴 추천해 줘"]:
         # 질문 보기
         print("질문:", question)
+        # 질문을 넣어 결과 받기
+        result = rag_agent(question)
         # 답 보기
-        print("답:", rag_agent(question))
-        # 한 줄 띄우기
-        print()
+        print("답:", result["answer"])
+        # 근거 조항을 하나씩 보기
+        for law in result["laws"]:
+            print("근거:", law["lawName"], law["articleNo"], law["lawDate"], law["score"])
