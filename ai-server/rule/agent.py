@@ -4,6 +4,8 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.tools import tool
 from rule.search import search_chunks
 from langchain_core.messages import SystemMessage
+from langgraph.graph import StateGraph, MessagesState, START
+from langgraph.prebuilt import ToolNode, tools_condition
 
 
 # 1) 규정 찾기 도구 (Gemini가 필요할 때 부름)
@@ -46,3 +48,26 @@ LLM = ChatGoogleGenerativeAI(                      # 파이썬에서 Gemini를 �
 tools = [search_rule]
 # Gemini에게 "이런 도구들이 있어"라고 알려 둔 모델 만들기
 LLM_WITH_TOOLS = LLM.bind_tools(tools)
+
+# 3) agent 칸: 규칙과 지금까지의 대화를 Gemini에 보내고 다음 행동을 받기
+def agent_node(state):                        # state = 그래프가 넘겨주는 지금 상태 (대화 목록이 들어 있음)
+    # Gemini가 지킬 규칙 만들기
+    sys_msg = SystemMessage(content="""너는 은행 직원을 돕는 업무 규정 도우미다.
+1. 답하기 전에 search_rule 도구로 관련 조항을 찾는다.
+2. 도구가 찾아 준 조항에 있는 내용만으로 답한다. 추측하거나 지어내지 않는다.
+3. 조항에 답이 없거나 도구가 '관련 조항을 찾지 못했습니다'라고 하면, '관련 조항을 찾지 못했습니다'라고 답한다.
+4. 답 끝에 근거로 쓴 법 이름과 조항 번호를 적는다. (예: 근거: 통신사기피해환급법 제4조)""")   # "이건 지침이다"라고 표시한 메시지
+    # 규칙을 맨 앞에 두고 지금까지 쌓인 대화를 붙여 Gemini에게 보내기
+    response = LLM_WITH_TOOLS.invoke([sys_msg] + state["messages"])
+    # Gemini의 대답을 대화 목록에 더하라고 돌려주기
+    return {"messages": [response]}
+
+# 4) 그래프 조립: 칸(노드)을 만들고 화살표(엣지)로 잇기
+workFlow = StateGraph(MessagesState)                        # 대화 목록(messages)을 상태로 들고 다니는 그래프
+workFlow.add_node("agent", agent_node)                      # 'agent' 칸 = Gemini에게 묻는 일 (조각 2)
+workFlow.add_node("tools", ToolNode(tools))                 # ToolNode: 도구 요청을 보고 그 도구를 실행해 결과를 대화에 붙이는 칸
+workFlow.add_edge(START, "agent")                           # 시작하면 먼저 'agent'로
+workFlow.add_conditional_edges("agent", tools_condition)    # tools_condition: 도구 요청이 있으면 'tools'로, 없으면 끝으로
+workFlow.add_edge("tools", "agent")                         # 도구를 실행한 뒤에는 다시 'agent'로
+# 조립한 그래프를 실행할 수 있는 모양으로 만들기
+agent_graph = workFlow.compile()
