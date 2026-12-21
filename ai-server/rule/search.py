@@ -2,7 +2,7 @@ from rule.db import get_conn
 from rule.embedding import get_embedding
 
 # 유사도가 이보다 낮으면 관련 없는 조각으로 보기
-MIN_SCORE = 0.35
+MIN_SCORE = 0.40
 
 # 1) 질문과 가까운 조각 3개 찾기
 def search_chunks(question):
