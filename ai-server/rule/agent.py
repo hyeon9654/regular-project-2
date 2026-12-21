@@ -6,6 +6,7 @@ from rule.search import search_chunks
 from langchain_core.messages import SystemMessage
 from langgraph.graph import StateGraph, MessagesState, START
 from langgraph.prebuilt import ToolNode, tools_condition
+from langchain_core.messages import SystemMessage, HumanMessage
 
 
 # 1) 규정 찾기 도구 (Gemini가 필요할 때 부름)
@@ -56,7 +57,7 @@ def agent_node(state):                        # state = 그래프가 넘겨주�
 1. 답하기 전에 search_rule 도구로 관련 조항을 찾는다.
 2. 도구가 찾아 준 조항에 있는 내용만으로 답한다. 추측하거나 지어내지 않는다.
 3. 조항에 답이 없거나 도구가 '관련 조항을 찾지 못했습니다'라고 하면, '관련 조항을 찾지 못했습니다'라고 답한다.
-4. 답 끝에 근거로 쓴 법 이름과 조항 번호를 적는다. (예: 근거: 통신사기피해환급법 제4조)""")   # "이건 지침이다"라고 표시한 메시지
+4. 답 끝에 근거로 쓴 법 이름과 조항 번호를 적는다. (예: 출처 : 통신사기피해환급법 제4조)""")   # "이건 지침이다"라고 표시한 메시지
     # 규칙을 맨 앞에 두고 지금까지 쌓인 대화를 붙여 Gemini에게 보내기
     response = LLM_WITH_TOOLS.invoke([sys_msg] + state["messages"])
     # Gemini의 대답을 대화 목록에 더하라고 돌려주기
@@ -71,3 +72,28 @@ workFlow.add_conditional_edges("agent", tools_condition)    # tools_condition: �
 workFlow.add_edge("tools", "agent")                         # 도구를 실행한 뒤에는 다시 'agent'로
 # 조립한 그래프를 실행할 수 있는 모양으로 만들기
 agent_graph = workFlow.compile()
+
+# 5) 질문을 넣어 그래프를 돌리고 답 글만 꺼내기
+def rag_agent(question):
+    # 질문을 대화 목록에 넣고 그래프 시작 (agent ↔ tools는 최대 10번까지만)
+    result = agent_graph.invoke({"messages": [HumanMessage(question)]},
+                                config={"recursion_limit": 10})
+    # 대화 목록의 마지막 메시지 = Gemini의 최종 답
+    answer = result["messages"][-1].content
+    # 답이 목록 모양이면 첫 칸의 글만 꺼내기
+    if isinstance(answer, list):
+        answer = answer[0]["text"]
+    # 답 글 돌려주기
+    return answer
+
+
+# 6) 이 파일을 실행하면 질문 두 개로 시험해 보기
+if __name__ == "__main__":
+    # 법 질문 하나, 엉뚱한 질문 하나
+    for question in ["지급정지는 언제 해야 해?", "오늘 점심 메뉴 추천해 줘"]:
+        # 질문 보기
+        print("질문:", question)
+        # 답 보기
+        print("답:", rag_agent(question))
+        # 한 줄 띄우기
+        print()
