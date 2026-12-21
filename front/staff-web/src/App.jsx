@@ -84,12 +84,12 @@ export default function App( ){
             {/* 이상거래 업무 */}
             <Route element={ <StaffLayout user={user} onLogout={onLogout}></StaffLayout> }>
                 <Route path="/" element={leader ? <Navigate to="/approvals" replace />
-                    : SERVER_EVIDENCE ? <ReviewRedirect /> : <Dashboard />} />
+                    : SERVER_EVIDENCE ? <SubmittedEvidence view="dashboard" /> : <Dashboard />} />
                 <Route path="/alerts" element={SERVER_EVIDENCE
-                    ? leader ? <Navigate to="/approvals" replace /> : <ReviewRedirect />
+                    ? leader ? <Navigate to="/approvals" replace /> : <SubmittedEvidence view="alerts" />
                     : <AlertList user={user} />} />
                 <Route path="/alerts/:caseNo" element={SERVER_EVIDENCE
-                    ? leader ? <Navigate to="/approvals" replace /> : <ReviewRedirect />
+                    ? leader ? <Navigate to="/approvals" replace /> : <SubmittedEvidence view="alerts" />
                     : <AlertDetail user={user} />} />
                 {SERVER_EVIDENCE && !leader && <Route path="/evidence/:caseNo?" element={<SubmittedEvidence />} />}
                 {!SERVER_EVIDENCE && <Route path="/evidence/:caseNo" element={<EvidenceReview user={user} />} />}

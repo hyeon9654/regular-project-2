@@ -43,7 +43,7 @@
 --    추가·수정·삭제 권한은 부여하지 않습니다.
 --
 -- ** 2026.12.16 변경 내용 (직원 PC 등록) **
--- 1) workstation(등록된 회사 PC, 시트 21번) 테이블을 추가했습니다. 시드 데이터는 없습니다.
+-- 1) workstation(등록된 회사 PC, 시트 21번)과 audit에 로컬 테스트 데이터를 적재합니다.
 -- 2) fink_service_app에 workstation 조회·추가·수정 권한과 role 조회 권한을 추가했습니다.
 --
 -- ** 2026.12.17 변경 내용 (요청 로그) **
@@ -991,8 +991,13 @@ FROM seed_case_plan AS c
 JOIN public.incident AS i USING (case_no)
 JOIN public.transfer AS t USING (request_id)
 JOIN public.account AS a ON a.account_id = c.account_id
-JOIN public.employee AS staff ON staff.employee_no = 'TEST-' || LPAD(c.staff_number::text, 3, '0')
-JOIN public.employee AS lead ON lead.employee_no = 'TEST-' || LPAD(c.lead_number::text, 3, '0');
+-- 이체 테스트 회원의 소명 사건은 같은 테스트 사원과 팀장이 이어서 처리한다.
+JOIN public.employee AS staff ON staff.employee_no =
+    CASE WHEN a.member_id IN (3009, 3508) THEN 'TEST-001'
+         ELSE 'TEST-' || LPAD(c.staff_number::text, 3, '0') END
+JOIN public.employee AS lead ON lead.employee_no =
+    CASE WHEN a.member_id IN (3009, 3508) THEN 'TEST-011'
+         ELSE 'TEST-' || LPAD(c.lead_number::text, 3, '0') END;
 CREATE UNIQUE INDEX ON seed_case_workflow (case_id);
 
 UPDATE public.incident AS i
@@ -1463,7 +1468,7 @@ ORDER BY t.request_id;
 SELECT * FROM seed_posting_changes ORDER BY entry_id;
 SELECT * FROM seed_fds_changes ORDER BY request_id, rule_id;
 
--- 서버1 엔티티가 쓰는 테이블 5개 (시드 데이터 없음, member_id는 서버2 값이라 FK 없이 숫자만 가짐)
+-- 서버1 엔티티가 쓰는 테이블 5개 (member_id는 서버2 값이라 FK 없이 숫자만 가짐)
 -- credential 간편비밀번호
 CREATE TABLE public.credential (
     member_id    BIGINT       PRIMARY KEY,
@@ -1508,7 +1513,7 @@ CREATE TABLE public.identity (
     created_at  TIMESTAMP    NOT NULL
 );
 
--- workstation 등록된 회사 PC (시트 21번, 시드 데이터 없음)
+-- workstation 등록된 회사 PC (시트 21번)
 CREATE TABLE public.workstation (
     workstation_id  BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,       -- PC 번호 (DB가 1씩 늘려 줌)
     device_name     VARCHAR(30) NOT NULL UNIQUE,                                -- PC 이름 (BANK-PC-001)
@@ -1516,6 +1521,143 @@ CREATE TABLE public.workstation (
     status          VARCHAR(10) NOT NULL CHECK (status IN ('등록', '해지')),     -- 두 값만 들어가게 막기
     created_at      TIMESTAMP   NOT NULL                                        -- 상태가 마지막으로 바뀐 시각
 );
+
+-- 사원 TEST-001, 팀장 TEST-011은 기존 직원 시드를 사용한다.
+-- 실제 mTLS 테스트 전 같은 세션에서 fink.seed_pc_001_sha256에 BANK-PC-001 클라이언트 인증서
+-- DER의 SHA-256 지문(소문자 64자리)을 설정할 수 있다. 기본 해시는 DB 전용 가상 지문이다.
+INSERT INTO public.workstation (device_name, device_key_hash, status, created_at)
+SELECT 'BANK-PC-' || LPAD(n::text, 3, '0'),
+       COALESCE(CASE WHEN n = 1 THEN NULLIF(current_setting('fink.seed_pc_001_sha256', true), '') END,
+                ENCODE(SHA256(CONVERT_TO('fink-seed-workstation-' || n, 'UTF8')), 'hex')),
+       CASE WHEN n <= 8 THEN '등록' ELSE '해지' END,
+       CASE WHEN n <= 8 THEN TIMESTAMP '2026-05-25 09:00:00' + (n - 1) * INTERVAL '10 minutes'
+            ELSE TIMESTAMP '2026-11-20 18:00:00' + (n - 9) * INTERVAL '10 minutes' END
+FROM GENERATE_SERIES(1, 10) AS pc(n)
+ORDER BY n;
+
+-- init.sql의 비밀번호 설정과 같은 회원을 사용한다. 기존 이체의 두 분개와 동결 상태를 확인한다.
+CREATE TEMP TABLE seed_test_members ON COMMIT DROP AS
+WITH pair_transfers AS (
+    SELECT COUNT(DISTINCT t.request_id) FILTER (WHERE sender.member_id = 3009) AS transfers_3009_to_3508,
+           COUNT(DISTINCT t.request_id) FILTER (WHERE sender.member_id = 3508) AS transfers_3508_to_3009
+    FROM public.transfer AS t
+    JOIN public.account AS sender USING (account_id)
+    JOIN public.account AS recipient ON recipient.account_no = t.to_account_no
+    JOIN public.ledger AS debit ON debit.tx_no = t.result_tx_no AND debit.account_id = sender.account_id
+    JOIN public.ledger AS credit ON credit.account_id = recipient.account_id
+         AND credit.entry_type = '이체입금' AND credit.occurred_at = debit.occurred_at
+         AND credit.amount = debit.amount AND credit.counterparty_account_no = sender.account_no
+    WHERE t.request_type = '이체' AND t.status = '완료' AND sender.member_id <> recipient.member_id
+      AND sender.member_id IN (3009, 3508) AND recipient.member_id IN (3009, 3508)
+)
+SELECT a.member_id, a.account_no, p.transfers_3009_to_3508, p.transfers_3508_to_3009,
+       (100000 + ((a.member_id * 7919) % 900000))::text AS pin,
+       'f2000000-0000-0000-0000-' || LPAD(TO_HEX(a.member_id), 12, '0') AS device_uuid
+FROM public.account AS a CROSS JOIN pair_transfers AS p
+WHERE a.member_id IN (3009, 3508)
+  AND p.transfers_3009_to_3508 + p.transfers_3508_to_3009 > 0
+  AND (SELECT action FROM public.restriction AS r WHERE r.account_id = a.account_id
+       ORDER BY registered_at DESC, restriction_id DESC LIMIT 1) IS DISTINCT FROM '동결';
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+INSERT INTO public.credential (member_id, pin_hash, failed_count)
+SELECT member_id, crypt(pin, gen_salt('bf', 10)), 0 FROM seed_test_members ORDER BY member_id;
+INSERT INTO public.device (member_id, device_uuid, created_at)
+SELECT member_id, device_uuid, TIMESTAMP '2026-05-25 09:00:00'
+FROM seed_test_members ORDER BY member_id;
+
+-- 사건, 보고서 및 결재의 실제 시드 행을 사용해 행위자와 시각을 재현한다.
+INSERT INTO public.audit (employee_id, member_id, action, target_type, target_key, success,
+                          error_code, request_id, source_ip, method_name, created_at)
+SELECT employee_id, member_id, action, target_type, target_key, success, error_code,
+       'seed-audit-' || LPAD(ROW_NUMBER() OVER (
+           ORDER BY occurred_at, action, target_key, employee_id, member_id, event_id
+       )::text, 10, '0'), '192.0.2.10', method_name, occurred_at
+FROM (
+    SELECT p.event_id, p.actor_id AS employee_id, NULL::bigint AS member_id,
+           CASE p.stage WHEN '검토중' THEN '사건 맡기' ELSE '소명 요청' END AS action,
+           '사건' AS target_type, i.case_no AS target_key, true AS success,
+           NULL::text AS error_code,
+           CASE p.stage WHEN '검토중' THEN 'ReviewWorkflow.claim' ELSE 'ReviewWorkflow.request' END AS method_name,
+           p.created_at AS occurred_at
+    FROM public.progress AS p JOIN public.incident AS i USING (case_id)
+    JOIN public.employee AS e ON e.employee_id = p.actor_id
+    JOIN seed_case_workflow AS w ON w.case_id = i.case_id
+    WHERE p.stage IN ('검토중', '소명요청', '재소명요청')
+      AND (e.employee_no = 'TEST-001' OR w.member_id IN (SELECT member_id FROM seed_test_members))
+    UNION ALL
+    SELECT r.report_id, r.drafted_by, NULL, '보고서 올리기', '사건', i.case_no,
+           true, NULL, 'ReviewWorkflow.submit', r.created_at
+    FROM public.report AS r JOIN public.incident AS i USING (case_id)
+    JOIN public.employee AS e ON e.employee_id = r.drafted_by
+    JOIN seed_case_workflow AS w ON w.case_id = i.case_id
+    WHERE e.employee_no = 'TEST-001' OR w.member_id IN (SELECT member_id FROM seed_test_members)
+    UNION ALL
+    SELECT d.decision_id, l.employee_id, NULL, '보고서 결재', '사건', i.case_no,
+           true, NULL, 'ReviewWorkflow.decide', d.created_at
+    FROM public.approval AS d JOIN public.approver AS l USING (line_id)
+    JOIN public.report AS r USING (report_id) JOIN public.incident AS i USING (case_id)
+    JOIN public.employee AS e ON e.employee_id = l.employee_id
+    JOIN seed_case_workflow AS w ON w.case_id = i.case_id
+    WHERE e.employee_no = 'TEST-011' OR w.member_id IN (SELECT member_id FROM seed_test_members)
+    UNION ALL
+    SELECT w.workstation_id, e.employee_id, NULL, 'PC 해지', 'PC', w.device_name,
+           true, NULL, 'PcService.stop', w.created_at
+    FROM public.workstation AS w CROSS JOIN public.employee AS e
+    WHERE w.status = '해지' AND e.employee_no = 'TEST-011'
+    UNION ALL
+    SELECT w.workstation_id, e.employee_id, NULL, '로그인', 'PC', w.device_name,
+           false, 'DEVICE_REVOKED', 'StaffAuthService.login', w.created_at + INTERVAL '1 minute'
+    FROM public.workstation AS w CROSS JOIN public.employee AS e
+    WHERE w.status = '해지' AND e.employee_no = 'TEST-001'
+    UNION ALL
+    SELECT x.explanation_id, NULL, x.member_id, '소명 제출', '소명', x.explanation_no,
+           true, NULL, 'ExplanationService.submit', x.created_at
+    FROM public.explanation AS x JOIN seed_test_members AS m USING (member_id)
+    UNION ALL
+    SELECT l.entry_id, NULL, m.member_id, '원장 조회', '계좌', m.account_no,
+           true, NULL, 'TransferService.history', l.occurred_at + INTERVAL '1 minute'
+    FROM seed_test_members AS m JOIN public.account AS a USING (member_id, account_no)
+    JOIN public.ledger AS l USING (account_id)
+) AS events;
+
+DO $$
+BEGIN
+    IF (SELECT COUNT(*) FROM seed_test_members) <> 2
+       OR (SELECT COUNT(*) FROM public.workstation WHERE status = '등록') <> 8
+       OR (SELECT COUNT(*) FROM public.workstation WHERE status = '해지') <> 2
+       OR EXISTS (SELECT 1 FROM public.workstation WHERE device_key_hash !~ '^[0-9a-f]{64}$')
+       OR EXISTS (
+           SELECT 1 FROM seed_test_members AS m
+           LEFT JOIN public.credential AS c USING (member_id)
+           LEFT JOIN public.device AS d USING (member_id)
+           WHERE crypt(m.pin, c.pin_hash) IS DISTINCT FROM c.pin_hash
+              OR c.member_id IS NULL OR d.device_uuid IS DISTINCT FROM m.device_uuid
+       ) OR EXISTS (
+           SELECT 1 FROM public.audit
+           WHERE success IS DISTINCT FROM (error_code IS NULL)
+              OR (employee_id IS NULL) = (member_id IS NULL)
+       ) OR EXISTS (
+           SELECT 1 FROM seed_test_members AS m
+           WHERE (SELECT COUNT(DISTINCT workflow) FROM seed_case_workflow AS w
+                  WHERE w.member_id = m.member_id) < 3 OR NOT EXISTS (
+               SELECT 1 FROM public.audit AS a
+               WHERE a.member_id = m.member_id AND a.action = '원장 조회'
+           )
+       ) OR EXISTS (
+           SELECT 1 FROM seed_case_workflow AS w
+           JOIN seed_test_members AS m USING (member_id)
+           JOIN public.employee AS staff ON staff.employee_id = w.assignee_id
+           JOIN public.employee AS lead ON lead.employee_id = w.lead_id
+           WHERE staff.employee_no <> 'TEST-001' OR lead.employee_no <> 'TEST-011'
+       ) THEN
+        RAISE EXCEPTION 'Invalid workstation, audit or customer login fixture';
+    END IF;
+END $$;
+
+-- 회원 로그인 PIN은 내부 시드와 같은 식 100000 + (member_id * 7919) % 900000을 사용한다.
+SELECT member_id, account_no, device_uuid, transfers_3009_to_3508, transfers_3508_to_3009
+FROM seed_test_members ORDER BY member_id;
 
 DO $$ BEGIN
 IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fink_service_app') THEN

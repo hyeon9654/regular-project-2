@@ -225,13 +225,15 @@ WHERE m.member_id <= 2000;
 -- 회원마다 계좌 하나를 생성하고, 모든 계좌번호는 110으로 시작합니다.
 -- 샘플 계좌번호는 서로 중복되지 않습니다.
 -- 신규 계좌 시나리오를 위해 1%는 5월에 개설하고, 나머지는 기존 개설일 규칙을 따릅니다.
+-- init2.sql의 이체 테스트 회원 3009, 3508의 로컬 계좌 비밀번호는 2468입니다.
 INSERT INTO public.account
     (account_no, member_id, password_hash, created_at)
 SELECT
     '110-' || LPAD(((m.member_id * 37) % 1000)::TEXT, 3, '0')
         || '-' || LPAD(m.member_id::TEXT, 6, '0'),
     m.member_id,
-    '$2b$12$00000000000000000000000000000000000000000000000000000',
+    CASE WHEN m.member_id IN (3009, 3508) THEN crypt('2468', gen_salt('bf', 10))
+         ELSE '$2b$12$00000000000000000000000000000000000000000000000000000' END,
     CASE WHEN m.member_id % 100 = 0
          THEN TIMESTAMP '2026-05-20 09:00:00' + (m.member_id / 100 % 5) * INTERVAL '1 day'
          ELSE m.created_at + (1 + (m.member_id % 60))::INTEGER * INTERVAL '1 day' END

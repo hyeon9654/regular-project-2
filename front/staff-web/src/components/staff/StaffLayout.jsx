@@ -43,8 +43,12 @@ function MenuItem( props ){
 export default function StaffLayout( props ){
     const user = props.user;
     const menu = SERVER_EVIDENCE ? {
-        work: user.role === "팀장" ? [{ name: "결재 대기", to: "/approvals" }]
-            : [{ name: "이상거래 사건 · 소명 검토", to: "/evidence" }],
+        work: user.role === "팀장" ? [{ name: "상신 알림", to: "/approvals" }]
+            : [
+                { name: "내 업무", to: "/" },
+                { name: "이상거래 알림", to: "/alerts" },
+                { name: "소명서류", to: "/evidence" },
+            ],
         safe: menus[user.role].safe.filter(row => row.to && row.to !== "/freeze"),
     } : menus[user.role];
 

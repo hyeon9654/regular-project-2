@@ -58,11 +58,12 @@ export default function PcAndAccess( ){
             <div className="title-line"><h1>등록 PC · 접속 기록</h1><span>{ message || "직원 웹은 등록된 회사 PC에서만 열립니다" }</span></div>
             <div className="cols">
                 <section className="box w2">
-                    <div className="box-head"><h2>등록 PC {onCount}대</h2><span>새 PC는 그 PC의 로그인 화면에서 등록</span></div>
+                    <div className="box-head"><h2>등록 PC {onCount}대</h2><span>전체 {pcs.length}대</span></div>
                     { error ? <p className="error pc-error">{error}</p> : null }
                     <table className="table">
                         <thead><tr><th>PC 이름</th><th>상태</th><th>상태 변경</th><th></th></tr></thead>
                         <tbody>
+                            {pcs.length === 0 && !error && <tr><td colSpan={4}>등록된 PC가 없습니다.</td></tr>}
                             { pcs.map( ( row ) => {
                                 return (
                                     <tr key={row.name}>

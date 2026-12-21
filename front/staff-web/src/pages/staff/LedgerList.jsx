@@ -1,6 +1,7 @@
 import { useEffect , useState } from "react";
 import { useLocation , useSearchParams } from "react-router-dom";
 import { read } from "../../api/staffApi";
+import { EXAMPLE } from "../../api/client";
 import { transactionTypes } from "../../data/choices";
 
 // S11 거래내역 조회 ( DB1 사본 )
@@ -63,14 +64,16 @@ export default function LedgerList( ){
 
     return (
         <>
-            <div className="title-line"><h1>거래내역 조회</h1><span className="num">DB1 사본 · 마지막 반영 {data.copiedAt}</span></div>
+            <div className="title-line"><h1>거래내역 조회</h1><span className="num">
+                {EXAMPLE ? "예시 거래내역" : "DB1 사본"} · 마지막 반영 {data.copiedAt}
+            </span></div>
             <form className="box search" onSubmit={onSearch}>
                 <div className="input num period">
                     <input value={from} aria-label="시작일" onChange={ ( e ) => { setFrom( e.target.value ); } } />
                     <span>-</span>
                     <input value={to} aria-label="끝일" onChange={ ( e ) => { setTo( e.target.value ); } } />
                 </div>
-                <input className="input num account" placeholder="계좌번호" value={accountNo} onChange={ ( e ) => { setAccountNo( e.target.value ); } } />
+                <input className="input num account" aria-label="계좌번호" placeholder="계좌번호" value={accountNo} onChange={ ( e ) => { setAccountNo( e.target.value ); } } />
                 {/* 거래 유형은 누르면 바로 그 유형으로 조회한다 */}
                 <div className="types">
                     { transactionTypes.map( ( row ) => {
