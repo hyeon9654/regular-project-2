@@ -61,7 +61,7 @@ class EcosServiceTest {
 
     //  3. 오늘 2026-12-07 ( 월 ) 8시 , 앞 거래일은 12월 4일 ( 금 )
         when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 7 ) );
-        when( tradeDayService.nowMinute() ).thenReturn( TIME );
+        when( tradeDayService.scheduledMinute() ).thenReturn( TIME );
         when( tradeDayService.previousTradeDay( LocalDate.of( 2026 , 12 , 7 ) ) ).thenReturn( LocalDate.of( 2026 , 12 , 4 ) );
     }
 

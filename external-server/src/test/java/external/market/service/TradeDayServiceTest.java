@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,4 +51,15 @@ class TradeDayServiceTest {
         assertEquals( LocalDate.of( 2026 , 12 , 7 ) , tradeDayService.nextTradeDay( LocalDate.of( 2026 , 12 , 4 ) ) );
         assertEquals( LocalDate.of( 2026 , 12 , 28 ) , tradeDayService.nextTradeDay( LocalDate.of( 2026 , 12 , 24 ) ) );
     }
+
+    @Test
+    @DisplayName ("예약 회차 시각은 가장 가까운 분 : 1초 일찍 돌아도 06:59 가 아니라 07:00")
+    void roundMinute(){
+        assertEquals( LocalDateTime.of( 2026 , 12 , 7 , 7 , 0 ) , TradeDayService.roundMinute( LocalDateTime.of( 2026 , 12 , 7 , 6 , 59 , 59 ) ) );
+        assertEquals( LocalDateTime.of( 2026 , 12 , 7 , 7 , 0 ) , TradeDayService.roundMinute( LocalDateTime.of( 2026 , 12 , 7 , 7 , 0 , 0 ) ) );
+        assertEquals( LocalDateTime.of( 2026 , 12 , 7 , 7 , 0 ) , TradeDayService.roundMinute( LocalDateTime.of( 2026 , 12 , 7 , 7 , 0 , 20 ) ) );
+    //  자정 바로 전이면 다음 날 0시
+        assertEquals( LocalDateTime.of( 2026 , 12 , 8 , 0 , 0 ) , TradeDayService.roundMinute( LocalDateTime.of( 2026 , 12 , 7 , 23 , 59 , 59 ) ) );
+    }
+
 }

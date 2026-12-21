@@ -107,7 +107,7 @@ public class KrxService {
     private Map<String,Object> collect( LocalDate tradeDate , boolean recheck ){
 
     //  1. 작업 시각
-        LocalDateTime scheduledFor = tradeDayService.nowMinute();
+        LocalDateTime scheduledFor = tradeDayService.scheduledMinute();
 
     //  2. 받아서 54개 지수 중 업종 24개만 고르기
         List<IndicatorDto> dtoList = new ArrayList<>();

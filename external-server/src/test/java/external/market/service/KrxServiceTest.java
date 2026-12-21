@@ -47,7 +47,7 @@ class KrxServiceTest {
         krxService = new KrxService( builder.build() , tradeDayService , indicatorService );
         ReflectionTestUtils.setField( krxService , "apiKey" , KEY );
 
-        when( tradeDayService.nowMinute() ).thenReturn( TIME );
+        when( tradeDayService.scheduledMinute() ).thenReturn( TIME );
     }
 
     @Test
