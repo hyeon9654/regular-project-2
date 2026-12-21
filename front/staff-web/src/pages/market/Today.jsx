@@ -1,7 +1,6 @@
 import { useEffect , useState } from "react";
 import { Link } from "react-router-dom";
-import { read , getClock , getDay } from "../../api/marketApi";
-import { EXAMPLE } from "../../api/client";
+import { EXAMPLE , read , getClock , getDay } from "../../api/marketApi";
 import useMobile from "../../hooks/useMobile";
 import JobState from "../../components/market/JobState";
 import { toDayName } from "../../utils/time";

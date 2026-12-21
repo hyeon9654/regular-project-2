@@ -1,7 +1,7 @@
 import { useEffect , useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { read , send , getClock , getDay } from "../../api/marketApi";
-import { EXAMPLE , EXAMPLE_TEXT } from "../../api/client";
+import { EXAMPLE , read , send , getClock , getDay } from "../../api/marketApi";
+import { EXAMPLE_TEXT } from "../../api/client";
 import useMobile from "../../hooks/useMobile";
 import { getNow , toDayName } from "../../utils/time";
 import { getRangeText } from "../../utils/score";

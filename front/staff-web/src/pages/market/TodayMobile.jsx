@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link , NavLink } from "react-router-dom";
-import { EXAMPLE } from "../../api/client";
+import { EXAMPLE } from "../../api/marketApi";
 
 // T7 오늘 ( 휴대폰 , 화면에 보일 값은 Today.jsx 가 서버 값으로 만들어 넘긴다 )
 export default function TodayMobile( props ){

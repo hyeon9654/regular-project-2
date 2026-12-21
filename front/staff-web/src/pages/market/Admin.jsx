@@ -1,6 +1,6 @@
 import { useEffect , useState } from "react";
-import { read , send } from "../../api/marketApi";
-import { EXAMPLE , EXAMPLE_TEXT } from "../../api/client";
+import { EXAMPLE , read , send } from "../../api/marketApi";
+import { EXAMPLE_TEXT } from "../../api/client";
 import JobState from "../../components/market/JobState";
 
 // 작업 이름 : 화면에 보일 이름 , 도는 서버 , 자료 없음일 때 경고 줄 뒷말

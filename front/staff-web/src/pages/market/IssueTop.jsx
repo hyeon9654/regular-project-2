@@ -1,7 +1,6 @@
 import { useEffect , useState } from "react";
 import { useNavigate , useSearchParams } from "react-router-dom";
-import { read , getClock } from "../../api/marketApi";
-import { EXAMPLE } from "../../api/client";
+import { EXAMPLE , read , getClock } from "../../api/marketApi";
 
 // 요일 ( Date 의 getDay( ) 가 0 일요일 ~ 6 토요일 )
 const days = [ "일" , "월" , "화" , "수" , "목" , "금" , "토" ];
