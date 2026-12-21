@@ -20,6 +20,18 @@ import static org.mockito.Mockito.*;
 
 class LedgerClientTest {
 
+    @Test
+    void restrictionBusyRequiresExactQueueStatus() {
+        for (int status : List.of(503, 409, 500)) {
+            var queue = mock(LedgerQueue.class);
+            when(queue.submit(anyString(), any(), any(), any(), any())).thenThrow(
+                    new QueueAnswerException(new QueueReply(status, "RESTRICTION_BUSY", null, null)));
+            var error = assertThrows(BusinessException.class, () -> new LedgerClient(queue).post(7L, request()));
+            assertEquals(status == 503 ? TransferErrorCode.RESTRICTION_BUSY : TransferErrorCode.RESULT_UNCONFIRMED,
+                    error.getErrorCode());
+        }
+    }
+
     private TransferCreateRequest request() {
         var request = new TransferCreateRequest();
         request.setRequestNo("RQ-AUTH"); request.setAccountId(1L); request.setAccountPassword("4937");
