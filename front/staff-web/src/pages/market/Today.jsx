@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { EXAMPLE , read , getClock , getDay } from "../../api/marketApi";
 import useMobile from "../../hooks/useMobile";
 import JobState from "../../components/market/JobState";
-import { toDayName } from "../../utils/time";
+import { toDayName , toCollect , toMove } from "../../utils/time";
 import { toEdge } from "../../utils/score";
 import TodayMobile from "./TodayMobile";
 
@@ -30,14 +30,13 @@ const items = [
 //   time : 예정 시각 , job : DB 의 작업 이름 , from ~ to : 예정 시각이 이 사이인 회차를 이 줄의 결과로 본다
 //   T6 다시 실행 , 30분마다 다시 확인으로 생긴 줄도 이 사이에 들어오므로 가장 최근 줄의 결과를 보여 준다
 //   AI 피드백은 8시 40분 , 늦게 채점된 예측은 9시부터 30분마다 부탁해서 08:40 부터 하루 끝까지 ( 12-11 점심 11:50 · 11:55 회차는 뺌 )
+//   12-22 텔레그램 수집 , 이슈 묶기는 6시부터 18시까지 10분마다 ==>> 한 줄로 , 그날 가장 최근 회차의 결과 ( every : 몇 시까지 10분마다 )
 const plans = [
-    { time : "07:00" , job : "텔레그램" , from : "00:00" , to : "16:00" } ,
-    { time : "07:05" , job : "이슈 묶기" , from : "00:00" , to : "16:05" } ,
+    { time : "06:00" , job : "텔레그램" , from : "00:00" , to : "24:00" , every : "18:00" } ,
+    { time : "06:05" , job : "이슈 묶기" , from : "00:00" , to : "24:00" , every : "18:05" } ,
     { time : "08:00" , job : "ECOS" , from : "00:00" , to : "24:00" } ,
     { time : "08:00" , job : "KRX" , from : "00:00" , to : "24:00" } ,
-    { time : "08:40" , job : "AI 피드백" , from : "08:40" , to : "24:00" } ,
-    { time : "16:00" , job : "텔레그램" , from : "16:00" , to : "24:00" } ,
-    { time : "16:05" , job : "이슈 묶기" , from : "16:05" , to : "24:00" }
+    { time : "08:40" , job : "AI 피드백" , from : "08:40" , to : "24:00" }
 ];
 
 // 작업 이름 ==>> 화면에 보일 이름 , 서버 ( ECOS , KRX 는 이름 뒤에 받으려던 거래일을 붙인다 )
@@ -48,9 +47,6 @@ const jobs = {
     "KRX" : { name : "KRX 업종" , server : "서버1" } ,
     "AI 피드백" : { name : "AI 피드백" , server : "서버3" }
 };
-
-// 이슈 묶기 회차 시각 ==>> 화면에 보일 텔레그램 수집 시각 ( 묶기는 수집 5분 뒤 , T2 와 같다 )
-const slots = { "07:05" : "07:00" , "16:05" : "16:00" };
 
 // 날짜 "2026-11-26" ==>> "11.26"
 const toShort = ( day ) => {
@@ -146,17 +142,20 @@ const toQuotes = ( rows ) => {
 }
 
 // 2. 이슈 요약 3개 ( 서버1 이 준 가장 최근에 성공한 이슈 묶기 회차 , 휴대폰 화면도 같은 모양을 쓴다 )
+//    12-22 태그 뒤에 앞 회차보다 순위 변화 ( 새 이슈 , 2 오름 , 1 내림 , - , 앞 회차가 없으면 붙이지 않는다 )
 const toIssues = ( data ) => {
     return data.issues.slice( 0 , 3 ).map( ( row ) => {
-        return { id : row.issueId , no : row.ranking , title : row.title , sub : toTags( row.sectors ).concat( toTags( row.stocks ) ).join( " · " ) , score : row.score };
+        const parts = toTags( row.sectors ).concat( toTags( row.stocks ) );
+        const move = toMove( row , Boolean( data.previousScheduledFor ) );
+        if( move ){ parts.push( move.text ); }
+        return { id : row.issueId , no : row.ranking , title : row.title , sub : parts.join( " · " ) , score : row.score };
     } );
 }
 
-// 3. 이슈 회차 이름 ( 오늘 회차면 "07:00" , 앞 날 회차면 "12.09 07:00" , 묶은 이슈가 없으면 null )
+// 3. 이슈 회차 이름 ( 오늘 회차면 "08:00" , 앞 날 회차면 "12.09 08:00" , 묶은 이슈가 없으면 null )
 const toRound = ( data , day ) => {
     if( data.issues.length === 0 ){ return null; }
-    const time = data.scheduledFor.substring( 11 , 16 );
-    const name = slots[ time ] || time;
+    const name = toCollect( data.scheduledFor );
     if( data.scheduledFor.substring( 0 , 10 ) === day ){ return name; }
     return toShort( data.scheduledFor.substring( 0 , 10 ) ) + " " + name;
 }
@@ -181,6 +180,10 @@ const toJobs = ( runs , now , tradeDay ) => {
         let name = job.name;
         if( plan.job === "ECOS" || plan.job === "KRX" ){
             name = job.name + " " + ( run && run.tradeDate ? toShort( run.tradeDate ) : "전날" ) + " 값";
+        }
+        // 10분마다 도는 작업은 몇 시까지인지 , 가장 최근 회차 시각을 이름에 넣는다
+        if( plan.every ){
+            name = job.name + " · " + plan.every + "까지 10분마다" + ( run ? " · 최근 " + run.scheduledFor.substring( 11 , 16 ) : "" );
         }
         let state = "대기";
         if( run ){ state = run.status; }

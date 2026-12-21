@@ -111,6 +111,11 @@
 .rounds{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #E5E7EB; padding: 3px; }
 .rounds button{ height: 36px; padding: 0 16px; font-size: 13px; color: #374151; display: flex; align-items: center; justify-content: center; }
 .rounds button.on{ background: #FFFFFF; font-weight: 600; color: #111827; }
+/* 12-22 10분마다 회차 : 회차 고르기 ( 그날 회차 목록 ) , 최신 회차로 돌아가기 , 순위 변화 */
+.round-pick{ display: flex; align-items: center; gap: 8px; font-size: 13px; color: #4B5563; }
+.round-pick select{ height: 36px; padding: 0 12px; border: 1px solid #D1D5DB; background: #FFFFFF; font-size: 13px; color: #111827; }
+.round-pick button{ height: 36px; padding: 0 14px; border: 1px solid #D1D5DB; background: #FFFFFF; font-size: 13px; color: #0C6B5E; font-weight: 500; }
+.issue-move{ width: 52px; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .top-list{ padding: 6px 0; }
 .top-list button{ width: 100%; display: flex; align-items: center; gap: 12px; padding: 13px 18px; background: #FFFFFF; text-align: left; }
 .top-list button.on{ background: #F0F7F5; }
