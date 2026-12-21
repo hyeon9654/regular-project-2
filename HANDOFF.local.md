@@ -39,8 +39,9 @@
 - [x] S1 법령 글 `rule/law/refund_law.txt`(32개 조항, 시행 2026-10-02, 부칙 뺌. 전자금융거래법은 S9 뒤에 추가) · [x] S2 `split_doc`(조항 → ①②③ → 250자, 앞에 조항 이름, 조각 128개·최대 174토큰) · [x] S3 `rule/embedding.py` `get_embedding`(숫자 384개 나옴)
 - [x] S4 표 `db/rule_chunk.sql`(집 PC `external-server`에 만듦. 예전 DB `db2`에도 빈 표가 있음 → SQL 실행 전에 `SELECT current_database()` 확인) · [x] S5 DB 계정 `fink_ai_app`(권한은 `rule_chunk.sql` 아래쪽. 배포 RDS에서는 `CREATE ROLE`을 손으로 먼저 → 이 SQL, 비밀번호는 파일에 안 적음) · [x] S6 `rule/db.py` `get_conn` · `rule/save.py` `save_doc`(집 PC DB에 128줄 들어감, 실행 `python -m rule.save` 20초) · S7~S10은 없어짐
 - [x] S11 `rule/search.py` `search_chunks`(가까운 3줄, `MIN_SCORE` 0.35, `law_name·no·title·full_text·score` 딕셔너리). 22개 시험(12-20): 법 질문 1등 0.45~0.64, 단어만 0.39~0.54, 엉뚱 0.16~0.38("비밀번호 바꾸는 법" 0.38) → 기준만으로 다 못 거르니 Gemini에게 "조항에 없으면 찾지 못했다고 답하기"를 꼭 시킴. 같은 조항이 두 번 나오면 `full_text`는 한 번만 보냄
-- [ ] **S12 ← 다음** `@tool search_rule` · [ ] S13 `agent_node`·`workFlow`·`rag_agent`(12-24까지 안 되면 그래프 빼고 `rag_gemini` 방식)
-- [ ] S14 `ask_rule`·`rule_worker.py` · [ ] S15 `RuleErrorCode`·묻기 DTO · [ ] S16 `RuleAskService` · [ ] S17 `RuleController`(200·400·403·502) · [ ] S18 직원 웹 `/rules`(front-build, 고객 정보 쓰지 말라는 안내) · [ ] S19 배포용 권한 SQL
+- [x] S12 `rule/agent.py` `@tool search_rule`(조항 전체 글을 법 이름+조항 번호로 한 번씩 이어 붙임, 없으면 "관련 조항을 찾지 못했습니다.") · [x] S13 `agent_node`·`workFlow`·`rag_agent`(지침 4줄: 먼저 찾기·조항 내용만·없으면 "관련 조항을 찾지 못했습니다"·끝에 출처. `gemini-3.5-flash-lite`는 temperature 무시. 12-21 LangGraph로 확정: 나중에 CR 도구(조회·만들기)를 붙일 계획이라서. 은행 데이터를 Gemini에 보내는 도구를 붙이면 무료 등급은 학습에 쓰일 수 있으니 유료 등급으로 바꾸기. `laws`는 대화 목록의 `ToolMessage`에서 꺼내야 함)
+- [ ] **S14 ← 다음** `ask_rule`·`rule_worker.py` · [ ] S15 `RuleErrorCode`·묻기 DTO · [ ] S16 `RuleAskService` · [ ] S17 `RuleController`(200·400·403·502) · [ ] S18 직원 웹 `/rules`(front-build, 고객 정보 쓰지 말라는 안내) · [ ] S19 배포용 권한 SQL
+- S11-2 검색 정확도 시험(12-21 추가, 시간이 없어 S18까지 먼저 끝낸 뒤에 함. 질문 25개는 파일로 저장함, 트러블슈팅 기록용. 집 PC 22개 시험은 질문이 파일로 안 남음): [x] S11-2-1 정답표 `rule/eval_questions.json`(법 질문 20 + 엉뚱 5, 12-21 저장) · [ ] S11-2-2 `rule/eval.py` 채점(1등·3등 안·엉뚱 거르기 %, 틀린 것 점수와 출력) · [ ] S11-2-3 처음 숫자 기록 → 틀린 원인 찾기·고치기(`MIN_SCORE`, 조항 이름 두 번 붙는 것 등) → 다시 재서 전후 비교
 
 **Redis 스트림 통일 남은 것**
 - [ ] R11 끊김 시험(두 서버 새 코드로 켜기, 서버2 `fink.ledger.write.enabled=true`): 정상 이체 200·ledger +2줄 → 잔액 부족 409·그대로 → 서버2 끄고 이체 `RESULT_UNCONFIRMED` → 켜고 같은 requestNo → 완료·ledger +2줄만
@@ -106,6 +107,7 @@
 
 ## 4. 남은 결정·팀 공유
 
+- **규정 도우미 CR 도구 후보(12-21 조사, S18 뒤)**: ①사건 대기열 보기 `GET /api/staff/reviews`(번호·단계뿐, 무료 가능, 시간 남으면 먼저) ②보고서 의견 초안 — 사건 상세 `GET /reviews/{no}` + `search_rule`로 조치·의견 초안만 만들고 제출은 직원이(유료 필요) ③사건 요약(유료) ④시황 요약(시황 도우미와 겹침). AI가 하면 안 됨: 소명 요청·보고서 제출·결재·PC 해지(초안까지만, 버튼은 사람). 정할 것: 도구가 질문한 직원 권한으로 서버1 API를 거쳐 조회하는 방법(서버3이 DB 직접 보면 담당 확인·감사로그 빠짐, planner) · 은행 데이터 보내기 전 Gemini 유료 전환
 - 큐 Redis 구간 TLS 아직 없음(비밀번호·보안그룹만)
 - **Redis 스트림 공유**: 합칠 때 서버1·2 둘 다 새로 켜기 · DB2 `account.request_id` 칸(팀 시트·init.sql) · 이체도 큐로 옮김(12-18 확정, R1~R13) · 배포 Redis는 프라이빗+AUTH+TLS
 - **SQL에 없는 표(12-16 확인)**: DB1 `market` 스키마 표 12개(코드가 씀, 시황 담당께 만드는 SQL 묻기) · DB1 `transfer_intent`·DB2 `ledger_request_link`(이체를 켤 때 필요, hyeon9654 님) · `access`·`reconciliation`은 코드도 없음
@@ -126,7 +128,8 @@
 
 ## 6. 로컬 환경
 
-**노트북에서 업무 규정 도우미 이어 하기 (12-21, 위에서부터 차례로. 이미 된 것은 건너뛰기)**
+**새 PC에서 업무 규정 도우미 준비 (위에서부터 차례로). 노트북은 12-21에 1~7 모두 끝남(DB `bank_external`에 128줄, pgvector 소스 `C:\pgvector`, 관리자 설치는 `C:\pgvector\install-pg17.bat`)**
+- 노트북에서 배운 것: venv가 3.14로 만들어져 있었음 → 3.12로 다시 · `onnxruntime`이 requirements에 빠져 있었음(추가함) · 노트북 DB 이름은 `bank_external`이라 6번에 `GRANT CONNECT ON DATABASE bank_external TO fink_ai_app` 필요 · psql `\i`가 한글 주석 때문에 실패 → 먼저 `\encoding UTF8`
 1. `git pull`(브랜치 `주석암`). `python_study`는 git에 없음(따로 있는 저장소) → `git add .` 쓰지 않기
 2. Python 3.12: `py install 3.12` → `ai-server`에서 `py -3.12 -m venv .venv` → `.venv\Scripts\Activate.ps1` → `python -m pip install -r requirements.txt`. IntelliJ는 `ai-server`를 새 창으로 열고 이 `.venv`를 인터프리터로
 3. 모델 파일 2개(`ai-server`에서. 폴더와 `.gitignore`는 pull로 옴):
