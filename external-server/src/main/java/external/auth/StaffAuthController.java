@@ -27,6 +27,8 @@ import java.time.Duration;
 public class StaffAuthController {
     private final StaffAuthService staffAuthService;
     private final PcCertReader pcCertReader;
+    private final DemoAccount demoAccount;                      // 발표용 체험 계정인지 묻기
+    private final DemoLoginService demoLoginService;            // 체험 계정 로그인 (인증서·문자 없이)
 
     @Value("${jwt.access-token-time}")                  // 토큰 유효 시간 15분 (쿠키도 같이 사라지게)
     private Duration accessTokenTime;
@@ -34,11 +36,19 @@ public class StaffAuthController {
     @Value("${jwt.cookie-secure}")                // HTTPS에서만 보낼지 (로컬 false, 배포 true)
     private boolean cookieSecure;
 
-    // 1단계: 사번·비번 확인 → 인증번호 문자
+    // 1단계: 사번·비번 확인 → 인증번호 문자 (체험 계정이면 문자 없이 바로 로그인 끝)
     @PostMapping("/login")
-    public StaffLoginResponse login(@Valid @RequestBody StaffLoginRequest body, HttpServletRequest request) {
+    public ResponseEntity<StaffLoginResponse> login(@Valid @RequestBody StaffLoginRequest body, HttpServletRequest request) {
+        // 체험 계정: PC 인증서·문자 없이 사번·비번만 보고 토큰 쿠키까지 바로 줌
+        if (demoAccount.isDemo(body.employeeNo())) {
+            StaffOtpResult result = demoLoginService.login(body.employeeNo(), body);
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.SET_COOKIE, makeCookie(result.accessToken(), accessTokenTime).toString())  // 토큰 쿠키
+                    .body(StaffLoginResponse.done(result.body()));                                                 // 이름·직급
+        }
+
         PcCert cert = pcCertReader.read(request);               // 헤더에서 인증서 읽기 (없으면 null)
-        return staffAuthService.checkPassword(cert, body);
+        return ResponseEntity.ok(staffAuthService.checkPassword(cert, body));
     }
 
     // 2단계: 인증번호 확인 → 토큰은 쿠키로, 이름·직급은 본문으로
@@ -47,29 +57,26 @@ public class StaffAuthController {
         PcCert cert = pcCertReader.read(request);               // 헤더에서 인증서 읽기 (없으면 null)
         StaffOtpResult result = staffAuthService.checkOtp(cert, body);
 
-        ResponseCookie cookie = ResponseCookie.from("accessToken", result.accessToken())  // ResponseCookie: 쿠키 한 개를 만들어 줌 (이름은 SecurityConfig가 읽는 이름과 같게)
+        return ResponseEntity.ok()                                          // ResponseEntity: 상태·헤더·본문을 같이 정해서 답함
+                .header(HttpHeaders.SET_COOKIE, makeCookie(result.accessToken(), accessTokenTime).toString())  // Set-Cookie 헤더로 쿠키 보내기
+                .body(result.body());                                       // 이름·직급
+    }
+
+    // 토큰 쿠키 만들기 (로그인은 15분, 로그아웃은 빈 값 0초)
+    private ResponseCookie makeCookie(String token, Duration time) {
+        return ResponseCookie.from("accessToken", token)    // ResponseCookie: 쿠키 한 개를 만들어 줌 (이름은 SecurityConfig가 읽는 이름과 같게)
                 .httpOnly(true)                         // 브라우저 자바스크립트가 못 읽게
                 .secure(cookieSecure)                   // HTTPS에서만 보낼지
                 .sameSite("Strict")                     // 다른 사이트에서 온 요청엔 안 붙게
                 .path("/")                              // 서버1의 모든 주소에 붙게
-                .maxAge(accessTokenTime)                // 15분 뒤 브라우저가 지움
+                .maxAge(time)                           // 이 시간 뒤 브라우저가 지움
                 .build();
-
-        return ResponseEntity.ok()                                          // ResponseEntity: 상태·헤더·본문을 같이 정해서 답함
-                .header(HttpHeaders.SET_COOKIE, cookie.toString())          // Set-Cookie 헤더로 쿠키 보내기
-                .body(result.body());                                       // 이름·직급
     }
 
     // 로그아웃: 같은 이름의 빈 쿠키를 0초로 보내서 브라우저가 지우게 함 (204)
     @PostMapping("/logout")
     public ResponseEntity<Void> logout() {
-        ResponseCookie cookie = ResponseCookie.from("accessToken", "")     // 값은 비움
-                .httpOnly(true)                         // 만들 때와 같은 설정이어야 같은 쿠키로 알아봄
-                .secure(cookieSecure)
-                .sameSite("Strict")
-                .path("/")
-                .maxAge(0)                              // 0초 → 브라우저가 바로 지움
-                .build();
+        ResponseCookie cookie = makeCookie("", Duration.ZERO);             // 같은 설정 + 빈 값 + 0초 → 브라우저가 바로 지움
 
         return ResponseEntity.noContent()                                   // 204 본문 없음
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())          // 지우는 쿠키 보내기

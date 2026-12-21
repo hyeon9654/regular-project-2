@@ -40,8 +40,7 @@ Node.js 22.13 이상이 필요합니다.
 | S9 최종 결재 (팀장) | /approvals/보고서번호 | Approval.jsx |
 | S10 계좌 동결 · 해제 요청 (사원) | /freeze?caseNo=사건번호&type=동결 | FreezeRequest.jsx |
 | S11 거래내역 조회 | /ledger?from=2026.11.26&to=2026.11.26&type=입금 | LedgerList.jsx |
-| S12 등록 PC · 접속 기록 (팀장) | /pcs | PcAndAccess.jsx |
-| 이 PC 등록 (로그인 전, 팀장이 새 PC에서) | /login/pc | PcRegister.jsx |
+| S12 등록 PC · 새 PC 등록 · 접속 기록 (팀장) | /pcs | PcAndAccess.jsx, PcMake.jsx |
 
 시황 (`src/pages/market`)
 

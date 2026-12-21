@@ -7,7 +7,6 @@ import MarketLayout from "./components/market/MarketLayout";
 // 직원 업무 12화면
 import Login from "./pages/staff/Login";
 import LoginOtp from "./pages/staff/LoginOtp";
-import PcRegister from "./pages/staff/PcRegister";
 import Dashboard from "./pages/staff/Dashboard";
 import AlertList from "./pages/staff/AlertList";
 import AlertDetail from "./pages/staff/AlertDetail";
@@ -19,6 +18,7 @@ import Approval from "./pages/staff/Approval";
 import FreezeRequest from "./pages/staff/FreezeRequest";
 import LedgerList from "./pages/staff/LedgerList";
 import PcAndAccess from "./pages/staff/PcAndAccess";
+import RuleAsk from "./pages/staff/RuleAsk";
 // 시황 8화면 ( 오늘과 예측은 휴대폰 화면이 따로 있다 )
 import Today from "./pages/market/Today";
 import IssueTop from "./pages/market/IssueTop";
@@ -69,9 +69,8 @@ export default function App( ){
     if( user === null ){
         return (
             <Routes>
-                <Route path="/login" element={ <Login></Login> }></Route>
+                <Route path="/login" element={ <Login onLogin={onLogin}></Login> }></Route>
                 <Route path="/login/otp" element={ <LoginOtp onLogin={onLogin}></LoginOtp> }></Route>
-                <Route path="/login/pc" element={ <PcRegister></PcRegister> }></Route>
                 <Route path="*" element={ <NeedLogin></NeedLogin> }></Route>
             </Routes>
         );
@@ -94,6 +93,7 @@ export default function App( ){
                 {SERVER_EVIDENCE && !leader && <Route path="/evidence/:caseNo?" element={<SubmittedEvidence />} />}
                 {!SERVER_EVIDENCE && <Route path="/evidence/:caseNo" element={<EvidenceReview user={user} />} />}
                 <Route path="/ledger" element={ <LedgerList></LedgerList> }></Route>
+                <Route path="/rules" element={ <RuleAsk></RuleAsk> }></Route>
                 {/* 사원만 */}
                 { !leader && <Route path="/reports/:reportNo" element={SERVER_EVIDENCE ? <ReviewRedirect /> : <ReportWrite user={user} />} /> }
                 { !leader && <Route path="/freeze" element={SERVER_EVIDENCE ? <ReviewRedirect /> : <FreezeRequest />} /> }

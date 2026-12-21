@@ -37,17 +37,7 @@ server.forward-headers-strategy=native
 # 콘솔 로그 줄마다 요청 번호를 찍음 (없으면 빈칸)
 logging.pattern.level=%5p [%X{requestId:-}]
 
-# ===== mTLS: 서버1이 서버2(원장)를 부를 때 내미는 인증서 =====
-# 서버1의 신분증 (서버2가 CN=external-server 인지 확인함)
-spring.ssl.bundle.pem.internal.keystore.certificate=file:/path/to/certs/server1.crt
-# 서버1의 비밀키
-spring.ssl.bundle.pem.internal.keystore.private-key=file:/path/to/certs/server1.key
-# 믿는 CA: 서버2 인증서에 fink-ca 도장이 있는지 확인
-spring.ssl.bundle.pem.internal.truststore.certificate=file:/path/to/certs/ca.crt
-# 서버2(원장) 주소
-internal.url=https://localhost:8081
-# 원장 부르는 부품(LedgerClient) 켜기. 꺼져 있으면 계좌 조회와 받는 사람 조회가 안 됨
-fink.ledger.client.enabled=true
+# 서버2(원장)와는 Redis 스트림 큐(stream:ledger)로만 통신함 → 주소·인증서 설정 없음 (Redis 설정은 위 spring.data.redis.*)
 
 # 서버2 등 바깥 서버를 부를 때 시간 제한 (연결 3초, 응답 5초)
 spring.http.clients.connect-timeout=3s
@@ -86,7 +76,7 @@ explanation.storage-dir=${EXPLANATION_STORAGE_DIR:./data/explanation-files}
 # 계좌 개설 때 신분증 사본 저장 (AWS 키가 없는 개발 PC만 false, face.check-on이 false면 이것도 false)
 idcard.copy-on=true
 # Midnight DB2 -> DB1 copies; keep disabled on development/production until explicitly enabled.
-# Requires fink.ledger.client.enabled=true, internal.url and the internal mTLS bundle.
+# 서버2가 켜져 있고 같은 Redis를 써야 함 (COPY_RANGE·COPY_ACCOUNTS·COPY_ENTRIES 큐).
 fink.ledger.copy-sync.enabled=false
 fink.ledger.copy-sync.page-size=200
 
@@ -95,6 +85,11 @@ jwt.cookie-secure=false
 
 # 직원 로그인 때 등록된 회사 PC인지 검사 (PC 인증서가 없는 개발 PC만 false, 배포는 꼭 true)
 pc.check-on=true
+
+# 발표용 체험 계정: 이 사번은 PC 인증서와 문자 인증 없이 사번·비번만으로 로그인 (감사로그에 남음)
+# 둘 중 하나라도 비우면 체험 계정 없음, 끝나는 시각이 지나면 일반 직원처럼 검사 (예: 2026-12-28T23:59)
+demo.employee-no=
+demo.end-time=
 
 # 로그를 이 파일에도 씀 (폴더가 없으면 서버가 켜질 때 만듦)
 logging.file.name=C:/fink-logs/external-server.log
@@ -109,3 +104,10 @@ logging.logback.rollingpolicy.max-history=7
 logging.logback.rollingpolicy.total-size-cap=1GB
 # 원장 동결·해제 자동 반영 시작 시각(서울, ISO-8601). 이 시각 이전 사건과 결재를 자동 실행하지 않는다.
 # fink.ledger.restrictions.start-at=2026-12-28T09:00:00
+
+# 새 PC 인증서에 CA 도장을 찍는 방법 (file: 아래 파일로 찍음)
+pc.ca.type=file
+# CA 개인키 파일 위치 (도장 찍는 열쇠, git에 올리지 않기)
+pc.ca.key-file=C:/fink-pc-certs/ca.key
+# CA 인증서 파일 위치 (도장 주인의 신분증)
+pc.ca.cert-file=C:/fink-pc-certs/ca.crt
