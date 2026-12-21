@@ -99,7 +99,7 @@ class IssueControllerTest {
                 message( 12L , 2L , START.plusHours( 10 ) ) , message( 13L , 1L , START.plusHours( 5 ) ) , message( 11L , 1L , START.plusHours( 2 ) ) ) );
 
     //  3. 회차 범위 ( 앞 거래일 7시 ~ 7시 5분 ) 의 글 4개 , 채널 3곳
-        when( telegramService.since( SEVEN5 ) ).thenReturn( START );
+        when( telegramService.issueSince( SEVEN5 ) ).thenReturn( START );
         when( messageRepository.findByPostedAtGreaterThanEqualAndPostedAtLessThanOrderByPostedAtAsc( START , SEVEN5 ) ).thenReturn( List.of(
                 message( 11L , 1L , START.plusHours( 2 ) ) , message( 13L , 1L , START.plusHours( 5 ) ) ,
                 message( 12L , 2L , START.plusHours( 10 ) ) , message( 14L , 3L , START.plusHours( 11 ) ) ) );
@@ -134,6 +134,41 @@ class IssueControllerTest {
                 .andExpect( jsonPath( "$.issues[1].issueId" ).value( 102 ) )
                 .andExpect( jsonPath( "$.issues[1].messages.length()" ).value( 1 ) )
                 .andExpect( jsonPath( "$.issues[1].messages[0].messageId" ).value( 13 ) );
+    }
+
+    @Test
+    @DisplayName ("앞 회차 순위 : 묶은 글이 작은 쪽의 절반 이상 겹치는 앞 회차 이슈의 순위 , 겹치는 이슈가 없으면 null ( 새 이슈 )")
+    void previousRanking() throws Exception {
+    //  1. 이번 회차 6번 ( 7시 5분 ) , 그 앞에 성공한 회차 4번 ( 6시 55분 )
+        RunEntity run6 = run( 6L , JOB , SEVEN5 , "성공" );
+        when( runRepository.findById( 6L ) ).thenReturn( Optional.of( run6 ) );
+        when( runRepository.findTopByJobAndStatusAndScheduledForLessThanOrderByScheduledForDescRunIdDesc( JOB , "성공" , SEVEN5 ) )
+                .thenReturn( Optional.of( run( 4L , JOB , SEVEN5.minusMinutes( 10 ) , "성공" ) ) );
+
+    //  2. 이번 이슈 : 101 ( 글 11 , 12 ) , 102 ( 글 13 ) , 103 ( 글 14 )
+        when( issueRepository.findByRunIdOrderByRankingAsc( 6L ) ).thenReturn( List.of(
+                issue( 101L , 1 , "미 국채금리 반등" , 100 ) , issue( 102L , 2 , "반도체 수출 증가" , 80 ) , issue( 103L , 3 , "새로 나온 소식" , 50 ) ) );
+        when( citationRepository.findByIssueIdIn( List.of( 101L , 102L , 103L ) ) ).thenReturn( List.of(
+                citation( 101L , 11L ) , citation( 101L , 12L ) , citation( 102L , 13L ) , citation( 103L , 14L ) ) );
+        when( messageRepository.findByMessageIdInOrderByPostedAtDesc( List.of( 11L , 12L , 13L , 14L ) ) ).thenReturn( List.of(
+                message( 14L , 1L , START.plusHours( 12 ) ) , message( 12L , 2L , START.plusHours( 10 ) ) ,
+                message( 13L , 1L , START.plusHours( 5 ) ) , message( 11L , 1L , START.plusHours( 2 ) ) ) );
+
+    //  3. 앞 회차 이슈 : 1위 201 ( 글 13 , 15 ) , 2위 202 ( 글 11 ) , 3위 203 ( 글 99 )
+        when( issueRepository.findByRunIdOrderByRankingAsc( 4L ) ).thenReturn( List.of(
+                IssueEntity.builder().issueId( 201L ).runId( 4L ).ranking( 1 ).title( "반도체" ).score( 100 ).build() ,
+                IssueEntity.builder().issueId( 202L ).runId( 4L ).ranking( 2 ).title( "국채금리" ).score( 90 ).build() ,
+                IssueEntity.builder().issueId( 203L ).runId( 4L ).ranking( 3 ).title( "다른 소식" ).score( 70 ).build() ) );
+        when( citationRepository.findByIssueIdIn( List.of( 201L , 202L , 203L ) ) ).thenReturn( List.of(
+                citation( 201L , 13L ) , citation( 201L , 15L ) , citation( 202L , 11L ) , citation( 203L , 99L ) ) );
+
+    //  101 은 앞 회차 2위 ( 글 11 이 작은 쪽 1개 모두 겹침 ) , 102 는 앞 회차 1위 , 103 은 새 이슈
+        mockMvc.perform( get( "/api/staff/market/issues" ).param( "runId" , "6" ) )
+                .andExpect( status().isOk() )
+                .andExpect( jsonPath( "$.previousScheduledFor" ).value( "2026-12-09T06:55:00" ) )
+                .andExpect( jsonPath( "$.issues[0].previousRanking" ).value( 2 ) )
+                .andExpect( jsonPath( "$.issues[1].previousRanking" ).value( 1 ) )
+                .andExpect( jsonPath( "$.issues[2].previousRanking" ).doesNotExist() );
     }
 
     @Test

@@ -21,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
     작업 회차 ( 관리 화면 T6 작업 기록 , T1 오늘 작업 )
 
     [1] 최근 회차 10개 조회 ( ECOS , KRX 는 받으려던 거래일과 30분 뒤 다시 확인하는지를 붙인다 )
+        12-22 텔레그램 , 이슈 묶기는 거래일 6시 ~ 18시 10분마다 돌아서 최근 10줄을 다 차지한다 ==>> 두 작업은 최근 2줄씩만 넣는다
         하루 회차 모두 조회 ( T1 오늘 작업 , 붙이는 값은 같다 )
     [2] 다시 실행 : 자료 없음 회차의 작업을 지금 한 번 더 돌린다 ( 새 회차 한 줄이 생긴다 )
         ECOS , KRX , 텔레그램은 서버1 이 바로 돌리고 , 이슈 묶기 , AI 피드백은 서버3 시황 에 같은 회차 시각으로 다시 부탁한다
@@ -40,6 +41,10 @@ public class RunService {
 //  다시 확인하는 마지막 시각 ( 이 시각까지 30분마다 )
     public static final LocalTime RECHECK_END = LocalTime.of( 17 , 30 );
 
+//  T6 최근 회차 수 , 10분마다 도는 작업 ( 이 작업들은 최근 2줄씩만 )
+    private static final int RECENT = 10;
+    private static final List<String> FREQUENT_JOBS = List.of( TelegramService.JOB , IssueService.JOB );
+
     private final RunRepository runRepository;
     private final EcosService ecosService;
     private final KrxService krxService;
@@ -51,8 +56,18 @@ public class RunService {
 
 //  [1] 최근 회차 10개 ( T6 작업 기록 , ECOS , KRX 는 받으려던 거래일과 30분 뒤 다시 확인하는지도 함께 )
     public List<RunDto> findRecent(){
-    //  DB 에서 최근 10줄 ==>> DTO
-        return toDtos( runRepository.findTop10ByOrderByRunIdDesc() );
+
+    //  1. 10분마다 도는 작업을 뺀 최근 10줄 , 10분마다 도는 작업은 작업마다 최근 2줄
+        List<RunEntity> runEntities = new ArrayList<>( runRepository.findTop10ByJobNotInOrderByRunIdDesc( FREQUENT_JOBS ) );
+        for( String job : FREQUENT_JOBS ){
+            runEntities.addAll( runRepository.findTop2ByJobOrderByRunIdDesc( job ) );
+        }
+
+    //  2. 번호가 큰 것 ( 나중에 생긴 것 ) 부터 다시 줄 세우고 10줄만 ==>> DTO
+    //     sort( ( a , b ) -> ... ) : 두 줄을 견줘 음수면 a 가 앞 , Long.compare( b , a ) 는 큰 번호가 앞
+        runEntities.sort( ( a , b ) -> Long.compare( b.getRunId() , a.getRunId() ) );
+        if( runEntities.size() > RECENT ){ runEntities = runEntities.subList( 0 , RECENT ); }
+        return toDtos( runEntities );
     }
 
 //  [1-1] 하루 회차 모두 ( T1 오늘 작업 : 예정 시각이 그날인 회차 , 다시 실행 · 다시 확인으로 생긴 줄도 함께 )

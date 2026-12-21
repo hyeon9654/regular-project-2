@@ -33,6 +33,7 @@ public class IssueRunDto {
     private Integer channelCount;           // 묶을 범위의 글을 올린 채널 수 ( 줄 때만 )
     private Integer messageCount;           // 묶을 범위의 글 수 ( 줄 때만 , 짧은 글 · 긴 글을 빼기 전 )
     private List<RunDto> rounds;            // 같은 날 이슈 묶기 회차들 ( 줄 때만 , 예정 시각마다 가장 최근 줄 )
+    private LocalDateTime previousScheduledFor;   // 순위를 견준 앞 회차 시각 ( 줄 때만 , 12-22 , 앞에 성공한 회차가 없으면 null )
     private List<IssueDto> issues;          // 순위 순서의 이슈 목록
 
 }

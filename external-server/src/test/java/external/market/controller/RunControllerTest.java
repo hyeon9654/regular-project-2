@@ -40,6 +40,9 @@ import external.market.service.AnalystService;
 
 class RunControllerTest {
 
+//  10분마다 도는 작업 ( T6 최근 회차에서 2줄씩만 , RunService 와 같다 )
+    private static final List<String> FREQUENT = List.of( "텔레그램" , "이슈 묶기" );
+
     private final RunRepository runRepository = mock( RunRepository.class );
     private final EcosService ecosService = mock( EcosService.class );
     private final KrxService krxService = mock( KrxService.class );
@@ -81,7 +84,7 @@ class RunControllerTest {
     @Test
     @DisplayName ("최근 회차를 DB 가 준 순서 ( 번호 큰 것부터 ) 그대로 , 받으려던 거래일과 다시 확인하는지를 붙여 돌려준다")
     void findRecent() throws Exception {
-        when( runRepository.findTop10ByOrderByRunIdDesc() ).thenReturn( List.of(
+        when( runRepository.findTop10ByJobNotInOrderByRunIdDesc( FREQUENT ) ).thenReturn( List.of(
                 run( 2L , "ECOS" , LocalDateTime.of( 2026 , 12 , 7 , 8 , 0 ) , "자료 없음" , LocalDateTime.of( 2026 , 12 , 7 , 8 , 0 , 8 ) ) ,
                 run( 1L , "KRX" , LocalDateTime.of( 2026 , 12 , 4 , 8 , 0 ) , "성공" , LocalDateTime.of( 2026 , 12 , 4 , 8 , 0 , 10 ) ) ) );
     //  지금 12월 7일 ( 월 ) 8시 5분 , 12월 7일의 앞 거래일은 4일 ( 금 ) , 4일의 앞 거래일은 3일 ( 목 )
@@ -110,11 +113,12 @@ class RunControllerTest {
     @DisplayName ("다시 확인 표시는 그 작업의 가장 최근 자료 없음 회차가 오늘 것일 때만 , 17시 30분 전까지")
     void findRecentRecheck() throws Exception {
         LocalDateTime monday8 = LocalDateTime.of( 2026 , 12 , 7 , 8 , 0 );
-        when( runRepository.findTop10ByOrderByRunIdDesc() ).thenReturn( List.of(
+        when( runRepository.findTop10ByJobNotInOrderByRunIdDesc( FREQUENT ) ).thenReturn( List.of(
                 run( 4L , "ECOS" , monday8.plusMinutes( 90 ) , "자료 없음" , monday8.plusMinutes( 90 ) ) ,      // ECOS 가장 최근
-                run( 3L , "텔레그램" , monday8.minusHours( 1 ) , "자료 없음" , monday8.minusHours( 1 ) ) ,     // 서버1 이 다시 확인하지 않는 작업
                 run( 2L , "ECOS" , monday8 , "자료 없음" , monday8 ) ,                                         // 뒤에 ECOS 회차가 또 있음
                 run( 1L , "KRX" , monday8.minusDays( 3 ) , "자료 없음" , monday8.minusDays( 3 ) ) ) );        // 오늘 회차가 아님
+        when( runRepository.findTop2ByJobOrderByRunIdDesc( "텔레그램" ) ).thenReturn( List.of(
+                run( 3L , "텔레그램" , monday8.minusHours( 1 ) , "자료 없음" , monday8.minusHours( 1 ) ) ) );   // 서버1 이 다시 확인하지 않는 작업
         when( ecosService.hasKey() ).thenReturn( true );
         when( krxService.hasKey() ).thenReturn( true );
 
@@ -156,7 +160,7 @@ class RunControllerTest {
                 .andExpect( jsonPath( "$[2].job" ).value( "텔레그램" ) )
                 .andExpect( jsonPath( "$[2].scheduledFor" ).value( "2026-12-07T07:00:00" ) )
                 .andExpect( jsonPath( "$[2].status" ).value( "자료 없음" ) );
-        verify( runRepository , never() ).findTop10ByOrderByRunIdDesc();
+        verify( runRepository , never() ).findTop10ByJobNotInOrderByRunIdDesc( anyList() );
     }
 
     @Test
@@ -165,7 +169,29 @@ class RunControllerTest {
         mockMvc.perform( get( "/api/staff/market/runs" ).param( "date" , "12.07" ) )
                 .andExpect( status().isBadRequest() );
         verify( runRepository , never() ).findByScheduledForGreaterThanEqualAndScheduledForLessThanOrderByRunIdDesc( any( LocalDateTime.class ) , any( LocalDateTime.class ) );
-        verify( runRepository , never() ).findTop10ByOrderByRunIdDesc();
+        verify( runRepository , never() ).findTop10ByJobNotInOrderByRunIdDesc( anyList() );
+    }
+
+    @Test
+    @DisplayName ("10분마다 도는 텔레그램 , 이슈 묶기는 최근 2줄씩만 , ECOS 같은 나머지 작업이 밀려나지 않는다 ( 번호 큰 것부터 10줄 )")
+    void findRecentFrequent() throws Exception {
+        LocalDateTime monday8 = LocalDateTime.of( 2026 , 12 , 7 , 8 , 0 );
+        when( runRepository.findTop10ByJobNotInOrderByRunIdDesc( FREQUENT ) ).thenReturn( List.of(
+                run( 10L , "ECOS" , monday8 , "성공" , monday8 ) , run( 9L , "KRX" , monday8 , "성공" , monday8 ) ) );
+        when( runRepository.findTop2ByJobOrderByRunIdDesc( "텔레그램" ) ).thenReturn( List.of(
+                run( 40L , "텔레그램" , monday8.plusHours( 2 ) , "성공" , monday8.plusHours( 2 ) ) , run( 38L , "텔레그램" , monday8.plusMinutes( 110 ) , "자료 없음" , monday8.plusMinutes( 110 ) ) ) );
+        when( runRepository.findTop2ByJobOrderByRunIdDesc( "이슈 묶기" ) ).thenReturn( List.of(
+                run( 39L , "이슈 묶기" , monday8.plusMinutes( 115 ) , "성공" , monday8.plusMinutes( 116 ) ) , run( 37L , "이슈 묶기" , monday8.plusMinutes( 105 ) , "성공" , monday8.plusMinutes( 106 ) ) ) );
+        when( tradeDayService.nowMinute() ).thenReturn( monday8.plusHours( 2 ) );
+
+        mockMvc.perform( get( "/api/staff/market/runs" ) )
+                .andExpect( status().isOk() )
+                .andExpect( jsonPath( "$.length()" ).value( 6 ) )
+                .andExpect( jsonPath( "$[0].runId" ).value( 40 ) )
+                .andExpect( jsonPath( "$[1].runId" ).value( 39 ) )
+                .andExpect( jsonPath( "$[3].runId" ).value( 37 ) )
+                .andExpect( jsonPath( "$[4].job" ).value( "ECOS" ) )
+                .andExpect( jsonPath( "$[5].job" ).value( "KRX" ) );
     }
 
     @Test

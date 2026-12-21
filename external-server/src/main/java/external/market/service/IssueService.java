@@ -3,9 +3,11 @@ package external.market.service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -33,15 +35,16 @@ import lombok.extern.slf4j.Slf4j;
 /*
     이슈 묶기 ( 서버3 시황 , ai-server 의 market 과 주고받기 , 12-14 HTTP 에서 Redis 로 옮김 )
 
-    [1] 시황 Redis 설정이 있는지 ( 설정 ai.jobs.redis.url , 없는 팀원 컴퓨터에서는 07:05 · 16:05 예약이 쉰다 )
+    [1] 시황 Redis 설정이 있는지 ( 설정 ai.jobs.redis.url , 없는 팀원 컴퓨터에서는 06:05 ~ 18:05 10분마다 예약이 쉰다 )
     [2] 묶을 글 주기 : 그 회차 범위에 올라온 텔레그램 글 ( 서버3 이 Redis 요청 messages 로 묻는다 , MarketRequestService )
-        범위 규칙은 텔레그램 수집과 같다 ( 아침 회차면 앞 거래일 7시부터 , 오후 회차면 그날 7시부터 ) ==>> 거래일 계산은 서버1 에만 있다
+        12-22 범위는 앞 거래일 같은 시각부터 회차 시각까지 ( 하루치 , TelegramService.issueSince ) ==>> 거래일 계산은 서버1 에만 있다
     [3] 결과 저장 : 서버3 이 작업 큐 결과 칸에 쓴 결과를 run 1줄 , issue , citation 으로 한 번에 저장한다 ( MarketJobResults 가 부른다 )
         결과가 없거나 모양이 틀리면 그 회차를 실패로 남긴다
     [4] 묶기 부탁 : 서버3 담당자 작업 큐 ( 종류 market , 번호 active ) 에 { runId , scheduledFor , submittedAt } 을 넣는다
-        07:05 · 16:05 예약 , T6 다시 실행 , 앞 회차가 아직 안 끝났으면 거절된다 ( 한 번에 한 회차만 )
+        06:05 ~ 18:05 10분마다 예약 , T6 다시 실행 , 앞 회차가 아직 안 끝났으면 거절된다 ( 한 번에 한 회차만 )
     [5] T2 이슈 Top 20 조회 : 한 회차의 이슈를 순위 순서로 , 이슈마다 묶은 글을 최근 글부터 ( 맨 앞이 대표 글 )
         회차를 고르지 않으면 가장 최근에 성공한 회차 , 같은 날 회차들과 묶을 범위의 글 수 · 채널 수도 함께 준다
+        12-22 이슈마다 앞 회차 ( 그 앞에 성공한 회차 ) 순위도 준다 ( 묶은 글이 절반 이상 겹치는 이슈 , 없으면 새 이슈 )
 */
 
 @Slf4j
@@ -55,6 +58,9 @@ public class IssueService {
 
 //  서버3 이 보낼 수 있는 결과
     private static final List<String> STATUSES = List.of( "성공" , "자료 없음" , "실패" );
+
+//  앞 회차와 같은 이슈로 보는 기준 : 묶은 글이 작은 쪽 글 수의 절반 이상 겹침 ( 서버3 시황 이 제목을 물려받는 기준과 같다 )
+    private static final double SAME_RATE = 0.5;
 
     private final RunRepository runRepository;
     private final IssueRepository issueRepository;
@@ -73,8 +79,8 @@ public class IssueService {
 //  [2] 묶을 글 ( 서버3 이 묻는다 , 올라온 순서대로 )
     public List<MessageDto> findMessages( LocalDateTime scheduledFor ){
 
-    //  1. 범위 : 텔레그램 수집과 같은 시작 시각부터 회차 시각 앞까지
-        LocalDateTime start = telegramService.since( scheduledFor );
+    //  1. 범위 : 앞 거래일 같은 시각부터 회차 시각 앞까지 ( 하루치 )
+        LocalDateTime start = telegramService.issueSince( scheduledFor );
 
     //  2. DB 에서 꺼내기
         List<MessageEntity> messageEntities = messageRepository.findByPostedAtGreaterThanEqualAndPostedAtLessThanOrderByPostedAtAsc( start , scheduledFor );
@@ -177,8 +183,11 @@ public class IssueService {
         }
         RunEntity runEntity = optional.get();
 
-    //  2. 이슈 ( 순위 순서 ) 와 이슈마다 묶은 글
-        List<IssueDto> issueDtos = findIssues( runEntity.getRunId() );
+    //  2. 이슈 ( 순위 순서 ) 와 이슈마다 묶은 글 , 앞 회차 순위 ( 그 앞에 성공한 회차 , 없으면 순위를 견주지 않는다 )
+        Optional<RunEntity> previous = runRepository.findTopByJobAndStatusAndScheduledForLessThanOrderByScheduledForDescRunIdDesc(
+                JOB , "성공" , runEntity.getScheduledFor() );
+        Long previousRunId = previous.isPresent() ? previous.get().getRunId() : null;
+        List<IssueDto> issueDtos = findIssues( runEntity.getRunId() , previousRunId );
 
     //  3. 같은 날 회차들 ( 예정 시각 순서로 꺼내고 , 같은 시각이 여러 줄이면 처음 나온 줄 = 가장 최근 결과만 )
     //     같은 시각이 여러 줄인 경우 : 자료 없음 회차를 T6 에서 다시 실행하면 같은 예정 시각으로 새 줄이 생긴다
@@ -209,13 +218,14 @@ public class IssueService {
                 .channelCount( channelIds.size() )
                 .messageCount( rangeMessages.size() )
                 .rounds( rounds )
+                .previousScheduledFor( previous.isPresent() ? previous.get().getScheduledFor() : null )
                 .issues( issueDtos )
                 .build();
     }
 
 
-//  [5] 에서 쓰는 것 : 이 회차의 이슈와 이슈마다 묶은 글 ( 원문 연결과 글을 한 번씩만 꺼낸다 )
-    private List<IssueDto> findIssues( Long runId ){
+//  [5] 에서 쓰는 것 : 이 회차의 이슈와 이슈마다 묶은 글 ( 원문 연결과 글을 한 번씩만 꺼낸다 ) , 앞 회차 순위 ( previousRunId 가 null 이면 모두 null )
+    private List<IssueDto> findIssues( Long runId , Long previousRunId ){
 
     //  1. 이슈 ( 순위 순서 ) , 없으면 빈 목록 ( 자료 없음 · 실패 회차 )
         List<IssueEntity> issueEntities = issueRepository.findByRunIdOrderByRankingAsc( runId );
@@ -239,17 +249,61 @@ public class IssueService {
         }
         List<MessageEntity> messageEntities = messageRepository.findByMessageIdInOrderByPostedAtDesc( messageIds );
 
-    //  4. 이슈마다 : 최근 글부터 돌면서 이 이슈에 묶인 글만 담는다 ( 그래서 맨 앞이 대표 글 )
+    //  4. 앞 회차 이슈와 이슈마다 묶은 글 번호 ( 앞 회차가 없으면 빈 목록 )
+        List<IssueEntity> previousIssues = new ArrayList<>();
+        if( previousRunId != null ){ previousIssues = issueRepository.findByRunIdOrderByRankingAsc( previousRunId ); }
+        Map<Long,Set<Long>> previousIds = toIdSets( previousIssues );
+
+    //  5. 이슈마다 : 최근 글부터 돌면서 이 이슈에 묶인 글만 담는다 ( 그래서 맨 앞이 대표 글 ) , 앞 회차 순위
         for( IssueEntity issueEntity : issueEntities ){
             List<MessageDto> messageDtos = new ArrayList<>();
+            Set<Long> ids = new HashSet<>();
             for( MessageEntity messageEntity : messageEntities ){
                 if( links.contains( new CitationId( issueEntity.getIssueId() , messageEntity.getMessageId() ) ) ){
                     messageDtos.add( MessageDto.from( messageEntity ) );
+                    ids.add( messageEntity.getMessageId() );
                 }
             }
-            issueDtos.add( IssueDto.from( issueEntity , messageDtos ) );
+            Integer previousRanking = previousIds.isEmpty() ? null : findPrevious( ids , previousIssues , previousIds );
+            issueDtos.add( IssueDto.from( issueEntity , messageDtos , previousRanking ) );
         }
         return issueDtos;
+    }
+
+//  이슈마다 묶은 글 번호 { 이슈 번호 : { 글 번호 ... } } ( 원문 연결을 한 번에 꺼낸다 )
+    private Map<Long,Set<Long>> toIdSets( List<IssueEntity> issueEntities ){
+        Map<Long,Set<Long>> idSets = new HashMap<>();
+        if( issueEntities.isEmpty() ){ return idSets; }
+        List<Long> issueIds = new ArrayList<>();
+        for( IssueEntity issueEntity : issueEntities ){
+            issueIds.add( issueEntity.getIssueId() );
+            idSets.put( issueEntity.getIssueId() , new HashSet<>() );
+        }
+        for( CitationEntity citationEntity : citationRepository.findByIssueIdIn( issueIds ) ){
+            idSets.get( citationEntity.getIssueId() ).add( citationEntity.getMessageId() );
+        }
+        return idSets;
+    }
+
+//  앞 회차에서 같은 이슈의 순위 ( 묶은 글이 작은 쪽의 절반 이상 겹치는 이슈 중 가장 많이 겹치는 것 , 없으면 null = 새 이슈 )
+//  예 ) 이번 이슈 글 { 1 , 2 , 3 } , 앞 회차 2위 글 { 2 , 3 , 4 , 5 } ==>> 2개 겹침 / 작은 쪽 3개 = 0.67 ==>> 앞 회차 2위
+    private Integer findPrevious( Set<Long> ids , List<IssueEntity> previousIssues , Map<Long,Set<Long>> previousIds ){
+        Integer ranking = null;
+        double best = 0;
+        for( IssueEntity previous : previousIssues ){
+            Set<Long> other = previousIds.get( previous.getIssueId() );
+            if( ids.isEmpty() || other.isEmpty() ){ continue; }
+            int same = 0;
+            for( Long id : ids ){
+                if( other.contains( id ) ){ same++; }
+            }
+            double rate = ( double ) same / Math.min( ids.size() , other.size() );
+            if( rate >= SAME_RATE && rate > best ){
+                best = rate;
+                ranking = previous.getRanking();
+            }
+        }
+        return ranking;
     }
 
 }

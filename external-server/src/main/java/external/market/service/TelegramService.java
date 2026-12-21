@@ -3,12 +3,12 @@ package external.market.service;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.jsoup.HttpStatusException;
 import org.jsoup.Jsoup;
@@ -20,7 +20,9 @@ import org.springframework.stereotype.Service;
 
 import external.market.model.dto.MessageDto;
 import external.market.model.entity.ChannelEntity;
+import external.market.model.entity.RunEntity;
 import external.market.model.repository.ChannelRepository;
+import external.market.model.repository.RunRepository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,8 +38,9 @@ import lombok.extern.slf4j.Slf4j;
         게시 시각 : .tgme_widget_message_date time          datetime 속성값 ( 세계 표준시 )
     [3] 요청 사이마다 기다린다 ( 텔레그램 서버에 부담을 주지 않으려고 , 페이지 2초 , 채널 3초 )
     [4] 읽는 채널 : channel 표에서 수집하는 채널만 ( 관리 화면 T6 에서 켜고 끈다 )
-    [5] 읽는 범위 : 아침 수집 ( 7시 ) 은 앞 거래일 7시부터 , 오후 수집 ( 16시 ) 은 그날 7시부터
-        월요일 아침이면 금요일 아침부터라 주말 글도 들어간다 ( 이미 모은 글은 MessageService 가 거른다 )
+    [5] 읽는 범위 ( 12-22 거래일 6시 ~ 18시 10분마다 수집으로 바꿈 ) : 마지막으로 읽은 회차 시각 10분 전부터
+        사이 회차가 실패했거나 서버가 꺼져 있었으면 그만큼 앞에서부터 읽는다 , 단 앞 거래일 같은 시각보다 앞으로는 가지 않는다
+        월요일 6시 회차면 금요일 18시 회차부터라 주말 글도 들어간다 ( 겹쳐 읽은 글은 MessageService 가 거른다 )
     [6] 설정 파일에 market.telegram.enabled=true 가 있어야 수집한다
         없으면 아무 일도 안 한다 ( 시황 표가 없거나 예시 채널만 있는 팀원 컴퓨터 )
 */
@@ -57,12 +60,14 @@ public class TelegramService {
     private static final int TIMEOUT = 20000;        // 응답을 기다리는 시간 ( ECOS , KRX 와 같은 20초 )
     private static final int MAX_PAGE = 6;           // 채널 하나에서 최대 몇 페이지까지 읽을지
 
-//  오후 수집 시각 ( 이 시각부터는 그날 아침 7시부터 읽는다 , 12-11 점심 11시 50분 수집을 뺌 )
-    private static final LocalTime AFTERNOON = LocalTime.of( 16 , 0 );
+//  작업 이름 ( run.job , MessageService 가 이 이름으로 회차를 남긴다 ) , 마지막 회차와 겹쳐 읽는 시간 ( 분 )
+    public static final String JOB = "텔레그램";
+    private static final int OVERLAP = 10;
 
     private final ChannelRepository channelRepository;
     private final MessageService messageService;
     private final TradeDayService tradeDayService;
+    private final RunRepository runRepository;
 
 //  설정 파일의 수집 여부 ( 없으면 false ==>> 수집하지 않는다 )
     @Value ("${market.telegram.enabled:false}")
@@ -78,18 +83,28 @@ public class TelegramService {
     }
 
 
-//  [2] 읽기 시작 시각 ( 회차 예정 시각으로 정한다 , 다시 실행할 때도 그 회차와 같은 범위를 읽는다 )
+//  [2] 읽기 시작 시각 ( 회차 예정 시각으로 정한다 , 다시 실행할 때도 그 회차 앞의 마지막 회차로 정한다 )
     public LocalDateTime since( LocalDateTime scheduledFor ){
 
-        LocalDate day = scheduledFor.toLocalDate();
+    //  1. 가장 앞으로 갈 수 있는 시각 : 앞 거래일 같은 시각 ( 월요일 8시 회차면 금요일 8시 )
+        LocalDateTime limit = issueSince( scheduledFor );
 
-    //  1. 오후 수집 ( 16시부터 ) : 그날 아침 7시부터
-        if( scheduledFor.toLocalTime().isBefore( AFTERNOON ) == false ){
-            return day.atTime( 7 , 0 );
-        }
+    //  2. 이 회차 앞에서 마지막으로 읽은 회차 ( 성공 · 자료 없음 , 실패 회차는 못 읽은 것이라 건너뛴다 )
+        Optional<RunEntity> last = runRepository.findTopByJobAndStatusInAndScheduledForLessThanOrderByScheduledForDescRunIdDesc(
+                JOB , List.of( "성공" , "자료 없음" ) , scheduledFor );
+        if( last.isEmpty() ){ return limit; }
 
-    //  2. 아침 수집 : 앞 거래일 아침 7시부터
-        return tradeDayService.previousTradeDay( day ).atTime( 7 , 0 );
+    //  3. 그 회차 10분 전부터 ( 그 회차가 읽는 동안 올라온 글도 놓치지 않게 겹쳐 읽는다 ) , 앞 거래일 같은 시각보다 앞이면 그 시각부터
+        LocalDateTime start = last.get().getScheduledFor().minusMinutes( OVERLAP );
+        if( start.isBefore( limit ) ){ return limit; }
+        return start;
+    }
+
+//  [2-1] 이슈 묶기에 쓰는 글 범위의 시작 : 앞 거래일 같은 시각 ( 하루치 글 , 월요일이면 금요일부터라 주말 글도 들어간다 )
+//        이슈 점수는 12시간마다 절반이 되므로 오래된 글은 순위에 거의 영향이 없다 ( IssueService , 서버3 시황 )
+    public LocalDateTime issueSince( LocalDateTime scheduledFor ){
+        LocalDate day = tradeDayService.previousTradeDay( scheduledFor.toLocalDate() );
+        return day.atTime( scheduledFor.toLocalTime() );
     }
 
 
@@ -123,7 +138,7 @@ public class TelegramService {
     private Map<String,Object> crawlAll( LocalDateTime since ){
 
     //  1. 작업 시각 , 수집하는 채널
-        LocalDateTime scheduledFor = tradeDayService.nowMinute();
+        LocalDateTime scheduledFor = tradeDayService.scheduledMinute();
         List<ChannelEntity> channels = channelRepository.findByActiveTrueOrderByChannelIdAsc();
 
     //  2. 수집하는 채널이 없으면 회차도 남기지 않는다
