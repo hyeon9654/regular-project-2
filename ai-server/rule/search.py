@@ -14,7 +14,7 @@ def search_chunks(question):
     cur = conn.cursor()
     # 질문과 가까운 순서로 3줄 찾기
     cur.execute(
-        """SELECT law_name, article_no, title, full_text, 1 - (embedding <=> %s) AS score
+        """SELECT law_name, article_no, title, full_text, law_date, 1 - (embedding <=> %s) AS score
            FROM rule_chunk
            ORDER BY embedding <=> %s
                LIMIT 3""",
@@ -30,14 +30,15 @@ def search_chunks(question):
     # 찾은 줄을 하나씩 보기
     for row in rows:
         # 유사도가 기준 이상이면 이름을 붙여 담기
-        if row[4] >= MIN_SCORE:
-            chunks.append({
-                "law_name": row[0],     # 법 이름
-                "no": row[1],           # 조항 번호
-                "title": row[2],        # 조항 제목
-                "full_text": row[3],    # 조항 전체 글
-                "score": row[4],        # 유사도
-            })
+        if row[5] >= MIN_SCORE:                   # 유사도는 이제 5번 칸
+             chunks.append({
+               "law_name": row[0],               # 법 이름
+                "no": row[1],                     # 조항 번호
+                "title": row[2],                  # 조항 제목
+                "full_text": row[3],              # 조항 전체 글
+                "law_date": str(row[4]),          # 시행일 (날짜를 글자로 바꿈, JSON에 넣으려고)
+                "score": row[5],                  # 유사도
+             })
     # 조각 목록 돌려주기
     return chunks
 
@@ -50,4 +51,4 @@ if __name__ == "__main__":
         # 찾은 조각을 하나씩 보기
         for chunk in search_chunks(question):
             # 조항 번호, 제목, 유사도 보기
-            print(chunk["no"], chunk["title"], round(chunk["score"], 2))
+            print(chunk["no"], chunk["title"], chunk["law_date"], round(chunk["score"], 2))   # 시행일도 같이 보기
