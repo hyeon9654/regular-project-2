@@ -1,9 +1,8 @@
 /* 직원 웹 ( 이상거래 업무 ) */
-.staff{ min-width: 1200px; min-height: 100vh; background: #F3F5F7; display: flex; flex-direction: column; }
+.staff{ min-height: 100vh; background: #F0F2F4; display: flex; flex-direction: column; }
 
 /* ----- 머리글 ----- */
-/* 창이 1200px 보다 좁으면 본문은 옆으로 밀어서 보고 , 머리글은 창 폭만큼만 차지해 왼쪽에 붙어 있다 ( 로그아웃이 늘 보이게 ) */
-.staff-head{ position: sticky; left: 0; width: min( 100% , 100vw ); height: 61px; flex-shrink: 0; display: flex; align-items: center; gap: 16px; padding: 0 24px; background: #FFFFFF; border-bottom: 1px solid #E5E7EB; }
+.staff-head{ position: sticky; top: 0; z-index: 2; min-height: 58px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 24px; background: #FFFFFF; border-bottom: 1px solid #E5E7EB; }
 .staff-head img{ height: 24px; width: auto; display: block; }
 .staff-head .logo{ display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; }
 .staff-head .logo span{ padding-left: 10px; border-left: 1px solid #D1D5DB; }
@@ -14,14 +13,21 @@
 
 /* ----- 왼쪽 메뉴와 본문 ----- */
 .staff-body{ flex: 1; display: flex; align-items: stretch; }
-.staff-menu{ width: 221px; flex-shrink: 0; background: #FFFFFF; border-right: 1px solid #E5E7EB; padding: 16px 12px; display: flex; flex-direction: column; gap: 2px; }
+.staff-menu{ width: clamp(165px, 15.3vw, 221px); flex-shrink: 0; background: #FFFFFF; border-right: 1px solid #E5E7EB; padding: 16px 12px; display: flex; flex-direction: column; gap: 2px; }
 .staff-menu a, .staff-menu .no-page{ min-height: 42px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; color: #374151; font-size: 14px; }
 .staff-menu a.on{ background: #E6F2EF; color: #0C6B5E; font-weight: 600; }
+.staff-menu a:not(.on):hover{ background: #F4F6F7; }
 .staff-menu em{ font-style: normal; font-size: 13px; font-weight: 600; color: #991B1B; }
 .staff-menu em.blue{ color: #1E40AF; }
 .staff-menu em.green{ color: #0C6B5E; }
 .staff-menu small{ margin: 14px 12px 4px; font-size: 12px; font-weight: 600; color: #4B5563; }
-.staff-main{ flex: 1; min-width: 0; padding: 28px 32px; display: flex; flex-direction: column; gap: 18px; }
+.staff-main{ flex: 1; min-width: 0; padding: 32px; display: flex; flex-direction: column; gap: 18px; }
+.staff-main > .box:has(> .table), .staff .cols .box:has(> .table){ overflow-x: auto; }
+.staff .title-line{ flex-wrap: wrap; row-gap: 4px; }
+.staff .search{ flex-wrap: wrap; }
+.staff .link:disabled{ opacity: .55; }
+.staff .review-queue td:first-child{ width: 47%; }
+.staff .review-stage-filter{ width: auto; min-width: 150px; height: 34px; font-size: 13px; }
 
 /* ----- 제목 줄 ----- */
 .title-line{ display: flex; align-items: baseline; gap: 14px; }
@@ -119,7 +125,7 @@
 .error{ font-size: 13px; color: #B91C1C; }
 
 /* ----- 로그인 ----- */
-.login{ position: relative; overflow: hidden; min-height: 100vh; background: #F3F5F7; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; }
+.login{ position: relative; overflow: hidden; min-height: 100vh; background: #F0F2F4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 32px 20px; }
 .login .won{ position: absolute; right: -40px; bottom: -120px; font-size: 520px; font-weight: 700; line-height: 1; color: #0C6B5E; opacity: 0.05; }
 .login .wave-box{ position: absolute; left: 0; right: 0; top: 0; height: 300px; overflow: hidden; }
 .login .brand{ position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; }
@@ -127,11 +133,28 @@
 .login .brand img{ height: 40px; width: auto; display: block; }
 .login .brand b{ font-size: 20px; font-weight: 700; padding-left: 12px; border-left: 1px solid #D1D5DB; }
 .login .brand .server-tag{ font-size: 13px; padding: 4px 12px; }
-.login form{ position: relative; width: 420px; background: #FFFFFF; border: 1px solid #E5E7EB; padding: 32px; display: flex; flex-direction: column; gap: 16px; }
+.login form{ position: relative; width: min(420px, 100%); background: #FFFFFF; border: 1px solid #E5E7EB; padding: clamp(20px, 6vw, 32px); display: flex; flex-direction: column; gap: 16px; }
 .login h1{ font-size: 22px; font-weight: 700; }
 .login .pc{ padding: 10px 12px; background: #E6F2EF; font-size: 13px; }
-.login .guide{ position: relative; width: 420px; text-align: center; font-size: 12px; line-height: 1.6; color: #4B5563; }
+.login .guide{ position: relative; width: min(420px, 100%); text-align: center; font-size: 12px; line-height: 1.6; color: #4B5563; }
 .login .btn{ height: 50px; font-size: 16px; }
+
+@media (max-width: 960px){
+    .staff-main{ padding: 24px; }
+    .staff .cols{ flex-direction: column; align-items: stretch; }
+    .staff .kpi{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px){
+    .staff-head{ gap: 8px; padding: 8px 12px; }
+    .staff-head .server-tag{ display: none; }
+    .staff-head .me{ font-size: 12px; }
+    .staff-body{ flex-direction: column; }
+    .staff-menu{ width: 100%; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid #E5E7EB; padding: 6px; }
+    .staff-menu > *{ flex-shrink: 0; }
+    .staff-menu small{ display: none; }
+    .staff-main{ padding: 16px; }
+}
 
 /* ----- 업무 화면마다 쓰는 것 ----- */
 .job{ padding: 12px 0; border-bottom: 1px solid #EEF0F2; }
@@ -189,9 +212,6 @@
 .login .pc span{ font-weight: 400; color: #374151; }
 .login .pc.bad{ background: #FEF3C7; }
 .login .pc.bad b{ color: #78350F; }
-.login .pc a{ flex-shrink: 0; font-weight: 600; color: #0C6B5E; text-decoration: underline; }
-.login .pc-help{ font-size: 13px; line-height: 1.6; }
-.login .input:disabled{ background: #F3F4F6; }
 .login .next{ margin-top: 6px; }
 .login .step{ font-size: 13px; font-weight: 600; color: #0C6B5E; }
 .login .code{ font-size: 18px; letter-spacing: 4px; }
@@ -248,3 +268,28 @@
 .revoke:disabled{ color: #6B7280; }
 .pc-error{ padding: 12px 20px; }
 .stop-ask{ display: inline-flex; gap: 12px; font-size: 13px; white-space: nowrap; }
+.pc-make{ padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid #E5E7EB; font-size: 14px; line-height: 1.6; }
+.pc-make p{ font-size: 13px; }
+.pc-make b{ font-weight: 600; }
+.pc-password{ display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: #F3F4F6; }
+.pc-password span{ font-size: 13px; color: #4B5563; }
+.pc-password code{ flex: 1; font-size: 17px; letter-spacing: 1px; user-select: all; }
+.pc-password button{ font-size: 13px; font-weight: 600; color: #0C6B5E; white-space: nowrap; }
+.pc-buttons{ display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* 업무 규정 도우미 */
+.rule-note{ font-size: 14px; font-weight: 500; }
+.btns .rule-count{ margin-right: auto; font-size: 13px; color: #4B5563; font-variant-numeric: tabular-nums; }
+.rule-wait{ font-size: 13px; color: #0C6B5E; }
+.rule-answer{ padding: 20px; font-size: 14px; line-height: 1.7; color: #111827; white-space: pre-wrap; }
+.rule-laws{ padding: 16px 20px 20px; border-top: 1px solid #E5E7EB; display: flex; flex-direction: column; gap: 4px; }
+.rule-laws h3{ font-size: 14px; font-weight: 600; }
+.rule-laws small{ font-size: 12px; color: #4B5563; }
+.rule-laws ul{ margin-top: 8px; border-top: 1px solid #EEF0F2; }
+.law{ border-bottom: 1px solid #EEF0F2; }
+.law button{ width: 100%; min-height: 44px; padding: 0 4px; display: flex; align-items: center; gap: 16px; font-size: 14px; color: #111827; text-align: left; }
+.law button b{ flex: 1; font-weight: 500; }
+.law button span{ font-size: 13px; color: #4B5563; white-space: nowrap; }
+.law button i{ font-style: normal; font-size: 13px; font-weight: 500; color: #0C6B5E; white-space: nowrap; }
+.law.on button{ background: #F0F7F5; }
+.law-text{ padding: 12px 14px; margin-bottom: 8px; background: #F9FAFB; border: 1px solid #E5E7EB; font-size: 13px; line-height: 1.7; color: #374151; white-space: pre-wrap; }

@@ -1,65 +1,91 @@
 package external.transfer;
 
 import external.common.exception.BusinessException;
+import external.common.exception.InternalErrorCode;
+import external.queue.LedgerQueue;
+import external.queue.QueueAnswerException;
+import external.queue.QueueReply;
+import external.queue.QueueTypes;
+import external.transfer.dto.TransferCreateRequest;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.ssl.SslBundle;
-import org.springframework.web.client.RestClient;
+import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.json.JsonMapper;
 
-import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 class LedgerClientTest {
+
+    @Test
+    void restrictionBusyRequiresExactQueueStatus() {
+        for (int status : List.of(503, 409, 500)) {
+            var queue = mock(LedgerQueue.class);
+            when(queue.submit(anyString(), any(), any(), any(), any())).thenThrow(
+                    new QueueAnswerException(new QueueReply(status, "RESTRICTION_BUSY", null, null)));
+            var error = assertThrows(BusinessException.class, () -> new LedgerClient(queue).post(7L, request()));
+            assertEquals(status == 503 ? TransferErrorCode.RESTRICTION_BUSY : TransferErrorCode.RESULT_UNCONFIRMED,
+                    error.getErrorCode());
+        }
+    }
+
+    private TransferCreateRequest request() {
+        var request = new TransferCreateRequest();
+        request.setRequestNo("RQ-AUTH"); request.setAccountId(1L); request.setAccountPassword("4937");
+        return request;
+    }
+
     @Test
     void accountAuthenticationErrorsRequireExactStatusAndExplicitCredentialEnvelope() {
         for (int status : List.of(403, 401, 500)) {
-            RestClient.Builder builder = RestClient.builder().baseUrl("https://fixture.invalid");
-            var server = org.springframework.test.web.client.MockRestServiceServer.bindTo(builder).build();
-            server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo("https://fixture.invalid/internal/ledger/transfers"))
-                    .andExpect(request -> {
-                        var bytes = ((org.springframework.mock.http.client.MockClientHttpRequest) request).getBodyAsBytes();
-                        var json = tools.jackson.databind.json.JsonMapper.builder().build().readTree(bytes);
-                        assertEquals("4937", json.get("accountPassword").asString());
-                        assertEquals("RQ-AUTH", json.get("requestNo").asString());
-                        assertFalse(json.has("memberId"));
-                        assertFalse(json.has("passwordHash"));
-                    })
-                    .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators
-                            .withStatus(org.springframework.http.HttpStatusCode.valueOf(status))
-                            .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-                            .body("{\"code\":\"ACCOUNT_PASSWORD_MISMATCH\"}"));
-            var request = new external.transfer.dto.TransferCreateRequest();
-            request.setRequestNo("RQ-AUTH"); request.setAccountId(1L); request.setAccountPassword("4937");
-            var error = assertThrows(BusinessException.class, () -> new LedgerClient(builder.build()).post(7L, request));
+            var queue = mock(LedgerQueue.class);
+            when(queue.submit(anyString(), eq(QueueTypes.SEND_MONEY), eq(7L), any(), any()))
+                    .thenThrow(new QueueAnswerException(new QueueReply(status, "ACCOUNT_PASSWORD_MISMATCH", null, null)));
+            var error = assertThrows(BusinessException.class, () -> new LedgerClient(queue).post(7L, request()));
             assertEquals(status == 403 ? TransferErrorCode.ACCOUNT_PASSWORD_MISMATCH : TransferErrorCode.RESULT_UNCONFIRMED,
-                    error.getErrorCode());
-            server.verify();
-        }
-    }
-    @Test
-    void productionClientRejectsHttpAndInvalidHttpsEndpoints() {
-        for (String url : List.of("http://127.0.0.1:8081", "https://localhost:0", "https://localhost:65536",
-                "https://", "https://localhost/a", "https://localhost?x=1", "https://localhost#x",
-                "https://user@localhost")) {
-            assertThrows(IllegalArgumentException.class,
-                    () -> new LedgerClient(url, RestClient.builder(), SslBundle.systemDefault()), url);
+                    error.getErrorCode());                                   // 이름과 숫자가 둘 다 맞아야 비밀번호 틀림으로 봄
+
+            ArgumentCaptor<Object> body = ArgumentCaptor.forClass(Object.class);
+            verify(queue).submit(anyString(), eq(QueueTypes.SEND_MONEY), eq(7L), body.capture(), any());
+            var json = JsonMapper.builder().build().readTree(JsonMapper.builder().build().writeValueAsString(body.getValue()));
+            assertEquals("4937", json.get("accountPassword").asString());     // 비밀번호는 본문에만 담김
+            assertEquals("RQ-AUTH", json.get("requestNo").asString());
+            assertFalse(json.has("memberId"));                                // 회원 번호는 본문이 아니라 큐 메시지 칸으로
+            assertFalse(json.has("passwordHash"));
+            assertEquals("AuthenticatedTransfer[redacted]", body.getValue().toString()); // 로그에 비밀번호가 안 찍힘
         }
     }
 
     @Test
-    void connectionTimeoutAlsoBoundsAnUnresponsiveTlsHandshake() throws Exception {
-        // TCP 연결은 허용하지만 TLS 핸드셰이크에는 응답하지 않는 루프백 소켓이다.
-        try (ServerSocket listener = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
-            LedgerClient client = new LedgerClient("https://127.0.0.1:" + listener.getLocalPort(),
-                    RestClient.builder(), SslBundle.systemDefault());
-            long start = System.nanoTime();
-            BusinessException error = assertThrows(BusinessException.class, () -> client.balance(7L, 1L));
-            long millis = Duration.ofNanos(System.nanoTime() - start).toMillis();
+    void unknownOrMissingQueueAnswerIsAlwaysUnconfirmed() {
+        // 돈이 나갔을 수도 있는 경우는 모두 RESULT_UNCONFIRMED 여야 TransferExecution 이 거절로 적지 않는다.
+        var late = mock(LedgerQueue.class);
+        when(late.submit(anyString(), any(), any(), any(), any())).thenReturn(Optional.empty()); // 5초 안에 안 끝남
+        var down = mock(LedgerQueue.class);
+        when(down.submit(anyString(), any(), any(), any(), any()))
+                .thenThrow(new BusinessException(InternalErrorCode.LEDGER_DOWN));                // 스트림에 못 씀
+        var broken = mock(LedgerQueue.class);
+        when(broken.submit(anyString(), any(), any(), any(), any()))
+                .thenThrow(new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER));          // 답이 깨짐
+        for (LedgerQueue queue : List.of(late, down, broken)) {
+            var error = assertThrows(BusinessException.class, () -> new LedgerClient(queue).post(7L, request()));
             assertEquals(TransferErrorCode.RESULT_UNCONFIRMED, error.getErrorCode());
-            assertTrue(millis >= 1_500 && millis < 4_500, "2-second connect timeout: " + millis + " ms");
         }
+    }
+
+    @Test
+    void eachSendUsesNewQueueId() {
+        // 같은 requestNo 를 다시 보내도 큐 번호는 새로 → 이전 시도의 늦은 답을 잘못 받지 않음
+        var queue = mock(LedgerQueue.class);
+        when(queue.submit(anyString(), any(), any(), any(), any())).thenReturn(Optional.empty());
+        var client = new LedgerClient(queue);
+        assertThrows(BusinessException.class, () -> client.post(7L, request()));
+        assertThrows(BusinessException.class, () -> client.post(7L, request()));
+        ArgumentCaptor<String> ids = ArgumentCaptor.forClass(String.class);
+        verify(queue, times(2)).submit(ids.capture(), any(), any(), any(), any());
+        assertNotEquals(ids.getAllValues().get(0), ids.getAllValues().get(1));
     }
 }

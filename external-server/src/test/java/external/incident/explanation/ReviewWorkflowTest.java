@@ -53,7 +53,9 @@ class ReviewWorkflowTest {
     @EnabledIfEnvironmentVariable(named="REVIEW_TEST_PORT", matches="[0-9]+")
     void reviewAndRevision(String action) throws Exception {
         var source = new DriverManagerDataSource("jdbc:postgresql://127.0.0.1:" +
-                System.getenv("REVIEW_TEST_PORT") + "/review_test","postgres","");
+                System.getenv("REVIEW_TEST_PORT") + "/review_test",
+                System.getenv().getOrDefault("REVIEW_TEST_USER", "postgres"),
+                System.getenv().getOrDefault("REVIEW_TEST_PASSWORD", ""));
         var db = new JdbcTemplate(source);
         var storage = new ExplanationStorage(directory.toString());
         var analysis = mock(ExplanationAnalysis.class);

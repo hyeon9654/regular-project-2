@@ -49,7 +49,7 @@ export default function AlertList( props ){
                 <table className="table">
                     <thead><tr><th>탐지 시각</th><th>사건번호</th><th>회원 · 계좌</th><th>탐지 내용</th><th>위험</th><th>처리 단계</th><th>담당</th><th>소명서류</th><th></th></tr></thead>
                     <tbody>
-                        { data.rows.map( ( row ) => {
+                        { data.rows.filter(row => row.stage !== "홀딩해제").map( ( row ) => {
                             // 내가 담당하고 소명서류가 도착한 사건은 바탕색을 넣는다
                             const todo = row.stage === "소명도착" && row.assignee === props.user.name;
                             return (

@@ -9,6 +9,8 @@ import tempfile
 import time
 
 import redis
+from redis.backoff import NoBackoff
+from redis.retry import Retry
 
 
 class RedisFixture:
@@ -19,7 +21,8 @@ class RedisFixture:
         password = secrets.token_urlsafe(32)
         self.url = f'redis://:{password}@127.0.0.1:{self.port}/0'
         self.client = redis.Redis(host='127.0.0.1', port=self.port, password=password,
-                                  decode_responses=True, socket_connect_timeout=.5, socket_timeout=3)
+                                  decode_responses=True, socket_connect_timeout=.5, socket_timeout=3,
+                                  retry=Retry(NoBackoff(), 0))
         settings = directory / 'isolated.conf'
         settings.write_text(f'bind 127.0.0.1\nport {self.port}\nprotected-mode yes\n'
                             f'requirepass {password}\nsave ""\nappendonly no\nmaxclients 128\nloglevel warning\n', encoding='ascii')

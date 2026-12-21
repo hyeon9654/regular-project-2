@@ -3,14 +3,26 @@ import { Link, useLocation, useParams, useNavigate } from "react-router-dom";
 import client, { errorText } from "../../../api/client";
 import ReviewPanel from "./ReviewPanel";
 import { downloadEvidence, reviewFiles } from "../../../api/staffApi";
+import Tag from "../../../components/Tag";
 
-export default function SubmittedEvidence({ leader = false }) {
+const dashboardCards = [
+    { label: "이상거래 사건", href: "/alerts" },
+    { label: "소명서류 도착", stage: "소명도착", href: "/evidence" },
+    { label: "검토 중", stage: "검토중", href: "/evidence" },
+    { label: "결재 진행 중", stage: "상신", href: "/evidence" },
+];
+const closedStages = new Set(["홀딩해제", "동결해제", "동결유지", "오탐종결"]);
+
+export default function SubmittedEvidence({ leader = false, view = "evidence" }) {
     const { caseNo } = useParams();
-    const base = leader ? "/approvals" : "/evidence";
+    const dashboard = view === "dashboard";
+    const base = leader ? "/approvals" : view === "alerts" || dashboard ? "/alerts" : "/evidence";
     const navigate = useNavigate();
     const { state } = useLocation();
     const [revision, refresh] = useState(0);
     const [claiming, setClaiming] = useState(null);
+    const [visibleCount, setVisibleCount] = useState(12);
+    const [stageFilter, setStageFilter] = useState("");
     const path = "/api/staff/reviews" + (caseNo ? "/" + encodeURIComponent(caseNo) : "");
     const claim = async (no) => {
         setClaiming(no);
@@ -58,56 +70,120 @@ export default function SubmittedEvidence({ leader = false }) {
     };
 
     const current = result?.caseNo === caseNo ? result : null;
+    const rows = (current?.rows ?? []).filter(row =>
+        caseNo || view !== "alerts" || row.stage !== "홀딩해제"
+    );
+    const stageCounts = new Map();
+    for (const row of rows) {
+        stageCounts.set(row.stage, (stageCounts.get(row.stage) ?? 0) + 1);
+    }
+    const activeRows = rows.filter(row => !closedStages.has(row.stage));
+    const listRows = stageFilter ? rows.filter(row => row.stage === stageFilter)
+        : [...activeRows, ...rows.filter(row => closedStages.has(row.stage))];
     const submissions = new Map();
     if (caseNo && current?.rows) {
-        for (const row of current.rows) {
+        for (const row of rows) {
             if (!submissions.has(row.explanationNo)) submissions.set(row.explanationNo, []);
             submissions.get(row.explanationNo).push(row);
         }
     }
+    const title = caseNo ? leader ? "최종 결재" : view === "alerts" ? "이상거래 상세 보고" : "소명서류 확인"
+        : dashboard ? "내 업무" : leader ? "상신된 서류 알림 로그"
+            : view === "alerts" ? "이상거래 탐지 알림 로그" : "소명서류";
+    const empty = leader ? "결재 대기 중인 보고서가 없습니다." : "조회할 수 있는 사건이 없습니다.";
 
     return (
         <>
-        <div className="title-line"><h1>{leader ? "소명 보고서 결재" : "이상거래 사건 및 소명 검토"}</h1>{caseNo && <span className="num">{caseNo}</span>}</div>
-            <section className="box pad">
-                {caseNo && <Link to={base}>목록으로</Link>}
-                {!caseNo && state?.message && <p role="status">{state.message}</p>}
-                {!current && <p>{caseNo ? "사건 상세를 불러오는 중입니다." : "사건 목록을 불러오는 중입니다."}</p>}
-                {current?.error && <><p role="alert">{current.error}</p>
-                    <button className="btn-line" onClick={() => refresh(value => value + 1)}>다시 조회</button></>}
-                {current?.rows?.length === 0 && <p>{caseNo ? "제출된 소명서류가 없습니다."
-                    : leader ? "결재 대기 중인 보고서가 없습니다." : "조회할 수 있는 사건이 없습니다."}</p>}
-                {!caseNo && current?.rows?.length > 0 && (
-                    <ul>{current.rows.map((row) => (
-                        <li key={row.caseNo}>
-                            {row.stage === "미배정"
-                                ? <button className="btn-line" disabled={claiming !== null}
-                                    onClick={() => claim(row.caseNo)}>{row.caseNo} 담당하기</button>
-                                : <Link to={base + "/" + encodeURIComponent(row.caseNo)}>{row.caseNo}</Link>}
-                            {" · "}{row.stage}
-                        </li>
-                    ))}</ul>
-                )}
+            <div className="title-box">
+                <div className="left">{caseNo && <span className="num">{caseNo}</span>}<h1>{title}</h1></div>
+                {caseNo && <Link className="btn-line sm" to={base}>목록으로</Link>}
+            </div>
+            {!caseNo && state?.message && <p className="box pad" role="status">{state.message}</p>}
+            {!current && <p className="box pad" role="status">사건을 불러오는 중입니다.</p>}
+            {current?.error && <section className="box pad">
+                <p className="error" role="alert">{current.error}</p>
+                <div><button className="btn-line sm" onClick={() => refresh(value => value + 1)}>다시 조회</button></div>
+            </section>}
+            {downloadError && <p className="box pad error" role="alert">{downloadError}</p>}
+            {dashboard && current?.rows && <div className="kpi">
+                {dashboardCards.map(({ label, href, stage }) => <Link key={label} to={href}>
+                    <span>{label}</span><b className="num">{stage ? rows.filter(row => row.stage === stage).length : rows.length}건</b>
+                </Link>)}
+            </div>}
+            {!caseNo && current?.rows && <div className="cols">
+              <section className="box w3">
+                {dashboard
+                    ? <div className="box-head"><h2>진행 중인 사건</h2><Link className="link" to="/alerts">전체 보기</Link></div>
+                    : <div className="box-head">
+                        <span>총 {rows.length}건</span>
+                        <select className="input review-stage-filter" aria-label="처리 단계"
+                            value={stageFilter} onChange={event => {
+                                setStageFilter(event.target.value);
+                                setVisibleCount(12);
+                            }}>
+                            <option value="">전체 단계</option>
+                            {[...stageCounts].map(([stage, count]) =>
+                                <option key={stage} value={stage}>{stage} ({count}건)</option>)}
+                        </select>
+                    </div>}
+                <table className="table review-queue">
+                    <thead><tr><th scope="col">사건번호</th><th scope="col">처리 단계</th><th scope="col" className="right">다음 할 일</th></tr></thead>
+                    <tbody>
+                        {(dashboard ? activeRows : listRows).length === 0 && <tr><td colSpan={3}>
+                            {dashboard ? "진행 중인 사건이 없습니다." : stageFilter ? "해당 단계의 사건이 없습니다." : empty}
+                        </td></tr>}
+                        {(dashboard ? activeRows.slice(0, 6) : listRows.slice(0, visibleCount)).map(row => <tr key={row.caseNo}
+                            className={["상신", "소명도착"].includes(row.stage) ? "on" : undefined}>
+                            <td className="num">{row.caseNo}</td>
+                            <td><Tag color={leader && row.stage === "상신" ? "or" : undefined}>
+                                {leader && row.stage === "상신" ? "결재 대기" : row.stage}
+                            </Tag></td>
+                            <td className="right">{row.stage === "미배정"
+                                ? <button className="link" disabled={claiming !== null} onClick={() => claim(row.caseNo)}>
+                                    {claiming === row.caseNo ? "배정 중" : "담당하기"}
+                                </button>
+                                : <Link className="link" to={base + "/" + encodeURIComponent(row.caseNo)}>
+                                    {leader ? "결재하기" : view === "evidence" ? "소명서류 확인" : "상세 보기"}
+                                </Link>}</td>
+                        </tr>)}
+                    </tbody>
+                </table>
+                {!dashboard && visibleCount < listRows.length && <button type="button" className="more"
+                    onClick={() => setVisibleCount(count => count + 12)}>사건 더 보기</button>}
+              </section>
+              {dashboard && <section className="box w2">
+                  <div className="box-head"><h2>처리 현황</h2></div>
+                  <dl className="kv job-list">
+                      {dashboardCards.filter(card => card.stage).map(({ label, stage }) => <div key={stage}>
+                          <dt>{label}</dt><dd className="num">{rows.filter(row => row.stage === stage).length}건</dd>
+                      </div>)}
+                  </dl>
+              </section>}
+            </div>}
+            {current?.review && <div className={leader ? "review-columns review-columns-leader" : "review-columns"}>
+                <section className="box pad review-submissions">
+                    <h2>회원 제출 내용</h2>
+                    {submissions.size === 0 && <p className="gray">제출된 소명서류가 없습니다.</p>}
                 {[...submissions].map(([number, files]) => (
-                    <section key={number}>
-                        <h2>{number}</h2>
+                    <section className="review-submission" key={number}>
+                        <h3 className="num">{number}</h3>
                         <div className="say"><small>거래 상대와의 관계</small><b>{files[0].relationship}</b></div>
                         <div className="say"><small>거래 경위</small><span style={{ whiteSpace: "pre-wrap" }}>{files[0].narrative}</span></div>
-                        <ul>{files.map((file) => (
+                        <ul className="file-list">{files.map((file) => (
                             <li key={file.fileId}><button type="button" className="btn-line" onClick={() => save(file)}>
                                 #{file.fileId} {file.fileName} 다운로드
                             </button></li>
                         ))}</ul>
                     </section>
                 ))}
-                {downloadError && <p role="alert">{downloadError}</p>}
-            </section>
-            {current?.review && <ReviewPanel key={caseNo + ":" + revision} leader={leader}
-                review={current.review} path={path} hasFiles={submissions.size > 0}
-                done={(message) => {
-                    if (leader) navigate(base, { replace: true, state: { message } });
-                    else { setResult(null); refresh(revision + 1); }
-                }} />}
+                </section>
+                <ReviewPanel key={caseNo + ":" + revision} leader={leader}
+                    review={current.review} path={path} hasFiles={submissions.size > 0}
+                    done={(message) => {
+                        if (leader) navigate(base, { replace: true, state: { message } });
+                        else { setResult(null); refresh(revision + 1); }
+                    }} />
+            </div>}
         </>
     );
 }

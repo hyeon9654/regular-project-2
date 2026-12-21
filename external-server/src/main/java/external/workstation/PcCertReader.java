@@ -45,14 +45,17 @@ public class PcCertReader {
             // 4. PC 이름 꺼내기
             String name = nameReader.extractPrincipal(cert).toString();
 
-            // 5. 인증서 전체를 SHA-256으로 해시하기
-            byte[] hash = MessageDigest.getInstance("SHA-256")  // 자바 제공: 해시 만들기
-                    .digest(cert.getEncoded());
-
-            // 6. 해시를 64자리 글자로 바꿔서 이름과 같이 주기
-            return new PcCert(name, HexFormat.of().formatHex(hash));
+            // 5. 이름과 해시를 같이 주기
+            return new PcCert(name, makeHash(cert));
         } catch (GeneralSecurityException | IllegalArgumentException | BadCredentialsException e) {
             return null;                                        // 읽을 수 없는 인증서는 없는 것으로 봄
         }
+    }
+
+    // 인증서 전체를 SHA-256 해시 64자리 글자로 바꾸기 (로그인 확인과 발급이 같이 씀)
+    public String makeHash(X509Certificate cert) throws GeneralSecurityException {
+        byte[] hash = MessageDigest.getInstance("SHA-256")  // 해시 만들기
+                .digest(cert.getEncoded());                 // 인증서 전체를 바이트로 바꿔 해시하기
+        return HexFormat.of().formatHex(hash);              // 바이트를 64자리 글자로 바꾸기
     }
 }

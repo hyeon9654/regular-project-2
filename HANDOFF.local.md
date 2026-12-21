@@ -1,6 +1,6 @@
 # 세션 인수인계
 
-마지막 갱신: 2026-12-17 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
+마지막 갱신: 2026-12-20 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
 
 다음 세션의 Claude는 이 파일과 `CLAUDE.local.md`를 먼저 읽고, "지금 하던 것"의 첫 `[ ]`부터 이어서 알려 준다.
 자세한 옛 기록은 `git log`와 이 파일의 지난 커밋(`git log -p HANDOFF.local.md`)에 있다.
@@ -11,7 +11,7 @@
 - JWT·Security, 고객 로그인(기기 UUID → PIN, 5회 잠금), 전역 예외 `{code, message}`, 감사로그 AOP, 요청 로그
 - 회원가입 문자 인증(Redis `OtpStore`) → 가입(서버2 `MemberService`, 같은 사람 409 `ALREADY_SIGNED_UP`, 남의 번호 409 `PHONE_TAKEN`)
 - 계좌 개설: 신분증(구글 Vision, 뒷 7자리 가림) → 얼굴(Rekognition 80점) → PIN → 사본(S3 + DB1 `identity`) → 서버2. 실기기로 처음부터 끝까지 통과(12-09)
-- mTLS(사설 CA `fink-ca`, `scripts/make-dev-certs.ps1`). `LedgerClient`(hyeon9654 님, 이체·원장)는 계속 mTLS → 인증서 지우지 않음
+- **서버1 ↔ 서버2 통신을 Redis 스트림 하나로(12-18, R1~R13)**: `LedgerClient`(이체·원장, hyeon9654 님)도 큐로. 읽기 `ask`, 이체 `post`만 `submit`(큐 id 새 UUID, 중복은 서버2 requestNo). 서버1 RestClient·mTLS, 서버2 컨트롤러·x509 지움(서버2 HTTP는 전부 403). 서버1 테스트 199개·서버2 빌드 통과. `fink-ca` 인증서는 AI 서버용으로만 남음
 - **서버1 → 서버2를 Redis 스트림 큐로(12-10~13)**: 가입·같은 사람 확인은 `ask`(5초 뒤 503), 계좌 개설은 `submit`(5초 넘으면 202 + 앱이 `GET /api/customer/accounts/open`으로 물음). 서버2 `QueueWorker`가 30초 넘은 요청 이어받기, 예상 못 한 오류는 5번째에 포기, 결과판 `result:id` 7일. 따닥은 `BusyStore`(쪽지 7일), 같은 요청은 DB2 `account.request_id` UNIQUE. curl 시험 모두 통과. 설명: `docs/redis-queue.md`, 노션 개념 정리 "Redis 스트림 큐"
 - **직원 로그인(12-14, 시험 S14·S15 통과 12-15)**: 사번+비번 → 문자 인증번호 → `accessToken` HttpOnly 쿠키(role STAFF, 직급은 본문). `external.employee`(Employee·Role 엔티티, `findNowRole` JPQL) + `external.auth` `StaffLoginStore`(Redis: 비번 5번 30분 잠금·없는 사번도 셈, 통과 표시 5분, 인증번호 3분·30초 대기, 문자 실패 시 셋 다 지움)·`StaffAuthService`·`StaffAuthController`(`/api/auth/staff/login`·`otp`·`logout`). `jwt.cookie-secure`(배포 true). 직원 웹 `Login`·`LoginOtp`도 연결(`SERVER_LOGIN`)
 
@@ -24,31 +24,51 @@
 
 ## 2. 지금 하던 것
 
-**내일(12-18) 학교 노트북 — 여기부터: Grafana에 감사로그 붙이기.** 끝나면 이 묶음을 지운다. (로그·DB는 PC마다 따로라 집 PC 기록은 안 보이는 게 정상)
-- [ ] N1 `git pull` → `deploy/grafana/audit-reader.sql`이 있는지 보기(없으면 집 PC에서 push를 안 한 것)
-- [ ] N2 켜기: Redis → 서버1 → Loki → Alloy → Grafana(명령은 아래 "요청 로그를 Grafana로" 묶음의 L4~L6). Loki는 1년 설정이 새로 들어왔으니 켜져 있었으면 껐다 켜기. 서버1은 `main` 머지분까지 새로 빌드
-- [ ] N3 읽기 전용 계정: `& "C:\Program Files\PostgreSQL\17\bin\psql.exe" -h localhost -U postgres -d external-server -f deploy/grafana/audit-reader.sql` (DB 이름은 노트북 `application.properties`의 url 끝과 같게, `audit` 표가 없으면 서버1을 한 번 켜기)
-- [ ] N4 비밀번호: 같은 명령에서 `-f ...` 대신 `-c "\password grafana_audit"` (첫 번째는 postgres 비밀번호, 그다음 새 비밀번호 두 번)
-- [ ] N5 Grafana → 연결 → 데이터 소스 → PostgreSQL: `localhost:5432` / DB 이름 / `grafana_audit` / TLS `disable` → 저장 및 테스트. 이름은 맨 위 연필로 `audit-db`
-- [ ] N6 대시보드 → 신규 → 대시보드 가져오기 → `deploy/grafana/server1-request-log.json` → `loki`·`audit-db` 고르기 → 이미 있으면 Import (Overwrite)
-- [ ] N7 확인: 시간을 지난 7일로 → 감사로그 표가 나오나. 노트북 `audit`이 비었으면 신분증 확인을 한 번 실패시켜 한 줄 만들기
-- 그다음 기능은 A2 연락처 바꾸기
+- 지금은 업무 규정 도우미. 그다음 기능은 A2 연락처 바꾸기 (아래 "회원정보 수정·탈퇴" 묶음)
 
-**직원 PC 등록 (12-15 planner).** 회사 CA 인증서가 있고 DB1 `workstation`(시트 21)에 "등록"된 PC에서만 직원 로그인
-- 정함(12-15): PC 인증서 방식(MAC·쿠키 키 안 씀). PC용 CA `fink-pc-ca`를 `fink-ca`와 따로 · 개인키는 그 PC에서 만들고 못 꺼내게(certreq) · CN = PC 이름 · `device_key_hash` = 인증서(DER) SHA-256 64자리
-- 흐름: Nginx가 인증서 확인 → `X-Pc-Verify`·`X-Pc-Cert` 헤더(항상 덮어씀) → 서버1. 새 PC에서 팀장이 사번·비번·문자로 바로 등록(토큰은 안 줌). PC 확인은 로그인 1·2단계 맨 첫 줄
+**업무 규정 도우미 (12-20 planner)** — 직원이 물으면 공개 법령 조항을 벡터로 찾아 근거와 함께 답함. `python_study/day25_RAG` 모양(함수, 번호 주석, `ingest_doc`·`search_chunks`·`agent_node`·`workFlow`)을 따름
+- 정함: 시황 도우미와 따로 만듦. 시황 코드는 불러다 쓰기만 하고 안 고침 · 공개 법령만(Gemini 무료 등급이라 사건·고객 정보는 안 보냄) · pgvector는 DB1에(0.8.6, RDS PG 17.12와 같은 버전, 이 PC `external-server` DB에 켬 12-20. 팀원 PC에는 없으니 `init2.sql`에 안 넣고 JPA 엔티티도 안 만듦 → `JdbcTemplate`)
+- 추천대로 잡아 둠(바꿔도 됨): 일꾼은 `rule_worker.py`로 따로 켬 · 대화 기억 없음 · 법 2개(통신사기피해환급법·전자금융거래법)로 끝까지 만든 뒤 감독규정 추가 · 배포에 넣을지는 12-26에 정함
+- 구조(12-20 바꿈): 저장·검색은 파이썬이 DB1 `rule_chunk`에 바로(day25 방식, `psycopg2`). AI 서버용 계정 `fink_ai_app`은 이 표만 조회·추가·삭제. 질문은 직원 웹 → 서버1 `POST /api/staff/rules/ask` `{question}` → 작업 큐 종류 `rule` → 서버3 → `{answer, laws:[{lawName, articleNo, title, text, lawDate, score}]}`
+- **팀에 묻기**: `infra/README.md`는 서버3이 DB 비밀번호를 안 받는다고 함 → `rule_chunk`만 되는 계정으로 직접 연결해도 되는지. 배포 때 보안그룹에서 서버3 → DB1 열기. 안 된다고 하면 저장·검색만 서버1로
+- 정함(12-20): Gemini도 파이썬에서 바로 부름(day25 방식). 키는 `ai-server/.env`에만. 시황 `chat` 요청은 안 씀. 배포 때 AI 서버가 인터넷에 나갈 수 있어야 함(`explanation/ocr.py`의 Google Vision도 같음)
+- 표 `rule_chunk`: chunk_id, law_name, article_no, title, part_no, content(검색용 조각), full_text(조항 전체), law_date, embedding vector(384), created_at · UNIQUE(law_name, article_no, part_no) · 다시 넣을 때는 한 거래에서 그 법만 지우고 새로
+- 임베딩 모델(12-20): `exp-models/dragonkue-KoEn-E5-Tiny`(384칸, 512토큰, 150MB, Apache 2.0). 우리 법령에 질문 20개로 비교해 3등 안 20/20(ko-sroberta 18/20) → 시황 `embedder`는 안 씀. 질문 앞 `query: `, 조각 앞 `passage: `, 평균 풀링을 직접. 유사도는 업무 질문 0.43 이상·엉뚱한 질문 0.24 이하
+- 조심: `tokenizers`는 0.23.3으로 고정(1.0.0은 `encode`가 없어 시황 `embedder.py`도 오류 → abjsky1 님께 알리기) · 기다리기 50초(Nginx 60초) · 법령 폴더 이름 `data` 금지(gitignore) · 부칙은 버림 · `laws`는 LLM 글이 아니라 도구가 찾은 목록으로
+- 모델 파일 2개(`model.onnx`·`tokenizer.json`)는 `ai-server/rule/model/`에, git에 안 올림(PC마다 허깅페이스에서 받기) · 배포하면 `ai.jobs.redis.url`(`deploy/`에 없음)·`CREATE EXTENSION vector`
+- [x] S1 법령 글 `rule/law/refund_law.txt`(32개 조항, 시행 2026-10-02, 부칙 뺌. 전자금융거래법은 S9 뒤에 추가) · [x] S2 `split_doc`(조항 → ①②③ → 250자, 앞에 조항 이름, 조각 128개·최대 174토큰) · [x] S3 `rule/embedding.py` `get_embedding`(숫자 384개 나옴)
+- [x] S4 표 `db/rule_chunk.sql`(집 PC `external-server`에 만듦. 예전 DB `db2`에도 빈 표가 있음 → SQL 실행 전에 `SELECT current_database()` 확인) · [x] S5 DB 계정 `fink_ai_app`(권한은 `rule_chunk.sql` 아래쪽. 배포 RDS에서는 `CREATE ROLE`을 손으로 먼저 → 이 SQL, 비밀번호는 파일에 안 적음) · [x] S6 `rule/db.py` `get_conn` · `rule/save.py` `save_doc`(집 PC DB에 128줄 들어감, 실행 `python -m rule.save` 20초) · S7~S10은 없어짐
+- [x] S11 `rule/search.py` `search_chunks`(가까운 3줄, `MIN_SCORE` 0.35, `law_name·no·title·full_text·score` 딕셔너리). 22개 시험(12-20): 법 질문 1등 0.45~0.64, 단어만 0.39~0.54, 엉뚱 0.16~0.38("비밀번호 바꾸는 법" 0.38) → 기준만으로 다 못 거르니 Gemini에게 "조항에 없으면 찾지 못했다고 답하기"를 꼭 시킴. 같은 조항이 두 번 나오면 `full_text`는 한 번만 보냄
+- [x] S12 `rule/agent.py` `@tool search_rule`(조항 전체 글을 법 이름+조항 번호로 한 번씩 이어 붙임, 없으면 "관련 조항을 찾지 못했습니다.") · [x] S13 `agent_node`·`workFlow`·`rag_agent`(지침 4줄: 먼저 찾기·조항 내용만·없으면 "관련 조항을 찾지 못했습니다"·끝에 출처. `gemini-3.5-flash-lite`는 temperature 무시. 12-21 LangGraph로 확정: 나중에 CR 도구(조회·만들기)를 붙일 계획이라서. 은행 데이터를 Gemini에 보내는 도구를 붙이면 무료 등급은 학습에 쓰일 수 있으니 유료 등급으로 바꾸기. `laws`는 대화 목록의 `ToolMessage`에서 꺼내야 함)
+- [x] S14 `rule/rule_worker.py` `ask_rule`(12-21, redis-cli로 `ai:jobs:rule:job:id`에 status QUEUED·payload `{question}` + `LPUSH ai:jobs:rule:ready id` → SUCCEEDED·`{answer, laws}` 확인). 켜기 `python -m rule.rule_worker`(Redis 먼저, `.env`에 `AI_JOBS_REDIS_URL=redis://localhost:6379`). 실패는 `answer: None`(다시 안 함 → 서버1 502). `laws`는 `ToolMessage.artifact`에서 같은 조항 한 번, Gemini가 안 쓴 조항도 들어가니 S18 화면 이름은 "찾은 조항". **S16 조심: `rule` 일감은 만료가 없음(`fds`만) → 서버1이 결과 읽고 지우기, 시황 도우미 방식 보기**
+- [x] S15 서버1 `external.rule`(12-21): `RuleErrorCode`(502 `RULE_NO_ANSWER`·503 `RULE_OFF`, 400·403은 공통) · `dto/RuleAskRequest`(question 500자, 서버3 일감으로도 씀) · `dto/RuleLaw`·`dto/RuleAskResponse`(서버3 결과 = 직원 웹 답, 칸 이름이 파이썬과 같아야 함)
+- [x] S16 `RuleAskService.ask`(12-21, 컴파일만 확인): 503 `RULE_OFF` → 새 UUID로 `AiJobs.submit("rule")` → `waitAnswer` 0.5초마다 최대 50초 → `finally` `deleteJob`(시황 `MarketRedis.finish` 불러 씀, 실패해도 로그만) → 답 없거나 `answer` null이면 502 `RULE_NO_ANSWER`. Redis 오류는 잡아서 502
+- [x] S17 `RuleController` `POST /api/staff/rules/ask`(12-21 집 PC 시험 통과: 200 답+제4·8조, 400 빈 질문, 403 고객 토큰, 502 일꾼 꺼짐 50초 뒤·일감 지워짐). 시험 때 서버1 실행 인자 `--ai.jobs.redis.url=redis://localhost:6379 --demo.employee-no=TEST-001 --demo.end-time=... --server.address=127.0.0.1`(끝나면 지우기)
+- [x] S18 직원 웹 `/rules`(12-21 브라우저 확인: 체험 계정 로그인 → 메뉴 → 답 3초·별표 없음·찾은 조항 제4·8조 펼치기, 일꾼 꺼짐이면 50초 뒤 빨간 문구. 화면 최소 폭 1200px은 기존 그대로): S18-1 `agent.py` 지침 5번 "마크다운 기호 쓰지 않기" + flash-lite가 어겨서 `rag_agent`에서 `answer.replace("**", "")` · [x] S18-2 화면(12-21 Claude가 씀, front-build는 세션 시작 때 읽은 옛 훅 경로에 막힘 → `front-build.md` 경로를 `front/staff-web/ front/member-app/`로 고침, 다음 세션부터 적용. build·lint 통과)(`staffApi`에 `askRule`, `pages/staff/RuleAsk.jsx`, 메뉴·라우트, 고객 정보 쓰지 말라는 안내, "찾은 조항" 펼쳐 보기, 기다림 표시, 502·503 문구)
+- [x] S19 배포용 `deploy/rule-account.sql`(12-21 집 PC에서 두 번째 실행도 오류 없음, connlimit 5·timeout 10s, `rule.db` 128). RDS 순서: 이 파일(관리자) → `\password fink_ai_app` → `rule_chunk.sql` → AI 서버 `python -m rule.save`
+- **배포에 넣으려면(12-26 결정, 배포 담당에게)**: 위 SQL · AI 서버 venv·모델 2개·`.env`(`RULE_DB_*`·`GEMINI_API_KEY`·`AI_JOBS_REDIS_URL=rediss://`, 다른 컴퓨터면 TLS 필수) · `rule_worker` systemd · AI 서버 인터넷·RDS 5432 보안그룹 · 서버1 `ai.jobs.redis.url`(deploy에 없음)
+- S11-2 검색 정확도 시험(12-21 추가, 시간이 없어 S18까지 먼저 끝낸 뒤에 함. 질문 25개는 파일로 저장함, 트러블슈팅 기록용. 집 PC 22개 시험은 질문이 파일로 안 남음): [x] S11-2-1 정답표 `rule/eval_questions.json`(법 질문 20 + 엉뚱 5, 12-21 저장) · S11-2-2 `rule/eval.py` 채점(검색만 채점, Gemini 안 부름): [x] S11-2-2a `read_questions`(정답표 읽기) · [x] S11-2-2b `check_one`(질문 하나: 1등 맞음·3등 안·걸러짐) · [x] S11-2-2c `run_all` 25문제 돌려 % 세 줄(**기준선 12-21: 1등 15/20 75% · 3개 안 17/20 85% · 거르기 4/5 80%**, `MIN_SCORE` 0.35) · [x] S11-2-2d 틀린 것 출력(실행 `python -m rule.eval`). 틀린 6개: 3개 안에도 없음 = 제7조("억울하면"→제4조 0.55)·제2조("정확히 뭐야"→제13조의4 0.60)·제13조("채권 소멸"→제9조 0.63, 정답표는 맞음) / 3개 안 = 제5조 2등·제13조의4 3등 / 못 거름 = "비밀번호 바꾸는 법" 0.39. **83문제 기준선(엉뚱 27개): 1등 71% · 3개 안 82% · 거르기 48%**. 원인=작은 모델이라 점수가 0.45~0.60에 몰리고 엉뚱·법 질문 점수가 겹침, 정리 `docs/rule-search-eval.md`. 고칠 후보: 키워드 검색 섞기 · 큰 모델 · `MIN_SCORE`·`LIMIT` / [x] S11-2-3 `MIN_SCORE` 0.40으로 바꿈(거르기 48→78%, 법 질문 그대로). 남은 엉뚱 6개 0.41~0.48 · S11-2-4 질문 자동 생성 `rule/make_questions.py` → `rule/eval_questions_auto.json`(조각 128개 × 6 = 법 약 770 + 엉뚱 약 200, 정답=그 조각의 조항, 조문 단어 베끼기 금지, 손 질문 83개와 따로 채점): [x] S11-2-4a `read_chunks`(128개) · [x] S11-2-4b `make_law`(제목 낱말 1개만·누가/언제/절차… 하나씩, 그래도 "이의" 3/6 남음=작은 모델 한계로 받아들임) · [x] S11-2-4c 721개 저장(`batch` 4개씩 약 8분, 횟수 초과로 7조각 실패·제12조 0개, 가리키는 말 16개, 제목 낱말 46% → 4e에서 쓴 것/안 쓴 것 나눠 채점) · [ ] **S11-2-4d ← 다음** `make_other`(엉뚱한 은행 질문) · [ ] S11-2-4e `eval.py`가 파일 골라 채점·기록 · [ ] S11-2-3 처음 숫자 기록 → 틀린 원인 찾기·고치기(`MIN_SCORE`, 조항 이름 두 번 붙는 것 등) → 다시 재서 전후 비교
+
+**Redis 스트림 통일 남은 것**
+- [ ] R11 끊김 시험(두 서버 새 코드로 켜기, 서버2 `fink.ledger.write.enabled=true`): 정상 이체 200·ledger +2줄 → 잔액 부족 409·그대로 → 서버2 끄고 이체 `RESULT_UNCONFIRMED` → 켜고 같은 requestNo → 완료·ledger +2줄만
+- [ ] 이 PC `application.properties` 정리: 서버2는 `server.ssl.*`·`spring.ssl.bundle.pem.server2.*` **지워야 켜짐**(인증서 없으면 실패), 서버1의 `internal.url` 등은 남아도 무해
+- 남은 결정: 계좌 비밀번호가 Redis에 평문(배포 Redis TLS, D4) · `internal-server/src/test/ledger-local/`(hyeon9654 님 Python 회귀 시험)은 HTTP 기준이라 안 돌아감 → 지울지 큐로 고칠지 팀과
+
+**직원 PC 등록: 내 몫 끝(12-19, S1~S11·P1~P12).** 회사 CA 인증서가 있고 DB1 `workstation`(시트 21)에 "등록"된 PC에서만 직원 로그인. 남은 것은 배포(넘김)와 "나중"
+- 정함: PC 인증서 방식(MAC·쿠키 키 안 씀). PC용 CA `fink-pc-ca`를 `fink-ca`와 따로 · CN = PC 이름 · `device_key_hash` = 인증서(DER) SHA-256 64자리
+- 흐름: Nginx가 인증서 확인 → `X-Pc-Verify`·`X-Pc-Cert` 헤더(항상 덮어씀) → 서버1 `checkPc`(로그인 1·2단계 맨 첫 줄)
 - 추천대로 잡아 둠(바꿔도 됨): 해지된 이름 다시 등록 가능 · `pc.check-on` 기본 켜짐 · 해지 뒤 이미 로그인한 사람은 최대 15분
-- 주소: `GET·POST /api/auth/staff/pc`, `POST /api/auth/staff/pc/code`, `GET /api/staff/pcs`, `POST /api/staff/pcs/stop`(팀장만)
-- 끝(12-15, 커밋됨): S1 엔티티 · S2 에러 코드 · S4 Repository · S5 `PcCertReader`·`GET /pc`(curl 통과) · S6 `sendCode`·`checkCode` 나누기(로그인 시험 통과) · S7-1 `isLeader`·`WorkstationSaver` · S7-2 `PcRegisterService` · S7-3 `PcAuthController` `POST /code`·`POST`(컴파일만 확인, 실행 시험은 S7)
-- [x] S3 `scripts/make-pc-cert.ps1`(`C:\fink-pc-certs`, 개인키는 **TPM** 안, 이 PC에 `BANK-PC-001` 넣음, 앱 밖 터미널에서 실행. 노트북은 `-PcName BANK-PC-002`로 따로. 크롬·Nginx와 되는지는 S10에서 확인, 안 되면 `ProviderName`을 Software로) · 로컬 DB1 시험 직원 `TEST-001` 사원·`TEST-002` 팀장(번호·비번 같음)
-- [x] S7 시험 통과(12-15): 인증서 없음 403·사원 403·팀장 201(토큰 쿠키 없음)·다시 등록 409. 이 PC DB1에 `BANK-PC-001` 등록됨
-- [x] S8 `PcService`·`PcController` 목록·해지 시험 통과(12-15): 팀장 200·204, 없는 PC 404, 또 해지 409, 해지 뒤 다시 등록 201, 사원 403. 해지는 `@Audit`(실패도 남음), 등록은 성공만 남음
-- [x] S9 로그인 막기 `WorkstationService.checkPc`(로그인 1·2단계 첫 줄) + `pc.check-on` 시험 통과(12-15): 카드 없음 403·카드 200·2단계만 403·해지 403. **합치기 전 팀에 알리기**: 안 적으면 켜짐, 개발 PC는 `pc.check-on=false`
-- [x] S10 로컬 Nginx(12-15, 설정은 사용자가 침): `deploy/nginx/local.conf`, `C:\nginx-1.30.9`, https://localhost:8443 → `/api/`·`/csrf`는 서버1, 나머지는 Vite(5173). 크롬에서 `BANK-PC-001`을 고르면 "등록", 카드 없이는 "인증서 없음". 서버 인증서는 자기 서명(`C:\fink-pc-certs\web.crt`)이라 크롬 경고가 뜸. 켜기: `nginx.exe -p C:\nginx-1.30.9 -c <저장소>\deploy\nginx\local.conf`(끄기는 뒤에 `-s quit`)
-- [x] S11 직원 웹(Claude, 12-16): 로그인 화면 PC 상태(`PcState`), 이 PC 등록 `/login/pc`(`PcRegister`), `/pcs` 목록·해지. 진짜 서버1 + Nginx(8443)로 시험 통과(12-16, 집 PC): 팀장 로그인 → 해지 204 → 로그인 403 → 다시 등록 201 → 다시 로그인. 접속 기록·감사 로그 표는 아직 예시 값
-- [ ] **S12 ← 여기부터** 배포 준비(나눔: [x] S12-1 `init2.sql` workstation 표 · [x] S12-2 workstation·role 권한(Claude가 씀 12-16, 아직 실행 안 해 봄) · [ ] **S12-3 ← 여기부터** `deploy/external-server.properties`, `ddl-auto` update/none 정하기): `deploy/external-server.properties`에 **`jwt.cookie-secure=true` 빠짐**(없으면 서버1 안 켜짐), `server.address=127.0.0.1`
+- 주소: `GET /api/auth/staff/pc`(이 PC 상태), `GET·POST /api/staff/pcs`, `POST /api/staff/pcs/stop`(팀장만)
+- 시험 통과(12-19, 집 PC, 진짜 서버1 + Nginx 8443 + 크롬): 팀장이 `/pcs`에서 등록 → `.pfx` 설치 → 새 PC 인증서로 로그인 → 해지 → 로그인 403. `BANK-PC-001`만 등록, 003·005·006은 해지
+- 찾은 문제(고침): `.pfx` 키 이름이 모두 `pc`라 한 PC에 명령·마법사로 섞어 설치하면 남의 키를 씀(크롬 `ERR_SSL_DECRYPT_ERROR_ALERT`) → 키 이름에 인증서 일련번호
+- 로컬 Nginx: `deploy/nginx/local.conf`, https://localhost:8443. 켜기 `nginx.exe -p C:\nginx-1.30.9 -c <저장소>\deploy\nginx\local.conf`(끄기는 뒤에 `-s quit`). 크롬은 고른 인증서를 기억하니 바꾸려면 시크릿 창을 모두 닫기
+- 개발 PC용 `scripts/make-pc-cert.ps1`(키가 TPM 안, 앱 밖 터미널에서). **합치기 전 팀에 알리기**: `pc.check-on`은 안 적으면 켜짐, 개발 PC는 `pc.check-on=false`
+- S12 배포 준비(나눔: [x] S12-1 `init2.sql` workstation 표 · [x] S12-2 workstation·role 권한(Claude가 씀 12-16, 아직 실행 안 해 봄) · **[넘김]** S12-3(배포 담당, 12-19) `deploy/external-server.properties`, `ddl-auto` update/none 정하기): `deploy/external-server.properties`에 **`jwt.cookie-secure=true` 빠짐**(없으면 서버1 안 켜짐), `server.address=127.0.0.1`
+- **배포 때 PC 인증서 나눠 주기: `.pfx` 간단 방식으로 정함(12-19)**. 팀장이 직원 웹 `/pcs`에서 PC 이름 → 서버1이 키·인증서·CA 도장·workstation 등록을 한 번에 → `.pfx`를 바로 팀장에게 내려줌(비밀번호는 화면에 한 번) → 팀장이 USB·메신저로 새 PC에 옮겨 설치. 링크·Redis 보관·비번 문자는 안 함. 알고 고른 단점: 키가 서버에서 태어나고 `.pfx`를 복사하면 다른 PC도 됨. 에이전트·CSR 방식 안 함. `make-pc-cert.ps1`은 개발용으로만
+  - 남은 결정(배포 담당과): CA 위치 — 추천 KMS 서명 키(로컬 `FileStamp`·배포 `KmsStamp`, 인증서 만드는 코드는 하나) vs AWS Private CA(월 400달러, 30일 무료, 코드 두 갈래)
+  - **[넘김]** P13 `KmsStamp` · P14 `PcCaMaker` 배포 CA 인증서(배포 담당, KMS일 때만. 서버1 코드라 누가 짤지는 그때 정하기). 로컬 CA는 2027-12-15에 끝남
 - 팀에 묻기: Nginx 설정 만든 사람 있는지 · 직원 웹·고객 앱 주소를 나눌지 · 서버3 시황이 8080을 직접 부르는지(그러면 `server.address` 못 막음)
-- 나중: 접속 기록 `access`(시트 22, 없는 사번 실패는 employee_id NOT NULL이라 팀과 정하기) · 쿠키 15분 지나면 401 받고 로그인 화면으로
+- 나중: 접속 기록 `access`(지금은 로그인한 직원·PC가 어디에도 안 남음, `/pcs`의 접속 기록·감사 로그 표는 예시 값)(시트 22, 없는 사번 실패는 employee_id NOT NULL이라 팀과 정하기) · 쿠키 15분 지나면 401 받고 로그인 화면으로
 
 **요청 로그를 Grafana로 (12-16 planner)** — DB1 `request_log`에 요청마다 INSERT하던 것을 빼려고
 - 정함: 서버1 → JSON 로그 파일 → Alloy → Loki(1년) → Grafana. 모두 직접 설치(로컬·배포 모두 도커 안 씀, 12-16), Nginx 안 거침, 새 라이브러리 없음. 감사로그 `audit`은 DB에 그대로. 로컬 먼저, 배포 설정은 나중
@@ -58,9 +78,9 @@
 - **보관 기간(12-17 정함, 법 현행 원문 확인)**: 요청 로그 Loki **1년**(전자금융감독규정 13조 가동기록·18조 IP 접속내용) · 감사로그 DB `audit` **5년**(전자금융거래법 시행령 12조 거래 관련 접속기록, 개인정보 안전성 확보조치 기준 8조 1~2년도 같이 지켜짐). 감사로그는 Loki로 안 옮김(Grafana로 보려면 `audit`만 읽는 DB 계정으로)
 - [x] L8-2 Loki 1년 보관 + 한 번에 1년 조회(`retention_period`·`max_query_length`, 집 PC 확인 12-17) · [ ] 배포 때 Loki 데이터 백업
 - [x] L8-3 로그인한 고객 요청도 같음(집 PC 12-17, 50줄 모두 `memberId`까지 DB와 같음. `employeeId`는 다음 직원 로그인 때 보기)
-- [x] L10 감사로그도 같은 Grafana 화면에서 보기(집 PC 12-17, 저장은 DB 그대로). 다른 PC 순서: `deploy/grafana/audit-reader.sql`을 DB1에 실행(`audit`만 읽는 `grafana_audit`) → `psql`의 `\password grafana_audit`로 비밀번호 → Grafana에 PostgreSQL 데이터 소스 `audit-db`(`localhost:5432`, TLS disable) → 대시보드 파일 가져오기(덮어쓰기). 배포 때 비밀번호는 길게
+- [x] L10 감사로그도 같은 Grafana 화면에서 보기(집 PC 12-17, 저장은 DB 그대로). 다른 PC 순서: `deploy/grafana/audit-reader.sql`을 DB1에 실행(`audit`만 읽는 `grafana_audit`) → `psql`의 `\password grafana_audit`로 비밀번호 → Grafana에 PostgreSQL 데이터 소스 `audit-db`(`localhost:5432`, TLS disable) → 대시보드 파일 가져오기(덮어쓰기). 배포 때 비밀번호는 길게. **노트북도 통과(12-18, DB `bank_external`)**: 노트북 DB는 기본 CONNECT 권한이 막혀 있어 `GRANT CONNECT ON DATABASE <DB이름>`이 필요했음 → `audit-reader.sql` 4줄에 추가(지금 `bank_external`로 박혀 있어 다른 PC·RDS는 DB 이름 고쳐서 실행). 그 줄은 원장 DB(`bank_internal`)에 실행하면 안 됨
 - **감사로그 빈 곳(12-17 시작)**: 지금 `@Audit`는 얼굴·신분증 확인, PC 해지 3곳뿐. 정함: 감사로그 저장이 실패해도 하던 일은 그대로 끝냄(이체는 이미 돈이 나간 뒤라서), 대신 `log.error`로 Loki에 남김
-  - [x] A1 `AuditAspect` 저장 실패 막기 + 대상 번호 30자로 자르기(12-17, 평소 저장만 시험함. 저장이 실패하는 경우는 시험 안 함) · [x] A3 `main` 머지(12-17, f8d25d0) · [x] A4-1 소명 서류 목록 보기·내려받기(`ExplanationService`, Claude가 씀, 컴파일만 확인. 집 PC DB에 소명 표가 없어 직원 로그인 시험은 아직) · [x] A4-2·A4-3 사건 보기·맡기·소명 요청·보고서·팀장 결재(`ReviewWorkflow`, Claude가 씀, 컴파일만 확인) · [ ] hsyonii 님께 알리기(두 파일) · [ ] 소명 표가 있는 DB에서 직원 로그인으로 감사로그 시험. 고객 이체·회원정보 바꾸기는 직원 감사로그가 아니라서 뺌. (나중) 이체 IP를 5년 남기려면 `transfer`에 `source_ip`·`request_id` 칸 2개 — hyeon9654 님과 정하기
+  - [x] A1 `AuditAspect` 저장 실패 막기 + 대상 번호 30자로 자르기(12-17, 평소 저장만 시험함. 저장이 실패하는 경우는 시험 안 함) · [x] A3 `main` 머지(12-17, f8d25d0) · [x] A4-1 소명 서류 목록 보기·내려받기(`ExplanationService`, Claude가 씀, 컴파일만 확인. 집 PC DB에 소명 표가 없어 직원 로그인 시험은 아직) · [x] A4-2·A4-3 사건 보기·맡기·소명 요청·보고서·팀장 결재(`ReviewWorkflow`, Claude가 씀, 컴파일만 확인) · [ ] hsyonii 님께 알리기(두 파일) · [ ] 소명 표가 있는 DB에서 직원 로그인으로 감사로그 시험. 고객 이체·회원정보 바꾸기는 직원 감사로그가 아니라서 뺌. 고객 쪽 신분증·얼굴 확인 `@Audit`는 그대로 두기로 함(12-18, 실명확인 실패 기록용). (나중) 이체 IP를 5년 남기려면 `transfer`에 `source_ip`·`request_id` 칸 2개 — hyeon9654 님과 정하기
 - [x] L9 요청 로그 DB 저장 빼기(12-17): 서버1 코드·`init2.sql`·집 PC DB 표·팀 시트 25번에 삭제 표시까지 끝. `RequestLogFilter`는 남음(파일에만 씀). 테스트 SQL 2개는 그대로 두기로 함 · [ ] 노트북 DB 표 DROP(안 해도 됨) · [ ] 허유현 님께 알리기(main 머지 전)
 
 **회원정보 수정·탈퇴 (12-11 planner)**
@@ -72,12 +92,13 @@
 - A2 연락처: [ ] A2-1 `isUsedByOther` 빼기 · [ ] A2-2 서버2 `changePhone`·처리기 · [ ] A2-3 서버1 `PUT /me/phone`
 - B 탈퇴: [ ] B-1 `makeLeft` · [ ] B-2 `HAS_MONEY`·`ACCOUNT_FROZEN` · [ ] B-3 잔액·동결 확인 메서드(**hyeon9654 님께 부탁**) · [ ] B-4 서버2 `leave` · [ ] B-5 `LeaveSaver.deleteLogin` · [ ] B-6 보내기 · [ ] B-7 서비스·컨트롤러
 
-**AWS 배포 (내 개인 계정, 서울) — 배포는 12-28. D1-4까지 하고 멈춤**
+**AWS 배포 [넘김] (12-19, 배포는 내가 안 함. D1~D9 모두 배포 담당이 함) — 배포는 12-28. D1-4까지 해 둠**
+- [ ] 배포 담당에게 알리기: PC 인증서 CA 열쇠 위치(KMS 또는 EC2 파일) · Nginx가 `X-Pc-Verify`·`X-Pc-Cert`를 항상 덮어쓰기(`deploy/nginx/local.conf` 참고) · 서버1 8080은 밖에서 막기(가짜 헤더) · `jwt.cookie-secure=true` · 아래 "미리 할 것"과 서버3 설정
 - 미리 할 것: EC2 vCPU 한도 · 솔라피 허용 IP(탄력적 IP 먼저) · 도메인 DNS · 하루 전 리허설
-- 구조: 퍼블릭 서버1 EC2(Nginx HTTPS + Spring + Redis 직접 설치) · 프라이빗 서버2·서버3 EC2 · RDS DB1(pgvector)·DB2. ElastiCache·VPN은 안 씀
+- 구조(12-18 그림 `deploy/architecture.html`): 퍼블릭 서브넷 서버1 EC2(Nginx + Spring + Grafana·Loki·Alloy 직접 설치)·ai-server·RDS DB1·ElastiCache Redis · 프라이빗 서브넷 서버2·RDS DB2. VPN은 안 씀
 - **서버3 설정 고치기(12-15 발견, hyeon9654 님과)**: `AI_BASE_URL=http://사설IP`면 `AiClientConfiguration`이 막아 서버1이 안 켜짐(https나 localhost만) · `ai.jobs.redis.url`이 `deploy/`에 없음(이상거래 검사·시황 큐, 다른 컴퓨터면 `rediss://`)
-- [ ] D1 직원 웹 빌드 ← 다음 (D1-1~D1-4 끝: jar, `deploy/` 설정 틀, `fink.ledger.client.enabled=true` 팀에 알리기)
-- [ ] D2 VPC·보안그룹·Budgets · [ ] D3 RDS + `timezone=Asia/Seoul` · [ ] D4 EC2 + Redis(비밀번호, `appendonly yes`, `maxmemory-policy noeviction`, 6379는 서버2에만) · [ ] D5 배포용 인증서 · [ ] D6 systemd(`-Duser.timezone=Asia/Seoul`) · [ ] D7 도메인·Nginx·HTTPS · [ ] D8 release APK · [ ] D9 전체 시험
+- [넘김] D1 직원 웹 빌드 (D1-1~D1-4 끝: jar, `deploy/` 설정 틀. 원장 HTTP 설정은 R12에서 지움)
+- [넘김] D2 VPC·보안그룹·Budgets · D3 RDS + `timezone=Asia/Seoul` · D4 EC2 + Redis(비밀번호, `appendonly yes`, `maxmemory-policy noeviction`, 6379는 서버2에만) · D5 배포용 인증서 · D6 systemd(`-Duser.timezone=Asia/Seoul`) · D7 도메인·Nginx·HTTPS · D8 release APK · D9 전체 시험
 - 신분증 사본: 팀 계정 새 버킷(SSE-KMS, 5년)·EC2 IAM 역할 · 개설 안 된 사본 정리 `CopyCleanService`
 
 ## 3. 정한 것
@@ -92,8 +113,9 @@
 
 ## 4. 남은 결정·팀 공유
 
-- 큐 Redis 구간 TLS 아직 없음(비밀번호·보안그룹만) · `InternalClientConfig.internalClient`는 이제 안 씀(인증서 묶음은 `LedgerClient`가 씀)
-- **Redis 스트림 공유**: 합칠 때 서버1·2 둘 다 새로 켜기 · DB2 `account.request_id` 칸(팀 시트·init.sql) · 12-02 "메시지 큐 안 씀" 뒤집음 · 이체를 큐로 옮길지와 쪽지 기준(계좌·거래번호) hyeon9654 님과 · 배포 Redis는 프라이빗+AUTH+TLS
+- **규정 도우미 CR 도구 후보(12-21 조사, S18 뒤)**: ①사건 대기열 보기 `GET /api/staff/reviews`(번호·단계뿐, 무료 가능, 시간 남으면 먼저) ②보고서 의견 초안 — 사건 상세 `GET /reviews/{no}` + `search_rule`로 조치·의견 초안만 만들고 제출은 직원이(유료 필요) ③사건 요약(유료) ④시황 요약(시황 도우미와 겹침). AI가 하면 안 됨: 소명 요청·보고서 제출·결재·PC 해지(초안까지만, 버튼은 사람). 정할 것: 도구가 질문한 직원 권한으로 서버1 API를 거쳐 조회하는 방법(서버3이 DB 직접 보면 담당 확인·감사로그 빠짐, planner) · 은행 데이터 보내기 전 Gemini 유료 전환 · 붙일 때 고칠 것(12-21): `rule_worker`·큐는 그대로, `laws`는 `message.name == "search_rule"`만, 일감에 질문한 직원 값 싣기, 기다리기 50초 → 늘리기(시황 150초), 지침 1번
+- 큐 Redis 구간 TLS 아직 없음(비밀번호·보안그룹만)
+- **Redis 스트림 공유**: 합칠 때 서버1·2 둘 다 새로 켜기 · DB2 `account.request_id` 칸(팀 시트·init.sql) · 이체도 큐로 옮김(12-18 확정, R1~R13) · 배포 Redis는 프라이빗+AUTH+TLS
 - **SQL에 없는 표(12-16 확인)**: DB1 `market` 스키마 표 12개(코드가 씀, 시황 담당께 만드는 SQL 묻기) · DB1 `transfer_intent`·DB2 `ledger_request_link`(이체를 켤 때 필요, hyeon9654 님) · `access`·`reconciliation`은 코드도 없음
 - 시트·init.sql: credential login_id·pw_hash 삭제, DB2 member.password_hash 삭제, 회원 코드 CHECK, profile.email NOT NULL 빼기, `LedgerEntry` 칸 차이
 - **개인정보 KMS 암호화 (배포 12-28 전에 팀과)**: 대상 DB2 member 이름·생일, profile 번호·이메일·주소, DB1 employee 이름·번호. JPA `@Convert`로 저장 때 잠그고 읽을 때 풀기(봉투 암호화) · 번호는 같은 번호 찾기용 해시 칸 추가 · DB2 기존 줄은 UPDATE 금지라 새 판 줄 or 이전 예외 정하기
@@ -103,21 +125,37 @@
 
 ## 5. 다음 순서
 
-1. 직원 감사로그 실제 시험(소명 표 있는 DB) · 직원 PC 등록 S12-3(배포 설정) · 계좌 2개 버그 실기기 시험(`주석암`이 12-15 팀 통합 `d5f30d0`로 main에 이미 들어감)
-2. 계좌 조회 `GET /api/customer/accounts`(홈에 계좌가 안 보임) · 홈 열 때 접수한 개설이 끝났는지 한 번 묻기(앱)
+0. **(12-22 이어서) S11-2-4d** 엉뚱한 은행 질문 약 200개(`make_questions.py`에 `make_other`, Gemini 약 10번) → S11-2-4e `eval.py`로 `eval_questions_auto.json` 채점(제목 낱말 쓴 질문/안 쓴 질문 따로) → `docs/rule-search-eval.md` 0번 표·부록에 기록
+1. 직원 감사로그 실제 시험(소명 표 있는 DB) · 계좌 2개 버그 실기기 시험 · `주석암`에만 있는 커밋 21개(12-18 확인, 감사로그·요청 로그 DB 제거·`LedgerQueue`·`OpenWaitScreen` 등) main에 올리기(HANDOFF 빼고, 충돌 없음 확인)
+2. 계좌 조회 `GET /api/customer/accounts`(홈에 계좌가 안 보임. 추정 원인: 예전 `LedgerClient`는 `fink.ledger.client.enabled`+mTLS가 있어야 생겨서 없으면 503 `LEDGER_DOWN`. R12로 항상 생기고 R2로 큐 `FIND_ACCOUNTS`라 고쳐졌을 듯. 확인: 두 서버 새로 켜고 토큰으로 curl → 목록 JSON이면 끝, 503이면 서버1 로그. 잔액은 DB1 사본 `/balance/copy`라 사본 동기화(5번) 전엔 비어 보일 수 있음) · 홈 열 때 접수한 개설이 끝났는지 한 번 묻기(앱)
 3. A2 연락처 → B 탈퇴 · Redis 스트림 팀 공유
-4. 접속 기록(planner) → 서버1 로그 B5~B7 · 서버1·2 깨진 테스트 2개(`AccountOpenRegressionTest`, `AccountReadFixture`)
+4. 접속 기록(planner) → 서버1 로그 B5~B7 · 서버1 깨진 테스트 `AccountOpenRegressionTest`(`AccountReadFixture`는 R13에서 지움)
 5. 원장 → DB1 사본 동기화(planner)
 6. 작은 것: 회원가입 `OtpService` 문자 실패 시 30초 대기 키 안 지움(직원은 `deleteWait`로 처리) · `GlobalExceptionHandler` 405·415 · `IdCardParser` 이름 2~4/5글자 맞추기 · 면허 기간 검사 · PIN 변경 · (선택) 앱 접수 화면 공통 `WaitScreen`
 
 ## 6. 로컬 환경
 
+**새 PC에서 업무 규정 도우미 준비 (위에서부터 차례로). 노트북은 12-21에 1~7 모두 끝남(DB `bank_external`에 128줄, pgvector 소스 `C:\pgvector`, 관리자 설치는 `C:\pgvector\install-pg17.bat`)**
+- 노트북에서 배운 것: venv가 3.14로 만들어져 있었음 → 3.12로 다시 · `onnxruntime`이 requirements에 빠져 있었음(추가함) · 노트북 DB 이름은 `bank_external`이라 6번에 `GRANT CONNECT ON DATABASE bank_external TO fink_ai_app` 필요 · psql `\i`가 한글 주석 때문에 실패 → 먼저 `\encoding UTF8`
+1. `git pull`(브랜치 `주석암`). `python_study`는 git에 없음(따로 있는 저장소) → `git add .` 쓰지 않기
+2. Python 3.12: `py install 3.12` → `ai-server`에서 `py -3.12 -m venv .venv` → `.venv\Scripts\Activate.ps1` → `python -m pip install -r requirements.txt`. IntelliJ는 `ai-server`를 새 창으로 열고 이 `.venv`를 인터프리터로
+3. 모델 파일 2개(`ai-server`에서. 폴더와 `.gitignore`는 pull로 옴):
+   - `curl.exe -L -o rule/model/model.onnx "https://huggingface.co/exp-models/dragonkue-KoEn-E5-Tiny/resolve/main/onnx/model.onnx"` → 149,755,303바이트
+   - `curl.exe -L -o rule/model/tokenizer.json "https://huggingface.co/exp-models/dragonkue-KoEn-E5-Tiny/resolve/main/tokenizer.json"` → 2,931,715바이트
+4. 확인 1(DB 없이 됨): `python -m rule.ingest` → 맨 위 `128`, `python -m rule.embedding` → `384`
+5. pgvector 0.8.6(PostgreSQL 17에): Visual Studio Build Tools 2022의 "C++를 사용한 데스크톱 개발" 설치 → **관리자** "x64 Native Tools Command Prompt"에서 `set "PGROOT=C:\Program Files\PostgreSQL\17"` → `git clone --branch v0.8.6 https://github.com/pgvector/pgvector.git` → `cd pgvector` → `nmake /F Makefile.win` → `nmake /F Makefile.win install`
+6. DB `external-server`에서 관리자 계정으로: `CREATE ROLE fink_ai_app LOGIN PASSWORD '직접 정하기'` → `external-server/src/main/resources/db/rule_chunk.sql` 실행 → `SELECT count(*) FROM rule_chunk` = 0
+7. `ai-server/.env` 만들기(`rule` 안이 아님): `RULE_DB_HOST=localhost`·`RULE_DB_PORT=5432`·`RULE_DB_NAME=external-server`·`RULE_DB_USER=fink_ai_app`·`RULE_DB_PASSWORD=6번에서 정한 것`·`GEMINI_API_KEY=`(둘 다 채팅에 안 쓰기, 집 PC는 12-21에 키 빠져 있었음) → `python -m rule.db` = 0 → `python -m rule.save` = 128 → "지금 하던 것"의 S11부터
+
+**Claude가 가르칠 때(12-20에 받은 말, 노트북에는 집 PC 메모리가 없음)**: 파이썬은 자바에 빗대지 말고 짧은 예와 실제로 나오는 값으로 · 한 번에 몇 줄만 · 전체 그림 먼저 · 왜 그렇게 하는지 같이
+
+
 - **집 PC는 공인 IP가 바로 붙어 있어 8080에 인터넷 스캐너가 들어옴**(12-15 `request_log`에서 발견, 본 것은 모두 401·403). 로컬 `application.properties`에 `server.address=127.0.0.1` 넣기 · 문자 시험은 한 통으로 묶기(솔라피 요금, 집 IP 바뀌면 허용 IP 다시)
-- PostgreSQL 17, DB `external-server`·`internal-server`. `application.properties`는 gitignore(`.example` 참고), mTLS 인증서 `C:\fink-certs`
+- PostgreSQL 17, DB `external-server`·`internal-server`. `application.properties`는 gitignore(`.example` 참고), 인증서 `C:\fink-certs`(원장 mTLS는 안 씀)
 - Redis(이 PC): 바탕화면 `Redis-8.12.1-Windows-x64-msys2`. redis-cli는 `& "$env:USERPROFILE\Desktop\Redis-8.12.1-Windows-x64-msys2\redis-cli.exe"`. `XADD ... *`는 redis-cli 창 안에서
 - 시험 회원(이 PC): 회원 6 / 기기 `stream-test-7` / PIN 135790. 실기기는 회원 2 / PIN 135790(12-13 DB1에 다시 넣음). 개설 시험은 `idcard:done:6`·`idcard:photo:6`를 넣고 서버1을 `--face.check-on=false --idcard.copy-on=false`로
 - adb는 `$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe`(PATH에 없음). 실기기는 debug APK(`flutter build apk --debug --dart-define=API_URL=http://localhost:8080`) + `adb install -r`
 - Flutter: 한글 경로 문제 → `subst R:` 후 `R:\`에서 `flutter run --dart-define=API_URL=http://localhost:8080`, SDK는 `C:\android-sdk`. `adb reverse`는 자주 풀림
 - 토큰은 PowerShell `$TOKEN = (Invoke-RestMethod ...).accessToken` · 한글 본문 curl은 `--data-binary @파일`
-- 직원 로그인 시험: `TEST-001`(사원, 비번은 `init2.sql` 957줄), 서버1 `jwt.cookie-secure=false`, `front/staff-web/.env.local`에 `VITE_SERVER_LOGIN=true`. `/api/staff/explanations`는 init2 표가 없으면 500
-- 다른 PC: `git pull` → 인증서 스크립트 → 두 서버 properties(mTLS·Redis 줄은 `.example` 보고) → DB 만들기 → AWS 키는 그 PC용으로 새로 → Redis 켜기
+- 직원 로그인 시험: `TEST-001` 사원·`TEST-002` 팀장(비번은 `init2.sql` 964줄, 집 PC DB도 12-19에 맞춤). Nginx 없이 하려면 실행 인자 `--pc.check-on=false --server.address=127.0.0.1`(끝나면 지우기) · 솔라피 허용 IP는 `/24`까지만 됨(모두 허용 안 됨), 서버1 `jwt.cookie-secure=false`, `front/staff-web/.env.local`에 `VITE_SERVER_LOGIN=true`. `/api/staff/explanations`는 init2 표가 없으면 500 · PowerShell로 직원 시험: `$s` 세션 → `GET /csrf` → `$x = @{"X-XSRF-TOKEN"=$s.Cookies.GetCookies("http://localhost:8080")["XSRF-TOKEN"].Value}` → POST마다 `-WebSession $s -Headers $x`(빠지면 403 `FORBIDDEN`). 체험 계정 인자 `--demo.employee-no=TEST-001 --demo.end-time=...`면 PC·문자 없이 로그인
+- 다른 PC: `git pull` → 인증서 스크립트 → 두 서버 properties(Redis 줄은 `.example` 보고, 원장 mTLS 줄은 이제 없음) → DB 만들기 → AWS 키는 그 PC용으로 새로 → Redis 켜기

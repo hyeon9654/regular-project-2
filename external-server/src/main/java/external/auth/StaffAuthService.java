@@ -38,8 +38,43 @@ public class StaffAuthService {
         return sendCode(request);
     }
 
-    // 사번·비번 확인하고 인증번호 문자 보내기 (로그인과 PC 등록이 같이 씀)
+    // 사번·비번 확인하고 인증번호 문자 보내기
     public StaffLoginResponse sendCode(StaffLoginRequest request) {
+        String employeeNo = request.employeeNo();                              // 사번 (Redis 키에도 씀)
+
+        // 1~5. 잠금·비번·직급 확인
+        EmployeeEntity employee = checkLogin(request);
+
+        // 6. 30초 안에 다시 요청하면 문자 안 보내고 거절
+        if (!store.startWait(employeeNo)) {
+            throw new BusinessException(OtpErrorCode.RESEND_TOO_SOON);                  // 429 (회원가입 인증번호 에러 다시 씀)
+        }
+
+        // 7. 비번 통과 표시 남기기 (5분, 값은 직원 번호)
+        store.markPass(employeeNo, employee.getEmployeeId());
+
+        // 8. 6자리 인증번호를 만들어 해시로 저장 (3분)
+        String code = makeCode();                                               // 000000~999999
+        store.saveCode(employeeNo, passwordEncoder.encode(code));               // 번호 자체는 저장 안 하고 해시만
+
+        // 9. 진짜 번호로 문자 보내기 (실패하면 대기·인증번호·통과 표시를 지우고 에러는 그대로)
+        String to = employee.getPhone().replaceAll("[^0-9]", "");              // 하이픈 빼고 숫자만 (솔라피용)
+        try {
+            smsSender.send(to, "[FINK] 직원 로그인 인증번호 " + code + " (3분 안에 입력해 주세요)");
+        } catch (BusinessException e) {
+            store.deleteWait(employeeNo);                                       // 바로 다시 시도할 수 있게
+            store.deleteCode(employeeNo);                                       // 안 간 번호는 지우기
+            store.deletePass(employeeNo);                                       // 통과 표시도 지우기 (처음부터 다시)
+            throw e;                                                            // 502 SEND_FAILED는 그대로 웹에 알림
+        }
+
+        // 10. 가린 번호와 남은 시간으로 답하기
+        return StaffLoginResponse.sent(employee.hidePhone(),                   // 010-****-4412
+                StaffLoginStore.CODE_TIME.toSeconds());   // 180
+    }
+
+    // 잠금·사번·비번·직급 확인하고 직원 돌려주기 (일반 로그인과 체험 계정 로그인이 같이 씀)
+    public EmployeeEntity checkLogin(StaffLoginRequest request) {
         String employeeNo = request.employeeNo();                              // 사번 (Redis 키에도 씀)
 
         // 1. 잠겨 있으면 비번을 보지도 않고 거절
@@ -67,36 +102,10 @@ public class StaffAuthService {
         roleRepository.findNowRole(employee.getEmployeeId(), LocalDateTime.now())       // 지금 시각 기준 가장 최근 직급
                 .orElseThrow(() -> new BusinessException(StaffAuthErrorCode.NO_ROLE));  // 403
 
-        // 6. 30초 안에 다시 요청하면 문자 안 보내고 거절
-        if (!store.startWait(employeeNo)) {
-            throw new BusinessException(OtpErrorCode.RESEND_TOO_SOON);                  // 429 (회원가입 인증번호 에러 다시 씀)
-        }
-
-        // 7. 비번 통과 표시 남기기 (5분, 값은 직원 번호)
-        store.markPass(employeeNo, employee.getEmployeeId());
-
-        // 8. 6자리 인증번호를 만들어 해시로 저장 (3분)
-        String code = makeCode();                                               // 000000~999999
-        store.saveCode(employeeNo, passwordEncoder.encode(code));               // 번호 자체는 저장 안 하고 해시만
-
-        // 9. 진짜 번호로 문자 보내기 (실패하면 대기·인증번호·통과 표시를 지우고 에러는 그대로)
-        String to = employee.getPhone().replaceAll("[^0-9]", "");              // 하이픈 빼고 숫자만 (솔라피용)
-        try {
-            smsSender.send(to, "[FINK] 직원 로그인 인증번호 " + code + " (3분 안에 입력해 주세요)");
-        } catch (BusinessException e) {
-            store.deleteWait(employeeNo);                                       // 바로 다시 시도할 수 있게
-            store.deleteCode(employeeNo);                                       // 안 간 번호는 지우기
-            store.deletePass(employeeNo);                                       // 통과 표시도 지우기 (처음부터 다시)
-            throw e;                                                            // 502 SEND_FAILED는 그대로 웹에 알림
-        }
-
-        // 10. 가린 번호와 남은 시간으로 답하기
-        return new StaffLoginResponse(employee.hidePhone(),                    // 010-****-4412
-                StaffLoginStore.CODE_TIME.toSeconds());   // 180
-
+        return employee;
     }
 
-    // 인증번호 확인하고 직원 번호 돌려주기 (로그인과 PC 등록이 같이 씀)
+    // 인증번호 확인하고 직원 번호 돌려주기
     public Long checkCode(StaffOtpRequest request) {
         String employeeNo = request.employeeNo();
 
@@ -138,6 +147,13 @@ public class StaffAuthService {
         // 5. 직원 다시 찾기 (이름을 답에 넣으려고)
         EmployeeEntity employee = employeeRepository.findById(employeeId)
                 .orElseThrow(() -> new BusinessException(StaffAuthErrorCode.LOGIN_FAIL)); // 그사이 직원 줄이 사라졌으면 401
+
+        return makeLogin(employee);
+    }
+
+    // 로그인 끝: 직급 확인하고 토큰과 이름·직급 만들기 (일반 로그인과 체험 계정 로그인이 같이 씀)
+    public StaffOtpResult makeLogin(EmployeeEntity employee) {
+        Long employeeId = employee.getEmployeeId();
 
         // 6. 토큰을 만드는 지금 기준으로 직급 다시 찾기
         RoleEntity role = roleRepository.findNowRole(employeeId, LocalDateTime.now())

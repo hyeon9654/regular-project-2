@@ -5,11 +5,13 @@ import external.common.audit.AuditTarget;
 import external.common.exception.BusinessException;
 import external.employee.RoleEntity;
 import external.employee.RoleRepository;
+import external.workstation.dto.PcMakeResponse;
 import external.workstation.dto.PcResponse;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.security.GeneralSecurityException;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -20,6 +22,9 @@ public class PcService {
 
     private final WorkstationRepository workstationRepository;   // 등록 PC 찾기
     private final RoleRepository roleRepository;                 // 지금 직급 찾기
+    private final PcCertMaker pcCertMaker;                       // 열쇠·인증서·pfx 만들기
+    private final PcCertReader pcCertReader;                     // 인증서 해시 만들기
+    private final WorkstationSaver workstationSaver;             // PC 등록하기
 
     // PC 전체 목록 보기
     public List<PcResponse> findAll(Long employeeId) {
@@ -49,6 +54,35 @@ public class PcService {
 
         // 4. 해지하기 (save를 안 불러도 DB에 반영됨)
         pc.stop();
+    }
+
+    // 새 PC 등록하고 인증서 파일 만들기
+    @Audit("PC 등록")
+    public PcMakeResponse makePc(Long employeeId, @AuditTarget("PC") String name) {
+        // 1. 팀장이 아니면 거절
+        checkLeader(employeeId);
+
+        // 2. 새 PC의 열쇠와 인증서 만들기
+        PcKit kit = pcCertMaker.make(name);
+
+        // 3. 비밀번호를 만들어 pfx 파일로 잠그기
+        String password = pcCertMaker.makePassword();
+        byte[] file = pcCertMaker.makeFile(kit, password);
+
+        // 4. DB에 등록하기 (이미 등록된 이름이면 409)
+        workstationSaver.save(new PcCert(name, findHash(kit)));
+
+        // 5. 팀장에게 줄 것 돌려주기
+        return new PcMakeResponse(name, password, file);
+    }
+
+    // 인증서의 해시 구하기
+    private String findHash(PcKit kit) {
+        try {
+            return pcCertReader.makeHash(kit.cert());            // 로그인 때와 같은 방법으로 만들기
+        } catch (GeneralSecurityException e) {
+            throw new BusinessException(WorkstationErrorCode.CERT_MAKE_FAIL);   // 500
+        }
     }
 
     // 지금 직급이 팀장이 아니면 거절

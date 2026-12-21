@@ -869,6 +869,7 @@ def exercise_retry_review(edge, key, sql, proxy, hold_advisory_lock, postgres_lo
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--streams", action="store_true", help="Run isolated Redis Streams transport regression")
     parser.add_argument("--postman", action="store_true")
     parser.add_argument("--retry-review", action="store_true")
     parser.add_argument("--mtls-read", action="store_true")
@@ -881,4 +882,11 @@ if __name__ == "__main__":
     parser.add_argument("--account-auth", action="store_true")
     parser.add_argument("--flutter-auth", action="store_true")
     args = parser.parse_args()
-    run(args.postman, args.retry_review, args.mtls_read, args.fds, args.history, args.copy, args.dispatch, args.balance_copy, args.sync, args.account_auth, args.flutter_auth)
+    if args.streams:
+        if any((args.postman, args.retry_review, args.mtls_read, args.fds, args.history, args.copy,
+                args.dispatch, args.balance_copy, args.sync, args.account_auth, args.flutter_auth)):
+            parser.error("--streams is independent; legacy HTTP/mTLS scenarios are not silently mapped")
+        from streams_check import run_streams
+        run_streams()
+    else:
+        parser.error("The old HTTP/mTLS entry points were removed. Use --streams; legacy scenario helpers are preserved for migration.")
