@@ -61,7 +61,7 @@ export default function App( ){
     if( user === null ){
         return (
             <Routes>
-                <Route path="/login" element={ <Login></Login> }></Route>
+                <Route path="/login" element={ <Login onLogin={onLogin}></Login> }></Route>
                 <Route path="/login/otp" element={ <LoginOtp onLogin={onLogin}></LoginOtp> }></Route>
                 <Route path="*" element={ <NeedLogin></NeedLogin> }></Route>
             </Routes>

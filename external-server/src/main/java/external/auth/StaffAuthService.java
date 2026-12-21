@@ -42,30 +42,8 @@ public class StaffAuthService {
     public StaffLoginResponse sendCode(StaffLoginRequest request) {
         String employeeNo = request.employeeNo();                              // 사번 (Redis 키에도 씀)
 
-        // 1. 잠겨 있으면 비번을 보지도 않고 거절
-        if (store.isLocked(employeeNo)) {
-            throw new BusinessException(StaffAuthErrorCode.PASSWORD_LOCKED);    // 423
-        }
-
-        // 2. 사번으로 직원 찾기 (없으면 null)
-        EmployeeEntity employee = employeeRepository.findByEmployeeNo(employeeNo).orElse(null);
-
-        // 3. 직원이 없거나 비번이 틀리면 실패 세기
-        if (employee == null || !passwordEncoder.matches(request.password(), employee.getPwHash())) {
-            long fails = store.addFail(employeeNo);                             // 틀린 횟수 +1
-            if (fails >= MAX_FAILS) {                                           // 5번째면
-                store.lock(employeeNo);                                         // 30분 잠그기
-                throw new BusinessException(StaffAuthErrorCode.PASSWORD_LOCKED);// 423 이번부터 잠김
-            }
-            throw new BusinessException(StaffAuthErrorCode.LOGIN_FAIL);         // 401 사번·비번 중 뭐가 틀렸는지 안 알려 줌
-        }
-
-        // 4. 비번이 맞으면 틀린 횟수 지우기
-        store.clearFail(employeeNo);
-
-        // 5. 지금 직급이 있는지 확인 (없으면 퇴사 등으로 보고 거절)
-        roleRepository.findNowRole(employee.getEmployeeId(), LocalDateTime.now())       // 지금 시각 기준 가장 최근 직급
-                .orElseThrow(() -> new BusinessException(StaffAuthErrorCode.NO_ROLE));  // 403
+        // 1~5. 잠금·비번·직급 확인
+        EmployeeEntity employee = checkLogin(request);
 
         // 6. 30초 안에 다시 요청하면 문자 안 보내고 거절
         if (!store.startWait(employeeNo)) {
@@ -91,9 +69,40 @@ public class StaffAuthService {
         }
 
         // 10. 가린 번호와 남은 시간으로 답하기
-        return new StaffLoginResponse(employee.hidePhone(),                    // 010-****-4412
+        return StaffLoginResponse.sent(employee.hidePhone(),                   // 010-****-4412
                 StaffLoginStore.CODE_TIME.toSeconds());   // 180
+    }
 
+    // 잠금·사번·비번·직급 확인하고 직원 돌려주기 (일반 로그인과 체험 계정 로그인이 같이 씀)
+    public EmployeeEntity checkLogin(StaffLoginRequest request) {
+        String employeeNo = request.employeeNo();                              // 사번 (Redis 키에도 씀)
+
+        // 1. 잠겨 있으면 비번을 보지도 않고 거절
+        if (store.isLocked(employeeNo)) {
+            throw new BusinessException(StaffAuthErrorCode.PASSWORD_LOCKED);    // 423
+        }
+
+        // 2. 사번으로 직원 찾기 (없으면 null)
+        EmployeeEntity employee = employeeRepository.findByEmployeeNo(employeeNo).orElse(null);
+
+        // 3. 직원이 없거나 비번이 틀리면 실패 세기
+        if (employee == null || !passwordEncoder.matches(request.password(), employee.getPwHash())) {
+            long fails = store.addFail(employeeNo);                             // 틀린 횟수 +1
+            if (fails >= MAX_FAILS) {                                           // 5번째면
+                store.lock(employeeNo);                                         // 30분 잠그기
+                throw new BusinessException(StaffAuthErrorCode.PASSWORD_LOCKED);// 423 이번부터 잠김
+            }
+            throw new BusinessException(StaffAuthErrorCode.LOGIN_FAIL);         // 401 사번·비번 중 뭐가 틀렸는지 안 알려 줌
+        }
+
+        // 4. 비번이 맞으면 틀린 횟수 지우기
+        store.clearFail(employeeNo);
+
+        // 5. 지금 직급이 있는지 확인 (없으면 퇴사 등으로 보고 거절)
+        roleRepository.findNowRole(employee.getEmployeeId(), LocalDateTime.now())       // 지금 시각 기준 가장 최근 직급
+                .orElseThrow(() -> new BusinessException(StaffAuthErrorCode.NO_ROLE));  // 403
+
+        return employee;
     }
 
     // 인증번호 확인하고 직원 번호 돌려주기
@@ -138,6 +147,13 @@ public class StaffAuthService {
         // 5. 직원 다시 찾기 (이름을 답에 넣으려고)
         EmployeeEntity employee = employeeRepository.findById(employeeId)
                 .orElseThrow(() -> new BusinessException(StaffAuthErrorCode.LOGIN_FAIL)); // 그사이 직원 줄이 사라졌으면 401
+
+        return makeLogin(employee);
+    }
+
+    // 로그인 끝: 직급 확인하고 토큰과 이름·직급 만들기 (일반 로그인과 체험 계정 로그인이 같이 씀)
+    public StaffOtpResult makeLogin(EmployeeEntity employee) {
+        Long employeeId = employee.getEmployeeId();
 
         // 6. 토큰을 만드는 지금 기준으로 직급 다시 찾기
         RoleEntity role = roleRepository.findNowRole(employeeId, LocalDateTime.now())
