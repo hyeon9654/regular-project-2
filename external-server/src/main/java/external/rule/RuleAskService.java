@@ -1,6 +1,7 @@
 package external.rule;
 
 import external.ai.AiJobs;
+import external.common.exception.BusinessException;
 import external.market.MarketRedis;
 import external.rule.dto.RuleAskRequest;
 import external.rule.dto.RuleAskResponse;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Map;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -52,7 +54,29 @@ public class RuleAskService {
         try {
             marketRedis.finish(KIND, id, jsonMapper.writeValueAsString(request));   // 넣을 때와 같은 JSON 글자를 줘야 지워짐
         } catch (RuntimeException e) {                                              // Redis가 끊겼으면
-            log.warn("규정 일감 지우기 실패 {}", e.getClass().getSimpleName());       // 오류 종류만 남김 (질문 글은 로그에 안 남김)
+            log.warn("규정 일감 지우기 실패 {}", e.getClass().getSimpleName());        // 오류 종류만 남김 (질문 글은 로그에 안 남김)
         }
+    }
+
+    // 규정 질문을 서버3에 묻고 답 받기
+    public RuleAskResponse ask(RuleAskRequest request) {
+        if (!jobs.enabled()) {                                          // 작업 큐 설정(ai.jobs.redis.url)이 비어 있으면
+            throw new BusinessException(RuleErrorCode.RULE_OFF);        // 503
+        }
+        String id = UUID.randomUUID().toString();                       // 질문마다 새 일감 번호
+        RuleAskResponse answer = null;                                  // 받은 답 (못 받으면 null 그대로)
+        try {
+            if (jobs.submit(KIND, id, request) == 1) {                  // 일감 넣기 (1 = 새로 넣음)
+                answer = waitAnswer(id);                                // 답 기다리기
+            }
+        } catch (RuntimeException e) {                                  // Redis 끊김, 결과 JSON 모양이 틀림
+            log.warn("규정 도우미 실패 {}", e.getClass().getSimpleName()); // 오류 종류만 남김 (질문 글은 안 남김)
+        } finally {                                                     // 답을 받았든 못 받았든 꼭 실행
+            deleteJob(id, request);                                     // 다 쓴 일감 지우기
+        }
+        if (answer == null || answer.answer() == null) {                // 답이 없거나 서버3이 실패로 답했으면
+            throw new BusinessException(RuleErrorCode.RULE_NO_ANSWER);  // 502
+        }
+        return answer;                                                  // 답과 찾은 조항 돌려주기
     }
 }
