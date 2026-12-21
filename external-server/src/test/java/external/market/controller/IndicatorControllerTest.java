@@ -12,6 +12,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -19,6 +20,7 @@ import external.market.model.entity.IndicatorEntity;
 import external.market.model.repository.IndicatorRepository;
 import external.market.model.repository.RunRepository;
 import external.market.service.IndicatorService;
+import external.market.service.AnalystService;
 
 /*
     시장 값 API 시험 ( DB 대신 mock )
@@ -29,8 +31,9 @@ class IndicatorControllerTest {
 
     private final RunRepository runRepository = mock( RunRepository.class );
     private final IndicatorRepository indicatorRepository = mock( IndicatorRepository.class );
+    private final AnalystService analystService = mock( AnalystService.class );
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
-            new IndicatorController( new IndicatorService( runRepository , indicatorRepository ) ) ).build();
+            new IndicatorController( new IndicatorService( runRepository , indicatorRepository ) , analystService ) ).build();
 
     private final LocalDate friday = LocalDate.of( 2026 , 12 , 4 );
     private final LocalDate monday = LocalDate.of( 2026 , 12 , 7 );
@@ -39,6 +42,13 @@ class IndicatorControllerTest {
 //  DB 에 있는 값 한 줄
     private IndicatorEntity value( String code , LocalDate tradeDate , String value , String source ){
         return IndicatorEntity.builder().indicatorId( 1L ).runId( 1L ).code( code ).tradeDate( tradeDate ).value( new BigDecimal( value ) ).source( source ).build();
+    }
+
+//  로그인한 직원은 시황에 초대된 관리자 ( 사용자 번호 1 ) , 초대 확인은 AnalystServiceTest 에서 따로 본다
+    @BeforeEach
+    void setUp(){
+        when( analystService.findUserId() ).thenReturn( 1L );
+        when( analystService.isAdmin() ).thenReturn( true );
     }
 
     @Test
@@ -91,6 +101,14 @@ class IndicatorControllerTest {
                 .andExpect( jsonPath( "$.length()" ).value( 1 ) )
                 .andExpect( jsonPath( "$[0].code" ).value( "KOSPI" ) );
         verify( indicatorRepository , never() ).findBySourceAndTradeDateOrderByValueDesc( anyString() , any( LocalDate.class ) );
+    }
+
+    @Test
+    @DisplayName ("시황에 초대되지 않은 직원은 403 ( DB 를 보지 않는다 )")
+    void notInvited() throws Exception {
+        when( analystService.findUserId() ).thenReturn( null );
+        mockMvc.perform( get( "/api/staff/market/indicators" ) ).andExpect( status().isForbidden() );
+        verifyNoInteractions( runRepository , indicatorRepository );
     }
 
 }

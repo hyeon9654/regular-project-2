@@ -11,6 +11,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -26,6 +27,7 @@ import external.market.model.repository.RunRepository;
 import external.market.service.IssueService;
 import external.market.service.MarketJobService;
 import external.market.service.TelegramService;
+import external.market.service.AnalystService;
 
 /*
     이슈 API 시험 ( T2 이슈 Top 20 , DB 대신 mock )
@@ -44,8 +46,9 @@ class IssueControllerTest {
     private final CitationRepository citationRepository = mock( CitationRepository.class );
     private final MessageRepository messageRepository = mock( MessageRepository.class );
     private final TelegramService telegramService = mock( TelegramService.class );
+    private final AnalystService analystService = mock( AnalystService.class );
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup( new IssueController(
-            new IssueService( runRepository , issueRepository , citationRepository , messageRepository , telegramService , mock( MarketJobService.class ) ) ) ).build();
+            new IssueService( runRepository , issueRepository , citationRepository , messageRepository , telegramService , mock( MarketJobService.class ) ) , analystService ) ).build();
 
 //  회차 한 줄 ( 기록 일시는 BaseTime 이 채우는 값이라 시험에서는 직접 넣는다 : 예정 시각 1분 50초 뒤 )
     private RunEntity run( Long runId , String job , LocalDateTime scheduledFor , String status ){
@@ -69,6 +72,13 @@ class IssueControllerTest {
     private MessageEntity message( Long messageId , Long channelId , LocalDateTime postedAt ){
         return MessageEntity.builder().messageId( messageId ).channelId( channelId ).runId( 3L )
                 .sourceKey( "channel" + channelId + "/" + messageId ).body( "글 " + messageId ).postedAt( postedAt ).build();
+    }
+
+//  로그인한 직원은 시황에 초대된 관리자 ( 사용자 번호 1 ) , 초대 확인은 AnalystServiceTest 에서 따로 본다
+    @BeforeEach
+    void setUp(){
+        when( analystService.findUserId() ).thenReturn( 1L );
+        when( analystService.isAdmin() ).thenReturn( true );
     }
 
     @Test
@@ -182,6 +192,15 @@ class IssueControllerTest {
                 .andExpect( jsonPath( "$.issues" ).isEmpty() );
 
         verifyNoInteractions( issueRepository , citationRepository , messageRepository , telegramService );
+    }
+
+    @Test
+    @DisplayName ("시황에 초대되지 않은 직원은 403 ( DB 를 보지 않는다 )")
+    void notInvited() throws Exception {
+        when( analystService.findUserId() ).thenReturn( null );
+        mockMvc.perform( get( "/api/staff/market/issues" ) ).andExpect( status().isForbidden() );
+        mockMvc.perform( get( "/api/staff/market/issues" ).param( "runId" , "6" ) ).andExpect( status().isForbidden() );
+        verifyNoInteractions( runRepository , issueRepository , citationRepository , messageRepository , telegramService );
     }
 
 }

@@ -15,6 +15,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -26,13 +27,15 @@ import external.market.model.entity.ChannelEntity;
 import external.market.model.repository.ChannelRepository;
 import external.market.model.repository.MessageRepository;
 import external.market.service.ChannelService;
+import external.market.service.AnalystService;
 
 //  텔레그램 채널 API 시험 ( DB 대신 mock 저장소 , MockMvc 로 주소를 부른다 )
 class ChannelControllerTest {
 
     private final ChannelRepository channelRepository = mock( ChannelRepository.class );
     private final MessageRepository messageRepository = mock( MessageRepository.class );
-    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup( new ChannelController( new ChannelService( channelRepository , messageRepository ) ) ).build();
+    private final AnalystService analystService = mock( AnalystService.class );
+    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup( new ChannelController( new ChannelService( channelRepository , messageRepository ) , analystService ) ).build();
 
 //  수집 켜고 끄기 요청 ( PUT )
     private ResultActions update( String json ) throws Exception {
@@ -47,6 +50,13 @@ class ChannelControllerTest {
 //  채널 삭제 요청 ( DELETE , 채널 번호는 주소 ? 뒤에 )
     private ResultActions remove( long channelId ) throws Exception {
         return mockMvc.perform( delete( "/api/staff/market/channels" ).param( "channelId" , String.valueOf( channelId ) ) );
+    }
+
+//  로그인한 직원은 시황에 초대된 관리자 ( 사용자 번호 1 ) , 초대 확인은 AnalystServiceTest 에서 따로 본다
+    @BeforeEach
+    void setUp(){
+        when( analystService.findUserId() ).thenReturn( 1L );
+        when( analystService.isAdmin() ).thenReturn( true );
     }
 
     @Test
@@ -135,6 +145,31 @@ class ChannelControllerTest {
         remove( 1L ).andExpect( content().string( "false" ) );
 
         verify( channelRepository , never() ).deleteById( anyLong() );
+    }
+
+    @Test
+    @DisplayName ("시황에 초대되지 않은 직원은 보기 · 켜고 끄기 · 추가 · 삭제 모두 403 ( DB 를 보지 않는다 )")
+    void notInvited() throws Exception {
+        when( analystService.findUserId() ).thenReturn( null );
+        when( analystService.isAdmin() ).thenReturn( false );
+        mockMvc.perform( get( "/api/staff/market/channels" ) ).andExpect( status().isForbidden() );
+        update( "{ \"channelId\" : 1 , \"active\" : false }" ).andExpect( status().isForbidden() );
+        add( "{ \"handle\" : \"newchannel\" }" ).andExpect( status().isForbidden() );
+        remove( 1L ).andExpect( status().isForbidden() );
+        verifyNoInteractions( channelRepository , messageRepository );
+    }
+
+    @Test
+    @DisplayName ("관리자가 아닌 시황 사용자는 채널을 볼 수만 있고 켜고 끄기 · 추가 · 삭제는 403")
+    void notAdmin() throws Exception {
+        when( analystService.isAdmin() ).thenReturn( false );
+        mockMvc.perform( get( "/api/staff/market/channels" ) ).andExpect( status().isOk() );
+        update( "{ \"channelId\" : 1 , \"active\" : false }" ).andExpect( status().isForbidden() );
+        add( "{ \"handle\" : \"newchannel\" }" ).andExpect( status().isForbidden() );
+        remove( 1L ).andExpect( status().isForbidden() );
+        verify( channelRepository ).findAllByOrderByChannelIdAsc();
+        verifyNoMoreInteractions( channelRepository );
+        verifyNoInteractions( messageRepository );
     }
 
 }

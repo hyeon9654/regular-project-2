@@ -29,21 +29,8 @@ import external.market.MarketRedis;
 import external.market.model.dto.AssistantDto;
 import external.market.model.entity.AnalystEntity;
 import external.market.model.repository.AnalystRepository;
-import external.market.model.repository.BasisRepository;
-import external.market.model.repository.CitationRepository;
-import external.market.model.repository.EvaluationRepository;
-import external.market.model.repository.FootnoteRepository;
-import external.market.model.repository.IndicatorRepository;
-import external.market.model.repository.IssueRepository;
-import external.market.model.repository.MessageRepository;
-import external.market.model.repository.PredictionRepository;
-import external.market.model.repository.QualityRepository;
-import external.market.model.repository.RunRepository;
-import external.market.model.repository.ScoreRepository;
 import external.market.service.AssistantService;
-import external.market.service.PredictionService;
-import external.market.service.ScoreService;
-import external.market.service.TradeDayService;
+import external.market.service.AnalystService;
 import io.lettuce.core.RedisException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -58,11 +45,8 @@ class AssistantControllerTest {
     private final AiJobs jobs = mock( AiJobs.class );
     private final MarketRedis marketRedis = mock( MarketRedis.class );
     private final AssistantService assistantService = new AssistantService( jobs , marketRedis , JsonMapper.builder().build() );
-    private final PredictionService predictionService = new PredictionService( analystRepository , mock( PredictionRepository.class ) ,
-            mock( BasisRepository.class ) , mock( ScoreRepository.class ) , mock( EvaluationRepository.class ) , mock( IssueRepository.class ) ,
-            mock( IndicatorRepository.class ) , mock( RunRepository.class ) , mock( TradeDayService.class ) , mock( ScoreService.class ) ,
-            mock( CitationRepository.class ) , mock( MessageRepository.class ) , mock( FootnoteRepository.class ) , mock( QualityRepository.class ) );
-    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup( new AssistantController( assistantService , predictionService ) ).build();
+    private final AnalystService analystService = new AnalystService( analystRepository );
+    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup( new AssistantController( assistantService , analystService ) ).build();
 
     private static final String QUESTION = "{ \"messages\" : [ { \"who\" : \"me\" , \"text\" : \"오늘 예측에 참고할 이슈 알려 줘\" } ] }";
 

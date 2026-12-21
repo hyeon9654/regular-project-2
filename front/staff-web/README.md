@@ -92,6 +92,7 @@ Node.js 22.13 이상이 필요합니다.
 
 정한 것: T6 관리 조회 4개 (`/api/staff/market/runs`, `/channels`, `/keys`, `/holidays`). 서버는 DB 값을 그대로 보내고, 화면에 보일 이름과 날짜 모양은 `Admin.jsx`가 바꿉니다. 작업 기록에는 받으려던 거래일 `tradeDate`(ECOS, KRX만)와 30분 뒤 다시 확인하는지 `recheck`를 서버가 붙여 보냅니다.
 T6 등록 6개는 다시 실행 `POST /runs`, 채널 켜고 끄기 `PUT /channels`, 채널 추가 `POST /channels`, 채널 삭제 `DELETE /channels?channelId=번호`, 휴장일 추가 `POST /holidays`, 휴장일 삭제 `DELETE /holidays?tradeDate=2027-01-01`이고, 서버는 했으면 `true`, 못 했으면 `false`를 돌려줍니다. 휴장일은 오늘부터의 날짜만 지웁니다(지난 휴장일은 지난 회차의 앞 거래일 계산에 씀). 채널은 추가한 순서대로 1부터 번호를 붙여 모두 보여 주고, 많으면 목록 안에서 스크롤합니다.
+시황 주소는 모두 시황에 초대한 직원(`market.analyst`)만 쓸 수 있고, T6 등록 6개는 그중 권한이 관리자인 직원만 쓸 수 있습니다. 아니면 서버가 403을 돌려주고, T6은 등록 실패 글을 띄웁니다.
 T1·T7 오늘은 시장 값 `GET /api/staff/market/indicators`(ECOS 항목마다 최근 2개, KRX 업종 값이 가장 최근에 온 하루치를 등락률 높은 순서로), 이슈 요약 `GET /issues`(T2와 같음, 앞 3개), 오늘 작업 `GET /runs?date=2026-12-11`(그날 회차 모두), 휴장일 `GET /holidays`를 부릅니다. 앞 거래일보다 바뀐 정도, 업종 1위, 화면 이름은 `Today.jsx`가 계산합니다. 내 예측은 `GET /predictions/now`, 최근 점수는 `GET /predictions`의 앞 2개입니다.
 T3·T8 예측은 지금 쓰는 예측 `GET /api/staff/market/predictions/now`(대상일, 잠기는 시각, 제출했으면 그 값)와 제출 `POST /predictions`를 씁니다. 대상일 9시 전까지 다시 제출하면 고쳐지고, 서버는 했으면 `true`, 대상일이 아니거나 값이 틀리면 `false`, 초대하지 않은 직원이면 403입니다.
 T5 채점 · AI 피드백은 내 최근 예측 5개 `GET /predictions`에서 채점한 2개를 고릅니다. 채점표 4줄의 글자와 실제 방향은 `Review.jsx`가 만듭니다.

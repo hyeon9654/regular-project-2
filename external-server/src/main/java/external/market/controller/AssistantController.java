@@ -8,8 +8,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import external.market.model.dto.AssistantDto;
+import external.market.service.AnalystService;
 import external.market.service.AssistantService;
-import external.market.service.PredictionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -25,14 +25,14 @@ import lombok.extern.slf4j.Slf4j;
 public class AssistantController {
 
     private final AssistantService assistantService;
-    private final PredictionService predictionService;
+    private final AnalystService analystService;
 
 //  POST /api/staff/market/assistant : 질문 ( 보내는 값 { messages : [ { who , text } ... ] } ) ==>> 답 { text , tools }
     @PostMapping ("")
     public ResponseEntity<AssistantDto> ask( @RequestBody AssistantDto assistantDto ){
 
     //  1. 누구 , 질문 모양 , 시황 Redis 설정
-        Long userId = predictionService.findUserId();
+        Long userId = analystService.findUserId();
         if( userId == null ){ return ResponseEntity.status( HttpStatus.FORBIDDEN ).build(); }
         if( assistantService.check( assistantDto ) == false ){ return ResponseEntity.badRequest().build(); }
         if( assistantService.hasJobQueue() == false ){ return ResponseEntity.status( HttpStatus.SERVICE_UNAVAILABLE ).build(); }

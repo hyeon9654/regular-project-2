@@ -53,6 +53,7 @@ import external.market.model.repository.ScoreRepository;
 import external.market.service.PredictionService;
 import external.market.service.ScoreService;
 import external.market.service.TradeDayService;
+import external.market.service.AnalystService;
 
 /*
     예측 API 시험 ( T3 · T8 예측 작성 , T1 · T7 · T5 최근 예측 , DB 대신 mock )
@@ -81,9 +82,9 @@ class PredictionControllerTest {
     private final FootnoteRepository footnoteRepository = mock( FootnoteRepository.class );
     private final QualityRepository qualityRepository = mock( QualityRepository.class );
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup( new PredictionController( new PredictionService(
-            analystRepository , predictionRepository , basisRepository , scoreRepository , evaluationRepository ,
+            predictionRepository , basisRepository , scoreRepository , evaluationRepository ,
             issueRepository , indicatorRepository , runRepository , tradeDayService , scoreService ,
-            mock( CitationRepository.class ) , messageRepository , footnoteRepository , qualityRepository ) ) ).build();
+            mock( CitationRepository.class ) , messageRepository , footnoteRepository , qualityRepository ) , new AnalystService( analystRepository ) ) ).build();
 
 //  제출하는 값 ( 시트 예시 : 하락 -1.5 ~ -0.2 , 하락 -2.0 ~ -0.5 , 근거 이슈 4 , 5 , 6 )
     private static final String SUBMIT = """
