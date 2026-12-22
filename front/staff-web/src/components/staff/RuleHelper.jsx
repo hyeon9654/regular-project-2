@@ -13,10 +13,19 @@ const KINDS = [
     { value : "GUIDE" , name : "은행 업무" , hint : "신입 직원 가이드북에서만 찾습니다. 예금, 카드, 분실, 휴가 등을 물을 때 고르세요." }
 ];
 
-// 사용 방법에 보여 줄 예시 질문 ( 누르면 질문 칸에 들어간다 )
+// 사용 방법에 보여 줄 설명과 예시 질문 ( 예시를 누르면 질문 칸에 들어간다 , needCase 면 사건 화면에서만 눌린다 )
 const GUIDES = [
-    { title : "규정이 궁금할 때 (어느 화면에서나)" , examples : [ "지급정지는 언제 해야 하나요?" , "통장을 잃어버린 고객은 어떻게 안내하나요?" ] },
-    { title : "거래를 조사할 때 (사건 화면에서)" , examples : [ "이 거래 평소랑 달라?" , "직전에 돈 받은 거 있어?" ] }
+    { title : "1. 규정 찾기 · 어느 화면에서나" , text : "법령과 가이드북에서 절차와 기준을 찾아 줍니다." , needCase : false ,
+      examples : [ "지급정지는 언제 해야 하나요?" , "고객은 소명을 며칠 안에 내야 하나요?" , "고위험과 저위험은 어떻게 나뉘나요?" ] },
+    { title : "2. 거래 비교 · 사건 화면에서만" , text : "지금 보는 거래를 이 계좌의 최근 6개월 거래와 비교해 줍니다." , needCase : true ,
+      examples : [ "이 거래는 지난 거래와 무엇이 다른가요?" , "이 받는 계좌로 전에 보낸 적이 있나요?" , "이 거래 직전에 받은 돈이 있나요?" ] }
+];
+
+// 도우미가 답할 수 없는 것
+const LIMITS = [
+    "사기인지, 해제해도 되는지 (직원과 팀장이 결정)" ,
+    "이 사건이 고위험이나 저위험이 된 이유 (탐지 모델이 알려 주지 않음)" ,
+    "지금 보는 사건이 아닌 다른 사건이나 고객"
 ];
 
 // 업무 도우미 본문 ( 옆 창 RulePanel 안에 들어간다 ) , 질문을 서버1 → 서버3 에 보내 법령과 업무 가이드북에서 찾은 답과 근거 조항을 받는다
@@ -87,12 +96,18 @@ export default function RuleHelper( ){
                 { GUIDES.map( ( guide ) => (
                     <div key={guide.title}>
                         <b>{guide.title}</b>
+                        <span>{guide.text}</span>
                         { guide.examples.map( ( text ) => (
-                            <button key={text} type="button" disabled={sending} onClick={ ( ) => { onExample( text ); } }>{text}</button>
+                            <button key={text} type="button" disabled={ sending || ( guide.needCase && !caseNo ) }
+                                    onClick={ ( ) => { onExample( text ); } }>{text}</button>
                         ) ) }
                     </div>
                 ) ) }
-                <p>도우미는 판단을 대신하지 않습니다. 결정은 소명과 서류를 함께 보고 하세요.</p>
+                <div>
+                    <b>답할 수 없는 것</b>
+                    <ul>{ LIMITS.map( ( text ) => <li key={text}>{text}</li> ) }</ul>
+                </div>
+                <p>앞에서 한 질문은 기억하지 않습니다. 한 번에 한 가지씩, 필요한 내용을 모두 적어 물어 주세요.</p>
             </details>
 
             <form className="box pad" onSubmit={onAsk}>
@@ -109,7 +124,7 @@ export default function RuleHelper( ){
                 <label className="field">
                     <span>질문</span>
                     <textarea className="textarea" rows="4" maxLength={MAX} value={question} disabled={sending}
-                              placeholder="예) 지급정지는 언제 해야 하나요? / 통장을 잃어버린 고객은 어떻게 안내하나요?"
+                              placeholder={ caseNo ? "예) 이 거래는 지난 거래와 무엇이 다른가요?" : "예) 지급정지는 언제 해야 하나요?" }
                               onChange={ ( event ) => { setQuestion( event.target.value ); } }></textarea>
                 </label>
                 <div className="btns g10">

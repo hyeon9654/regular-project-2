@@ -284,6 +284,8 @@
 .rule-guide div{ margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
 .rule-guide b{ font-weight: 600; }
 .rule-guide button{ min-height: 36px; padding: 6px 12px; background: #F0F7F5; font-size: 13px; color: #0C6B5E; text-align: left; }
+.rule-guide button:disabled{ background: #F3F4F6; color: #6B7280; cursor: default; }
+.rule-guide li{ margin-left: 16px; list-style: disc; line-height: 1.6; }
 .rule-guide p{ margin-top: 12px; }
 .rule-kind{ display: grid; grid-template-columns: repeat( 3 , 1fr ); width: 360px; padding: 3px; background: #F3F4F6; }
 .rule-kind button{ height: 36px; font-size: 13px; font-weight: 600; color: #374151; }
