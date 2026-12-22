@@ -33,3 +33,7 @@ fink.ledger.store.enabled=false
 fink.ledger.write.enabled=false
 # 이체할 때 계좌 비밀번호 확인. 꺼져 있으면 비밀번호가 필요한 이체를 거절함
 fink.ledger.account-auth.enabled=false
+# 교육용 입금 승인 스키마가 준비된 환경에서만 켠다.
+fink.ledger.deposit.educational.enabled=false
+# 서버1과 같은 Base64 32바이트 키를 비밀 환경변수로 전달한다.
+fink.ledger.payload-key=${FINK_LEDGER_PAYLOAD_KEY:}
