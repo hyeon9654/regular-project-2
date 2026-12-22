@@ -5,6 +5,7 @@ import "../../common/go.dart";
 import "../../common/inputs.dart";
 import "../../common/ui.dart";
 import "../../data/models.dart";
+import "../login/pin_login.dart";
 import "signup_info.dart";
 
 // M4 회원가입 1/6 약관 동의
@@ -40,7 +41,12 @@ class _SignupTermsScreenState extends State<SignupTermsScreen> {
           AgreeList( items: items, values: values, onChanged: () { setState( () { } ); } ),
         ],
       ),
-      footer: AppFooter( children: [ AppButton( "다음", onTap: ready ? onNext : null ) ] ),
+      footer: AppFooter(
+        children: [
+          Center( child: TextTap( "기존 회원 로그인", onTap: () { Go.to( context, const PinLoginScreen() ); } ) ),
+          AppButton( "다음", onTap: ready ? onNext : null ),
+        ],
+      ),
     );
   }
 }

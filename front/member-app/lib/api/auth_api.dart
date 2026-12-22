@@ -15,7 +15,13 @@ class AuthApi {
       return;
     }
     final dynamic data = await client.post( "/api/auth/customer/login", { "deviceUuid": Session.deviceUuid, "pin": pin } );
-    Session.accessToken = data["accessToken"];
+    final token = data is Map ? data["accessToken"] : null;
+    if( token is! String || token.trim().isEmpty ){
+      throw ApiError( "INVALID_RESPONSE", "로그인 응답을 확인할 수 없어요. 잠시 뒤 다시 시도해 주세요." );
+    }
+    Session.accessToken = token;
+    // 서버에서 등록 기기와 PIN을 모두 확인한 뒤에만 다음 시작 화면을 바꾼다.
+    if( !Session.joined ){ await Session.setJoined( true ); }
     // 로그인 답에는 이름이 없다. 홈이 아직 예시 값이라 예시 이름을 쓰고 , 가입 바로 뒤면 가입할 때 적은 이름을 쓴다
     if( Session.memberName.isEmpty && isExample ){ Session.memberName = Sample.memberName; }
   }
@@ -57,28 +63,48 @@ class AuthApi {
 
   // 5. 아이디 로그인 ( M2 ) : 맞으면 새 기기 등록용 인증번호를 보낸다. 돌려주는 값은 번호를 가린 휴대폰 번호
   Future<String> loginById( String loginId, String password ) async {
-    if( isExample ){ return "010-****-5678"; }
-    final dynamic data = await client.post( "[경로 미정]", { } );
-    return data;
+    if( joinExample ){ return "010-****-5678"; }
+    throw ApiError( "AUTH_NOT_AVAILABLE", "새 기기 등록은 아직 지원하지 않아요. 가입했던 브라우저나 앱에서 로그인해 주세요." );
   }
 
   // 6. 본인인증 번호 보내기 ( M3 , 쓰임 : 새 기기 등록 , 간편비밀번호 재설정 , 비밀번호 찾기 )
   Future<String> sendOtp( String purpose ) async {
-    if( isExample ){ return purpose == "비밀번호 찾기" ? "가입한 이메일" : "010-****-5678"; }
-    final dynamic data = await client.post( "[경로 미정]", { } );
-    return data;
+    if( joinExample ){ return purpose == "비밀번호 찾기" ? "가입한 이메일" : "010-****-5678"; }
+    throw ApiError( "AUTH_NOT_AVAILABLE", "기존 회원 본인인증은 아직 지원하지 않아요." );
   }
 
   // 7. 본인인증 번호 확인 ( M3 )
   Future<void> checkOtp( String purpose, String code ) async {
-    if( isExample ){ return; }
-    await client.post( "[경로 미정]", { } );
+    if( joinExample ){ return; }
+    throw ApiError( "AUTH_NOT_AVAILABLE", "기존 회원 본인인증은 아직 지원하지 않아요." );
   }
 
   // 8. 간편비밀번호 다시 정하기 ( M1 간편비밀번호 재설정 )
   Future<void> resetPin( String pin ) async {
-    if( isExample ){ return; }
-    await client.post( "[경로 미정]", { } );
+    if( joinExample ){ return; }
+    throw ApiError( "AUTH_NOT_AVAILABLE", "간편비밀번호 재설정은 아직 지원하지 않아요." );
+  }
+
+  Future<String> startDeviceEnrollment( String phone ) async {
+    final data = await client.post( "/api/auth/customer/device-enrollment/start", {
+      "phone": phone,
+      "deviceUuid": Session.deviceUuid,
+    } );
+    final challenge = data is Map ? data["challengeId"] : null;
+    if( challenge is! String || challenge.isEmpty ){
+      throw ApiError( "INVALID_RESPONSE", "인증 요청을 확인할 수 없어요. 다시 시도해 주세요." );
+    }
+    return challenge;
+  }
+
+  Future<void> completeDeviceEnrollment( String phone, String challengeId, String code, String pin ) async {
+    await client.post( "/api/auth/customer/device-enrollment/complete", {
+      "phone": phone,
+      "deviceUuid": Session.deviceUuid,
+      "challengeId": challengeId,
+      "code": code,
+      "pin": pin,
+    } );
   }
 
   // 9. 로그아웃 : 서버1 에 로그아웃 API 가 아직 없어서 앱이 기억한 토큰과 회원 정보만 지운다

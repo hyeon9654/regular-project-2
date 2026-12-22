@@ -7,7 +7,7 @@ import "sample.dart";
 
 // 로그인한 동안 앱이 기억하는 값 ( 기기 번호와 가입 표시만 휴대폰에 저장하고 , 나머지는 앱을 끄면 사라진다 )
 class Session {
-  static String deviceUuid = const String.fromEnvironment("DEVICE_UUID");
+  static String deviceUuid = "";        // 이 브라우저나 앱 저장소의 기기 번호는 loadDevice에서 불러온다
   static bool joined = false;            // 이 휴대폰으로 가입했는지 ( false 면 앱을 켤 때 회원가입부터 )
   static String _accessToken = "";
   static final ValueNotifier<int> authenticationChanges = ValueNotifier(0);
