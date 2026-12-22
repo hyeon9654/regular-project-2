@@ -59,6 +59,17 @@ class MemberService {
         return new SamePersonResponse(same);
     }
 
+    @Transactional(readOnly = true)
+    public Long findDeviceEnrollmentMember(String phone) {
+        var owner = profileRepository.findFirstByPhoneOrderByProfileIdDesc(phone);
+        if (owner.isEmpty()) return null;
+        var member = owner.get().getMember();
+        return profileRepository.findFirstByMemberOrderByVersionDesc(member)
+                .filter(profile -> profile.isNowUsing() && profile.hasPhone(phone))
+                .map(profile -> member.getMemberId())
+                .orElse(null);
+    }
+
     // 지금 쓰는 최신 판 찾기 (회원 없으면 404, 탈퇴했으면 409) - 조회·수정이 같이 씀
     private ProfileEntity findNowProfile(Long memberId) {
         MemberEntity member = memberRepository.findById(memberId)

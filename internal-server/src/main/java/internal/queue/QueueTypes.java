@@ -4,6 +4,7 @@ package internal.queue;
 public final class QueueTypes {                                 // final: 물려받아 바꾸지 못하게
 
     public static final String ADD_MEMBER = "ADD_MEMBER";       // 회원 추가 (가입)
+    public static final String FIND_DEVICE_ENROLLMENT_MEMBER = "FIND_DEVICE_ENROLLMENT_MEMBER";
     public static final String SAME_PERSON = "SAME_PERSON";     // 신분증 이름·생년월일이 회원과 같은지
     public static final String OPEN_ACCOUNT = "OPEN_ACCOUNT";   // 계좌 개설
     public static final String FIND_PROFILE = "FIND_PROFILE";   // 내 정보 보기
