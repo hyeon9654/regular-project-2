@@ -7,6 +7,7 @@ from langchain_core.messages import SystemMessage
 from langgraph.graph import StateGraph, MessagesState, START
 from langgraph.prebuilt import ToolNode, tools_condition
 from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
+import re
 
 # 찾은 조항들을 Gemini가 읽을 글 하나로 이어 붙이기 (두 도구가 같이 씀)
 def make_text(chunks):
@@ -85,6 +86,60 @@ workFlow.add_edge("tools", "agent")                         # 도구를 실행�
 # 조립한 그래프를 실행할 수 있는 모양으로 만들기
 agent_graph = workFlow.compile()
 
+# 답의 출처 줄에서 Gemini가 쓴 조항 이름 찾기
+def find_used(answer):
+    # 쓴 조항 이름을 담을 곳
+    names = set()
+    # 지금 읽고 있는 문서 이름
+    law_name = ""
+    # 답을 한 줄씩 보기
+    for line in answer.split("\n"):
+        # 출처 줄이 아니면 건너뛰기
+        if "출처" not in line:
+            continue
+        # 문서 이름과 조항 번호를 앞에서부터 차례로 꺼내기 (예: 제4조, 제2조의5)
+        for word in re.findall(r"통신사기피해환급법|신입 직원 가이드북 예시|제\d+조(?:의\d+)?", line):
+            # 조항 번호면 앞에서 본 문서 이름을 붙여 담기
+            if word.startswith("제"):
+                names.add(f"{law_name} {word}")
+            # 문서 이름이면 기억해 두기
+            else:
+                law_name = word
+    # 쓴 조항 이름들 돌려주기
+    return names
+
+# Gemini가 지킬 규칙 (직원이 문서를 골라 주므로 도구 고르는 규칙은 없음)
+RULES = """너는 은행 직원을 돕는 업무 규정 도우미다.
+1. 함께 준 조항에 있는 내용만으로 답한다. 추측하거나 지어내지 않는다. 질문과 상관없는 조항은 무시한다.
+2. 법률 용어는 조항에 적힌 글자 그대로 옮긴다.
+3. 은행 일과 상관없는 질문이거나, 오늘 환율이나 지금 금리처럼 물어본 값이 조항에 없으면 '관련 조항을 찾지 못했습니다'라고만 답한다. 이때는 비슷한 내용이나 출처를 적지 않는다.
+4. 답 끝에 근거로 쓴 문서 이름과 조항 번호를 적는다. 쓰지 않은 조항은 적지 않는다. (예: 출처 : 통신사기피해환급법 제4조)
+5. 굵게(**), 제목(#) 같은 마크다운 기호를 쓰지 않고 일반 글로 쓴다. 목록은 1. 2. 처럼 번호만 붙인다.
+"""
+
+# 고른 툴로 조항을 찾아 Gemini에게 한 번만 묻기 (kind: LAW = 법률, GUIDE = 은행 업무)
+def find_answer(question, kind):
+    # 은행 업무를 골랐으면 가이드북 툴 쓰기
+    if kind == "GUIDE":
+        tool_func = search_guide.func
+    # 법률을 골랐으면 법령 툴 쓰기
+    else:
+        tool_func = search_rule.func
+    # 고른 툴로 찾기 (조항을 이어 붙인 글, 조항 목록을 받음)
+    text, chunks = tool_func(question)
+    # 찾은 조항이 없으면 Gemini를 부르지 않고 끝내기 (text에 "찾지 못했습니다"가 들어 있음)
+    if not chunks:
+        return text, []
+    # 조항 글 뒤에 질문을 붙이기
+    text = f"{text}질문: {question}"
+    # 규칙과 글을 Gemini에게 보내고 답 받기
+    answer = LLM.invoke([SystemMessage(RULES), HumanMessage(text)]).content
+    # 답이 여러 칸으로 나뉘어 오면 모두 이어 붙이기
+    if isinstance(answer, list):
+        answer = "".join(part.get("text", "") for part in answer)
+    # 답 글과 찾은 조항 돌려주기
+    return answer, chunks
+
 # 5) 질문을 넣어 그래프를 돌리고 답 글만 꺼내기
 def rag_agent(question):
     # 질문을 대화 목록에 넣고 그래프 시작 (agent ↔ tools는 최대 10번까지만)
@@ -97,6 +152,8 @@ def rag_agent(question):
         answer = answer[0]["text"]
     # 굵게 표시(**)를 지우기 (지침 5번을 Gemini가 어길 때를 대비, 직원 웹은 글을 그대로 보여 줌)
     answer = answer.replace("**", "")
+    # Gemini가 출처에 적은 조항 이름들
+    names = find_used(answer)
     # 근거 조항 목록 (서버1에 보낼 laws)
     laws = []
     # 넣은 조항 이름 (같은 조항을 한 번만 넣으려고)
@@ -110,8 +167,8 @@ def rag_agent(question):
         for chunk in message.artifact or []:
             # 법 이름과 조항 번호로 이름 만들기
             name = f"{chunk['law_name']} {chunk['no']}"
-            # 이미 넣은 조항이면 건너뛰기
-            if name in used:
+            # 이미 넣었거나 답에 쓰지 않은 조항이면 건너뛰기
+            if name in used or name not in names:
                 continue
             # 넣었다고 적어 두기
             used.add(name)
