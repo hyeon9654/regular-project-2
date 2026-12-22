@@ -8,34 +8,28 @@ from langgraph.graph import StateGraph, MessagesState, START
 from langgraph.prebuilt import ToolNode, tools_condition
 from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
 
-
-
-# 1) 규정 찾기 도구 (Gemini가 필요할 때 부름)
-@tool(response_format="content_and_artifact") # 돌려준 두 값 중 첫째는 Gemini에게, 둘째는 ToolMessage.artifact에 담아 우리만 씀
-def search_rule(question: str):          # 질문 글 하나를 받음 (타입 str을 꼭 적기: LLM이 무엇을 넣을지 이걸 보고 앎)
-    """은행 업무 규정과 법령(통신사기피해환급법: 지급정지, 피해구제, 채권소멸, 사기이용계좌 등)을 찾을 때 사용합니다."""
-    # 질문과 가까운 조각 찾기
-    chunks = search_chunks(question)
-    # 찾은 조각이 없으면 없다고 알려 주기
-    if not chunks:
-        return "관련 조항을 찾지 못했습니다.",[]
-        # 넣은 조항 이름을 담을 빈 모음 (같은 조항을 두 번 넣지 않으려고)
-    used = set()
+# 찾은 조항들을 Gemini가 읽을 글 하나로 이어 붙이기 (두 도구가 같이 씀)
+def make_text(chunks):
     # 돌려줄 글을 담을 빈 문자열
     text = ""
-    # 찾은 조각을 하나씩 보기
+    # 찾은 조항을 하나씩 보기
     for chunk in chunks:
-        # 법 이름과 조항 번호를 합쳐 이름 만들기 (예: "통신사기피해환급법 제4조")
-        name = f"{chunk['law_name']} {chunk['no']}"
-        # 이미 넣은 조항이면 건너뛰기
-        if name in used:
-            continue
-        # 넣었다고 적어 두기
-        used.add(name)
-        # [이름(제목)] 다음 줄에 조항 전체 글을 이어 붙이기
-        text += f"[{name}({chunk['title']})]\n{chunk['full_text']}\n\n"
+        # [문서 이름 조항 번호(제목)] 다음 줄에 조항 전체 글을 이어 붙이기
+        text += f"[{chunk['law_name']} {chunk['no']}({chunk['title']})]\n{chunk['full_text']}\n\n"
     # 이어 붙인 글 돌려주기
-    return text, chunks
+    return text
+
+# 1) 법령 찾기 도구 (Gemini가 필요할 때 부름)
+@tool(response_format="content_and_artifact") # 돌려준 두 값 중 첫째는 Gemini에게, 둘째는 ToolMessage.artifact에 담아 우리만 씀
+def search_rule(question: str):          # 질문 글 하나를 받음 (타입 str을 꼭 적기: LLM이 무엇을 넣을지 이걸 보고 앎)
+    """보이스피싱 관련 법령(통신사기피해환급법)을 찾을 때 사용합니다. 사기 신고, 계좌 지급정지, 피해 환급, 이의제기, 사기이용계좌, 대출이나 적금 해지 때 본인 확인 의무, 벌칙과 과태료를 물으면 씁니다."""
+    # 법령에서 질문과 가까운 조항 찾기
+    chunks = search_chunks(question)
+    # 찾은 조항이 없으면 없다고 알려 주기
+    if not chunks:
+        return "관련 조항을 찾지 못했습니다.", []
+    # 이어 붙인 글과 조항 목록 돌려주기
+    return make_text(chunks), chunks
 
 # .env 파일에 적은 값 읽어 두기
 load_dotenv(".env")
