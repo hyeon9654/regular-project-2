@@ -20,6 +20,32 @@ def make_text(chunks):
     # 이어 붙인 글 돌려주기
     return text
 
+# 사건 비교 숫자를 Gemini가 읽을 글로 바꾸기
+def make_case_text(facts):
+    # "2026-06-08T00:00:00"에서 앞 16글자만 쓰고 T는 빈칸으로 바꾸기
+    time = facts["time"][:16].replace("T", " ")
+    # 이번 거래 (:, 는 숫자에 쉼표를 넣어 줌 9750000 → 9,750,000)
+    text = f"이번 거래: {facts['type']} {facts['amount']:,}원, {time}\n"
+    # 비교할 지난 거래가 없으면 없다고 적기
+    if facts["pastCount"] == 0:
+        text += "최근 6개월 안에 비교할 지난 거래가 없음\n"
+    # 있으면 비교한 숫자 적기
+    else:
+        # 이번 금액이 평균의 몇 배인지 (소수 첫째 자리까지)
+        times = round(facts["amount"] / facts["averageAmount"], 1)
+        text += f"최근 6개월 {facts['type']} {facts['pastCount']}건과 비교함 (가장 오래된 거래 {facts['firstDay']})\n"
+        text += f"지난 거래 평균 {facts['averageAmount']:,}원, 최대 {facts['maxAmount']:,}원, 이번 금액은 평균의 {times}배\n"
+        text += f"비슷한 시간대에 한 지난 거래: {facts['sameTimeCount']}건\n"
+    # 이체일 때만 받는 계좌로 보낸 횟수 적기 (입금, 출금이면 None)
+    if facts["sentCount"] is not None:
+        text += f"최근 6개월 안에 이 받는 계좌로 보낸 횟수: {facts['sentCount']}번\n"
+    # 24시간 안에 받은 돈 적기
+    text += f"이번 거래 전 24시간 안에 받은 돈: {facts['receivedCount']}번, 합계 {facts['receivedAmount']:,}원\n"
+    # 전에 탐지된 횟수 적기
+    text += f"이 계좌가 전에 탐지된 횟수: {facts['pastCaseCount']}번\n"
+    # 다 만든 글 돌려주기
+    return text
+
 # 1) 법령 찾기 도구 (Gemini가 필요할 때 부름)
 @tool(response_format="content_and_artifact") # 돌려준 두 값 중 첫째는 Gemini에게, 둘째는 ToolMessage.artifact에 담아 우리만 씀
 def search_rule(question: str):          # 질문 글 하나를 받음 (타입 str을 꼭 적기: LLM이 무엇을 넣을지 이걸 보고 앎)
