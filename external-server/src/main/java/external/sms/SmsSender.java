@@ -23,6 +23,14 @@ public class SmsSender {
     }
 
     public void send(String to, String text){
+        send(to, text, true);
+    }
+
+    public void sendDeviceEnrollment(String to, String text) {
+        send(to, text, false);
+    }
+
+    private void send(String to, String text, boolean logProviderError) {
         Message message = new Message(); // 솔라피 제공 : 보낼 문자 한통
         message.setFrom(from);  // 보낼 번호
         message.setTo(to);      // 받는 번호
@@ -31,7 +39,12 @@ public class SmsSender {
         try {
             messageService.send(message);   // 솔라피 서버로 발송 요청
         } catch (Exception e){
-            log.error("문자 발송 실패", e);   // 발송 실패 로그
+            if (logProviderError) {
+                log.error("문자 발송 실패", e);   // 발송 실패 로그
+            } else {
+                // 인증용 발송은 제공자 응답에 포함될 수 있는 수신 번호와 SMS 본문을 출력하지 않는다.
+                log.warn("기기 등록 인증 문자 발송 실패");
+            }
             throw new BusinessException(SmsErrorCode.SEND_FAILED); // 앱에는 502
         }
     }

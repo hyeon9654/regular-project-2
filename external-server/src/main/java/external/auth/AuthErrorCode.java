@@ -16,7 +16,10 @@ public enum AuthErrorCode implements ErrorCode {
     DEVICE_TAKEN(HttpStatus.CONFLICT, "이미 다른 계정에 등록된 기기입니다"),                       // 409 이 기기를 다른 회원이 쓰고 있음
     ALREADY_SIGNED_UP(HttpStatus.CONFLICT, "이미 가입된 회원입니다"), // 409 이 번호·사람으로 이미 가입함
     PHONE_TAKEN(HttpStatus.CONFLICT, "다른 회원이 쓰고 있는 연락처입니다"),           // 409 서버2 원장에 이 번호의 주인이 다른 사람으로 있음
-    PIN_NOT_FOUND(HttpStatus.UNAUTHORIZED, "간편비밀번호가 없습니다. 다시 가입해 주세요");       // 401 토큰은 있는데 credential 줄이 없음
+    PIN_NOT_FOUND(HttpStatus.UNAUTHORIZED, "간편비밀번호가 없습니다. 다시 가입해 주세요"),       // 401 토큰은 있는데 credential 줄이 없음
+    DEVICE_ENROLLMENT_INVALID(HttpStatus.BAD_REQUEST, "인증번호를 확인하거나 새 번호를 받아 주세요"),
+    DEVICE_ENROLLMENT_RESTART(HttpStatus.CONFLICT, "기기 등록을 완료하지 못했어요. 인증번호를 다시 받아 주세요"),
+    DEVICE_ENROLLMENT_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "기기 등록을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요");
 
 
     private final HttpStatus status;            // 응답에 쓸 HTTP 상태
