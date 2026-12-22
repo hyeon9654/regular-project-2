@@ -1,4 +1,5 @@
 import { useId , useState } from "react";
+import { useMatch } from "react-router-dom";
 import { askRule } from "../../api/staffApi";
 import { errorText } from "../../api/client";
 
@@ -19,10 +20,16 @@ export default function RuleHelper( ){
     const hintId = useId( );                               // 버튼 설명의 id ( 한 화면에 도우미가 둘 있어도 겹치지 않게 )
     const [ question , setQuestion ] = useState( "" );    // 입력 중인 질문
     const [ kind , setKind ] = useState( "AUTO" );         // 고른 버튼 ( 처음에는 자동 )
-    const [ result , setResult ] = useState( null );       // 받은 답 { answer , laws } ( 아직 없으면 null )
+    const [ result , setResult ] = useState( null );       // 받은 답 { answer , laws , caseNo } ( 아직 없으면 null )
     const [ open , setOpen ] = useState( "" );             // 펼친 조항 이름 ( 없으면 빈 글 )
     const [ sending , setSending ] = useState( false );    // 답을 기다리는 중 ( 버튼 연타 막기 )
     const [ error , setError ] = useState( "" );
+
+    // 지금 보는 사건 번호 ( 사건 화면이 아니면 null )
+    const alertPage = useMatch( "/alerts/:caseNo" );        // 이상거래 화면
+    const evidencePage = useMatch( "/evidence/:caseNo" );   // 소명 화면
+    const approvalPage = useMatch( "/approvals/:caseNo" );  // 팀장 결재 화면
+    const caseNo = ( alertPage || evidencePage || approvalPage )?.params.caseNo ?? null;
 
     const empty = question.trim( ) === "";                 // 빈칸만 있으면 묻지 않는다
 
@@ -32,11 +39,16 @@ export default function RuleHelper( ){
         if( empty || sending ){ return; }
         setSending( true );
         setError( "" );
+        const askCase = kind === "AUTO" ? caseNo : null;    // 사건 번호는 자동일 때만 보낸다
         try {
-            setResult( await askRule( question.trim( ) , kind ) );
+            const answer = await askRule( question.trim( ) , kind , askCase );
+            setResult( { ...answer , caseNo : askCase } );  // 어느 사건에서 물었는지 답과 같이 둔다
             setOpen( "" );
         } catch( err ){
-            setError( errorText( err ) );
+            // 사건 화면에서 404 면 내가 맡은 사건이 아니다
+            setError( askCase && err.response?.status === 404
+                ? "내가 맡은 사건이 아니라서 답할 수 없습니다. 규정은 [법률]이나 [은행 업무] 버튼으로 물어 주세요."
+                : errorText( err ) );
         } finally {
             setSending( false );
         }
@@ -65,6 +77,8 @@ export default function RuleHelper( ){
                     ) ) }
                 </div>
                 <p id={hintId} className="rule-hint">{ KINDS.find( ( item ) => item.value === kind ).hint }</p>
+                {/* 자동으로 물으면 어느 사건을 보고 답하는지 알려 준다 */}
+                { kind === "AUTO" ? <p className="rule-hint">{ caseNo ? "지금 보는 사건: " + caseNo : "열린 사건 없음 (규정 질문만 할 수 있어요)" }</p> : null }
                 <label className="field">
                     <span>질문</span>
                     <textarea className="textarea" rows="4" maxLength={MAX} value={question} disabled={sending}
@@ -82,6 +96,7 @@ export default function RuleHelper( ){
             { result ? (
                 <section className="box">
                     <div className="box-head"><h2>답</h2></div>
+                    { result.caseNo ? <p className="rule-hint">물어본 사건: {result.caseNo}</p> : null }
                     <p className="rule-answer">{result.answer}</p>
                     { laws.length > 0 ? (
                         <div className="rule-laws">
