@@ -59,6 +59,9 @@ class AnalystServiceTest {
         when( analystRepository.findByEmployeeId( 3L ) ).thenReturn( analyst( 2L , "TEST-003" , "사용자" ) );
         assertEquals( 2L , analystService.findUserId() );
         assertFalse( analystService.isAdmin() );
+    //  12-22 나의 시황 정보 ( 직원 웹 시황 터미널 버튼 )
+        assertEquals( 2L , analystService.findMe().getUserId() );
+        assertEquals( "사용자" , analystService.findMe().getRole() );
     }
 
     @Test
@@ -68,6 +71,7 @@ class AnalystServiceTest {
         when( analystRepository.findByEmployeeId( 2L ) ).thenReturn( Optional.empty() );
         assertNull( analystService.findUserId() );
         assertFalse( analystService.isAdmin() );
+        assertNull( analystService.findMe() );
     }
 
     @Test
