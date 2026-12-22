@@ -277,13 +277,20 @@
 .pc-password button{ font-size: 13px; font-weight: 600; color: #0C6B5E; white-space: nowrap; }
 .pc-buttons{ display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* 업무 규정 도우미 */
+/* 업무 도우미 */
 .rule-note{ font-size: 14px; font-weight: 500; }
+.rule-guide{ padding: 12px 16px; font-size: 13px; color: #374151; }
+.rule-guide summary{ font-size: 14px; font-weight: 600; color: #0C6B5E; cursor: pointer; }
+.rule-guide div{ margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.rule-guide b{ font-weight: 600; }
+.rule-guide button{ min-height: 36px; padding: 6px 12px; background: #F0F7F5; font-size: 13px; color: #0C6B5E; text-align: left; }
+.rule-guide p{ margin-top: 12px; }
 .rule-kind{ display: grid; grid-template-columns: repeat( 3 , 1fr ); width: 360px; padding: 3px; background: #F3F4F6; }
 .rule-kind button{ height: 36px; font-size: 13px; font-weight: 600; color: #374151; }
 .rule-kind button.on{ background: #FFFFFF; color: #0C6B5E; }
 .rule-kind button:disabled{ cursor: default; opacity: .6; }
 .rule-hint{ margin: 8px 0 16px; font-size: 13px; color: #4B5563; }
+.rule-case{ margin: 16px 20px 0; }
 .btns .rule-count{ margin-right: auto; font-size: 13px; color: #4B5563; font-variant-numeric: tabular-nums; }
 .rule-wait{ font-size: 13px; color: #0C6B5E; }
 .rule-answer{ padding: 20px; font-size: 14px; line-height: 1.7; color: #111827; white-space: pre-wrap; }
@@ -299,7 +306,7 @@
 .law.on button{ background: #F0F7F5; }
 .law-text{ padding: 12px 14px; margin-bottom: 8px; background: #F9FAFB; border: 1px solid #E5E7EB; font-size: 13px; line-height: 1.7; color: #374151; white-space: pre-wrap; }
 
-/* 규정 도우미 옆 창 ( 어느 직원 화면에서나 오른쪽에 뜬다 ) */
+/* 업무 도우미 옆 창 ( 어느 직원 화면에서나 오른쪽에 뜬다 ) */
 /* 여는 버튼이 화면 맨 아래 내용을 가리지 않게 여백을 둔다 */
 .staff:has( .rule-open:not( [hidden] ) ) .staff-main{ padding-bottom: 88px; }
 .rule-open{ position: fixed; right: 24px; bottom: 24px; z-index: 40; height: 46px; padding: 0 20px; background: #0C6B5E; color: #FFFFFF; font-size: 14px; font-weight: 600; box-shadow: 0 4px 12px rgba( 17 , 24 , 39 , .2 ); }

@@ -8,12 +8,18 @@ const MAX = 500;
 
 // 어디서 찾을지 고르는 버튼 ( value 는 서버1 RuleKind 와 같다 )
 const KINDS = [
-    { value : "AUTO" , name : "자동" , hint : "AI가 법령과 가이드북 중 어디서 찾을지 고릅니다. 두 가지가 섞인 질문에 알맞습니다." },
+    { value : "AUTO" , name : "자동" , hint : "AI가 법령, 가이드북, 지금 보는 거래 중 무엇을 볼지 고릅니다." },
     { value : "LAW" , name : "법률" , hint : "통신사기피해환급법에서만 찾습니다. 지급정지, 피해 환급, 본인 확인 의무 등을 물을 때 고르세요." },
     { value : "GUIDE" , name : "은행 업무" , hint : "신입 직원 가이드북에서만 찾습니다. 예금, 카드, 분실, 휴가 등을 물을 때 고르세요." }
 ];
 
-// 규정 도우미 본문 ( 옆 창 RulePanel 안에 들어간다 ) , 질문을 서버1 → 서버3 에 보내 법령과 업무 가이드북에서 찾은 답과 근거 조항을 받는다
+// 사용 방법에 보여 줄 예시 질문 ( 누르면 질문 칸에 들어간다 )
+const GUIDES = [
+    { title : "규정이 궁금할 때 (어느 화면에서나)" , examples : [ "지급정지는 언제 해야 하나요?" , "통장을 잃어버린 고객은 어떻게 안내하나요?" ] },
+    { title : "거래를 조사할 때 (사건 화면에서)" , examples : [ "이 거래 평소랑 달라?" , "직전에 돈 받은 거 있어?" ] }
+];
+
+// 업무 도우미 본문 ( 옆 창 RulePanel 안에 들어간다 ) , 질문을 서버1 → 서버3 에 보내 법령과 업무 가이드북에서 찾은 답과 근거 조항을 받는다
 // 대화는 기억하지 않는다 ( 새로 물으면 이전 답을 바꿔 보여 준다 )
 export default function RuleHelper( ){
 
@@ -59,14 +65,35 @@ export default function RuleHelper( ){
         setOpen( open === name ? "" : name );
     }
 
+    // 예시 누르기 : 질문 칸에 넣고 자동으로 바꾼다 ( 바로 보내지는 않는다 )
+    const onExample = ( text ) => {
+        setQuestion( text );
+        setKind( "AUTO" );
+    }
+
     const laws = result?.laws ?? [ ];
 
     return (
         <>
             <p className="note rule-note">
-                공개 법령(통신사기피해환급법)과 신입 직원 가이드북(예시 문서)에서 찾아 답합니다. 질문은 외부 AI(Gemini)로 보내지므로
-                고객 이름·계좌번호·전화번호 같은 고객 정보나 사건 내용은 쓰지 마세요.
+                법령과 신입 직원 가이드북(예시 문서)에서 규정을 찾고, 사건 화면에서는 이 거래를 지난 거래와 비교해 줍니다.
+                질문은 외부 AI(Gemini)로 보내지므로 고객 이름·계좌번호·전화번호는 쓰지 마세요.
+                거래를 물으면 금액과 횟수 같은 숫자만 함께 보내고, 사건 번호는 보내지 않습니다.
             </p>
+
+            {/* 접어 두었다가 누르면 펼쳐진다 */}
+            <details className="box rule-guide">
+                <summary>사용 방법</summary>
+                { GUIDES.map( ( guide ) => (
+                    <div key={guide.title}>
+                        <b>{guide.title}</b>
+                        { guide.examples.map( ( text ) => (
+                            <button key={text} type="button" disabled={sending} onClick={ ( ) => { onExample( text ); } }>{text}</button>
+                        ) ) }
+                    </div>
+                ) ) }
+                <p>도우미는 판단을 대신하지 않습니다. 결정은 소명과 서류를 함께 보고 하세요.</p>
+            </details>
 
             <form className="box pad" onSubmit={onAsk}>
                 <div className="rule-kind" role="group" aria-label="찾을 곳" aria-describedby={hintId}>
@@ -96,7 +123,13 @@ export default function RuleHelper( ){
             { result ? (
                 <section className="box">
                     <div className="box-head"><h2>답</h2></div>
-                    { result.caseNo ? <p className="rule-hint">물어본 사건: {result.caseNo}</p> : null }
+                    {/* 근거 조항이 없으면 거래를 비교한 답이다 */}
+                    { result.caseNo && laws.length === 0 ? (
+                        <p className="rule-hint rule-case">
+                            물어본 사건: {result.caseNo}<br />
+                            위험 등급은 탐지 모델이 정하며 이유는 알려 주지 않습니다. 아래는 지난 거래와 비교한 참고 자료입니다.
+                        </p>
+                    ) : null }
                     <p className="rule-answer">{result.answer}</p>
                     { laws.length > 0 ? (
                         <div className="rule-laws">
