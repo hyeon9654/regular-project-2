@@ -10,6 +10,13 @@
 .market-head .where{ font-size: 12px; font-weight: 600; color: #374151; border: 1px solid #D1D5DB; padding: 3px 10px; }
 .market-head .me{ font-size: 14px; color: #374151; }
 .market-head .logout{ font-size: 14px; min-height: 36px; color: #0C6B5E; }
+/* 12-22 업무 화면과 시황 화면 오가기 ( 업무 포털 머리글의 시황 터미널 , 시황 머리글의 업무 포털 ) */
+.market-head .portal{ font-size: 14px; color: #0C6B5E; }
+.staff-head .market-link{ height: 32px; padding: 0 12px; border: 1px solid #0C6B5E; color: #0C6B5E; font-size: 14px; font-weight: 600; display: flex; align-items: center; }
+.staff-head .market-link:hover{ background: #E6F2EF; }
+.no-invite{ max-width: 560px; gap: 12px; }
+.no-invite ul{ display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 600; }
+.no-invite .go-btn{ align-self: flex-start; }
 .badge{ font-size: 12px; font-weight: 600; padding: 4px 10px; }
 .badge.before{ color: #92400E; background: #FEF3C7; }
 .badge.open{ color: #0C6B5E; background: #E6F2EF; }

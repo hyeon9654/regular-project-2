@@ -234,3 +234,6 @@ export const holidays = [
     { tradeDate : "2026-12-31" , name : "연말 휴장일" } ,
     { tradeDate : "2027-01-01" , name : "신정" }
 ];
+
+// 12-22 나의 시황 초대 여부 ( 예시 상태에서는 관리자로 초대된 직원 )
+export const me = { userId : 1 , role : "관리자" };

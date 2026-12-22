@@ -24,7 +24,8 @@ const paths = {
     runs : "/api/staff/market/runs" ,           // T6 작업 기록 ( 최근 10회 )
     channels : "/api/staff/market/channels" ,   // T6 텔레그램 채널
     keys : "/api/staff/market/keys" ,           // T6 키 등록 여부
-    holidays : "/api/staff/market/holidays"     // T6 앞으로 올 휴장일
+    holidays : "/api/staff/market/holidays" ,   // T6 앞으로 올 휴장일
+    me : "/api/staff/market/me"                 // 12-22 나의 시황 초대 여부 ( 초대됐으면 { userId , role } , 아니면 403 ) , 업무 화면 시황 터미널 버튼
 };
 
 // 1. 조회

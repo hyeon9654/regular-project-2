@@ -1,5 +1,6 @@
-import { NavLink , Outlet , useLocation } from "react-router-dom";
-import { getClock } from "../../api/marketApi";
+import { useEffect , useState } from "react";
+import { Link , NavLink , Outlet , useLocation } from "react-router-dom";
+import { getClock , read } from "../../api/marketApi";
 import useMobile from "../../hooks/useMobile";
 
 const menus = [
@@ -27,6 +28,50 @@ const getMarketState = ( clock ) => {
 export default function MarketLayout( props ){
     const location = useLocation( );
     const mobile = useMobile( );
+    // 12-22 시황에 초대된 직원인지 ( null : 확인 중 , 서버1 이 403 이면 false , 서버가 꺼져 있는 등 다른 오류는 화면마다 처리하게 true )
+    const [ invited , setInvited ] = useState( null );
+    // 초대를 부탁할 시황 관리자 "이름 ( 사번 )" ( 403 답에 함께 온다 )
+    const [ admins , setAdmins ] = useState( [ ] );
+    useEffect( ( ) => {
+        const 조회 = async ( ) => {
+            try{
+                await read( "me" );
+                setInvited( true );
+            }catch( e ){
+                const forbidden = e.response && e.response.status === 403;
+                if( forbidden && e.response.data && e.response.data.admins ){ setAdmins( e.response.data.admins ); }
+                setInvited( !forbidden );
+            }
+        };
+        조회( );
+    } , [ ] );
+
+    // 0. 초대 확인 전에는 그리지 않고 , 초대되지 않은 직원은 안내만 ( 주소로 바로 들어와도 같다 )
+    if( invited === null ){ return null; }
+    if( invited === false ){
+        return (
+            <div className="market">
+                <header className="market-head">
+                    <span className="logo"><img src="/fink-logo.png" alt="Fink!" /><span>시황 터미널</span></span>
+                    <span className="where">직원 웹 · 서버1 · 초대제</span>
+                    <span className="fill"></span>
+                    <Link className="portal" to="/">업무 포털</Link>
+                    <button type="button" className="logout" onClick={props.onLogout}>로그아웃</button>
+                </header>
+                <main className="market-main">
+                    <div className="head-line"><div><h1>시황 터미널</h1><span className="sub">시황 터미널은 초대된 직원만 쓸 수 있습니다.</span></div></div>
+                    <section className="card pad no-invite">
+                        <h2>시황 관리자에게 초대를 요청해 주세요</h2>
+                        { admins.length === 0 ? <p>시황 관리자에게 초대를 요청해 주세요.</p> : (
+                            <ul>{ admins.map( ( name ) => { return <li key={name}>{name}</li>; } ) }</ul>
+                        ) }
+                        <p className="gray">초대되면 업무 포털 머리글에 시황 터미널 버튼이 보입니다.</p>
+                        <Link className="go-btn" to="/">업무 포털로 돌아가기</Link>
+                    </section>
+                </main>
+            </div>
+        );
+    }
 
     // 1. 휴대폰이면 머리글과 메뉴를 휴대폰 화면이 직접 그린다
     if( mobile && mobilePaths.includes( location.pathname ) ){ return <Outlet></Outlet>; }
@@ -43,6 +88,7 @@ export default function MarketLayout( props ){
                 <span className={ "badge " + state.name }>{state.text}</span>
                 <span className="fill"></span>
                 <span className="me">{props.user.name}</span>
+                <Link className="portal" to="/">업무 포털</Link>
                 <button type="button" className="logout" onClick={props.onLogout}>로그아웃</button>
             </header>
             <nav className="market-menu" aria-label="시황 터미널 메뉴">
