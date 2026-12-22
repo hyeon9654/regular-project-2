@@ -140,16 +140,34 @@ def find_answer(question, kind):
     # 답 글과 찾은 조항 돌려주기
     return answer, chunks
 
-# 5) 질문을 넣어 그래프를 돌리고 답 글만 꺼내기
-def rag_agent(question):
+# Gemini가 툴을 스스로 골라 답하기 (자동 버튼, 에이전트)
+def auto_answer(question):
     # 질문을 대화 목록에 넣고 그래프 시작 (agent ↔ tools는 최대 10번까지만)
     result = agent_graph.invoke({"messages": [HumanMessage(question)]},
                                 config={"recursion_limit": 10})
     # 대화 목록의 마지막 메시지 = Gemini의 최종 답
     answer = result["messages"][-1].content
-    # 답이 목록 모양이면 첫 칸의 글만 꺼내기
+    # 답이 여러 칸으로 나뉘어 오면 모두 이어 붙이기
     if isinstance(answer, list):
-        answer = answer[0]["text"]
+        answer = "".join(part.get("text", "") for part in answer)
+    # 툴이 찾은 조항을 모을 빈 목록
+    chunks = []
+    # 대화 목록을 처음부터 하나씩 보기
+    for message in result["messages"]:
+        # 툴 결과면 붙어 있는 조항들을 더하기 (없으면 빈 목록)
+        if isinstance(message, ToolMessage):
+            chunks += message.artifact or []
+    # 답 글과 찾은 조항 돌려주기 (find_answer와 같은 모양)
+    return answer, chunks
+
+# 5) 버튼에 맞는 방법으로 답을 받고, 답에 쓴 조항만 골라 돌려주기 (kind를 안 주면 자동)
+def rag_agent(question, kind="AUTO"):
+    # 자동이면 Gemini가 툴을 고르기
+    if kind == "AUTO":
+        answer, chunks = auto_answer(question)
+    # 법률이나 은행 업무면 고른 툴로 바로 답하기
+    else:
+        answer, chunks = find_answer(question, kind)
     # 굵게 표시(**)를 지우기 (지침 5번을 Gemini가 어길 때를 대비, 직원 웹은 글을 그대로 보여 줌)
     answer = answer.replace("**", "")
     # Gemini가 출처에 적은 조항 이름들
@@ -158,29 +176,24 @@ def rag_agent(question):
     laws = []
     # 넣은 조항 이름 (같은 조항을 한 번만 넣으려고)
     used = set()
-    # 대화 목록을 처음부터 하나씩 보기
-    for message in result["messages"]:
-        # 도구 결과가 아니면 건너뛰기
-        if not isinstance(message, ToolMessage):
+    # 찾은 조항을 하나씩 보기
+    for chunk in chunks:
+        # 법 이름과 조항 번호로 이름 만들기
+        name = f"{chunk['law_name']} {chunk['no']}"
+        # 이미 넣었거나 답에 쓰지 않은 조항이면 건너뛰기
+        if name in used or name not in names:
             continue
-        # 도구가 붙여 둔 조각 목록을 하나씩 보기 (도구가 오류로 끝나 없으면 빈 목록)
-        for chunk in message.artifact or []:
-            # 법 이름과 조항 번호로 이름 만들기
-            name = f"{chunk['law_name']} {chunk['no']}"
-            # 이미 넣었거나 답에 쓰지 않은 조항이면 건너뛰기
-            if name in used or name not in names:
-                continue
-            # 넣었다고 적어 두기
-            used.add(name)
-            # 서버1이 받을 이름으로 바꿔 담기
-            laws.append({
-                "lawName": chunk["law_name"],        # 법 이름
-                "articleNo": chunk["no"],            # 조항 번호
-                "title": chunk["title"],             # 조항 제목
-                "text": chunk["full_text"],          # 조항 전체 글
-                "lawDate": chunk["law_date"],        # 시행일
-                "score": round(chunk["score"], 2),   # 유사도 (소수 둘째 자리까지)
-            })
+        # 넣었다고 적어 두기
+        used.add(name)
+        # 서버1이 받을 이름으로 바꿔 담기
+        laws.append({
+            "lawName": chunk["law_name"],        # 법 이름
+            "articleNo": chunk["no"],            # 조항 번호
+            "title": chunk["title"],             # 조항 제목
+            "text": chunk["full_text"],          # 조항 전체 글
+            "lawDate": chunk["law_date"],        # 시행일
+            "score": round(chunk["score"], 2),   # 유사도 (소수 둘째 자리까지)
+        })
     # 답 글과 근거 조항 목록을 같이 돌려주기
     return {"answer": answer, "laws": laws}
 
