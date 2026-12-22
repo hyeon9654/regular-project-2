@@ -52,6 +52,8 @@ LLM = ChatGoogleGenerativeAI(                      # 파이썬에서 Gemini를 �
     model="gemini-3.5-flash-lite",                 # 쓸 모델
     google_api_key=os.getenv("GEMINI_API_KEY"),    # .env에 넣은 키 꺼내기
     temperature=0.0,                               # 0 이면 매번 가장 확실한 말만 고름 (지어내기 줄임)
+    timeout=20,                                    # 한 번 부를 때 20초까지만 기다림
+    max_retries=1,                                 # 한 번만 부르고 다시 하지 않음
 )
 # Gemini가 쓸 수 있는 도구 목록 (나중에 CR 도구를 여기에 더함)
 tools = [search_rule, search_guide]
