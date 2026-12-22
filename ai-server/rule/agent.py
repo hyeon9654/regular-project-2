@@ -31,6 +31,18 @@ def search_rule(question: str):          # 질문 글 하나를 받음 (타입 s
     # 이어 붙인 글과 조항 목록 돌려주기
     return make_text(chunks), chunks
 
+# 2) 가이드북 찾기 도구 (Gemini가 필요할 때 부름)
+@tool(response_format="content_and_artifact") # search_rule과 같은 모양으로 돌려줌
+def search_guide(question: str):          # 질문 글 하나를 받음
+    """은행 일반 업무 가이드북을 찾을 때 사용합니다. 예금과 적금, 대출, 카드, 환전과 해외 송금, 통장 분실, 비밀번호, 모바일 앱, 자동이체, 상속, 증명서, 연금, 그리고 직원의 휴가, 교육, 출장비, 발령을 물으면 씁니다."""
+    # 가이드북에서 질문과 가까운 조항 찾기 (True = 가이드북)
+    chunks = search_chunks(question, True)
+    # 찾은 조항이 없으면 없다고 알려 주기
+    if not chunks:
+        return "관련 조항을 찾지 못했습니다.", []
+    # 이어 붙인 글과 조항 목록 돌려주기
+    return make_text(chunks), chunks
+
 # .env 파일에 적은 값 읽어 두기
 load_dotenv(".env")
 
@@ -41,7 +53,7 @@ LLM = ChatGoogleGenerativeAI(                      # 파이썬에서 Gemini를 �
     temperature=0.0,                               # 0 이면 매번 가장 확실한 말만 고름 (지어내기 줄임)
 )
 # Gemini가 쓸 수 있는 도구 목록 (나중에 CR 도구를 여기에 더함)
-tools = [search_rule]
+tools = [search_rule, search_guide]
 # Gemini에게 "이런 도구들이 있어"라고 알려 둔 모델 만들기
 LLM_WITH_TOOLS = LLM.bind_tools(tools)
 
@@ -49,11 +61,14 @@ LLM_WITH_TOOLS = LLM.bind_tools(tools)
 def agent_node(state):                        # state = 그래프가 넘겨주는 지금 상태 (대화 목록이 들어 있음)
     # Gemini가 지킬 규칙 만들기
     sys_msg = SystemMessage(content="""너는 은행 직원을 돕는 업무 규정 도우미다.
-1. 답하기 전에 search_rule 도구로 관련 조항을 찾는다.
-2. 도구가 찾아 준 조항에 있는 내용만으로 답한다. 추측하거나 지어내지 않는다.
-3. 조항에 답이 없거나 도구가 '관련 조항을 찾지 못했습니다'라고 하면, '관련 조항을 찾지 못했습니다'라고 답한다.
-4. 답 끝에 근거로 쓴 법 이름과 조항 번호를 적는다. (예: 출처 : 통신사기피해환급법 제4조)
-5. 굵게(**), 제목(#) 같은 마크다운 기호를 쓰지 않고 일반 글로 쓴다. 목록은 1. 2. 처럼 번호만 붙인다.  
+1. 답하기 전에 질문이 법률인지 업무인지 먼저 정하고, 맞는 도구로 찾는다.
+   - 보이스피싱, 사기 계좌, 지급정지, 피해 환급, 본인 확인 의무, 처벌은 search_rule
+   - 예금, 대출, 카드, 환전, 분실, 앱, 휴가, 출장 같은 은행 업무는 search_guide
+   - 둘 다 관련 있으면 두 도구를 모두 쓴다.
+2. 도구가 찾아 준 조항에 있는 내용만으로 답한다. 추측하거나 지어내지 않는다. 질문과 상관없는 조항은 무시한다.
+3. 은행 일과 상관없는 질문이거나 조항에 답이 없으면, '관련 조항을 찾지 못했습니다'라고 답한다.
+4. 답 끝에 근거로 쓴 문서 이름과 조항 번호를 적는다. 쓰지 않은 조항은 적지 않는다. (예: 출처 : 통신사기피해환급법 제4조)
+5. 굵게(**), 제목(#) 같은 마크다운 기호를 쓰지 않고 일반 글로 쓴다. 목록은 1. 2. 처럼 번호만 붙인다.
 """)   # "이건 지침이다"라고 표시한 메시지
     # 규칙을 맨 앞에 두고 지금까지 쌓인 대화를 붙여 Gemini에게 보내기
     response = LLM_WITH_TOOLS.invoke([sys_msg] + state["messages"])
