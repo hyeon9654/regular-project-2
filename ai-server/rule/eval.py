@@ -1,14 +1,15 @@
 import json
 from rule.search import search_chunks
+import sys
 
 # 정답표 파일 위치 (ai-server 폴더에서 실행하는 기준)
 QUESTIONS_FILE = "rule/eval_questions.json"
 
 
-# 1) 정답표 읽기
-def read_questions():
+# 1) 정답표 읽기 (file_name = 채점할 파일)
+def read_questions(file_name):
     # 파일을 열고, 다 읽으면 저절로 닫기
-    with open(QUESTIONS_FILE, encoding="utf-8") as file:
+    with open(file_name, encoding="utf-8") as file:
         # JSON 글을 파이썬 목록으로 바꿔 돌려주기
         return json.load(file)
 
@@ -30,10 +31,18 @@ def check_one(item):
     # 결과 돌려주기
     return {"first": first, "three": three, "chunks": chunks}
 
-# 3) 모든 질문을 채점하고 성적표 보여 주기
-def run_all():
+# 점수 한 줄 보여 주기 (맞은 수 / 전체 수, 백분율)
+def show_score(name, ok, total):
+    # 질문이 하나도 없으면 나눌 수 없으니 없다고만 보여 주기
+    if total == 0:
+        print(f"{name}  질문 없음")
+        return
+    # 맞은 수와 백분율 보여 주기
+    print(f"{name}  {ok}/{total}  ({round(ok / total * 100)}%)")
+
+def run_all(file_name):
     # 정답표 읽기
-    questions = read_questions()
+    questions = read_questions(file_name)
     # 정답이 있는 법 질문만 모으기
     laws = [item for item in questions if item["answer"] is not None]
     # 정답이 None인 엉뚱한 질문만 모으기
@@ -69,10 +78,10 @@ def run_all():
         else:
             wrong.append((item, result))
 
-    # 성적표 세 줄 (맞은 수 / 전체 수, 백분율)
-    print(f"법 질문 1등 정답    {first_ok}/{len(laws)}  ({round(first_ok / len(laws) * 100)}%)")
-    print(f"법 질문 3개 안      {three_ok}/{len(laws)}  ({round(three_ok / len(laws) * 100)}%)")
-    print(f"엉뚱한 질문 거르기  {blocked_ok}/{len(others)}  ({round(blocked_ok / len(others) * 100)}%)")
+    # 성적표 세 줄
+    show_score("법 질문 1등 정답", first_ok, len(laws))
+    show_score("법 질문 3개 안", three_ok, len(laws))
+    show_score("엉뚱한 질문 거르기", blocked_ok, len(others))
     # 한 줄 띄우고 틀린 것 보여 주기
     print()
     print("틀린 것:")
@@ -84,5 +93,7 @@ def run_all():
 
 # 이 파일을 실행하면 채점하기
 if __name__ == "__main__":
-    # 25문제 채점하고 성적표 보기
-    run_all()
+    # 명령 뒤에 파일 이름을 적었으면 그 파일, 안 적었으면 손으로 쓴 정답표
+    file_name = sys.argv[1] if len(sys.argv) > 1 else QUESTIONS_FILE
+    # 채점하고 성적표 보기
+    run_all(file_name)
