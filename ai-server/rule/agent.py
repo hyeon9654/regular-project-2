@@ -26,8 +26,11 @@ def make_text(chunks):
 def make_case_text(facts):
     # "2026-06-08T00:00:00"에서 앞 16글자만 쓰고 T는 빈칸으로 바꾸기
     time = facts["time"][:16].replace("T", " ")
+    # 고위험이 된 이유는 모델이 알려 주지 않는다고 맨 앞에 적기 (숫자를 그 이유로 단정하지 않게)
+    text = "이 거래가 고위험이나 저위험이 된 이유: 알 수 없음 (탐지 모델이 점수만 주고 이유는 알려 주지 않음)\n"
+    text += "아래는 직원이 판단과 보고서의 근거로 쓸 수 있는 사실\n"
     # 이번 거래 (:, 는 숫자에 쉼표를 넣어 줌 9750000 → 9,750,000)
-    text = f"이번 거래: {facts['type']} {facts['amount']:,}원, {time}\n"
+    text += f"이번 거래: {facts['type']} {facts['amount']:,}원, {time}\n"
     # 비교할 지난 거래가 없으면 없다고 적기
     if facts["pastCount"] == 0:
         text += "최근 6개월 안에 비교할 지난 거래가 없음\n"
