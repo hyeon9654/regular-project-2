@@ -1,5 +1,7 @@
-import { NavLink , Outlet } from "react-router-dom";
+import { useEffect , useState } from "react";
+import { Link , NavLink , Outlet } from "react-router-dom";
 import { SERVER_EVIDENCE } from "../../api/staffApi";
+import { read } from "../../api/marketApi";
 
 // 왼쪽 메뉴 ( to 가 비어 있으면 아직 화면이 없는 메뉴 , count : 건수 , color : 건수 색 )
 const menus = {
@@ -44,6 +46,15 @@ function MenuItem( props ){
 // 머리글 + 왼쪽 메뉴 + 본문( Outlet )
 export default function StaffLayout( props ){
     const user = props.user;
+    // 12-22 시황에 초대된 직원인지 ( 초대됐으면 머리글에 시황 터미널 버튼 , 아니면 서버1 이 403 ==>> 버튼 없음 )
+    const [ market , setMarket ] = useState( false );
+    useEffect( ( ) => {
+        const 조회 = async ( ) => {
+            try{ await read( "me" ); setMarket( true ); }
+            catch{ setMarket( false ); }
+        };
+        조회( );
+    } , [ ] );
     const menu = SERVER_EVIDENCE ? {
         work: user.role === "팀장" ? [{ name: "상신 알림", to: "/approvals" }]
             : [
@@ -61,6 +72,7 @@ export default function StaffLayout( props ){
                 <span className="server-tag">직원 웹 · 서버1</span>
                 <span className="fill"></span>
                 { user.role === "팀장" ? <span className="role-tag">팀장</span> : null }
+                { market ? <Link className="market-link" to="/market">시황 터미널</Link> : null }
                 <span className="me">{user.name} {user.role}{ user.team ? " · " + user.team : "" }</span>
                 <button type="button" className="logout" onClick={props.onLogout}>로그아웃</button>
             </header>

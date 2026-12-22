@@ -73,7 +73,7 @@ class MarketRequestServiceTest {
     @Test
     @DisplayName ("묶을 글은 텔레그램 수집과 같은 범위 ( 앞 거래일 7시부터 회차 시각 앞까지 ) 의 글을 원문 번호와 함께 준다")
     void findMessages(){
-        when( telegramService.since( SEVEN5 ) ).thenReturn( START );
+        when( telegramService.issueSince( SEVEN5 ) ).thenReturn( START );
         when( messageRepository.findByPostedAtGreaterThanEqualAndPostedAtLessThanOrderByPostedAtAsc( START , SEVEN5 ) ).thenReturn( List.of(
                 message( 15L , 2L , "미 10년물 금리 4.4% 재돌파, 성장주 부담" , LocalDateTime.of( 2026 , 12 , 8 , 7 , 14 , 37 ) ) ,
                 message( 16L , 5L , "반도체 장비 수출 통제 강화" , LocalDateTime.of( 2026 , 12 , 8 , 9 , 2 ) ) ) );

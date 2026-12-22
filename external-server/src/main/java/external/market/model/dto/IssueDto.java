@@ -29,6 +29,7 @@ public class IssueDto {
     private Integer score;                  // 점수 ( 1등이 100 )
     private List<Long> messageIds;          // 이 이슈로 묶은 글 번호들 ( 받을 때만 , citation 줄이 된다 )
     private List<MessageDto> messages;      // 이 이슈로 묶은 글 ( 줄 때만 , 최근 글부터 , 맨 앞이 대표 글 )
+    private Integer previousRanking;        // 앞 회차 순위 ( 줄 때만 , 12-22 , 앞 회차에 같은 이슈가 없으면 null = 새 이슈 )
 
 //  DTO ==>> 엔티티 ( 어느 이슈 묶기 회차인지 run 번호를 함께 넣는다 )
     public IssueEntity toEntity( Long runId ){
@@ -45,6 +46,11 @@ public class IssueDto {
 
 //  엔티티 ==>> DTO ( T2 화면에 줄 때 , 묶은 글은 IssueService 가 찾아서 넘긴다 )
     public static IssueDto from( IssueEntity issueEntity , List<MessageDto> messages ){
+        return from( issueEntity , messages , null );
+    }
+
+//  앞 회차 순위까지 ( T2 화면 , IssueService 가 앞 회차와 견줘서 넘긴다 )
+    public static IssueDto from( IssueEntity issueEntity , List<MessageDto> messages , Integer previousRanking ){
         return IssueDto.builder()
                 .issueId( issueEntity.getIssueId() )
                 .ranking( issueEntity.getRanking() )
@@ -54,6 +60,7 @@ public class IssueDto {
                 .stocks( issueEntity.getStocks() )
                 .score( issueEntity.getScore() )
                 .messages( messages )
+                .previousRanking( previousRanking )
                 .build();
     }
 

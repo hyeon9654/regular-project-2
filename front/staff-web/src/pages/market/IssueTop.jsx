@@ -1,14 +1,14 @@
-import { useEffect , useState } from "react";
+import { useEffect , useRef , useState } from "react";
 import { useNavigate , useSearchParams } from "react-router-dom";
-import { read , getClock } from "../../api/marketApi";
-import { EXAMPLE } from "../../api/client";
+import { EXAMPLE , read } from "../../api/marketApi";
+import { toCollect , toMove } from "../../utils/time";
 
 // 요일 ( Date 의 getDay( ) 가 0 일요일 ~ 6 토요일 )
 const days = [ "일" , "월" , "화" , "수" , "목" , "금" , "토" ];
 
-// 이슈 묶기 회차 : 서버1 이 묶기를 부탁하는 시각 ( time ) , 화면에 보일 텔레그램 수집 시각 ( name )
-// 묶기는 수집 5분 뒤라서 07:05 회차가 07:00 수집이다
-const slots = [ { time : "07:05" , name : "07:00" } , { time : "16:05" , name : "16:00" } ];
+// 12-22 이슈 묶기 회차는 거래일 06:05 ~ 18:05 10분마다 ( 텔레그램 수집 5분 뒤라서 08:05 회차가 08:00 수집 , toCollect )
+// 최신 회차를 보고 있으면 1분마다 새 회차가 나왔는지 본다
+const REFRESH = 60000;
 
 // 회차 결과 ==>> 화면에 보일 글
 const states = { "성공" : "완료" , "자료 없음" : "자료 없음" , "실패" : "실패" };
@@ -28,22 +28,10 @@ const toTime = ( time ) => {
     return time.substring( 5 , 7 ) + "." + time.substring( 8 , 10 ) + " " + time.substring( 11 , 16 );
 }
 
-// 회차 시각 "2026-11-27T07:05:00" ==>> 수집 시각 "07:00" ( 표에 없는 시각이면 그 시각 그대로 )
-const toCollect = ( time ) => {
-    const slot = slots.find( ( row ) => { return row.time === time.substring( 11 , 16 ); } );
-    return slot ? slot.name : time.substring( 11 , 16 );
-}
-
 // 쉼표로 이은 태그 "전기전자,IT 서비스" ==>> [ "전기전자" , "IT 서비스" ] ( 빈칸이면 빈 목록 )
 const toTags = ( text ) => {
     if( !text ){ return [ ]; }
     return text.split( "," ).map( ( row ) => { return row.trim( ); } ).filter( ( row ) => { return row !== ""; } );
-}
-
-// 오늘 날짜 "2026-12-09" ( 아직 돌지 않은 회차를 예정으로 보여 줄 때 쓴다 )
-const toToday = ( ) => {
-    const now = new Date( );
-    return now.getFullYear( ) + "-" + String( now.getMonth( ) + 1 ).padStart( 2 , "0" ) + "-" + String( now.getDate( ) ).padStart( 2 , "0" );
 }
 
 // T2 이슈 Top 20
@@ -57,15 +45,38 @@ export default function IssueTop( ){
     const id = Number( searchParams.get( "id" ) );
     const all = searchParams.get( "all" ) === "1";
     const [ data , setData ] = useState( null );
+    // 지금 그리고 있는 회차 결과 ( 1분마다 새로 받은 회차와 견줄 때 쓴다 , 화면을 다시 그릴 값이 아니라서 useRef )
+    const last = useRef( null );
 
     useEffect( ( ) => {
+        // 새 회차로 바뀌면 보던 이슈를 따라간다 ( 앞 회차 순위가 보던 이슈 순위인 이슈 , 없으면 1위 )
+        const follow = ( before , after ) => {
+            if( !before || after.previousScheduledFor !== before.scheduledFor ){ return; }
+            setSearchParams( ( params ) => {
+                const old = before.issues.find( ( row ) => { return row.issueId === Number( params.get( "id" ) ); } );
+                if( !old ){ return params; }
+                const same = after.issues.find( ( row ) => { return row.previousRanking === old.ranking; } );
+                const next = new URLSearchParams( params );
+                if( same ){ next.set( "id" , String( same.issueId ) ); }
+                else{ next.delete( "id" ); }
+                return next;
+            } , { replace : true } );
+        };
         const 조회 = async ( ) => {
-            // 회차를 골랐으면 그 회차 번호를 보낸다 ( ?runId=6 )
+            // 회차를 골랐으면 그 회차 번호를 보낸다 ( ?runId=6 ) , 안 골랐으면 가장 최근에 성공한 회차
             const response = round ? await read( "issues" , { runId : round } ) : await read( "issues" );
+            // 같은 회차면 다시 그리지 않는다
+            if( last.current && last.current.runId === response.runId ){ return; }
+            follow( last.current , response );
+            last.current = response;
             setData( response );
         };
         조회( );
-    } , [ round ] );
+        // 회차를 골랐으면 그 회차에 머문다 , 최신 회차를 보고 있으면 1분마다 확인 ( 화면을 떠나면 멈춘다 )
+        if( round ){ return; }
+        const timer = setInterval( 조회 , REFRESH );
+        return ( ) => { clearInterval( timer ); };
+    } , [ round , setSearchParams ] );
 
     // 조회가 끝나기 전에는 그리지 않는다 ( 아래 함수들이 data 를 쓰므로 먼저 확인 )
     if( data === null ){ return null; }
@@ -88,17 +99,29 @@ export default function IssueTop( ){
 
     // 화면에 보일 값 ( 예시 상태에서는 예시 표시를 붙인다 )
     const mark = EXAMPLE ? " · 예시" : "";
-    const collect = toCollect( data.scheduledFor );          // 수집 시각 07:00
-    const grouped = data.createdAt.substring( 11 , 16 );     // 묶음 시각 07:06
-    const note = "텔레그램 공개 채널 " + data.channelCount + "곳 · 글 " + data.messageCount + "건 · 같은 소식끼리 묶고 시장과 무관한 것은 빼서 " + data.issues.length + "개 · 제목, 요약, 태그는 AI" + mark;
-    // 지금 보는 회차가 오늘 것인지 , 지금 시각 ( 예시 상태에서는 예시 날짜를 오늘로 , 시각은 08:13 )
-    const today = EXAMPLE || data.scheduledFor.substring( 0 , 10 ) === toToday( );
-    const now = getClock( "/market/issues" );
+    const collect = toCollect( data.scheduledFor );          // 수집 시각 08:00
+    const grouped = data.createdAt.substring( 11 , 16 );     // 묶음 시각 08:06
+    const note = "텔레그램 공개 채널 " + data.channelCount + "곳 · 하루치 글 " + data.messageCount + "건 · 같은 소식끼리 묶고 시장과 무관한 것은 빼서 " + data.issues.length + "개 · 제목, 요약, 태그는 AI" + mark;
+    // 순위 변화를 보여 줄지 ( 앞에 성공한 회차가 있을 때만 ) , 견준 회차의 수집 시각
+    const hasPrevious = Boolean( data.previousScheduledFor );
+    const previous = hasPrevious ? toCollect( data.previousScheduledFor ) : "";
+    const move = toMove( issue , hasPrevious );
+    // 자세히 머리글의 순위 변화 ( 앞 회차가 없으면 빈 글자 )
+    let moveText = "";
+    if( move && move.text === "새 이슈" ){ moveText = " · 새 이슈"; }
+    else if( move && move.text === "-" ){ moveText = " · " + previous + " 회차와 같은 순위"; }
+    else if( move ){ moveText = " · " + previous + " 회차보다 " + move.text; }
+    // 그날 회차 목록 ( 늦은 회차부터 )
+    const rounds = data.rounds.slice( ).reverse( );
 
     // 회차 고르기 : 회차 번호만 주소에 담는다 ( 이슈는 그 회차의 1위부터 , 보고 있는 회차면 그대로 )
     const chooseRound = ( runId ) => {
         if( runId === data.runId ){ return; }
         setSearchParams( { round : String( runId ) } , { replace : true } );
+    }
+    // 최신 회차로 : 고른 회차를 지운다 ( 다시 1분마다 확인 )
+    const chooseLatest = ( ) => {
+        setSearchParams( { } , { replace : true } );
     }
     // 이슈 고르기 , 나머지 더 보기 : 보던 회차는 그대로 두고 주소만 바꾼다 ( 화면 안에서 고르는 것이라 뒤로 가기 기록은 늘리지 않는다 )
     const choose = ( newId , newAll ) => {
@@ -112,21 +135,15 @@ export default function IssueTop( ){
         <main className="market-main">
             <div className="head-line">
                 <div><h1>이슈 Top 20 · {toDate( data.scheduledFor )}</h1><span className="sub">{note}</span></div>
-                {/* 수집 회차 ( 성공한 회차만 누를 수 있다 , 그 시각에 돈 회차가 없으면 오늘은 예정 , 지난 회차는 없음 ) */}
-                <div className="rounds" role="group" aria-label="수집 회차">
-                    { slots.map( ( slot ) => {
-                        const row = data.rounds.find( ( run ) => { return run.scheduledFor.substring( 11 , 16 ) === slot.time; } );
-                        if( !row ){
-                            const later = today && now < slot.time;
-                            return <button type="button" key={slot.time} disabled>{slot.name} { later ? "예정" : "없음" }</button>;
-                        }
-                        // 지금 보는 회차의 시각 칸을 켠다 ( 같은 시각에 다시 실행한 줄이 있으면 버튼은 가장 최근 줄을 연다 )
-                        return (
-                            <button type="button" key={slot.time} className={ slot.time === data.scheduledFor.substring( 11 , 16 ) ? "on" : "" } disabled={ row.status !== "성공" } onClick={ ( ) => { chooseRound( row.runId ); } }>
-                                {slot.name} { states[ row.status ] || row.status }
-                            </button>
-                        );
-                    } ) }
+                {/* 수집 회차 ( 그날 회차를 늦은 것부터 , 성공한 회차만 고를 수 있다 , 최신 회차를 보는 중이면 1분마다 확인 ) */}
+                <div className="round-pick">
+                    <span>{ round ? "고른 회차" : "최신 회차 · 1분마다 확인" }</span>
+                    <select aria-label="수집 회차" value={data.runId} onChange={ ( e ) => { chooseRound( Number( e.target.value ) ); } }>
+                        { rounds.map( ( row ) => {
+                            return <option key={row.runId} value={row.runId} disabled={ row.status !== "성공" }>{ toCollect( row.scheduledFor ) } 수집 · { states[ row.status ] || row.status }</option>;
+                        } ) }
+                    </select>
+                    { round ? <button type="button" onClick={chooseLatest}>최신 회차로</button> : null }
                 </div>
             </div>
             <div className="two b">
@@ -134,11 +151,14 @@ export default function IssueTop( ){
                 <section className="card">
                     <ol className="top-list">
                         { rows.map( ( row ) => {
+                            // 앞 회차보다 순위 변화 ( 새 이슈 , 2 오름 , 1 내림 , - )
+                            const rowMove = toMove( row , hasPrevious );
                             return (
                                 <li key={row.issueId}>
                                     <button type="button" className={ row.issueId === issue.issueId ? "on" : "" } onClick={ ( ) => { choose( row.issueId , open ); } }>
                                         <span className="issue-no">{row.ranking}</span>
                                         <span className="issue-text"><b>{row.title}</b><small>{ toTags( row.sectors ).concat( toTags( row.stocks ) ).join( " · " ) }</small></span>
+                                        { rowMove ? <span className={ "issue-move " + rowMove.color }>{rowMove.text}</span> : null }
                                         <span className="issue-point">{row.score}</span>
                                     </button>
                                 </li>
@@ -150,7 +170,7 @@ export default function IssueTop( ){
                 {/* 2. 오른쪽 자세히 */}
                 <section className="card issue-detail">
                     <div className="top">
-                        <div><span className="sub">{issue.ranking}위 · {collect} 수집 · {grouped} 묶음</span><h2>{issue.title}</h2></div>
+                        <div><span className="sub">{issue.ranking}위{moveText} · {collect} 수집 · {grouped} 묶음</span><h2>{issue.title}</h2></div>
                         <span>점수 {issue.score}{mark}</span>
                     </div>
                     <div className="ai-box">

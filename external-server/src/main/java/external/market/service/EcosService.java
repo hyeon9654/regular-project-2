@@ -125,7 +125,7 @@ public class EcosService {
     private Map<String,Object> collect( boolean recheck ){
 
     //  1. 작업 시각 , 받으려는 거래일 ( 오늘의 앞 거래일 ) , 받을 기간 ( 오늘부터 7일 전까지 )
-        LocalDateTime scheduledFor = tradeDayService.nowMinute();
+        LocalDateTime scheduledFor = tradeDayService.scheduledMinute();
         LocalDate end = tradeDayService.today();
         LocalDate tradeDate = tradeDayService.previousTradeDay( end );
         LocalDate start = end.minusDays( DAYS );

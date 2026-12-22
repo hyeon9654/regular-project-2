@@ -1,6 +1,6 @@
 import { useEffect , useState } from "react";
-import { read , send } from "../../api/marketApi";
-import { EXAMPLE , EXAMPLE_TEXT } from "../../api/client";
+import { EXAMPLE , read , send } from "../../api/marketApi";
+import { EXAMPLE_TEXT } from "../../api/client";
 import JobState from "../../components/market/JobState";
 
 // 작업 이름 : 화면에 보일 이름 , 도는 서버 , 자료 없음일 때 경고 줄 뒷말
@@ -144,6 +144,8 @@ export default function Admin( ){
     // 목록은 최근 것부터라 , 이 줄보다 앞 ( index 앞쪽 ) 에 있는 줄이 더 나중 회차다
     const isMissing = ( row , index ) => {
         if( row.status !== "자료 없음" ){ return false; }
+        // 12-22 텔레그램은 10분마다 다시 읽어서 , 10분 사이 새 글이 없는 자료 없음은 흔하다 ==>> 경고 줄에 세지 않는다 ( 표에는 그대로 보인다 )
+        if( row.job === "텔레그램" ){ return false; }
         const newer = data.runs.slice( 0 , index ).filter( ( other ) => { return other.job === row.job; } );
         return newer.length === 0;
     }

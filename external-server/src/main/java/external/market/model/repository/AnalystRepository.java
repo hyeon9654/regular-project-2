@@ -1,5 +1,6 @@
 package external.market.model.repository;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -19,4 +20,10 @@ public interface AnalystRepository extends JpaRepository<AnalystEntity, Long> {
     @Query ( value = "select a.* from market.analyst a join public.employee e on e.employee_no = a.employee_no where e.employee_id = :employeeId" ,
              nativeQuery = true )
     Optional<AnalystEntity> findByEmployeeId( @Param( "employeeId" ) Long employeeId );
+
+//  12-22 시황 관리자 이름과 사번 ( 초대되지 않은 직원에게 누구에게 초대를 부탁할지 알려 줄 때 , 초대한 순서대로 )
+//  select e.name || ' ( ' || ... : 직원 표의 이름과 시황 표의 사번을 이어 "테스트 직원 1 ( TEST-001 )" 모양 글자 하나로
+    @Query ( value = "select e.name || ' ( ' || a.employee_no || ' )' from market.analyst a join public.employee e on e.employee_no = a.employee_no where a.role = '관리자' order by a.user_id" ,
+             nativeQuery = true )
+    List<String> findAdminNames();
 }

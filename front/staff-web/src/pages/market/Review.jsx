@@ -1,7 +1,6 @@
 import { useEffect , useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { read } from "../../api/marketApi";
-import { EXAMPLE } from "../../api/client";
+import { EXAMPLE , read } from "../../api/marketApi";
 import { toDayName , toStamp } from "../../utils/time";
 import { toEdge } from "../../utils/score";
 

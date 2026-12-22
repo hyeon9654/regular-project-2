@@ -3,9 +3,12 @@ package external.market;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.lang.reflect.Method;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -89,26 +92,63 @@ class MarketSchedulerTest {
         verify( krxService ).collect();
     }
 
-    @Test
-    @DisplayName ("텔레그램 예약 시각은 월~금 아침 7시 , 16시 ( 한국 )")
-    void telegramCron() throws Exception {
-        Scheduled morning = MarketScheduler.class.getMethod( "telegramMorning" ).getAnnotation( Scheduled.class );
-        Scheduled afternoon = MarketScheduler.class.getMethod( "telegramAfternoon" ).getAnnotation( Scheduled.class );
-        assertEquals( "Asia/Seoul" , morning.zone() );
-        assertEquals( "Asia/Seoul" , afternoon.zone() );
+//  한 메소드에 붙은 예약들이 이 시각 다음에 처음 도는 시각 ( 두 예약 중 이른 것 , @Scheduled 를 두 번 붙이면 getAnnotationsByType 으로 모두 꺼낸다 )
+    private ZonedDateTime next( String method , ZonedDateTime time ) throws Exception {
+        ZonedDateTime first = null;
+        for( Scheduled scheduled : MarketScheduler.class.getMethod( method ).getAnnotationsByType( Scheduled.class ) ){
+            ZonedDateTime next = CronExpression.parse( scheduled.cron() ).next( time );
+            if( first == null || next.isBefore( first ) ){ first = next; }
+        }
+        return first;
+    }
 
-    //  금요일 12시 다음 아침 수집은 월요일 7시 , 월요일 7시 다음 오후 수집은 그날 16시
-        ZonedDateTime friday = ZonedDateTime.of( 2026 , 12 , 4 , 12 , 0 , 0 , 0 , TradeDayService.SEOUL );
-        assertEquals( ZonedDateTime.of( 2026 , 12 , 7 , 7 , 0 , 0 , 0 , TradeDayService.SEOUL ) , CronExpression.parse( morning.cron() ).next( friday ) );
-        ZonedDateTime monday = ZonedDateTime.of( 2026 , 12 , 7 , 7 , 0 , 0 , 0 , TradeDayService.SEOUL );
-        assertEquals( ZonedDateTime.of( 2026 , 12 , 7 , 16 , 0 , 0 , 0 , TradeDayService.SEOUL ) , CronExpression.parse( afternoon.cron() ).next( monday ) );
+//  하루 동안 이 메소드가 도는 시각들 ( 시 : 분 )
+    private List<String> dayTimes( String method , int year , int month , int day ) throws Exception {
+        List<String> times = new ArrayList<>();
+        ZonedDateTime time = ZonedDateTime.of( year , month , day , 0 , 0 , 0 , 0 , TradeDayService.SEOUL );
+        ZonedDateTime end = time.plusDays( 1 );
+        while( true ){
+            time = next( method , time );
+            if( time.isBefore( end ) == false ){ break; }
+            times.add( String.format( "%02d:%02d" , time.getHour() , time.getMinute() ) );
+        }
+        return times;
+    }
+
+    @Test
+    @DisplayName ("시황 예약은 모두 한국 시각 , 시황 전용 스레드 ( marketTaskScheduler ) 에서 돈다")
+    void marketThread(){
+        int count = 0;
+        for( Method method : MarketScheduler.class.getMethods() ){
+            for( Scheduled scheduled : method.getAnnotationsByType( Scheduled.class ) ){
+                assertEquals( "Asia/Seoul" , scheduled.zone() , method.getName() );
+                assertEquals( "marketTaskScheduler" , scheduled.scheduler() , method.getName() );
+                count++;
+            }
+        }
+        assertEquals( 7 , count );
+    }
+
+    @Test
+    @DisplayName ("텔레그램 예약은 거래일 6시부터 18시까지 10분마다 ( 하루 73번 , 주말은 쉰다 )")
+    void telegramCron() throws Exception {
+        List<String> times = dayTimes( "telegramRound" , 2026 , 12 , 7 );
+        assertEquals( 73 , times.size() );
+        assertEquals( "06:00" , times.get( 0 ) );
+        assertEquals( "06:10" , times.get( 1 ) );
+        assertEquals( "17:50" , times.get( 71 ) );
+        assertEquals( "18:00" , times.get( 72 ) );
+
+    //  금요일 18시 다음은 월요일 6시
+        ZonedDateTime friday18 = ZonedDateTime.of( 2026 , 12 , 4 , 18 , 0 , 0 , 0 , TradeDayService.SEOUL );
+        assertEquals( ZonedDateTime.of( 2026 , 12 , 7 , 6 , 0 , 0 , 0 , TradeDayService.SEOUL ) , next( "telegramRound" , friday18 ) );
+        assertEquals( 0 , dayTimes( "telegramRound" , 2026 , 12 , 5 ).size() );
     }
 
     @Test
     @DisplayName ("텔레그램 수집을 안 켰으면 DB 도 , 텔레그램도 건드리지 않는다")
     void telegramOff(){
-        marketScheduler.telegramMorning();
-        marketScheduler.telegramAfternoon();
+        marketScheduler.telegramRound();
 
         verifyNoInteractions( tradeDayService );
         verify( telegramService , never() ).collect( any( LocalDateTime.class ) );
@@ -121,47 +161,45 @@ class MarketSchedulerTest {
         when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 25 ) );
         when( tradeDayService.isTradeDay( LocalDate.of( 2026 , 12 , 25 ) ) ).thenReturn( false );
 
-        marketScheduler.telegramMorning();
+        marketScheduler.telegramRound();
 
         verify( telegramService , never() ).collect( any( LocalDateTime.class ) );
     }
 
     @Test
-    @DisplayName ("텔레그램 아침 수집은 지금 시각으로 정한 범위 ( 앞 거래일 7시부터 ) 를 읽는다")
+    @DisplayName ("텔레그램 수집은 회차 시각으로 정한 범위 ( 마지막으로 읽은 회차 10분 전부터 ) 를 읽는다")
     void telegramRuns(){
         LocalDateTime monday7 = LocalDateTime.of( 2026 , 12 , 7 , 7 , 0 );
-        LocalDateTime friday7 = LocalDateTime.of( 2026 , 12 , 4 , 7 , 0 );
+        LocalDateTime since640 = LocalDateTime.of( 2026 , 12 , 7 , 6 , 40 );
         when( telegramService.isOn() ).thenReturn( true );
         when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 7 ) );
         when( tradeDayService.isTradeDay( LocalDate.of( 2026 , 12 , 7 ) ) ).thenReturn( true );
-        when( tradeDayService.nowMinute() ).thenReturn( monday7 );
-        when( telegramService.since( monday7 ) ).thenReturn( friday7 );
+        when( tradeDayService.scheduledMinute() ).thenReturn( monday7 );
+        when( telegramService.since( monday7 ) ).thenReturn( since640 );
 
-        marketScheduler.telegramMorning();
+        marketScheduler.telegramRound();
 
-        verify( telegramService ).collect( friday7 );
+        verify( telegramService ).collect( since640 );
     }
 
     @Test
-    @DisplayName ("이슈 묶기 예약 시각은 월~금 7시 5분 , 16시 5분 ( 한국 , 텔레그램 수집 5분 뒤 )")
+    @DisplayName ("이슈 묶기 예약은 거래일 6시 5분부터 18시 5분까지 10분마다 ( 텔레그램 수집 5분 뒤 , 16시 5분 회차는 AI 피드백의 그날 이슈 )")
     void issueCron() throws Exception {
-        Scheduled morning = MarketScheduler.class.getMethod( "issueMorning" ).getAnnotation( Scheduled.class );
-        Scheduled afternoon = MarketScheduler.class.getMethod( "issueAfternoon" ).getAnnotation( Scheduled.class );
-        assertEquals( "Asia/Seoul" , morning.zone() );
-        assertEquals( "Asia/Seoul" , afternoon.zone() );
+        List<String> times = dayTimes( "issueRound" , 2026 , 12 , 7 );
+        assertEquals( 73 , times.size() );
+        assertEquals( "06:05" , times.get( 0 ) );
+        assertEquals( "18:05" , times.get( 72 ) );
+        assertTrue( times.contains( "16:05" ) );
 
-    //  금요일 8시 다음 아침 회차는 월요일 7시 5분 , 그 다음 오후 회차는 그날 16시 5분
-        ZonedDateTime friday = ZonedDateTime.of( 2026 , 12 , 4 , 8 , 0 , 0 , 0 , TradeDayService.SEOUL );
-        ZonedDateTime monday75 = ZonedDateTime.of( 2026 , 12 , 7 , 7 , 5 , 0 , 0 , TradeDayService.SEOUL );
-        assertEquals( monday75 , CronExpression.parse( morning.cron() ).next( friday ) );
-        assertEquals( ZonedDateTime.of( 2026 , 12 , 7 , 16 , 5 , 0 , 0 , TradeDayService.SEOUL ) , CronExpression.parse( afternoon.cron() ).next( monday75 ) );
+    //  금요일 18시 5분 다음은 월요일 6시 5분
+        ZonedDateTime friday185 = ZonedDateTime.of( 2026 , 12 , 4 , 18 , 5 , 0 , 0 , TradeDayService.SEOUL );
+        assertEquals( ZonedDateTime.of( 2026 , 12 , 7 , 6 , 5 , 0 , 0 , TradeDayService.SEOUL ) , next( "issueRound" , friday185 ) );
     }
 
     @Test
     @DisplayName ("서버3 시황 주소와 토큰이 없으면 DB 도 , 서버3 시황 도 건드리지 않는다")
     void issueNoServer3(){
-        marketScheduler.issueMorning();
-        marketScheduler.issueAfternoon();
+        marketScheduler.issueRound();
 
         verifyNoInteractions( tradeDayService );
         verify( issueService , never() ).start( any( LocalDateTime.class ) );
@@ -174,7 +212,7 @@ class MarketSchedulerTest {
         when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 25 ) );
         when( tradeDayService.isTradeDay( LocalDate.of( 2026 , 12 , 25 ) ) ).thenReturn( false );
 
-        marketScheduler.issueMorning();
+        marketScheduler.issueRound();
 
         verify( issueService , never() ).start( any( LocalDateTime.class ) );
     }
@@ -186,13 +224,13 @@ class MarketSchedulerTest {
         when( issueService.hasJobQueue() ).thenReturn( true );
         when( tradeDayService.today() ).thenReturn( LocalDate.of( 2026 , 12 , 7 ) );
         when( tradeDayService.isTradeDay( LocalDate.of( 2026 , 12 , 7 ) ) ).thenReturn( true );
-        when( tradeDayService.nowMinute() ).thenReturn( monday75 );
+        when( tradeDayService.scheduledMinute() ).thenReturn( monday75 );
 
-        marketScheduler.issueMorning();
+        marketScheduler.issueRound();
         verify( issueService ).start( monday75 );
 
         when( issueService.start( monday75 ) ).thenThrow( new RuntimeException( "DB 연결 실패" ) );
-        assertDoesNotThrow( () -> marketScheduler.issueMorning() );
+        assertDoesNotThrow( () -> marketScheduler.issueRound() );
     }
 
     @Test
@@ -253,7 +291,7 @@ class MarketSchedulerTest {
         when( issueService.hasJobQueue() ).thenReturn( true );
         when( tradeDayService.today() ).thenReturn( monday840.toLocalDate() );
         when( tradeDayService.isTradeDay( monday840.toLocalDate() ) ).thenReturn( true );
-        when( tradeDayService.nowMinute() ).thenReturn( monday840 );
+        when( tradeDayService.scheduledMinute() ).thenReturn( monday840 );
         marketScheduler.feedbackMorning();
         verify( feedbackService , never() ).start( any() );
 
@@ -274,18 +312,18 @@ class MarketSchedulerTest {
         when( predictionService.hasPending() ).thenReturn( true );
 
     //  1. 8시 30분 : 채점만
-        when( tradeDayService.nowMinute() ).thenReturn( monday830 );
+        when( tradeDayService.scheduledMinute() ).thenReturn( monday830 );
         marketScheduler.recheck();
         verify( scoreService ).scorePending();
         verify( feedbackService , never() ).start( any() );
 
     //  2. 10시 : 피드백 부탁
-        when( tradeDayService.nowMinute() ).thenReturn( monday830.withHour( 10 ).withMinute( 0 ) );
+        when( tradeDayService.scheduledMinute() ).thenReturn( monday830.withHour( 10 ).withMinute( 0 ) );
         marketScheduler.recheck();
         verify( feedbackService ).start( monday830.withHour( 10 ).withMinute( 0 ) );
 
     //  3. 18시 : 쉰다 , 채점이 오류를 내도 멈추지 않는다
-        when( tradeDayService.nowMinute() ).thenReturn( monday830.withHour( 18 ).withMinute( 0 ) );
+        when( tradeDayService.scheduledMinute() ).thenReturn( monday830.withHour( 18 ).withMinute( 0 ) );
         when( scoreService.scorePending() ).thenThrow( new RuntimeException( "DB 오류" ) );
         assertDoesNotThrow( () -> marketScheduler.recheck() );
         verify( feedbackService , times( 1 ) ).start( any() );

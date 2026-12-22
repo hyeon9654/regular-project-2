@@ -1,10 +1,12 @@
 package external.market.service;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
 import external.common.log.LoginPerson;
+import external.market.model.dto.AnalystDto;
 import external.market.model.entity.AnalystEntity;
 import external.market.model.repository.AnalystRepository;
 
@@ -41,6 +43,20 @@ public class AnalystService {
         Optional<AnalystEntity> optional = findNow();
         if( optional.isEmpty() ){ return null; }
         return optional.get().getUserId();
+    }
+
+
+//  [1-1] 로그인한 직원의 시황 사용자 번호와 권한 ( 12-22 직원 웹 시황 터미널 버튼 , 초대되지 않았으면 null )
+    public AnalystDto findMe(){
+        Optional<AnalystEntity> optional = findNow();
+        if( optional.isEmpty() ){ return null; }
+        return AnalystDto.builder().userId( optional.get().getUserId() ).role( optional.get().getRole() ).build();
+    }
+
+
+//  [1-2] 시황 관리자 "이름 ( 사번 )" 목록 ( 12-22 초대되지 않은 직원에게 누구에게 부탁할지 안내 )
+    public List<String> findAdminNames(){
+        return analystRepository.findAdminNames();
     }
 
 

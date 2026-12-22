@@ -1,12 +1,13 @@
-# 이슈 묶기 서비스 ( 거래일 07:05 · 16:05 , 서버1 이 작업 큐에 부탁하면 서버3 job_worker.py 가 실행 )
+# 이슈 묶기 서비스 ( 거래일 06:05 ~ 18:05 10분마다 , 서버1 이 작업 큐에 부탁하면 서버3 job_worker.py 가 실행 )
 # 하는 일
-#   1. 서버1 에서 이번 회차에 묶을 텔레그램 글을 받는다 ( 아침 회차는 앞 거래일 7시부터 , 오후 회차는 그날 7시부터 회차 시각까지 , 범위는 서버1 이 정함 )
+#   1. 서버1 에서 이번 회차에 묶을 텔레그램 글을 받는다 ( 앞 거래일 같은 시각부터 회차 시각까지 하루치 , 범위는 서버1 이 정함 )
 #   2. 머리말 , 출처 , 면책 문구 , 꾸밈 기호를 지운 글을 임베딩으로 숫자 벡터로 바꾼다
 #      ( 서버3 안의 ko-sroberta ONNX 로 , 모델 파일이 없으면 서버1 이 Gemini 를 대신 부름 )
 #   3. 비슷한 글끼리 HDBSCAN 으로 묶는다 ( 묶음 하나 = 이슈 하나 )
 #   4. 이슈마다 점수를 매겨 후보 30개를 고른다 ( 글 수 , 최근성 , 채널 수 , 조회수는 넣지 않음 )
-#   5. Gemini 에게 한 번만 물어서 30개 이슈의 제목 , 요약 , 업종 , 종목 태그 , 시장 관련 여부 , 같은 소식인 앞 이슈를 받는다
-#      ( 질문이 실패하면 제목은 대표 글 첫 줄 , 요약과 태그는 비워 두고 , 합치지 않는다 )
+#   5. 앞 회차 후보와 글이 절반 이상 겹치는 후보는 그 답 ( 제목 , 요약 , 태그 , 시장 관련 여부 , 같은 소식 ) 을 물려받는다 ( 12-22 )
+#      나머지 새 후보만 Gemini 에게 한 번에 물어서 답을 받는다 ( 새 후보가 없으면 Gemini 를 부르지 않는다 )
+#      ( 질문이 실패하면 제목은 대표 글 첫 줄 , 요약과 태그는 비워 두고 , 합치지 않는다 , 다음 회차에 다시 묻는다 )
 #   6. 같은 소식으로 표시된 이슈를 앞 이슈에 합치고 점수를 다시 매긴다
 #   7. 시장과 무관한 이슈를 빼고 20개를 작업 큐 결과 칸에 쓴다 ==>> 서버1 이 읽어 run , issue , citation 표에 저장
 
@@ -33,6 +34,12 @@ class IssueService :
         self.extra = 10                    # 시장과 무관한 이슈를 빼고도 20개를 채우려고 Gemini 에 10개 더 보낸다
         self.min_cluster_size = 2          # HDBSCAN : 글 몇 개부터 한 묶음으로 볼지
         self.min_samples = 1               # HDBSCAN : 묶음을 판단할 때 보는 이웃 수
+        self.same_rate = 0.5               # 앞 회차 후보와 같은 이슈로 보는 기준 : 겹친 글 수 / 작은 쪽 글 수 ( 서버1 의 순위 비교와 같다 )
+        # 앞 회차 후보 기억 ( 12-22 10분마다 묶기 , 같은 이슈는 Gemini 에 다시 묻지 않으려고 )
+        # memo : [ { "ids" : 글 번호 set , "answer" : Gemini 답 , "same_ids" : 같은 소식이라고 한 앞 이슈의 글 번호 set } ]
+        # job_worker.py 가 켜져 있는 동안만 기억한다 ( 다시 켜면 첫 회차는 후보 30개를 모두 묻는다 )
+        self.memo = [ ]
+        self.memo_time = None
         # 1500자가 넘는 글은 "모닝브리핑" 처럼 여러 주제를 모은 글이라 하나의 이슈가 아니다
         # ==>> 이슈 묶기에서만 빼고 , 원문 ( message ) 표에는 그대로 남아 있다
         self.max_length = 1500
@@ -101,10 +108,13 @@ class IssueService :
         channel_count = len( set( m['channelId'] for m in messages ) )
         return total * ( 1 + 0.5 * ( channel_count - 1 ) )
 
-    # 4. Gemini 에게 제목 , 요약 , 태그 , 시장 관련 여부 , 같은 소식인 앞 이슈 받기 ( 후보 30개를 한 번에 )
-    def summarize( self , issue_list ) :
+    # 4. Gemini 에게 제목 , 요약 , 태그 , 시장 관련 여부 , 같은 소식인 앞 이슈 받기 ( 새 후보를 한 번에 )
+    # known_list : 앞 회차에서 답을 물려받은 후보 ( 제목만 보여 주고 same 을 고를 때 참고하게 한다 , 12-22 )
+    def summarize( self , issue_list , known_list = None , answer_map = None ) :
+        known_list = known_list or [ ]
+        answer_map = answer_map or { }
         prompt  = "너는 증권사 시황 담당자를 돕는 편집자야. 아래는 텔레그램 시황 채널 글을 비슷한 것끼리 묶은 이슈 목록이야.\n"
-        prompt += "이슈마다 아래 6가지를 만들어서 JSON 으로만 답해. 글에 있는 사실만 쓰고 추측하지 마.\n"
+        prompt += "[새 이슈] 마다 아래 6가지를 만들어서 JSON 으로만 답해. 글에 있는 사실만 쓰고 추측하지 마.\n"
         prompt += "- title : 핵심을 담은 한국어 제목 , 40자 이내\n"
         prompt += "- summary : 2~3문장 한국어 요약\n"
         prompt += f"- sectors : 관련 업종 0~3개 , 반드시 이 목록에서만 고르기 : {', '.join( self.sectors )}\n"
@@ -112,9 +122,16 @@ class IssueService :
         prompt += "           회사 이름은 한국어 표기로 ( 예 : CoreWeave ==>> 코어위브 , Meta ==>> 메타 , NVIDIA ==>> 엔비디아 )\n"
         prompt += "- market : 주가 , 업종 , 수급 , 경제지표 , 기업 실적이나 사업과 관련 있으면 true ,\n"
         prompt += "           인사 이동 , 행사 , 홍보 , 채널 공지 , 투표 부탁처럼 시장과 확실히 무관하면 false , 애매하면 true\n"
-        prompt += "- same : 앞 번호 이슈와 같은 사건 , 같은 발표를 다루면 그 이슈 번호 , 아니면 0\n"
+        prompt += "- same : 앞 번호 이슈 ( [이미 정리한 이슈] 포함 ) 와 같은 사건 , 같은 발표를 다루면 그 이슈 번호 , 아니면 0\n"
         prompt += "         같은 숫자 , 같은 회사의 같은 일 , 같은 통계 발표일 때만 . 업종이나 주제만 비슷하면 0 . 반드시 자기보다 작은 번호\n"
         prompt += '답 모양 : {"issues": [{"no": 1, "title": "...", "summary": "...", "sectors": ["..."], "stocks": ["..."], "market": true, "same": 0}]}\n\n'
+        # 이미 정리한 이슈 : 번호와 제목만 ( 답하지 않고 same 을 고를 때만 본다 )
+        if len( known_list ) > 0 :
+            prompt += "[이미 정리한 이슈] ( 답하지 말고 same 을 고를 때만 참고 )\n"
+            for issue in known_list :
+                prompt += f"[이슈 {issue['no']}] {answer_map[ issue['no'] ].get( 'title' , '' )}\n"
+            prompt += "\n"
+        prompt += "[새 이슈]\n"
         for issue in issue_list :
             prompt += f"[이슈 {issue['no']}]\n"
             # 이슈마다 최근 글 3개 , 글마다 앞 300자만
@@ -140,11 +157,67 @@ class IssueService :
         schema = { "type" : "OBJECT" , "required" : [ "issues" ] , "properties" : { "issues" : { "type" : "ARRAY" , "items" : issue_schema } } }
 
         answer = server1_client.ask_json( prompt , schema )
-        # { 이슈번호 : 답 } 으로 바꿔 두기
-        answer_map = { }
+        # { 이슈번호 : 답 } 으로 바꿔 두기 ( 물어본 새 후보 번호만 , 이미 정리한 이슈에 답해도 쓰지 않는다 )
+        asked = [ issue['no'] for issue in issue_list ]
+        new_map = { }
         for a in answer.get( "issues" , [ ] ) :
-            answer_map[ a.get( "no" ) ] = a
-        return answer_map
+            if a.get( "no" ) in asked :
+                new_map[ a.get( "no" ) ] = a
+        return new_map
+
+    # 4-1. 앞 회차 답 물려받기 ( 12-22 ) : 후보마다 앞 회차 후보 중 글이 절반 이상 겹치는 것을 찾아 그 답을 쓴다
+    # 돌려주는 것 : { 후보 번호 : 답 } , 물려받지 못한 새 후보 목록
+    def reuse( self , issue_list ) :
+        answer_map = { }
+        new_list = [ ]
+        for issue in issue_list :
+            ids = { m['messageId'] for m in issue['messages'] }
+            found = self.find_same( ids , [ x['ids'] for x in self.memo ] )
+            if found is None :
+                new_list.append( issue )
+                continue
+            # dict( 딕셔너리 ) : 복사본 ( 기억 속 답은 그대로 두고 번호와 same 만 이번 회차에 맞춘다 )
+            answer = dict( self.memo[ found ]['answer'] )
+            answer['no'] = issue['no']
+            answer['same'] = 0
+            same_ids = self.memo[ found ].get( 'same_ids' )
+            if same_ids :
+                # 같은 소식이라고 했던 앞 이슈가 이번 회차에서 몇 번인지 ( 자기보다 앞 번호일 때만 )
+                target = self.find_same( same_ids , [ { m['messageId'] for m in x['messages'] } for x in issue_list ] )
+                if target is not None and issue_list[ target ]['no'] < issue['no'] :
+                    answer['same'] = issue_list[ target ]['no']
+            answer_map[ issue['no'] ] = answer
+        return answer_map , new_list
+
+    # 글 번호 묶음 ids 와 가장 많이 겹치는 묶음의 자리 ( 겹친 글 수 / 작은 쪽 글 수 가 기준 이상일 때만 , 없으면 None )
+    # 예 ) ids { 1 , 2 , 3 } , 묶음들 [ { 9 } , { 2 , 3 , 4 , 5 } ] ==>> 두 번째 묶음과 2개 겹침 / 3개 = 0.67 ==>> 1
+    def find_same( self , ids , id_sets ) :
+        best , found = 0 , None
+        for i , other in enumerate( id_sets ) :
+            if len( ids ) == 0 or len( other ) == 0 :
+                continue
+            rate = len( ids & other ) / min( len( ids ) , len( other ) )
+            if rate >= self.same_rate and rate > best :
+                best , found = rate , i
+        return found
+
+    # 4-2. 이번 회차 후보와 답을 기억하기 ( 12-22 ) : 다음 회차가 물려받는다
+    # 답이 있는 후보만 ( Gemini 가 실패한 후보는 다음 회차에 다시 묻는다 ) , 합치기 전에 부른다 ( 합치면 글 목록이 바뀐다 )
+    # 예전 회차를 다시 실행한 경우는 기억을 바꾸지 않는다 ( 지금 회차보다 앞 시각 )
+    def remember( self , issue_list , answer_map , scheduled_for ) :
+        if self.memo_time is not None and scheduled_for < self.memo_time :
+            return
+        no_ids = { issue['no'] : { m['messageId'] for m in issue['messages'] } for issue in issue_list }
+        memo = [ ]
+        for issue in issue_list :
+            answer = answer_map.get( issue['no'] )
+            if answer is None :
+                continue
+            same = answer.get( 'same' )
+            same_ids = no_ids.get( same ) if isinstance( same , int ) and not isinstance( same , bool ) and same > 0 else None
+            memo.append( { "ids" : no_ids[ issue['no'] ] , "answer" : answer , "same_ids" : same_ids } )
+        self.memo = memo
+        self.memo_time = scheduled_for
 
     # 5. 같은 소식 합치기 ( Gemini 가 same 에 앞 번호를 적은 이슈를 그 이슈에 합친다 )
     # 임베딩은 글 양식 ( 머리말 , 말투 ) 을 크게 봐서 같은 소식이 두 묶음으로 갈릴 때가 있다 ( 12-11 16:05 회차의 4위 · 5위 )
@@ -205,12 +278,16 @@ class IssueService :
                 for i , issue in enumerate( issue_list ) :
                     issue['no'] = i + 1
 
-                # Gemini 로 제목 , 요약 , 태그 , 시장 관련 여부 ( 실패해도 이슈는 남긴다 )
-                try :
-                    answer_map = self.summarize( issue_list )
-                except Exception as e :
-                    print( "AI 요약 실패 , 제목만 대표 글 첫 줄로 :" , e )
-                    answer_map = { }
+                # 앞 회차 답 물려받기 , 새 후보만 Gemini 로 제목 , 요약 , 태그 , 시장 관련 여부 ( 실패해도 이슈는 남긴다 )
+                answer_map , new_list = self.reuse( issue_list )
+                print( "앞 회차 답을 물려받은 후보" , len( answer_map ) , "개 , Gemini 에 물을 새 후보" , len( new_list ) , "개" )
+                if len( new_list ) > 0 :
+                    known_list = [ issue for issue in issue_list if issue['no'] in answer_map ]
+                    try :
+                        answer_map.update( self.summarize( new_list , known_list , answer_map ) )
+                    except Exception as e :
+                        print( "AI 요약 실패 , 새 후보 제목은 대표 글 첫 줄로 :" , e )
+                self.remember( issue_list , answer_map , scheduled_for )
 
                 # 같은 소식 합치기 ( Gemini 가 실패해서 답이 없으면 아무것도 합치지 않는다 )
                 issue_list = self.merge( issue_list , answer_map , scheduled_for )

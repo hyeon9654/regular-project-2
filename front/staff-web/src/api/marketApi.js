@@ -1,7 +1,15 @@
 // 시황 터미널 화면이 서버1 에 부탁하는 일 모음
 // 시황 화면 8개의 조회 · 등록 주소가 모두 정해졌다 ( 12-11 예측 , 채점 · AI 피드백 , AI 도우미 연결 )
-import client , { EXAMPLE } from "./client";
+// as : 가져온 이름을 이 파일에서는 다른 이름으로 부른다 ( 아래 시황 EXAMPLE 과 이름이 겹치지 않게 )
+import client , { EXAMPLE as STAFF_EXAMPLE , SERVER_LOGIN } from "./client";
 import * as data from "../data/marketData";
+
+// 시황 화면 예시 스위치 ( 12-20 팀원 화면의 client.js EXAMPLE 과 따로 둔다 , 시황 화면은 모두 이 값을 쓴다 )
+//   true  : 서버에 요청하지 않고 data/marketData.js 의 예시 값을 쓴다
+//   false : 서버1 시황 API 를 부른다
+//   client.js EXAMPLE 이 false 이거나 , .env.local 에 VITE_SERVER_LOGIN=true 와 VITE_SERVER_MARKET=true 를 함께 적으면 false
+//   ( 시황 API 는 직원 로그인 쿠키가 있어야 해서 로그인 스위치도 켜져 있어야 한다 , 둘 다 없으면 지금처럼 예시 화면 )
+export const EXAMPLE = STAFF_EXAMPLE && !( SERVER_LOGIN && import.meta.env.VITE_SERVER_MARKET === "true" );
 
 // 화면마다 받아 올 값 이름 : 주소
 const paths = {
@@ -16,7 +24,8 @@ const paths = {
     runs : "/api/staff/market/runs" ,           // T6 작업 기록 ( 최근 10회 )
     channels : "/api/staff/market/channels" ,   // T6 텔레그램 채널
     keys : "/api/staff/market/keys" ,           // T6 키 등록 여부
-    holidays : "/api/staff/market/holidays"     // T6 앞으로 올 휴장일
+    holidays : "/api/staff/market/holidays" ,   // T6 앞으로 올 휴장일
+    me : "/api/staff/market/me"                 // 12-22 나의 시황 초대 여부 ( 초대됐으면 { userId , role } , 아니면 403 ) , 업무 화면 시황 터미널 버튼
 };
 
 // 1. 조회

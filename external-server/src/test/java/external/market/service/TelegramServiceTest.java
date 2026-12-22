@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.jsoup.HttpStatusException;
 import org.jsoup.Jsoup;
@@ -23,7 +24,9 @@ import org.mockito.ArgumentCaptor;
 
 import external.market.model.dto.MessageDto;
 import external.market.model.entity.ChannelEntity;
+import external.market.model.entity.RunEntity;
 import external.market.model.repository.ChannelRepository;
+import external.market.model.repository.RunRepository;
 
 /*
     텔레그램 수집 시험 ( 인터넷 , DB 없이 )
@@ -45,6 +48,7 @@ class TelegramServiceTest {
     private final ChannelRepository channelRepository = mock( ChannelRepository.class );
     private final MessageService messageService = mock( MessageService.class );
     private final TradeDayService tradeDayService = mock( TradeDayService.class );
+    private final RunRepository runRepository = mock( RunRepository.class );
 
     private final Map<String,Document> pages = new HashMap<>();             // 주소 ==>> 페이지
     private final Map<String,Integer> errors = new HashMap<>();             // 주소 ==>> 오류 번호
@@ -52,7 +56,7 @@ class TelegramServiceTest {
     private final List<Map<String,Object>> inside = new ArrayList<>();      // 수집 도중에 또 부른 결과
 
 //  fetch , sleep 만 바꿔 끼운 서비스 ( 이름 없는 자식 클래스로 부모 메소드를 덮어쓴다 )
-    private final TelegramService telegramService = new TelegramService( channelRepository , messageService , tradeDayService ){
+    private final TelegramService telegramService = new TelegramService( channelRepository , messageService , tradeDayService , runRepository ){
 
         @Override
         protected Document fetch( String url ) throws IOException {
@@ -132,7 +136,7 @@ class TelegramServiceTest {
     @Test
     @DisplayName ("채널 하나를 못 읽어도 나머지는 읽고 , 읽은 글을 회차와 함께 저장한다")
     void collect(){
-        when( tradeDayService.nowMinute() ).thenReturn( NOW );
+        when( tradeDayService.scheduledMinute() ).thenReturn( NOW );
         when( channelRepository.findByActiveTrueOrderByChannelIdAsc() ).thenReturn( List.of(
                 channel( 1L , "alpha" ) , channel( 2L , "beta" ) , channel( 3L , "gamma" ) ) );
         pages.put( "https://t.me/s/alpha" , page( post( "alpha/9" , OLD , "오래된 글" ) + post( "alpha/10" , NEW , "알파 글" ) ) );
@@ -154,7 +158,7 @@ class TelegramServiceTest {
     @Test
     @DisplayName ("텔레그램이 그만 오라고 하면 ( 429 ) 남은 채널은 읽지 않고 , 읽은 것까지 실패로 저장한다")
     void tooMany(){
-        when( tradeDayService.nowMinute() ).thenReturn( NOW );
+        when( tradeDayService.scheduledMinute() ).thenReturn( NOW );
         when( channelRepository.findByActiveTrueOrderByChannelIdAsc() ).thenReturn( List.of(
                 channel( 1L , "alpha" ) , channel( 2L , "beta" ) , channel( 3L , "gamma" ) ) );
         pages.put( "https://t.me/s/alpha" , page( post( "alpha/9" , OLD , "오래된 글" ) + post( "alpha/10" , NEW , "알파 글" ) ) );
@@ -171,7 +175,7 @@ class TelegramServiceTest {
     @Test
     @DisplayName ("한 채널도 못 읽으면 실패로 저장한다")
     void allFailed(){
-        when( tradeDayService.nowMinute() ).thenReturn( NOW );
+        when( tradeDayService.scheduledMinute() ).thenReturn( NOW );
         when( channelRepository.findByActiveTrueOrderByChannelIdAsc() ).thenReturn( List.of( channel( 1L , "alpha" ) , channel( 2L , "beta" ) ) );
         errors.put( "https://t.me/s/alpha" , 404 );
         errors.put( "https://t.me/s/beta" , 500 );
@@ -196,7 +200,7 @@ class TelegramServiceTest {
     @Test
     @DisplayName ("수집하는 도중에 또 부르면 새로 시작하지 않고 , 끝난 뒤에는 다시 수집한다")
     void busy(){
-        when( tradeDayService.nowMinute() ).thenReturn( NOW );
+        when( tradeDayService.scheduledMinute() ).thenReturn( NOW );
         when( channelRepository.findByActiveTrueOrderByChannelIdAsc() ).thenReturn( List.of( channel( 1L , "busy" ) ) );
         pages.put( "https://t.me/s/busy" , page( post( "busy/1" , OLD , "오래된 글" ) ) );
 
@@ -210,16 +214,44 @@ class TelegramServiceTest {
         verify( messageService , times( 2 ) ).save( any() , anyBoolean() , any() );
     }
 
+//  마지막으로 읽은 회차를 이 시각으로 정해 두기 ( null 이면 회차가 하나도 없음 )
+    private void lastRound( LocalDateTime scheduledFor , LocalDateTime last ){
+        Optional<RunEntity> run = Optional.empty();
+        if( last != null ){ run = Optional.of( RunEntity.builder().job( "텔레그램" ).scheduledFor( last ).status( "성공" ).build() ); }
+        when( runRepository.findTopByJobAndStatusInAndScheduledForLessThanOrderByScheduledForDescRunIdDesc( "텔레그램" , List.of( "성공" , "자료 없음" ) , scheduledFor ) ).thenReturn( run );
+    }
+
     @Test
-    @DisplayName ("읽는 범위 : 아침 수집은 앞 거래일 7시부터 , 오후 수집 ( 16시부터 ) 은 그날 7시부터")
+    @DisplayName ("읽는 범위 : 마지막으로 읽은 회차 10분 전부터 , 앞 거래일 같은 시각보다 앞으로는 가지 않는다")
     void since(){
     //  12월 7일 ( 월 ) 의 앞 거래일은 12월 4일 ( 금 )
         when( tradeDayService.previousTradeDay( LocalDate.of( 2026 , 12 , 7 ) ) ).thenReturn( LocalDate.of( 2026 , 12 , 4 ) );
+        LocalDateTime monday810 = LocalDateTime.of( 2026 , 12 , 7 , 8 , 10 );
+        LocalDateTime monday6 = LocalDateTime.of( 2026 , 12 , 7 , 6 , 0 );
 
-        assertEquals( LocalDateTime.of( 2026 , 12 , 4 , 7 , 0 ) , telegramService.since( LocalDateTime.of( 2026 , 12 , 7 , 7 , 0 ) ) );
-        assertEquals( LocalDateTime.of( 2026 , 12 , 4 , 7 , 0 ) , telegramService.since( LocalDateTime.of( 2026 , 12 , 7 , 15 , 59 ) ) );
-        assertEquals( LocalDateTime.of( 2026 , 12 , 7 , 7 , 0 ) , telegramService.since( LocalDateTime.of( 2026 , 12 , 7 , 16 , 0 ) ) );
-        assertEquals( LocalDateTime.of( 2026 , 12 , 7 , 7 , 0 ) , telegramService.since( LocalDateTime.of( 2026 , 12 , 7 , 16 , 5 ) ) );
+    //  1. 앞 회차 8시가 성공 ==>> 7시 50분부터
+        lastRound( monday810 , LocalDateTime.of( 2026 , 12 , 7 , 8 , 0 ) );
+        assertEquals( LocalDateTime.of( 2026 , 12 , 7 , 7 , 50 ) , telegramService.since( monday810 ) );
+
+    //  2. 월요일 6시 : 마지막 회차가 금요일 18시 ==>> 금요일 17시 50분부터 ( 주말 글도 읽는다 )
+        lastRound( monday6 , LocalDateTime.of( 2026 , 12 , 4 , 18 , 0 ) );
+        assertEquals( LocalDateTime.of( 2026 , 12 , 4 , 17 , 50 ) , telegramService.since( monday6 ) );
+
+    //  3. 오래 못 읽었으면 앞 거래일 같은 시각까지만 ( 금요일 8시 10분 )
+        lastRound( monday810 , LocalDateTime.of( 2026 , 12 , 3 , 12 , 0 ) );
+        assertEquals( LocalDateTime.of( 2026 , 12 , 4 , 8 , 10 ) , telegramService.since( monday810 ) );
+
+    //  4. 회차가 하나도 없으면 앞 거래일 같은 시각부터
+        lastRound( monday810 , null );
+        assertEquals( LocalDateTime.of( 2026 , 12 , 4 , 8 , 10 ) , telegramService.since( monday810 ) );
+    }
+
+    @Test
+    @DisplayName ("이슈 묶기 글 범위 : 앞 거래일 같은 시각부터 ( 하루치 , 월요일이면 금요일부터 )")
+    void issueSince(){
+        when( tradeDayService.previousTradeDay( LocalDate.of( 2026 , 12 , 7 ) ) ).thenReturn( LocalDate.of( 2026 , 12 , 4 ) );
+        assertEquals( LocalDateTime.of( 2026 , 12 , 4 , 6 , 5 ) , telegramService.issueSince( LocalDateTime.of( 2026 , 12 , 7 , 6 , 5 ) ) );
+        assertEquals( LocalDateTime.of( 2026 , 12 , 4 , 16 , 5 ) , telegramService.issueSince( LocalDateTime.of( 2026 , 12 , 7 , 16 , 5 ) ) );
     }
 
 }
