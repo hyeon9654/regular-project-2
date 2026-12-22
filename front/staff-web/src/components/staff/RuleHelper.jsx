@@ -140,10 +140,7 @@ export default function RuleHelper( ){
                     <div className="box-head"><h2>답</h2></div>
                     {/* 근거 조항이 없으면 거래를 비교한 답이다 */}
                     { result.caseNo && laws.length === 0 ? (
-                        <p className="rule-hint rule-case">
-                            물어본 사건: {result.caseNo}<br />
-                            위험 등급은 탐지 모델이 정하며 이유는 알려 주지 않습니다. 아래는 지난 거래와 비교한 참고 자료입니다.
-                        </p>
+                        <p className="rule-hint rule-case">물어본 사건: {result.caseNo}</p>
                     ) : null }
                     <p className="rule-answer">{result.answer}</p>
                     { laws.length > 0 ? (
