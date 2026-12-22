@@ -159,7 +159,6 @@ export default function RuleHelper( ){
                                             <button type="button" aria-expanded={on} onClick={ ( ) => { onToggle( name ); } }>
                                                 <b>{name}({law.title})</b>
                                                 <span>기준일 {law.lawDate}</span>
-                                                <span>가까운 정도 {Number( law.score ).toFixed( 2 )}</span>
                                                 <i>{ on ? "접기" : "원문 보기" }</i>
                                             </button>
                                             { on ? <div className="law-text">{law.text}</div> : null }
