@@ -1,11 +1,13 @@
 import os
+from typing import Annotated
+
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.tools import tool
 from rule.search import search_chunks
 from langchain_core.messages import SystemMessage
 from langgraph.graph import StateGraph, MessagesState, START
-from langgraph.prebuilt import ToolNode, tools_condition
+from langgraph.prebuilt import ToolNode, tools_condition, InjectedState
 from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
 import re
 
@@ -70,6 +72,21 @@ def search_guide(question: str):          # 질문 글 하나를 받음
         return "관련 조항을 찾지 못했습니다.", []
     # 이어 붙인 글과 조항 목록 돌려주기
     return make_text(chunks), chunks
+
+# 그래프가 들고 다니는 상태 (대화 목록 messages에 사건 숫자 한 칸을 더함)
+class AskState(MessagesState):
+    # 서버1이 세어 준 사건 비교 숫자 (사건 화면이 아니면 None)
+    case_facts: dict | None
+
+# 3) 거래 조사 도구 (Gemini가 필요할 때 부름)
+@tool(response_format="content_and_artifact") # 다른 두 도구와 같은 모양으로 돌려줌
+def check_case(facts: Annotated[dict | None, InjectedState("case_facts")]):   # 상태의 case_facts 칸을 그래프가 넣어 줌
+    """직원이 지금 보고 있는 사건의 거래를 같은 계좌의 지난 거래와 비교할 때 사용합니다. 이 거래가 평소와 다른지, 금액이 큰지, 처음 보내는 계좌인지, 직전에 돈을 받았는지, 전에 탐지된 적이 있는지 물으면 씁니다."""
+    # 사건 숫자가 없으면 (사건 화면이 아니면) 안내하기
+    if facts is None:
+        return "지금 보고 있는 사건이 없습니다. 사건 화면을 열고 다시 물어 달라고 안내하세요.", []
+    # 숫자를 글로 바꿔 돌려주기 (찾은 조항은 없으니 빈 목록)
+    return make_case_text(facts), []
 
 # .env 파일에 적은 값 읽어 두기
 load_dotenv(".env")
