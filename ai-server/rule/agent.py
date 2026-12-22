@@ -7,35 +7,43 @@ from langchain_core.messages import SystemMessage
 from langgraph.graph import StateGraph, MessagesState, START
 from langgraph.prebuilt import ToolNode, tools_condition
 from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
+import re
 
-
-
-# 1) 규정 찾기 도구 (Gemini가 필요할 때 부름)
-@tool(response_format="content_and_artifact") # 돌려준 두 값 중 첫째는 Gemini에게, 둘째는 ToolMessage.artifact에 담아 우리만 씀
-def search_rule(question: str):          # 질문 글 하나를 받음 (타입 str을 꼭 적기: LLM이 무엇을 넣을지 이걸 보고 앎)
-    """은행 업무 규정과 법령(통신사기피해환급법: 지급정지, 피해구제, 채권소멸, 사기이용계좌 등)을 찾을 때 사용합니다."""
-    # 질문과 가까운 조각 찾기
-    chunks = search_chunks(question)
-    # 찾은 조각이 없으면 없다고 알려 주기
-    if not chunks:
-        return "관련 조항을 찾지 못했습니다.",[]
-        # 넣은 조항 이름을 담을 빈 모음 (같은 조항을 두 번 넣지 않으려고)
-    used = set()
+# 찾은 조항들을 Gemini가 읽을 글 하나로 이어 붙이기 (두 도구가 같이 씀)
+def make_text(chunks):
     # 돌려줄 글을 담을 빈 문자열
     text = ""
-    # 찾은 조각을 하나씩 보기
+    # 찾은 조항을 하나씩 보기
     for chunk in chunks:
-        # 법 이름과 조항 번호를 합쳐 이름 만들기 (예: "통신사기피해환급법 제4조")
-        name = f"{chunk['law_name']} {chunk['no']}"
-        # 이미 넣은 조항이면 건너뛰기
-        if name in used:
-            continue
-        # 넣었다고 적어 두기
-        used.add(name)
-        # [이름(제목)] 다음 줄에 조항 전체 글을 이어 붙이기
-        text += f"[{name}({chunk['title']})]\n{chunk['full_text']}\n\n"
+        # [문서 이름 조항 번호(제목)] 다음 줄에 조항 전체 글을 이어 붙이기
+        text += f"[{chunk['law_name']} {chunk['no']}({chunk['title']})]\n{chunk['full_text']}\n\n"
     # 이어 붙인 글 돌려주기
-    return text, chunks
+    return text
+
+# 1) 법령 찾기 도구 (Gemini가 필요할 때 부름)
+@tool(response_format="content_and_artifact") # 돌려준 두 값 중 첫째는 Gemini에게, 둘째는 ToolMessage.artifact에 담아 우리만 씀
+def search_rule(question: str):          # 질문 글 하나를 받음 (타입 str을 꼭 적기: LLM이 무엇을 넣을지 이걸 보고 앎)
+    """보이스피싱 관련 법령(통신사기피해환급법)을 찾을 때 사용합니다. 사기 신고, 계좌 지급정지, 피해 환급, 이의제기, 사기이용계좌, 대출이나 적금 해지 때 본인 확인 의무, 벌칙과 과태료를 물으면 씁니다."""
+    # 법령에서 질문과 가까운 조항 찾기
+    chunks = search_chunks(question)
+    # 찾은 조항이 없으면 없다고 알려 주기
+    if not chunks:
+        return "관련 조항을 찾지 못했습니다.", []
+    # 이어 붙인 글과 조항 목록 돌려주기
+    return make_text(chunks), chunks
+
+# 2) 가이드북 찾기 도구 (Gemini가 필요할 때 부름)
+@tool(response_format="content_and_artifact") # search_rule과 같은 모양으로 돌려줌
+def search_guide(question: str):          # 질문 글 하나를 받음
+    """은행 일반 업무 가이드북을 찾을 때 사용합니다. 예금과 적금, 대출, 카드, 환전과 해외 송금, 통장 분실, 비밀번호, 모바일 앱, 자동이체, 상속, 증명서, 연금,
+    직원의 휴가, 교육, 출장비, 발령, 그리고 우리 은행이 이상거래로 멈추거나 동결한 거래의 소명 요청, 보고서, 결재, 해제를 물으면 씁니다."""
+    # 가이드북에서 질문과 가까운 조항 찾기 (True = 가이드북)
+    chunks = search_chunks(question, True)
+    # 찾은 조항이 없으면 없다고 알려 주기
+    if not chunks:
+        return "관련 조항을 찾지 못했습니다.", []
+    # 이어 붙인 글과 조항 목록 돌려주기
+    return make_text(chunks), chunks
 
 # .env 파일에 적은 값 읽어 두기
 load_dotenv(".env")
@@ -45,9 +53,11 @@ LLM = ChatGoogleGenerativeAI(                      # 파이썬에서 Gemini를 �
     model="gemini-3.5-flash-lite",                 # 쓸 모델
     google_api_key=os.getenv("GEMINI_API_KEY"),    # .env에 넣은 키 꺼내기
     temperature=0.0,                               # 0 이면 매번 가장 확실한 말만 고름 (지어내기 줄임)
+    timeout=20,                                    # 한 번 부를 때 20초까지만 기다림
+    max_retries=2                                  # 두번만 부르고 다시 하지 않음
 )
 # Gemini가 쓸 수 있는 도구 목록 (나중에 CR 도구를 여기에 더함)
-tools = [search_rule]
+tools = [search_rule, search_guide]
 # Gemini에게 "이런 도구들이 있어"라고 알려 둔 모델 만들기
 LLM_WITH_TOOLS = LLM.bind_tools(tools)
 
@@ -55,10 +65,16 @@ LLM_WITH_TOOLS = LLM.bind_tools(tools)
 def agent_node(state):                        # state = 그래프가 넘겨주는 지금 상태 (대화 목록이 들어 있음)
     # Gemini가 지킬 규칙 만들기
     sys_msg = SystemMessage(content="""너는 은행 직원을 돕는 업무 규정 도우미다.
-1. 답하기 전에 search_rule 도구로 관련 조항을 찾는다.
-2. 도구가 찾아 준 조항에 있는 내용만으로 답한다. 추측하거나 지어내지 않는다.
-3. 조항에 답이 없거나 도구가 '관련 조항을 찾지 못했습니다'라고 하면, '관련 조항을 찾지 못했습니다'라고 답한다.
-4. 답 끝에 근거로 쓴 법 이름과 조항 번호를 적는다. (예: 출처 : 통신사기피해환급법 제4조)
+1. 답하기 전에 질문이 법률인지 업무인지 먼저 정하고, 맞는 도구로 찾는다.
+    - 보이스피싱, 사기 계좌, 지급정지, 피해 환급, 본인 확인 의무, 처벌은 search_rule
+    - 예금, 대출, 카드, 환전, 분실, 앱, 휴가, 출장 같은 은행 업무와, 이체하다가 이상거래로 멈추거나 동결된 거래의 소명, 보고서, 결재, 해제는 search_guide
+    - 도구를 부르기 전에 질문에 들어 있는 일을 모두 센다. 한 질문에 사기와 은행 업무가 같이 있으면 search_rule과 search_guide를 한 번에 둘 다 부른다. 
+    (예: 보이스피싱을 당했고 카드도 잃어버렸다 → search_rule에는 보이스피싱 피해 지급정지 신청, search_guide에는 카드 분실 신고) 답에는 센 일을 하나도 빠뜨리지 않고, 사기에 대한 답을 먼저 쓴 다음 은행 업무에 대한 답을 쓴다. 한쪽 답이 조항에 없으면 그쪽은 조항을 찾지 못했다고 적는다.
+2. 도구가 찾아 준 조항에 있는 내용만으로 답한다. 추측하거나 지어내지 않는다. 질문과 상관없는 조항은 무시한다. 첫 줄에 물어본 것의 답을 쉬운 말 한두 문장으로 먼저 쓴다. 그다음 직원이 할 일이나 조건을 번호로 짧게 적는다.
+조항 문장을 통째로 옮기지 않고 쉽게 풀어 쓰되, 지급정지나 소명 같은 법률 용어와 기간, 숫자는 바꾸지 않는다.
+풀어 쓸 때도 조항에 없는 이유, 방법, 예시는 덧붙이지 않는다. 조건이 여러 개면 하나만 맞으면 되는지, 모두 맞아야 하는지 꼭 적는다.
+3. 은행 일과 상관없는 질문이거나, 오늘 환율이나 지금 금리처럼 물어본 값이 조항에 없으면 '관련 조항을 찾지 못했습니다'라고만 답한다. 이때는 비슷한 내용이나 출처를 적지 않는다.
+4. 답 끝에 근거로 쓴 문서 이름과 조항 번호를 적는다. 쓰지 않은 조항은 적지 않는다. (예: 출처 : 통신사기피해환급법 제4조)
 5. 굵게(**), 제목(#) 같은 마크다운 기호를 쓰지 않고 일반 글로 쓴다. 목록은 1. 2. 처럼 번호만 붙인다.
 """)   # "이건 지침이다"라고 표시한 메시지
     # 규칙을 맨 앞에 두고 지금까지 쌓인 대화를 붙여 Gemini에게 보내기
@@ -76,45 +92,116 @@ workFlow.add_edge("tools", "agent")                         # 도구를 실행�
 # 조립한 그래프를 실행할 수 있는 모양으로 만들기
 agent_graph = workFlow.compile()
 
-# 5) 질문을 넣어 그래프를 돌리고 답 글만 꺼내기
-def rag_agent(question):
+# 답의 출처 줄에서 Gemini가 쓴 조항 이름 찾기
+def find_used(answer):
+    # 쓴 조항 이름을 담을 곳
+    names = set()
+    # 지금 읽고 있는 문서 이름
+    law_name = ""
+    # 답을 한 줄씩 보기
+    for line in answer.split("\n"):
+        # 출처 줄이 아니면 건너뛰기
+        if "출처" not in line:
+            continue
+        # 문서 이름과 조항 번호를 앞에서부터 차례로 꺼내기 (예: 제4조, 제2조의5)
+        for word in re.findall(r"통신사기피해환급법|신입 직원 가이드북 예시|제\d+조(?:의\d+)?", line):
+            # 조항 번호면 앞에서 본 문서 이름을 붙여 담기
+            if word.startswith("제"):
+                names.add(f"{law_name} {word}")
+            # 문서 이름이면 기억해 두기
+            else:
+                law_name = word
+    # 쓴 조항 이름들 돌려주기
+    return names
+
+# Gemini가 지킬 규칙 (직원이 문서를 골라 주므로 도구 고르는 규칙은 없음)
+RULES = """너는 은행 직원을 돕는 업무 규정 도우미다.
+1. 함께 준 조항에 있는 내용만으로 답한다. 추측하거나 지어내지 않는다. 질문과 상관없는 조항은 무시한다.
+2. 첫 줄에 물어본 것의 답을 쉬운 말 한두 문장으로 먼저 쓴다. 그다음 직원이 할 일이나 조건을 번호로 짧게 적는다.
+조항 문장을 통째로 옮기지 않고 쉽게 풀어 쓰되, 지급정지나 소명 같은 법률 용어와 기간, 숫자는 바꾸지 않는다.
+풀어 쓸 때도 조항에 없는 이유, 방법, 예시는 덧붙이지 않는다. 조건이 여러 개면 하나만 맞으면 되는지, 모두 맞아야 하는지 꼭 적는다.
+3. 은행 일과 상관없는 질문이거나, 오늘 환율이나 지금 금리처럼 물어본 값이 조항에 없으면 '관련 조항을 찾지 못했습니다'라고만 답한다. 이때는 비슷한 내용이나 출처를 적지 않는다.
+4. 답 끝에 근거로 쓴 문서 이름과 조항 번호를 적는다. 쓰지 않은 조항은 적지 않는다. (예: 출처 : 통신사기피해환급법 제4조)
+5. 굵게(**), 제목(#) 같은 마크다운 기호를 쓰지 않고 일반 글로 쓴다. 목록은 1. 2. 처럼 번호만 붙인다.
+"""
+
+# 고른 툴로 조항을 찾아 Gemini에게 한 번만 묻기 (kind: LAW = 법률, GUIDE = 은행 업무)
+def find_answer(question, kind):
+    # 은행 업무를 골랐으면 가이드북 툴 쓰기
+    if kind == "GUIDE":
+        tool_func = search_guide.func
+    # 법률을 골랐으면 법령 툴 쓰기
+    else:
+        tool_func = search_rule.func
+    # 고른 툴로 찾기 (조항을 이어 붙인 글, 조항 목록을 받음)
+    text, chunks = tool_func(question)
+    # 찾은 조항이 없으면 Gemini를 부르지 않고 끝내기 (text에 "찾지 못했습니다"가 들어 있음)
+    if not chunks:
+        return text, []
+    # 조항 글 뒤에 질문을 붙이기
+    text = f"{text}질문: {question}"
+    # 규칙과 글을 Gemini에게 보내고 답 받기
+    answer = LLM.invoke([SystemMessage(RULES), HumanMessage(text)]).content
+    # 답이 여러 칸으로 나뉘어 오면 모두 이어 붙이기
+    if isinstance(answer, list):
+        answer = "".join(part.get("text", "") for part in answer)
+    # 답 글과 찾은 조항 돌려주기
+    return answer, chunks
+
+# Gemini가 툴을 스스로 골라 답하기 (자동 버튼, 에이전트)
+def auto_answer(question):
     # 질문을 대화 목록에 넣고 그래프 시작 (agent ↔ tools는 최대 10번까지만)
     result = agent_graph.invoke({"messages": [HumanMessage(question)]},
                                 config={"recursion_limit": 10})
     # 대화 목록의 마지막 메시지 = Gemini의 최종 답
     answer = result["messages"][-1].content
-    # 답이 목록 모양이면 첫 칸의 글만 꺼내기
+    # 답이 여러 칸으로 나뉘어 오면 모두 이어 붙이기
     if isinstance(answer, list):
-        answer = answer[0]["text"]
+        answer = "".join(part.get("text", "") for part in answer)
+    # 툴이 찾은 조항을 모을 빈 목록
+    chunks = []
+    # 대화 목록을 처음부터 하나씩 보기
+    for message in result["messages"]:
+        # 툴 결과면 붙어 있는 조항들을 더하기 (없으면 빈 목록)
+        if isinstance(message, ToolMessage):
+            chunks += message.artifact or []
+    # 답 글과 찾은 조항 돌려주기 (find_answer와 같은 모양)
+    return answer, chunks
+
+# 5) 버튼에 맞는 방법으로 답을 받고, 답에 쓴 조항만 골라 돌려주기 (kind를 안 주면 자동)
+def rag_agent(question, kind="AUTO"):
+    # 자동이면 Gemini가 툴을 고르기
+    if kind == "AUTO":
+        answer, chunks = auto_answer(question)
+    # 법률이나 은행 업무면 고른 툴로 바로 답하기
+    else:
+        answer, chunks = find_answer(question, kind)
     # 굵게 표시(**)를 지우기 (지침 5번을 Gemini가 어길 때를 대비, 직원 웹은 글을 그대로 보여 줌)
     answer = answer.replace("**", "")
+    # Gemini가 출처에 적은 조항 이름들
+    names = find_used(answer)
     # 근거 조항 목록 (서버1에 보낼 laws)
     laws = []
     # 넣은 조항 이름 (같은 조항을 한 번만 넣으려고)
     used = set()
-    # 대화 목록을 처음부터 하나씩 보기
-    for message in result["messages"]:
-        # 도구 결과가 아니면 건너뛰기
-        if not isinstance(message, ToolMessage):
+    # 찾은 조항을 하나씩 보기
+    for chunk in chunks:
+        # 법 이름과 조항 번호로 이름 만들기
+        name = f"{chunk['law_name']} {chunk['no']}"
+        # 이미 넣었거나 답에 쓰지 않은 조항이면 건너뛰기
+        if name in used or name not in names:
             continue
-        # 도구가 붙여 둔 조각 목록을 하나씩 보기 (도구가 오류로 끝나 없으면 빈 목록)
-        for chunk in message.artifact or []:
-            # 법 이름과 조항 번호로 이름 만들기
-            name = f"{chunk['law_name']} {chunk['no']}"
-            # 이미 넣은 조항이면 건너뛰기
-            if name in used:
-                continue
-            # 넣었다고 적어 두기
-            used.add(name)
-            # 서버1이 받을 이름으로 바꿔 담기
-            laws.append({
-                "lawName": chunk["law_name"],        # 법 이름
-                "articleNo": chunk["no"],            # 조항 번호
-                "title": chunk["title"],             # 조항 제목
-                "text": chunk["full_text"],          # 조항 전체 글
-                "lawDate": chunk["law_date"],        # 시행일
-                "score": round(chunk["score"], 2),   # 유사도 (소수 둘째 자리까지)
-            })
+        # 넣었다고 적어 두기
+        used.add(name)
+        # 서버1이 받을 이름으로 바꿔 담기
+        laws.append({
+            "lawName": chunk["law_name"],        # 법 이름
+            "articleNo": chunk["no"],            # 조항 번호
+            "title": chunk["title"],             # 조항 제목
+            "text": chunk["full_text"],          # 조항 전체 글
+            "lawDate": chunk["law_date"],        # 시행일
+            "score": round(chunk["score"], 2),   # 유사도 (소수 둘째 자리까지)
+        })
     # 답 글과 근거 조항 목록을 같이 돌려주기
     return {"answer": answer, "laws": laws}
 

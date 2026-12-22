@@ -2,23 +2,28 @@ from rule.db import get_conn
 from rule.embedding import get_embedding
 
 # 유사도가 이보다 낮으면 관련 없는 조각으로 보기
-MIN_SCORE = 0.40
+MIN_SCORE = 0.30
+# 돌려줄 조항의 최대 개수
+MAX_RULES = 8
+# 가이드북 이름 (guide_book.txt의 첫 줄과 똑같아야 함)
+GUIDE_NAME = "신입 직원 가이드북 예시"
 
-# 1) 질문과 가까운 조각 3개 찾기
-def search_chunks(question):
+# 1) 질문과 가까운 조항을 8개까지 찾기 (guide가 True면 가이드북에서, False면 법령에서)
+def search_chunks(question, guide=False):
     # 질문을 숫자 384개로 바꾸고 글자로 만들기
     vector = str(get_embedding("query: " + question))
     # DB에 연결하기
     conn = get_conn()
     # SQL을 실행하는 도구 얻기
     cur = conn.cursor()
-    # 질문과 가까운 순서로 3줄 찾기
+    # 가이드북이나 법령 중 한쪽에서만, 질문과 가까운 순서로 50줄 찾기 (겹치는 조항은 아래에서 뺌)
     cur.execute(
         """SELECT law_name, article_no, title, full_text, law_date, 1 - (embedding <=> %s) AS score
            FROM rule_chunk
+           WHERE (law_name = %s) = %s
            ORDER BY embedding <=> %s
-               LIMIT 3""",
-        (vector, vector),
+           LIMIT 50""",
+        (vector, GUIDE_NAME, guide, vector),
     )
     # 찾은 줄 모두 꺼내기
     rows = cur.fetchall()
@@ -27,18 +32,27 @@ def search_chunks(question):
     # 찾은 줄 돌려주기
     # 쓸 조각을 담을 빈 목록
     chunks = []
-    # 찾은 줄을 하나씩 보기
+    # 이미 담은 조항을 적어 둘 곳 (같은 조항을 두 번 안 담으려고)
+    used = set()
+    # 찾은 줄을 하나씩 보기 (점수가 높은 순서)
     for row in rows:
-        # 유사도가 기준 이상이면 이름을 붙여 담기
-        if row[5] >= MIN_SCORE:                   # 유사도는 이제 5번 칸
-             chunks.append({
-               "law_name": row[0],               # 법 이름
-                "no": row[1],                     # 조항 번호
-                "title": row[2],                  # 조항 제목
-                "full_text": row[3],              # 조항 전체 글
-                "law_date": str(row[4]),          # 시행일 (날짜를 글자로 바꿈, JSON에 넣으려고)
-                "score": row[5],                  # 유사도
-             })
+        # 점수가 기준보다 낮거나 8개를 다 채웠으면 그만 보기
+        if row[5] < MIN_SCORE or len(chunks) == MAX_RULES:
+            break
+        # 이미 담은 조항이면 건너뛰기 (법 이름과 조항 번호로 구별)
+        if (row[0], row[1]) in used:
+            continue
+        # 담았다고 적어 두기
+        used.add((row[0], row[1]))
+        # 이름을 붙여 담기
+        chunks.append({
+            "law_name": row[0],               # 법 이름
+            "no": row[1],                     # 조항 번호
+            "title": row[2],                  # 조항 제목
+            "full_text": row[3],              # 조항 전체 글
+            "law_date": str(row[4]),          # 시행일 (날짜를 글자로 바꿈, JSON에 넣으려고)
+            "score": row[5],                  # 유사도
+        })
     # 조각 목록 돌려주기
     return chunks
 

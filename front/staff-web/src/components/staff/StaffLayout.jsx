@@ -2,6 +2,7 @@ import { useEffect , useState } from "react";
 import { Link , NavLink , Outlet } from "react-router-dom";
 import { SERVER_EVIDENCE } from "../../api/staffApi";
 import { read } from "../../api/marketApi";
+import RulePanel from "./RulePanel";
 
 // 왼쪽 메뉴 ( to 가 비어 있으면 아직 화면이 없는 메뉴 , count : 건수 , color : 건수 색 )
 const menus = {
@@ -11,8 +12,7 @@ const menus = {
             { name : "이상거래 알림" , to : "/alerts" , count : "6건" } ,
             SERVER_EVIDENCE ? { name : "소명서류" , to : "/evidence" }
                 : { name : "소명서류" , to : "/evidence/CA-20261126-0007" , count : "1건" , color : "blue" } ,
-            ...(SERVER_EVIDENCE ? [] : [{ name : "보고서" , to : "/reports/RP-20261126-0014" }]) ,
-            { name : "업무 규정 도우미" , to : "/rules" }
+            ...(SERVER_EVIDENCE ? [] : [{ name : "보고서" , to : "/reports/RP-20261126-0014" }])
         ] ,
         safe : [
             { name : "계좌 동결 · 해제" , to : "/freeze" } ,
@@ -23,8 +23,7 @@ const menus = {
         work : [
             SERVER_EVIDENCE ? { name : "결재 대기", to : "/approvals" } : { name : "상신 알림" , to : "/approvals" , count : "1건" , color : "green" } ,
             { name : "이상거래 알림" , to : "/alerts" } ,
-            { name : "보고서 조회" , to : "" } ,
-            { name : "업무 규정 도우미" , to : "/rules" }
+            { name : "보고서 조회" , to : "" }
         ] ,
         safe : [
             { name : "동결 승인" , to : "" } ,
@@ -87,6 +86,8 @@ export default function StaffLayout( props ){
                     <Outlet></Outlet>
                 </main>
             </div>
+            {/* 어느 화면에서나 여는 규정 도우미 옆 창 */}
+            <RulePanel></RulePanel>
         </div>
     );
 }

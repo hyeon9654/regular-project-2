@@ -18,7 +18,6 @@ import Approval from "./pages/staff/Approval";
 import FreezeRequest from "./pages/staff/FreezeRequest";
 import LedgerList from "./pages/staff/LedgerList";
 import PcAndAccess from "./pages/staff/PcAndAccess";
-import RuleAsk from "./pages/staff/RuleAsk";
 // 시황 8화면 ( 오늘과 예측은 휴대폰 화면이 따로 있다 )
 import Today from "./pages/market/Today";
 import IssueTop from "./pages/market/IssueTop";
@@ -93,7 +92,6 @@ export default function App( ){
                 {SERVER_EVIDENCE && !leader && <Route path="/evidence/:caseNo?" element={<SubmittedEvidence />} />}
                 {!SERVER_EVIDENCE && <Route path="/evidence/:caseNo" element={<EvidenceReview user={user} />} />}
                 <Route path="/ledger" element={ <LedgerList></LedgerList> }></Route>
-                <Route path="/rules" element={ <RuleAsk></RuleAsk> }></Route>
                 {/* 사원만 */}
                 { !leader && <Route path="/reports/:reportNo" element={SERVER_EVIDENCE ? <ReviewRedirect /> : <ReportWrite user={user} />} /> }
                 { !leader && <Route path="/freeze" element={SERVER_EVIDENCE ? <ReviewRedirect /> : <FreezeRequest />} /> }
