@@ -256,6 +256,11 @@
 
 /* 업무 규정 도우미 */
 .rule-note{ font-size: 14px; font-weight: 500; }
+.rule-kind{ display: grid; grid-template-columns: repeat( 3 , 1fr ); width: 360px; padding: 3px; background: #F3F4F6; }
+.rule-kind button{ height: 36px; font-size: 13px; font-weight: 600; color: #374151; }
+.rule-kind button.on{ background: #FFFFFF; color: #0C6B5E; }
+.rule-kind button:disabled{ cursor: default; opacity: .6; }
+.rule-hint{ margin: 8px 0 16px; font-size: 13px; color: #4B5563; }
 .btns .rule-count{ margin-right: auto; font-size: 13px; color: #4B5563; font-variant-numeric: tabular-nums; }
 .rule-wait{ font-size: 13px; color: #0C6B5E; }
 .rule-answer{ padding: 20px; font-size: 14px; line-height: 1.7; color: #111827; white-space: pre-wrap; }
