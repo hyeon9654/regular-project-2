@@ -28,6 +28,7 @@ public class RuleAskService {
     private final JsonMapper jsonMapper;
     private final CaseCheckService caseCheckService;   // 사건 비교 숫자 세기
     private final CaseReasonService caseReasonService; // 고객 소명을 가려서 꺼내기
+    private final CaseTradeService caseTradeService;   // 이어진 거래를 한 건씩 찾기
 
 
     // 결과 칸을 0.5초마다 보다가 답을 돌려줌 (서버3 실패, 50초 넘김, 서버 꺼짐이면 null)
@@ -77,11 +78,14 @@ public class RuleAskService {
         }
         CaseFacts caseFacts = null;                                     // 사건 화면이 아니면 null 그대로
         CaseReason caseReason = null;                                   // 사건 화면이 아니면 null 그대로
+        CaseTrades caseTrades = null;                                   // 사건 화면이 아니면 null 그대로
+
         if (request.kind() == RuleKind.AUTO && request.caseNo() != null) {          // [자동]이고 사건 번호가 왔으면
             caseFacts = caseCheckService.findFacts(request.caseNo(), employeeId);   // 내 사건인지 확인하고 숫자 세기 (아니면 404)
             caseReason = caseReasonService.findReason(request.caseNo());            // 내 사건이 맞으니 소명 꺼내기
+            caseTrades = caseTradeService.findTrades(request.caseNo(), caseFacts.type());   // 거래 목록 찾기
         }
-        RuleJob job = new RuleJob(request.question(), request.kind(), caseFacts, caseReason);   // 서버3에 보낼 일감
+        RuleJob job = new RuleJob(request.question(), request.kind(), caseFacts, caseReason, caseTrades); // 서버3에 보낼 일감
         String id = UUID.randomUUID().toString();                       // 질문마다 새 일감 번호
         RuleAskResponse answer = null;                                  // 받은 답 (못 받으면 null 그대로)
         try {
