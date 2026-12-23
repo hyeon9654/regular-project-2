@@ -86,7 +86,7 @@ export default function StaffLayout( props ){
                     <Outlet></Outlet>
                 </main>
             </div>
-            {/* 어느 화면에서나 여는 규정 도우미 옆 창 */}
+            {/* 어느 화면에서나 여는 업무 도우미 옆 창 */}
             <RulePanel></RulePanel>
         </div>
     );

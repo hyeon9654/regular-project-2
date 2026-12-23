@@ -1,7 +1,7 @@
 import { useEffect , useRef , useState } from "react";
 import RuleHelper from "./RuleHelper";
 
-// 규정 도우미 옆 창 ( 직원 화면 틀 StaffLayout 에 한 번만 둔다 )
+// 업무 도우미 옆 창 ( 직원 화면 틀 StaffLayout 에 한 번만 둔다 )
 // 닫아도 지우지 않고 숨기기만 해서 , 다른 메뉴로 옮기거나 다시 열어도 질문과 답이 남는다
 export default function RulePanel( ){
 
@@ -23,11 +23,11 @@ export default function RulePanel( ){
     return (
         <>
             <button type="button" ref={openButton} className="rule-open" hidden={open} aria-expanded={open}
-                    aria-controls="rule-panel" onClick={ ( ) => { setOpen( true ); } }>규정 도우미</button>
-            <aside id="rule-panel" ref={panel} className="rule-panel" hidden={!open} aria-label="업무 규정 도우미"
+                    aria-controls="rule-panel" onClick={ ( ) => { setOpen( true ); } }>업무 도우미</button>
+            <aside id="rule-panel" ref={panel} className="rule-panel" hidden={!open} aria-label="업무 도우미"
                    onKeyDown={ ( event ) => { if( event.key === "Escape" ){ onClose( ); } } }>
                 <div className="rule-panel-head">
-                    <h2>업무 규정 도우미</h2>
+                    <h2>업무 도우미</h2>
                     <button type="button" onClick={onClose}>닫기</button>
                 </div>
                 <div className="rule-panel-body"><RuleHelper></RuleHelper></div>

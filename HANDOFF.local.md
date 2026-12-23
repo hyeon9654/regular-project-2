@@ -1,6 +1,6 @@
 # 세션 인수인계
 
-마지막 갱신: 2026-12-20 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
+마지막 갱신: 2026-12-23 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
 
 다음 세션의 Claude는 이 파일과 `CLAUDE.local.md`를 먼저 읽고, "지금 하던 것"의 첫 `[ ]`부터 이어서 알려 준다.
 자세한 옛 기록은 `git log`와 이 파일의 지난 커밋(`git log -p HANDOFF.local.md`)에 있다.
@@ -24,7 +24,45 @@
 
 ## 2. 지금 하던 것
 
-- 지금은 업무 규정 도우미. 그다음 기능은 A2 연락처 바꾸기 (아래 "회원정보 수정·탈퇴" 묶음)
+- 지금은 **소명 업무 에이전트**(아래 AX ②, T1부터). A2 연락처 바꾸기는 그 뒤 (아래 "회원정보 수정·탈퇴" 묶음)
+
+**이상거래 보고서 작성 AX (12-22 정함)** — FDS(팀원)가 사건을 잡은 뒤, 챗봇 하나에서 Gemini가 툴을 골라 안내·조사·초안을 하고 사람이 확인·결정
+- [x] 1번 단계마다 할 일 알려 주기(12-22): 따로 안 만듦. "상신 단계에서는 뭐 해?"처럼 지금 도우미에 물으면 됨. 빠졌던 가이드북 조항만 채움. 단계를 자동으로 붙이는 계획(C2~C12)은 취소
+  - `guide_book.txt` 제37조 ② 고치기·제40조 추가(12-22, 40개 조항·121조각, 12-23에 제36조 ④ 위험 등급 정하는 방법 추가, DB `external-server`에 저장함). 다른 PC·RDS도 다시 저장: `ai-server`에서 `.venv\Scripts\python.exe -c "from rule.save import save_doc; print(save_doc('guide_book.txt'))"` = 121 (`python -m rule.save`는 법령만 넣음). 홀딩해제·오탐종결은 바꾸는 코드가 없어 이름 뜻으로 씀 → 소명 담당께 확인
+- [x] 2번 거래 조사("이 거래 평소랑 달라?", 12-22 planner): 툴 `check_case`. 서버1이 같은 계좌·같은 종류·완료된 지난 거래와 비교한 숫자를 SQL로 세고 Gemini는 말로 설명만
+- [x] **① 도우미 채점(12-23 저녁, `read_reason` 넣기 전)**: `python -m rule.eval_agent all` = 46/58(못 잰 것 2). 가장 급한 문제는 "왜 고위험이야?"에 이유를 지어냄(3번 중 3번) → T1 지침 고칠 때 같이. 자세한 것은 `docs/agent-eval.md`. 5분쯤 걸림. 무료 키 하루 500번(한국 시간 오후 5시에 다시 참), 시연하는 날에는 채점하지 않기
+- [ ] **② 소명 업무 에이전트 (12-23 직원 업무를 직접 해 보고 다시 정함)**: Gemini가 툴을 스스로 골라 씀. 지금 `agent.py` 그래프(agent ↔ tools)에 **새 툴 4개**만 더함. 있는 것은 `search_rule`·`search_guide`·`check_case`
+  - 왜 이 4개: 사건 화면에는 이번 거래 한 건만 보이고 "거래내역 조회" 메뉴는 예시 값이라 거래를 한 건씩 볼 곳이 없음 · 소명과 거래를 맞춰 볼 수 없음 · 내 업무 목록에 기한·금액·위험이 없음
+  - **T1 `read_reason`** (소명 읽기)
+    - [x] `rule/CaseReasonService`(12-23, 연습 사건과 샘플 300건으로 확인, 가려서 `CaseReason`에 담기, 2,000자까지) · [x] `RuleJob`에 `caseReason`(null은 "사건 화면 아님"만) · [x] `RuleAskService`에서 부르기(내 사건 확인은 `findFacts`가 먼저) · [x] `RuleAskServiceTest` 고치기(Claude가 씀, 6개 통과) · [x] `rule` 일감 10분 만료(`setTimeOver`) · [x] ① 채점 · [x] 서버3 툴과 소명 넘기기 · [ ] 툴 목록에 넣고 지침 고치기 · [ ] 다시 채점(질문 45개로 늘림)
+  - **T2 `find_trades`** (거래 찾기)
+    - [ ] 거래 전 24시간 입출금과 같은 받는 계좌로 보낸 기록을 날짜·금액으로(계좌번호는 가림, 줄 수 제한) · [ ] 일감에 싣기 · [ ] 서버3 툴. "처음 보냄"은 DB1에 남은 기록 안에서라고 적기
+  - **T3 `request_reason`** (소명 요청, 실행)
+    - [ ] `RuleAskResponse`에 `action` · [ ] 서버3 툴 · [ ] 웹 확인 창(Claude가 씀). 직원이 [실행]을 눌러야 이미 있는 `POST /api/staff/reviews/{no}/request`를 부름. 이유: 소명 글에 "요청 보내라"가 있어도 저절로 실행되지 않게
+  - **T4 `find_cases`** (오늘 할 일 찾기, 마지막)
+    - [ ] 급한 내 사건 몇 건의 번호·단계·기한·금액 · [ ] 서버3 툴
+  - 마무리: [ ] `recursion_limit` 늘리기 · [x] `test_rule_worker` 고치기(4개 통과) · [ ] 가이드북 제41조 판정 기준 · [ ] 툴을 맞게 고르는지 채점하고 `docs/agent-eval.md`에 기록
+  - 이번에 뺌: 서류 비교 읽기·다시 요청(`findPapers`, Redis에 분석 결과가 0개라 시험 못 함. 소연 님께 돌리는 법을 들은 뒤) · 툴로 안 만드는 것: 상신·결재·동결·해제
+  - 날짜: 12-23~24 T1과 ① 채점 · 12-25 T2 · 12-26 T3와 배포 여부 · 12-27 T4와 마무리. 모자라면 T4부터 뺌
+  - 연습 사건(이 PC): `MK-20261223-0558C`(회원 3009, 60만 원, 소명도착). 소명은 "처음 한 번만 보냄", 낸 확인증은 150만 원·12-12라 거래와 다름
+  - 먼저 만든 부품(12-23): [x] `RuleAskServiceTest` 고치기 · [x] `TextHider`(숫자 10개 이상 가림, 띄어 쓴 번호·10자리 안 되는 번호·이름은 못 가림) · [x] `CaseReason` · [x] `PaperCheck`·`CasePapers`(`state` DONE·WAIT·FAIL·NONE) · [x] `ExplanationReader.findLast`
+  - 시험 사건: `init2.sql`에는 보고서 칸이 열리는 사건이 없음(소명이 있는 사건은 모두 끝났거나 상신, 읽기 툴 시험은 이걸로 됨). C 시험은 `탐지`·`기한초과`인 내 사건. 서류까지 보려면 서버1을 `local` 프로필로 켜고 `POST /api/staff/incidents/mock-detections` `{requestNo, riskLevel:"고위험"}` → 그 회원이 앱에서 소명 내기 → 담당하기. 올린 파일은 Google Vision으로 나갈 수 있으니 시험용만
+  - 조심: 소연 님(hsyonii) Java 파일은 안 고침 · Gemini 무료 키라 샘플 사건만 · 값은 `InjectedState`로 넣기(Gemini가 지어내지 못하게)
+- [ ] **③ 보고서 초안 쓰기 (따로, 시간이 남으면)**: "판정 근거 및 조치 사유" 칸 초안. LangGraph 쓰기 → 검사 → 한 번 다시 쓰기 → 마무리. ②의 T1·T2 부품을 같이 씀. 판정·조치는 사람이. 시작할 때 planner로 다시 정리
+- 구조: `agent.py`의 [자동] 그래프는 그대로, 툴만 더함. 사건 번호를 웹에서 서버1로 넘기는 일은 2번에서 필요한 만큼만. 2·3번의 사건 내용은 서버1이 권한을 확인하고 일감에 넣고, 툴은 거기서 꺼냄(서버3은 사건 표를 못 봄). Gemini는 툴을 불렀을 때만 받음
+- 지킬 것: 상신·결재·동결은 툴로 안 만듦(사람이 누름) · 툴을 더할 때마다 질문 10개쯤으로 맞게 고르는지 시험 · "전에 보낸 적 없음"은 DB1에 남은 기록 안에서라고 적기 · 조사 결과를 "모델이 잡은 이유"라고 말하지 않기(FDS는 점수·저위험/고위험만 주고 이유는 안 줌)
+- 남은 결정: 2·3번은 사건 내용이 Gemini로 나감 → 추천은 개발 때 샘플 사건만 무료 키, 배포는 유료 키 · FDS 담당에게 묻기: 점수를 많이 올린 항목 3개도 줄 수 있는지
+
+**AX 2번: 거래 조사 (끝, 참고용)** — 웹 `{question, kind, caseNo}` → 서버1이 권한 확인·숫자 세기 → 일감 `{question, kind, caseFacts}` → 툴이 꺼내 씀. 답 모양 `{answer, laws}`는 그대로
+- 시험용 DB(집 PC, 12-22 만듦): `fink_ledger`(init.sql)·`fink_service`(init2.sql, 11분 걸림). 사건 21,900건, `TEST-001` 담당 = 홀딩해제 1,490·동결해제 410·동결유지 179·상신 27(소명도착은 없음 → 3번 때 만들기). 팀장은 `TEST-011`. 서버1은 켤 때 DB 주소만 `fink_service`로 바꾸고 `ddl-auto=none`
+- 시험용 DB(`bank_external`을 쓰는 PC, 12-23): 원래 쓰던 `bank_internal`에 init.sql, `bank_external`에 init2.sql을 넣음(사건 21,900·소명 26,263·직원 14). DB 주소를 안 바꿔도 됨. 예전 자료 백업은 `C:/fink-backup/*_20261223.dump`. 채울 때 배운 것: psql은 `\connect` 뒤에 `\encoding UTF8`을 다시, `\pset pager off`, `init.sql`의 `REVOKE ... ON DATABASE fink_ledger`는 DB 이름을 바꿔야 함, `fink_ledger_app`에 원장 DB `CONNECT` 필요. `rule_chunk`는 244줄이라 가이드북이 옛 버전일 수 있음 → 제41조를 넣을 때 `save_doc` 다시
+- 비교할 것: 이번 거래(종류·금액·시각) · 지난 거래 수와 가장 오래된 날 · 평균·최대 금액 · 같은 시간대(6시간씩) 수 · 같은 받는 계좌로 보낸 횟수 · 전에 탐지된 사건 수. 동결 기록은 DB1에 새로 안 쌓여서 뺌(추천)
+- 조심: 권한 확인은 `ask`의 `try` 밖에(404가 502로 바뀜) · 넣기와 지우기에 같은 `RuleJob` · 툴은 `InjectedState`로 받음(Gemini에 안 보임, 12-22 시험함), 사건이 없어도 `case_facts`에 `None` 넣기 · 남의 사건·미배정은 404 · `@Audit`는 `CaseCheckService.findFacts`에(같은 클래스 안에서 부르면 안 걸림)
+- 정함(12-22): `check_case`는 서버1이 미리 센 숫자를 쓰는 **지금 방식 그대로**. 툴 안에서 SQL을 돌리는 방식은 안 함(서버3이 고객 거래를 직접 안 봄, `infra/README.md`와도 맞음) · K7부터는 바꿀 내용을 먼저 보여 주고 확인받은 뒤에 고침 · 나중에 툴이 많아지면(대여섯 개) 툴이 서버1 API를 불러 값을 가져오는 방식으로 바꿈: 서버1에 API와 서버3 전용 인증 추가, `RuleJob`은 값 대신 사건·직원 번호, `check_case`에서 호출. SQL·내 사건 확인·`make_case_text`·웹은 그대로
+- **2번 거래 조사 끝(12-22):** 이 PC에서 웹→서버1→DB→서버3→Gemini 끝까지 확인(사건 질문 4.6초, 규정 질문도 사건 화면에서 정상). 24시간 받은 돈이 원장과 맞는지는 따로 대조 안 함.
+- 직원 웹(12-23): 이름 "업무 도우미", "사용 방법"에 예시 6개와 답할 수 없는 것, 유사도 점수는 화면에서 뺌. 사건 번호는 근거 조항이 없는 답에만 나옴. 위험 등급 안내는 서버3이 답 뒤에 붙임. 바뀐 "사용 방법" 화면은 아직 눈으로 못 봄
+- 남은 것(급하지 않음): 사건 화면에서는 규정만 물어도 서버1이 숫자를 세어 감사로그에 "사건 조사"로 남고, 못 보는 사건이면 404
+- 이 PC에서 켜기: Redis → 서버1(`bootRun --args`로 DB 주소 `fink_service`, `ddl-auto=none`, `demo.employee-no=TEST-001`) → `ai-server`에서 `python -m rule.rule_worker` → 직원 웹. 12-23에 모두 껐음
 
 **업무 규정 도우미 (12-20 planner)** — 직원이 물으면 공개 법령 조항을 벡터로 찾아 근거와 함께 답함. `python_study/day25_RAG` 모양(함수, 번호 주석, `ingest_doc`·`search_chunks`·`agent_node`·`workFlow`)을 따름
 - 정함: 시황 도우미와 따로 만듦. 시황 코드는 불러다 쓰기만 하고 안 고침 · 공개 법령만(Gemini 무료 등급이라 사건·고객 정보는 안 보냄) · pgvector는 DB1에(0.8.6, RDS PG 17.12와 같은 버전, 이 PC `external-server` DB에 켬 12-20. 팀원 PC에는 없으니 `init2.sql`에 안 넣고 JPA 엔티티도 안 만듦 → `JdbcTemplate`)
@@ -129,6 +167,7 @@
 
 ## 5. 다음 순서
 
+- main에 내 브랜치에 없는 새 커밋 3개(12-23 확인, 고객 앱 기존 회원 로그인·기기 교체 인증·서버2 활성 회원 조회) → 소명 툴 코드를 고치기 전에 `주석암`으로 합치기
 0. (시간 남으면, RAG는 12-22에 멈춤) S11-2-4d 엉뚱한 은행 질문 약 200개(`make_questions.py`에 `make_other`, Gemini 약 10번) → S11-2-4e `eval.py`로 `eval_questions_auto.json` 채점(제목 낱말 쓴 질문/안 쓴 질문 따로) → `docs/rule-search-eval.md` 0번 표·부록에 기록
 1. 직원 감사로그 실제 시험(소명 표 있는 DB) · 계좌 2개 버그 실기기 시험 · `주석암`에만 있는 커밋 21개(12-18 확인, 감사로그·요청 로그 DB 제거·`LedgerQueue`·`OpenWaitScreen` 등) main에 올리기(HANDOFF 빼고, 충돌 없음 확인)
 2. 계좌 조회 `GET /api/customer/accounts`(홈에 계좌가 안 보임. 추정 원인: 예전 `LedgerClient`는 `fink.ledger.client.enabled`+mTLS가 있어야 생겨서 없으면 503 `LEDGER_DOWN`. R12로 항상 생기고 R2로 큐 `FIND_ACCOUNTS`라 고쳐졌을 듯. 확인: 두 서버 새로 켜고 토큰으로 curl → 목록 JSON이면 끝, 503이면 서버1 로그. 잔액은 DB1 사본 `/balance/copy`라 사본 동기화(5번) 전엔 비어 보일 수 있음) · 홈 열 때 접수한 개설이 끝났는지 한 번 묻기(앱)

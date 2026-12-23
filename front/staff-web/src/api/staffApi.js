@@ -132,10 +132,11 @@ export const send = async ( what , body ) => {
 
 // 규정 묻기 ( 서버1 이 서버3 에 물어 답한다 , 보통 3~10초 · 최대 50초 )
 //   kind : "AUTO" 자동 · "LAW" 법률 · "GUIDE" 은행 업무 ( 서버1 RuleKind 와 같다 )
+//   caseNo : 지금 보는 사건 번호 ( 사건 화면이 아니면 null )
 //   성공 : { answer : "답 글" , laws : [ { lawName , articleNo , title , text , lawDate , score } , ... ] }
 //   예시 상태면 서버에 보내지 않고 에러를 던진다 ( 가짜 답은 만들지 않는다 )
-export const askRule = async ( question , kind ) => {
+export const askRule = async ( question , kind , caseNo ) => {
     if( !SERVER_LOGIN ){ throw new Error( EXAMPLE_TEXT ); }
-    const response = await client.post( "/api/staff/rules/ask" , { question , kind } );
+    const response = await client.post( "/api/staff/rules/ask" , { question , kind , caseNo } );
     return response.data;
 }
