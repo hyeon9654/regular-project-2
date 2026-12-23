@@ -31,11 +31,11 @@ def make_text(chunks):
     return text
 
 # 거래를 비교한 답 뒤에 항상 붙일 안내 (Gemini가 쓰지 않고 코드가 붙임)
-CASE_NOTE = "위험 등급은 탐지 모델이 정하며 이유는 알려 주지 않습니다. 판단은 소명과 서류를 함께 보고 하세요."
+CASE_NOTE = "위험 등급은 탐지 모델이 점수로 정합니다. 0.80 이상이면 고위험, 의심 기준은 넘었지만 0.80보다 낮으면 저위험입니다. 왜 그 점수가 나왔는지는 알려 주지 않습니다. 판단은 소명과 서류를 함께 보고 하세요."
 # 소명 글 뒤에 붙여 Gemini만 읽을 규칙 (다음에 부를 툴을 고르게 함)
 REASON_RULE = "\n소명이 맞는지 확인해 달라고 하면, 답하기 전에 소명에 적힌 말에 맞는 도구를 이어서 부른다. 처음 보냈는지, 자주 보냈는지는 find_sent, 월급처럼 들어온 돈은 find_day로 본다. 답에는 맞는 점과 다른 점만 적고, 확인할 수 없는 것은 확인할 수 없다고 적는다."
 # 숫자 뒤에 붙여 Gemini만 읽을 규칙 (직원 화면에는 안 나감)
-CASE_RULE = "\n왜 고위험인지 물으면 '탐지 모델이 이유를 알려 주지 않아 알 수 없습니다'라고 답한다. 위 숫자를 고위험의 이유로 말하지 않는다."
+CASE_RULE = "\n다음에 할 일을 물으면, 답하기 전에 search_guide를 이어서 부른다. 왜 고위험인지 물으면 '탐지 모델이 이유를 알려 주지 않아 알 수 없습니다'라고 답한다. 위 숫자를 고위험의 이유로 말하지 않는다."
 
 # 거래 목록을 한 줄에 한 건씩 글로 바꾸기
 def make_trade_text(trades):
@@ -197,6 +197,9 @@ def agent_node(state):                        # state = 그래프가 넘겨주�
 """)   # "이건 지침이다"라고 표시한 메시지
     # 규칙을 맨 앞에 두고 지금까지 쌓인 대화를 붙여 Gemini에게 보내기
     response = LLM_WITH_TOOLS.invoke([sys_msg] + state["messages"])
+    # 부를 툴도 없고 답도 빈 글이면 한 번만 더 묻기
+    if not response.tool_calls and not response.text.strip():
+        response = LLM_WITH_TOOLS.invoke([sys_msg] + state["messages"])
     # Gemini의 대답을 대화 목록에 더하라고 돌려주기
     return {"messages": [response]}
 
@@ -267,10 +270,14 @@ def find_answer(question, kind):
     return answer, chunks
 
 # Gemini가 툴을 스스로 골라 답하기 (자동 버튼, 에이전트)
-def auto_answer(question, case_facts=None, case_reason=None, case_trades=None):
-    # 질문을 대화 목록에 넣고 그래프 시작 (agent ↔ tools는 최대 10번까지만)
-    result = agent_graph.invoke({"messages": [HumanMessage(question)], "case_facts": case_facts,
-                                 "case_reason": case_reason, "case_trades": case_trades},
+def auto_answer(question, case=None):
+    # 사건 값이 안 왔으면 모두 None으로 채우기
+    case = case or {"case_facts": None, "case_reason": None, "case_trades": None}
+    # 뒤에서 쓸 값 꺼내기
+    case_facts = case["case_facts"]
+    case_trades = case["case_trades"]
+    # 질문과 사건 값을 넣고 그래프 시작 (**case는 묶은 값을 풀어 넣음, agent ↔ tools는 최대 10번까지만)
+    result = agent_graph.invoke({"messages": [HumanMessage(question)], **case},
                                 config={"recursion_limit": 10})
     # 대화 목록의 마지막 메시지 = Gemini의 최종 답
     answer = result["messages"][-1].content
@@ -299,10 +306,10 @@ def auto_answer(question, case_facts=None, case_reason=None, case_trades=None):
     return answer, chunks
 
 # 5) 버튼에 맞는 방법으로 답을 받고, 답에 쓴 조항만 골라 돌려주기 (kind를 안 주면 자동)
-def rag_agent(question, kind="AUTO", case_facts=None, case_reason=None, case_trades=None):
+def rag_agent(question, kind="AUTO", case=None):
     # 자동이면 Gemini가 툴을 고르기
     if kind == "AUTO":
-        answer, chunks = auto_answer(question, case_facts, case_reason, case_trades)
+        answer, chunks = auto_answer(question, case)
     # 법률이나 은행 업무면 고른 툴로 바로 답하기
     else:
         answer, chunks = find_answer(question, kind)
