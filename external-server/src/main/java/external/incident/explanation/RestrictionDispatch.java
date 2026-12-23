@@ -36,8 +36,12 @@ class RestrictionDispatch {
             ) r ON p.stage='상신'
             LEFT JOIN public.approver line ON line.report_id=r.report_id AND line.step=2
             LEFT JOIN public.approval vote ON vote.line_id=line.line_id AND vote.decision
-            WHERE t.request_type IN ('출금','이체') AND (
-                (p.stage='기한초과' AND p.created_at >= ?) OR
+            WHERE (
+                (t.request_type IN ('출금','이체') AND (
+                    (p.stage IN ('탐지','소명요청','재소명요청')
+                        AND i.deadline >= ? AND i.deadline < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Seoul'))
+                    OR (p.stage='기한초과' AND p.created_at >= ?)
+                )) OR
                 (p.stage='상신' AND r.status='승인' AND r.action='해제' AND vote.created_at >= ?)
             )
             """;
@@ -58,7 +62,7 @@ class RestrictionDispatch {
 
     private record Work(long id, String caseNo, long member, long account, String requestNo,
                         long event, boolean freeze, Long report, Long approver,
-                        String registeredBy, String approvedBy) {
+                        String registeredBy, String approvedBy, boolean hadFreeze) {
         String commandId() {
             long sequence = freeze ? event : report;
             return (freeze ? "EX-" : "RL-") + Long.toString(sequence, 36).toUpperCase(Locale.ROOT);
@@ -67,23 +71,11 @@ class RestrictionDispatch {
 
     private boolean enabled() { return startAt != null; }
 
-    boolean blocksResubmission(long eventId) {
-        if (!enabled()) return false;
-        return Boolean.TRUE.equals(db.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1 FROM public.progress p JOIN public.incident i USING (case_id)
-                    JOIN public.transfer t USING (request_id)
-                    WHERE p.event_id=? AND p.stage='기한초과' AND p.created_at>=?
-                      AND t.request_type IN ('출금','이체')
-                )
-                """, Boolean.class, eventId, startAt));
-    }
-
     @Scheduled(fixedDelay = 10_000, scheduler = "explanationScheduler")
     public void dispatch() {
         if (!enabled()) return;
         List<Long> candidates = db.queryForList("SELECT i.case_id " + PENDING
-                + " AND i.case_id>? ORDER BY i.case_id LIMIT 20", Long.class, startAt, startAt, cursor);
+                + " AND i.case_id>? ORDER BY i.case_id LIMIT 20", Long.class, startAt, startAt, startAt, cursor);
         if (candidates.isEmpty()) {
             cursor = 0;
             return;
@@ -110,19 +102,22 @@ class RestrictionDispatch {
                 SELECT i.case_id,i.case_no,a.member_id,t.account_id,t.request_no,p.event_id,p.stage,
                        r.report_id,line.employee_id,
                        (SELECT employee_no FROM public.employee WHERE employee_id=r.drafted_by),
-                       (SELECT employee_no FROM public.employee WHERE employee_id=line.employee_id)
+                       (SELECT employee_no FROM public.employee WHERE employee_id=line.employee_id),
+                       EXISTS (SELECT 1 FROM public.progress f WHERE f.case_id=i.case_id AND f.stage='동결')
                 """ + PENDING + " AND i.case_id=?", (row, index) -> new Work(row.getLong(1), row.getString(2),
-                row.getLong(3), row.getLong(4), row.getString(5), row.getLong(6), "기한초과".equals(row.getString(7)),
-                row.getObject(8, Long.class), row.getObject(9, Long.class), row.getString(10), row.getString(11)),
-                startAt, startAt, caseId).stream().findFirst();
+                row.getLong(3), row.getLong(4), row.getString(5), row.getLong(6), !"상신".equals(row.getString(7)),
+                row.getObject(8, Long.class), row.getObject(9, Long.class), row.getString(10), row.getString(11),
+                row.getBoolean(12)), startAt, startAt, startAt, caseId).stream().findFirst();
         if (candidate.isEmpty()) return;
         Work work = candidate.get();
 
         Long actor = work.freeze() ? systemRegistrarId() : work.approver();
         if (actor == null) throw new IllegalStateException("원장 조치의 처리자를 확인할 수 없습니다");
-        RestrictionResult result = work.freeze() ? freeze(work) : release(work);
-        String stage = work.freeze() ? "동결" : "동결해제";
+        boolean holdOnly = !work.freeze() && !work.hadFreeze();
+        RestrictionResult result = work.freeze() ? freeze(work) : holdOnly ? null : release(work);
+        String stage = work.freeze() ? "동결" : holdOnly ? "홀딩해제" : "동결해제";
         String title = work.freeze() ? "계좌 동결 · "
+                : holdOnly ? "거래 보류 해제 · "
                 : Boolean.TRUE.equals(result.accountFrozen()) ? "이 사건의 동결 해제 · 다른 동결 적용 중 · " : "계좌 동결 해제 · ";
         db.update("INSERT INTO public.progress(case_id,stage,actor_id,created_at) VALUES (?,?,?,?)",
                 work.id(), stage, actor, LocalDateTime.now(SEOUL));

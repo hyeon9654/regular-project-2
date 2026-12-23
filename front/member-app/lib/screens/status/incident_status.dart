@@ -55,7 +55,10 @@ class _IncidentStatusScreenState extends State<IncidentStatusScreen> {
             children: [
               Text(incident.caseNo, style: font(16, weight: 600)),
               Text("현재 단계 · ${incident.displayStage}"),
-              if (incident.stage == "기한초과") const Text("소명 제출 기한이 지났어요. 출금·이체 제한 여부는 계좌 상태에서 확인해 주세요."),
+              if (incident.stage == "기한초과" ||
+                  (!incident.canSubmit && deadline != null && deadline.isBefore(DateTime.now()) &&
+                      const ["탐지", "소명요청", "재소명요청"].contains(incident.stage)))
+                const Text("소명 제출 기한이 지났어요. 출금·이체 제한 여부는 계좌 상태에서 확인해 주세요."),
               if (deadline != null) Text("소명 제출 기한 · ${dayText(deadline)}"),
               if (receipt != null) Text("접수번호 $receipt · 제출 서류 ${incident.fileCount}개"),
               Text("탐지 대상 거래", style: font(16, weight: 600)),

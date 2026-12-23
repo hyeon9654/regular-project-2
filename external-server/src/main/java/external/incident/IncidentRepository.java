@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface IncidentRepository extends JpaRepository<IncidentEntity, Long> {
+    String RELEASED_STAGE = "'오탐종결','홀딩해제','동결해제'";
+
     @Query(value = """
             SELECT t.request_id AS "requestId", a.member_id AS "memberId"
             FROM transfer t
@@ -34,6 +36,16 @@ public interface IncidentRepository extends JpaRepository<IncidentEntity, Long> 
                            WHERE t.request_no = :requestNo AND t.account_id = :accountId)
             """, nativeQuery = true)
     boolean existsForTransfer(@Param("requestNo") String requestNo, @Param("accountId") long accountId);
+
+    @Query(value = """
+            SELECT COALESCE((SELECT p.stage IN (
+            """ + RELEASED_STAGE + """
+            ) FROM public.incident i JOIN public.transfer t USING(request_id)
+              JOIN public.progress p USING(case_id)
+              WHERE t.request_no=:requestNo AND t.account_id=:accountId
+              ORDER BY p.created_at DESC,p.event_id DESC LIMIT 1), false)
+            """, nativeQuery = true)
+    boolean releasedForTransfer(@Param("requestNo") String requestNo, @Param("accountId") long accountId);
 
     interface TransferOwnerRow {
         Long getRequestId();
@@ -65,7 +77,7 @@ public interface IncidentRepository extends JpaRepository<IncidentEntity, Long> 
             INSERT INTO incident (case_id, case_no, request_id, detection_rule, risk_level, created_at, deadline)
             OVERRIDING SYSTEM VALUE
             VALUES (:caseId, :caseNo, :requestId, 'FDS-000', :riskLevel, :createdAt,
-                    CAST(:createdAt AS timestamp) + INTERVAL '72 hours')
+                    CASE WHEN :riskLevel = '고위험' THEN CAST(:createdAt AS timestamp) + INTERVAL '72 hours' END)
             """, nativeQuery = true)
     void insertMockIncident(@Param("caseId") Long caseId,
                             @Param("caseNo") String caseNo,
