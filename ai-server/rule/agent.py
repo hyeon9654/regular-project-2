@@ -220,9 +220,9 @@ def find_answer(question, kind):
     return answer, chunks
 
 # Gemini가 툴을 스스로 골라 답하기 (자동 버튼, 에이전트)
-def auto_answer(question, case_facts=None):
+def auto_answer(question, case_facts=None, case_reason=None):
     # 질문을 대화 목록에 넣고 그래프 시작 (agent ↔ tools는 최대 10번까지만)
-    result = agent_graph.invoke({"messages": [HumanMessage(question)], "case_facts": case_facts},
+    result = agent_graph.invoke({"messages": [HumanMessage(question)], "case_facts": case_facts, "case_reason": case_reason},
                                 config={"recursion_limit": 10})
     # 대화 목록의 마지막 메시지 = Gemini의 최종 답
     answer = result["messages"][-1].content
@@ -245,10 +245,10 @@ def auto_answer(question, case_facts=None):
     return answer, chunks
 
 # 5) 버튼에 맞는 방법으로 답을 받고, 답에 쓴 조항만 골라 돌려주기 (kind를 안 주면 자동)
-def rag_agent(question, kind="AUTO", case_facts=None):
+def rag_agent(question, kind="AUTO", case_facts=None, case_reason=None):
     # 자동이면 Gemini가 툴을 고르기
     if kind == "AUTO":
-        answer, chunks = auto_answer(question, case_facts)
+        answer, chunks = auto_answer(question, case_facts, case_reason)
     # 법률이나 은행 업무면 고른 툴로 바로 답하기
     else:
         answer, chunks = find_answer(question, kind)
