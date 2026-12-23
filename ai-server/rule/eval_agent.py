@@ -90,6 +90,9 @@ def ask_one(item):
 def check_one(item, result):
     answer = result["answer"]
     wrong = []
+    # 답이 빈 글인지
+    if not answer.strip():
+        wrong.append("빈 답")
     # 맞는 툴을 골랐는지 (정답이 None이면 안 봄, or_tools는 이렇게 골라도 맞는 다른 묶음들)
     right_tools = [item["tools"]] + item.get("or_tools", [])
     if item["tools"] is not None and result["tools"] not in [set(tools) for tools in right_tools]:
