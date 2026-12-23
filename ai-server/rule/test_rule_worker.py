@@ -20,15 +20,17 @@ class RuleWorkerTest(unittest.TestCase):
         answer = {'answer': 'fixture answer', 'laws': [{'no': '제4조', 'title': 'fixture'}]}
         self.agent.rag_agent.return_value = answer
         self.assertEqual(answer, self.worker.ask_rule({'question': 'fixture question'}))
-        self.agent.rag_agent.assert_called_once_with('fixture question', 'AUTO', None, None, None)
+        self.agent.rag_agent.assert_called_once_with('fixture question', 'AUTO',
+                                                    {'case_facts': None, 'case_reason': None, 'case_trades': None})
 
-    # 서버1이 보낸 사건 숫자, 소명, 거래 목록이 자리를 바꾸지 않고 넘어가는지
-    def test_case_facts_reason_and_trades_are_passed_in_order(self):
+    # 서버1이 보낸 사건 숫자, 소명, 거래 목록이 맞는 이름으로 묶여 넘어가는지
+    def test_case_values_are_passed_with_right_names(self):
         facts, reason = {'amount': 1}, {'relation': '친구', 'reason': '빌린 돈'}
         trades = {'dayTrades': [], 'sentTrades': None}
         self.worker.ask_rule({'question': 'q', 'kind': 'AUTO', 'caseFacts': facts, 'caseReason': reason,
                               'caseTrades': trades})
-        self.agent.rag_agent.assert_called_once_with('q', 'AUTO', facts, reason, trades)
+        self.agent.rag_agent.assert_called_once_with('q', 'AUTO',
+                                                    {'case_facts': facts, 'case_reason': reason, 'case_trades': trades})
 
     def test_failure_redacts_question_and_exception_message(self):
         self.agent.rag_agent.side_effect = ValueError('private fixture question')
