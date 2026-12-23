@@ -35,15 +35,11 @@ class TransferApi extends TransferRecovery {
           amount: apiInt(amount).toString(),
           toAccountNo: to?.no,
           depositReference: depositReference);
-      var result = original.attempted
+      final result = original.attempted
           ? await recover(original.requestNo,
               accountId: account.id, accountPassword: accountPassword)
           : await submit(original, accountPassword: accountPassword);
       if (result.notAccepted) throw ApiError(result.code, result.message);
-      // HTTP 오류만으로 거절을 단정하지 않는다. 서버의 저장된 상태를 확인한다.
-      if (result.issue == TransferIssue.business) {
-        result = await lookup(original.requestNo, accountId: account.id);
-      }
       if (result.accountAuthenticationFailed)
         throw ApiError(result.code, result.message);
       final context = Deal(
