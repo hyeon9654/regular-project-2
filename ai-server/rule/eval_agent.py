@@ -21,19 +21,27 @@ CASE_FACTS = {
     "receivedCount": 3, "receivedAmount": 9800000,
 }
 
+# 사건 화면에서 물을 때 같이 넣을 소명 (꾸며 낸 글, "여러 번 보낸 곳"은 위 숫자 sentCount 0과 일부러 다르게 적음)
+CASE_REASON = {
+    "relation": "거래처",
+    "reason": "물품대금으로 보냈습니다. 수취 계좌 (받는 계좌), 금액 9,750,000원. 전에도 여러 번 보낸 곳입니다.",
+}
+
 
 # 1) 질문 하나를 [자동]으로 묻고 (Gemini가 쓴 글만, 코드가 붙이는 숫자와 안내는 빠짐)
 #     답, 쓴 툴, 툴이 준 글, 찾은 조항을 돌려주기
 def ask_one(item):
     # 사건 화면이면 숫자를 넣고, 아니면 None
     facts = CASE_FACTS if item["case"] else None
+    # 소명도 같음 (질문에 따로 적은 소명이 있으면 그것을 넣기)
+    reason = item.get("reason", CASE_REASON) if item["case"] else None
     # Gemini가 바쁘면 쉬었다가 세 번까지 묻기
     for count in range(3):
         # 하루 한도를 다 썼으면 묻지 않고 바로 끝내기
         if DAY_LIMIT.is_set():
             return {"error": "Gemini 하루 한도를 다 써서 묻지 않음"}
         try:
-            result = agent_graph.invoke({"messages": [HumanMessage(item["question"])], "case_facts": facts},
+            result = agent_graph.invoke({"messages": [HumanMessage(item["question"])], "case_facts": facts, "case_reason": reason},
                                         config={"recursion_limit": 10})
             break
         except Exception as error:
