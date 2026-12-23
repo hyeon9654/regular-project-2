@@ -4,6 +4,7 @@ import external.ai.AiJobs;
 import external.common.exception.BusinessException;
 import external.market.MarketRedis;
 import external.rule.dto.*;
+import io.lettuce.core.ScriptOutputType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -20,6 +21,7 @@ public class RuleAskService {
     static final String KIND = "rule";                 // 작업 큐 종류 (서버3 rule_worker.py의 JobQueue(redis, "rule")와 같아야 함)
     private static final long WAIT_MILLIS = 50000;     // 답을 기다리는 최대 시간 50초 (Nginx 60초보다 짧게)
     private static final long CHECK_MILLIS = 500;      // 결과 칸을 보는 간격 0.5초
+    private static final String KEEP_SECONDS = "600";  // 일감을 Redis에 두는 최대 시간 600초 (10분)
 
     private final AiJobs jobs;                 // 서버3 작업 큐에 넣기·읽기 (불러다 쓰기만)
     private final MarketRedis marketRedis;     // 다 쓴 일감 지우기 (시황 코드, 불러다 쓰기만)
@@ -50,6 +52,15 @@ public class RuleAskService {
         }
     }
 
+    // 일감이 10분 뒤 저절로 지워지게 하기 (서버1이 꺼져도 고객 소명이 안 남게)
+    private void setTimeOver(String id) {
+        jobs.evaluate(
+                "return redis.call('EXPIRE', KEYS[1], ARGV[1])",   // Redis 명령: 이 칸을 정한 초 뒤에 지워라
+                ScriptOutputType.INTEGER,                          // 돌려받는 값은 숫자
+                new String[]{"ai:jobs:" + KIND + ":job:" + id},    // KEYS[1] = 이 일감이 든 칸 이름
+                KEEP_SECONDS);                                     // ARGV[1] = 600초
+    }
+
     // 다 쓴 일감을 Redis에서 지움 (아직 안 꺼낸 일감이면 대기 줄에서도 뺌, 실패해도 로그만 남김)
     private void deleteJob(String id, RuleJob job) {
         try {
@@ -75,6 +86,7 @@ public class RuleAskService {
         RuleAskResponse answer = null;                                  // 받은 답 (못 받으면 null 그대로)
         try {
             if (jobs.submit(KIND, id, job) == 1) {                      // 일감 넣기 (1 = 새로 넣음)
+                setTimeOver(id);                                        // 10분 만료 걸기  ← 이 줄만 더하기
                 answer = waitAnswer(id);                                // 답 기다리기
             }
         } catch (RuntimeException e) {                                  // Redis 끊김, 결과 JSON 모양이 틀림

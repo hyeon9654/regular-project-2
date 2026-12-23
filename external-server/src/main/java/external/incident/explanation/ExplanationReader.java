@@ -22,6 +22,7 @@ public class ExplanationReader {
             """;
 
     private final JdbcTemplate db;
+    private final ExplanationAnalysis analysis;   // 서류 분석 결과 읽기 (소명 담당 코드, 불러다 쓰기만)
 
     // DB에서 꺼낸 소명 (아직 번호를 안 가림 → 서버3에 그대로 보내면 안 됨)
     public record LastExplanation(
