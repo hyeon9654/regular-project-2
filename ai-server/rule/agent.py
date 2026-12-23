@@ -1,5 +1,5 @@
 import os
-from typing import Annotated
+from typing import Annotated, Literal
 
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -10,6 +10,15 @@ from langgraph.graph import StateGraph, MessagesState, START
 from langgraph.prebuilt import ToolNode, tools_condition, InjectedState
 from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
 import re
+
+# 그래프가 들고 다니는 상태 (대화 목록 messages에 사건 숫자 한 칸을 더함)
+class AskState(MessagesState):
+    # 서버1이 세어 준 사건 비교 숫자 (사건 화면이 아니면 None)
+    case_facts: dict | None
+    # 가린 고객 소명 (사건 화면이 아니면 None)
+    case_reason: dict | None
+    # 이어진 거래 목록 두 개 (사건 화면이 아니면 None)
+    case_trades: dict | None
 
 # 찾은 조항들을 Gemini가 읽을 글 하나로 이어 붙이기 (두 도구가 같이 씀)
 def make_text(chunks):
@@ -94,13 +103,6 @@ def search_guide(question: str):          # 질문 글 하나를 받음
     # 이어 붙인 글과 조항 목록 돌려주기
     return make_text(chunks), chunks
 
-# 그래프가 들고 다니는 상태 (대화 목록 messages에 사건 숫자 한 칸을 더함)
-class AskState(MessagesState):
-    # 서버1이 세어 준 사건 비교 숫자 (사건 화면이 아니면 None)
-    case_facts: dict | None
-    # 가린 고객 소명 (사건 화면이 아니면 None)
-    case_reason: dict | None
-
 # 3) 거래 조사 도구 (Gemini가 필요할 때 부름)
 @tool(response_format="content_and_artifact") # 다른 두 도구와 같은 모양으로 돌려줌
 def check_case(facts: Annotated[dict | None, InjectedState("case_facts")]):   # 상태의 case_facts 칸을 그래프가 넣어 줌
@@ -129,6 +131,33 @@ def read_reason(reason: Annotated[dict | None, InjectedState("case_reason")]):  
     text += f"[소명 글 시작]\n{reason['reason']}\n[소명 글 끝]"
     # 글 돌려주기 (찾은 조항은 없으니 빈 목록)
     return text, []
+
+# 5) 같은 받는 계좌로 보낸 기록 찾기 도구 (Gemini가 필요할 때 부름)
+@tool(response_format="content_and_artifact") # 다른 도구와 같은 모양으로 돌려줌
+def find_sent(trades: Annotated[dict | None, InjectedState("case_trades")]):   # 상태의 case_trades 칸을 그래프가 넣어 줌
+    """지금 보고 있는 사건에서 돈을 받은 계좌로 고객이 전에도 보낸 적이 있는지, 언제 얼마를 보냈는지 한 건씩 볼 때 사용합니다. 소명에 처음 보냈다거나 자주 보내는 곳이라고 적혀 있으면 이것으로 확인합니다."""
+    # 사건 화면이 아니면 안내하기
+    if trades is None:
+        return "지금 보고 있는 사건이 없습니다. 사건 화면을 열고 다시 물어 주세요.", []
+    # None이면 이체가 아닌 사건
+    if trades["sentTrades"] is None:
+        return "이번 거래는 이체가 아니라서 받는 계좌가 없습니다.", []
+    # 거래를 글로 바꾸기 (빈 목록이면 "없음")
+    text = make_trade_text(trades["sentTrades"]) or "없음"
+    # 제목을 붙여 돌려주기 (찾은 조항은 없으니 빈 목록)
+    return f"최근 6개월 안에 같은 받는 계좌로 보낸 기록 (최근 것부터 5건까지만, 그 전에 보냈는지는 모름)\n{text}", []
+
+# 6) 직전 24시간 입출금 찾기 도구 (Gemini가 필요할 때 부름)
+@tool(response_format="content_and_artifact") # 다른 도구와 같은 모양으로 돌려줌
+def find_day(trades: Annotated[dict | None, InjectedState("case_trades")]):   # 상태의 case_trades 칸을 그래프가 넣어 줌
+    """지금 보고 있는 사건의 거래 직전 24시간 동안 고객 계좌에 들어오고 나간 돈을 한 건씩 볼 때 사용합니다. 소명에 월급이나 받은 돈으로 보냈다고 적혀 있으면 이것으로 확인합니다."""
+    # 사건 화면이 아니면 안내하기
+    if trades is None:
+        return "지금 보고 있는 사건이 없습니다. 사건 화면을 열고 다시 물어 주세요.", []
+    # 거래를 글로 바꾸기 (빈 목록이면 "없음")
+    text = make_trade_text(trades["dayTrades"]) or "없음"
+    # 제목을 붙여 돌려주기 (찾은 조항은 없으니 빈 목록)
+    return f"이번 거래 전 24시간 안의 입출금 (최근 것부터 10건까지만)\n{text}", []
 
 # .env 파일에 적은 값 읽어 두기
 load_dotenv(".env")
