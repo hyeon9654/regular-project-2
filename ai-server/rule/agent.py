@@ -24,6 +24,8 @@ def make_text(chunks):
 
 # 거래를 비교한 답 뒤에 항상 붙일 안내 (Gemini가 쓰지 않고 코드가 붙임)
 CASE_NOTE = "위험 등급은 탐지 모델이 정하며 이유는 알려 주지 않습니다. 판단은 소명과 서류를 함께 보고 하세요."
+# 숫자 뒤에 붙여 Gemini만 읽을 규칙 (직원 화면에는 안 나감)
+CASE_RULE = "\n왜 고위험인지 물으면 '탐지 모델이 이유를 알려 주지 않아 알 수 없습니다'라고 답한다. 위 숫자를 고위험의 이유로 말하지 않는다."
 
 # 사건 비교 숫자를 글로 바꾸기 (Gemini도 읽고, 답 뒤에도 그대로 붙임)
 def make_case_text(facts):
@@ -93,8 +95,8 @@ def check_case(facts: Annotated[dict | None, InjectedState("case_facts")]):   # 
     # 사건 숫자가 없으면 (사건 화면이 아니면) 안내하기
     if facts is None:
         return "지금 보고 있는 사건이 없습니다. 사건 화면을 열고 다시 물어 주세요.", []
-    # 숫자를 글로 바꿔 돌려주기 (찾은 조항은 없으니 빈 목록)
-    return make_case_text(facts) + CASE_NOTE, []
+    # 숫자 글에 안내와 규칙을 붙여 돌려주기 (찾은 조항은 없으니 빈 목록)
+    return make_case_text(facts) + CASE_NOTE + CASE_RULE, []
 
 # 4) 고객 소명 읽기 도구 (Gemini가 필요할 때 부름)
 @tool(response_format="content_and_artifact") # 다른 도구와 같은 모양으로 돌려줌
