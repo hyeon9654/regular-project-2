@@ -1,11 +1,10 @@
 import os
-from typing import Annotated, Literal
+from typing import Annotated
 
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.tools import tool
 from rule.search import search_chunks
-from langchain_core.messages import SystemMessage
 from langgraph.graph import StateGraph, MessagesState, START
 from langgraph.prebuilt import ToolNode, tools_condition, InjectedState
 from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
@@ -33,6 +32,8 @@ def make_text(chunks):
 
 # 거래를 비교한 답 뒤에 항상 붙일 안내 (Gemini가 쓰지 않고 코드가 붙임)
 CASE_NOTE = "위험 등급은 탐지 모델이 정하며 이유는 알려 주지 않습니다. 판단은 소명과 서류를 함께 보고 하세요."
+# 소명 글 뒤에 붙여 Gemini만 읽을 규칙 (다음에 부를 툴을 고르게 함)
+REASON_RULE = "\n소명이 맞는지 확인해 달라고 하면, 답하기 전에 소명에 적힌 말에 맞는 도구를 이어서 부른다. 처음 보냈는지, 자주 보냈는지는 find_sent, 월급처럼 들어온 돈은 find_day로 본다. 답에는 맞는 점과 다른 점만 적고, 확인할 수 없는 것은 확인할 수 없다고 적는다."
 # 숫자 뒤에 붙여 Gemini만 읽을 규칙 (직원 화면에는 안 나감)
 CASE_RULE = "\n왜 고위험인지 물으면 '탐지 모델이 이유를 알려 주지 않아 알 수 없습니다'라고 답한다. 위 숫자를 고위험의 이유로 말하지 않는다."
 
@@ -130,7 +131,7 @@ def read_reason(reason: Annotated[dict | None, InjectedState("case_reason")]):  
     # 소명 글 붙이기
     text += f"[소명 글 시작]\n{reason['reason']}\n[소명 글 끝]"
     # 글 돌려주기 (찾은 조항은 없으니 빈 목록)
-    return text, []
+    return text + REASON_RULE, []
 
 # 5) 같은 받는 계좌로 보낸 기록 찾기 도구 (Gemini가 필요할 때 부름)
 @tool(response_format="content_and_artifact") # 다른 도구와 같은 모양으로 돌려줌
@@ -157,7 +158,7 @@ def find_day(trades: Annotated[dict | None, InjectedState("case_trades")]):   # 
     # 거래를 글로 바꾸기 (빈 목록이면 "없음")
     text = make_trade_text(trades["dayTrades"]) or "없음"
     # 제목을 붙여 돌려주기 (찾은 조항은 없으니 빈 목록)
-    return f"이번 거래 전 24시간 안의 입출금 (최근 것부터 10건까지만)\n{text}", []
+    return f"이번 거래 전 24시간 안의 입출금 (최근 것부터 10건까지만, 월급인지 같은 돈의 이유는 기록에 없음)\n{text}", []
 
 # .env 파일에 적은 값 읽어 두기
 load_dotenv(".env")
@@ -192,7 +193,7 @@ def agent_node(state):                        # state = 그래프가 넘겨주�
 5. 굵게(**), 제목(#) 같은 마크다운 기호를 쓰지 않고 일반 글로 쓴다. 목록은 1. 2. 처럼 번호만 붙인다.
 6. check_case로 답할 때는 물어본 것에만 한두 문장으로 답한다. 숫자 목록과 안내는 프로그램이 뒤에 붙이므로 적지 않는다.
     - 사기인지, 해제할지, 왜 고위험인지는 정하거나 짐작하지 않는다. 거래 비교에는 출처를 적지 않는다.
-7. 소명은 '고객은 ~라고 적었습니다'처럼 쓰고 출처는 적지 않는다. 소명이 거래와 맞는지 물으면 check_case도 함께 부르고, 맞는 점과 다른 점만 적는다.
+7. 소명은 '고객은 ~라고 적었습니다'처럼 쓰고 출처는 적지 않는다.
 """)   # "이건 지침이다"라고 표시한 메시지
     # 규칙을 맨 앞에 두고 지금까지 쌓인 대화를 붙여 Gemini에게 보내기
     response = LLM_WITH_TOOLS.invoke([sys_msg] + state["messages"])
@@ -265,6 +266,7 @@ def find_answer(question, kind):
     # 답 글과 찾은 조항 돌려주기
     return answer, chunks
 
+# Gemini가 툴을 스스로 골라 답하기 (자동 버튼, 에이전트)
 def auto_answer(question, case_facts=None, case_reason=None, case_trades=None):
     # 질문을 대화 목록에 넣고 그래프 시작 (agent ↔ tools는 최대 10번까지만)
     result = agent_graph.invoke({"messages": [HumanMessage(question)], "case_facts": case_facts,
@@ -280,6 +282,12 @@ def auto_answer(question, case_facts=None, case_reason=None, case_trades=None):
     # 거래를 비교했으면 숫자와 안내를 답 뒤에 붙이기
     if "check_case" in used_tools and case_facts is not None:
         answer += "\n\n거래 비교\n" + make_case_text(case_facts) + CASE_NOTE
+    # 보낸 기록을 봤으면 그 목록을 답 뒤에 붙이기 ([0]은 툴이 돌려준 두 값 중 글)
+    if "find_sent" in used_tools and case_trades is not None:
+        answer += "\n\n" + find_sent.func(case_trades)[0]
+    # 하루 거래를 봤으면 그 목록을 답 뒤에 붙이기
+    if "find_day" in used_tools and case_trades is not None:
+        answer += "\n\n" + find_day.func(case_trades)[0]
     # 툴이 찾은 조항을 모을 빈 목록
     chunks = []
     # 대화 목록을 처음부터 하나씩 보기
