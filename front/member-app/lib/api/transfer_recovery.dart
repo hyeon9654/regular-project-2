@@ -333,6 +333,10 @@ class TransferRecovery {
     }
     await _save(row);
     _sameSession(row.owner, epoch); // 회원 전환/로그아웃 뒤 늦게 온 응답을 화면에 전달하지 않는다.
+    if (post && row.issue == TransferIssue.business) {
+      // 동일 요청의 잠금을 유지한 상태에서 서버에 저장된 거래 상태를 조회한다.
+      return _lookup(row.requestNo, row.accountId, row.owner, epoch);
+    }
     return row;
   }
 
