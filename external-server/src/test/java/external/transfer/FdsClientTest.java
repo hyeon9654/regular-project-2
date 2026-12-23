@@ -87,6 +87,15 @@ class FdsClientTest {
     }
 
     @Test
+    void releasedIncidentAllowsRetryWithoutRunningFdsAgain() {
+        enableDemoPolicy();
+        when(incidents.hasDetection("test-request", 7L)).thenReturn(true);
+        when(incidents.isDetectionReleased("test-request", 7L)).thenReturn(true);
+        assertDoesNotThrow(() -> client.requireApproval(request()));
+        verifyNoInteractions(jobs);
+    }
+
+    @Test
     void demoRejectsInconsistentRiskContract() {
         enableDemoPolicy();
         when(jobs.read(eq("fds"), anyString())).thenReturn(prediction("NORMAL", 0.85, true));

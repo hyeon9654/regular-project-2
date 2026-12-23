@@ -28,6 +28,11 @@ public class IncidentService {
         return incidentRepository.existsForTransfer(requestNo, accountId);
     }
 
+    @Transactional(readOnly = true)
+    public boolean isDetectionReleased(String requestNo, long accountId) {
+        return incidentRepository.releasedForTransfer(requestNo, accountId);
+    }
+
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void registerModelDetection(String requestNo, long accountId, boolean highRisk) {
         var transfer = incidentRepository.lockPendingTransfer(requestNo, accountId)
@@ -43,8 +48,9 @@ public class IncidentService {
                 detectedAt, highRisk ? detectedAt.plusHours(72) : null);
         incidentProgressRepository.insertDetection(caseId, detectedAt);
         if (highRisk) {
-            incidentProgressRepository.insertAutomaticExplanationRequest(caseId, detectedAt);
             notificationService.saveNotification(transfer.getMemberId(), "소명요청", "소명서류 요청 · " + caseNo);
+        } else {
+            notificationService.saveNotification(transfer.getMemberId(), "탐지", "이상거래 탐지 · " + caseNo);
         }
     }
 
@@ -79,7 +85,6 @@ public class IncidentService {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT);
         }
         if ("고위험".equals(resolvedRiskLevel)) {
-            incidentProgressRepository.insertAutomaticExplanationRequest(caseId, createdAt);
             notificationService.saveNotification(transfer.getMemberId(), "소명요청", "소명서류 요청");
         } else {
             notificationService.saveNotification(transfer.getMemberId(), "탐지", "출금거래 일시제한");

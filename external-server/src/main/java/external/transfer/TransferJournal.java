@@ -1,6 +1,7 @@
 package external.transfer;
 
 import external.common.exception.BusinessException;
+import external.incident.IncidentRepository;
 import external.transfer.dto.LedgerPosting;
 import external.transfer.dto.TransferCreateRequest;
 import external.transfer.dto.TransferCreateResponse;
@@ -16,6 +17,15 @@ import java.util.Objects;
 // 접수와 결과 반영은 각각 독립적으로 커밋한다. 서버2 응답을 기다리는 동안 DB1 트랜잭션을 열어 두지 않는다.
 @RequiredArgsConstructor
 public class TransferJournal {
+    private static final String FDS_RELEASED = """
+            COALESCE((SELECT p.stage IN (
+            """ + IncidentRepository.RELEASED_STAGE + """
+            ) FROM public.transfer t JOIN public.incident i USING(request_id)
+              JOIN public.progress p USING(case_id)
+              WHERE t.request_no = ?
+              ORDER BY p.created_at DESC,p.event_id DESC LIMIT 1), false)
+            """;
+
     private final JdbcTemplate jdbc;
     private final TransferRepository repository;
 
@@ -69,7 +79,8 @@ public class TransferJournal {
         if (intent.rejection() != null) {
             throw new BusinessException(TransferErrorCode.valueOf(intent.rejection()));
         }
-        if ("NOT_SENT".equals(intent.dispatchStage()) && TransferErrorCode.FDS_HELD.name().equals(intent.fdsFailure())) {
+        if ("NOT_SENT".equals(intent.dispatchStage()) && TransferErrorCode.FDS_HELD.name().equals(intent.fdsFailure())
+                && !Boolean.TRUE.equals(jdbc.queryForObject("SELECT " + FDS_RELEASED, Boolean.class, request.getRequestNo()))) {
             throw new BusinessException(TransferErrorCode.FDS_HELD);
         }
         if (!"처리중".equals(row.getStatus())) throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
@@ -95,8 +106,8 @@ public class TransferJournal {
         int claimed = jdbc.update("""
                 UPDATE transfer_intent SET dispatch_stage = 'POSSIBLY_SENT', fds_failure = NULL
                 WHERE request_no = ? AND dispatch_stage = 'NOT_SENT' AND attempts = ? AND rejection IS NULL
-                  AND fds_failure IS DISTINCT FROM 'FDS_HELD'
-                """, requestNo, dispatchAttempt);
+                  AND (fds_failure IS DISTINCT FROM 'FDS_HELD' OR
+                """ + FDS_RELEASED + ")", requestNo, dispatchAttempt, requestNo);
         if (claimed == 0 && Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM transfer_intent
                                WHERE request_no = ? AND dispatch_stage = 'NOT_SENT' AND fds_failure = 'FDS_HELD')

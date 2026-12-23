@@ -173,7 +173,7 @@ public class ExplanationService {
     }
 
     static boolean isRequested(String stage) {
-        return "소명요청".equals(stage) || "재소명요청".equals(stage);
+        return "탐지".equals(stage) || "재소명요청".equals(stage) || "소명요청".equals(stage);
     }
 
     public record CustomerCase(String caseNo, String stage, LocalDateTime deadline, boolean canSubmit,

@@ -881,15 +881,14 @@ CREATE TABLE public.progress (
     event_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     case_id bigint NOT NULL REFERENCES public.incident(case_id),
     stage varchar(20) NOT NULL CHECK (stage IN (
-        '탐지', '검토중', '소명요청', '소명도착', '재소명요청', '기한초과', '상신',
-        '반려', '오탐종결', '홀딩해제', '동결', '동결유지', '동결해제'
+        '탐지', '소명도착', '상신', '오탐종결', '홀딩해제', '재소명요청',
+        '동결', '동결유지', '동결해제'
     )),
     actor_id bigint REFERENCES public.employee(employee_id),
     created_at timestamp NOT NULL,
     CHECK (
-        (stage IN ('탐지', '소명도착', '기한초과') AND actor_id IS NULL)
-        OR stage = '소명요청'
-        OR (stage IN ('검토중', '재소명요청', '상신', '반려', '오탐종결', '홀딩해제',
+        (stage IN ('탐지', '소명도착') AND actor_id IS NULL)
+        OR (stage IN ('재소명요청', '상신', '오탐종결', '홀딩해제',
                       '동결', '동결유지', '동결해제') AND actor_id IS NOT NULL)
     )
 );
@@ -991,26 +990,38 @@ FROM public.employee
 WHERE employee_no NOT IN ('00000001', '00000002')
 ORDER BY employee_id;
 
+-- 기존 거래·원장 샘플에서 단계별 확인용 사건을 TEST-001~004에 고르게 배정합니다.
 CREATE TEMP TABLE seed_case_workflow ON COMMIT DROP AS
+WITH ranked AS (
+    SELECT plan.*, ROW_NUMBER() OVER (PARTITION BY workflow ORDER BY detected_at DESC, case_no) - 1 AS sample_no
+    FROM seed_case_plan AS plan
+)
 SELECT c.*, i.case_id, i.request_id, a.member_id, t.request_type, t.amount, t.to_account_no,
-       t.status, t.processed_at, staff.employee_id AS assignee_id, lead.employee_id AS lead_id
-FROM seed_case_plan AS c
+       t.status, t.processed_at, staff.employee_id AS assignee_id, lead.employee_id AS lead_id,
+       c.workflow = '고위험자동' AND c.sample_no % 3 = 0 AS awaiting_review,
+       c.workflow = '재소명' AND c.sample_no % 3 = 0 AS awaiting_resubmission,
+       c.workflow = '동결유지' AND c.sample_no % 3 = 0 AS frozen_after_deadline,
+       c.workflow = '단순오탐' AND c.sample_no % 3 = 0 AS closed_as_false_positive,
+       c.workflow = '단순오탐' AND c.sample_no % 3 = 1 AS awaiting_detection_review
+FROM ranked AS c
 JOIN public.incident AS i USING (case_no)
 JOIN public.transfer AS t USING (request_id)
 JOIN public.account AS a ON a.account_id = c.account_id
 -- 이체 테스트 회원의 소명 사건은 같은 테스트 사원과 팀장이 이어서 처리한다.
 JOIN public.employee AS staff ON staff.employee_no =
     CASE WHEN a.member_id IN (3009, 3508) THEN 'TEST-001'
-         ELSE 'TEST-' || LPAD(c.staff_number::text, 3, '0') END
+         ELSE 'TEST-' || LPAD((1 + (c.sample_no / 3) % 4)::text, 3, '0') END
 JOIN public.employee AS lead ON lead.employee_no =
     CASE WHEN a.member_id IN (3009, 3508) THEN 'TEST-011'
          ELSE 'TEST-' || LPAD(c.lead_number::text, 3, '0') END;
 CREATE UNIQUE INDEX ON seed_case_workflow (case_id);
 
 UPDATE public.incident AS i
-SET assignee_id = w.assignee_id
+SET assignee_id = w.assignee_id,
+    -- 원본 원장에 이미 기록된 동결 시각을 기한으로 쓰는 단축 테스트 사례입니다.
+    deadline = CASE WHEN w.frozen_after_deadline THEN w.freeze_at ELSE w.deadline END
 FROM seed_case_workflow AS w
-WHERE i.case_id = w.case_id AND w.workflow <> '검토대기';
+WHERE i.case_id = w.case_id;
 
 CREATE TEMP TABLE seed_workflow_submissions ON COMMIT DROP AS
 SELECT w.case_id, w.member_id, w.assignee_id, w.request_type, w.amount, w.to_account_no,
@@ -1019,7 +1030,8 @@ SELECT w.case_id, w.member_id, w.assignee_id, w.request_type, w.amount, w.to_acc
            LPAD((w.case_id * 2 + s.round - 1)::text, 8, '0') AS explanation_no
 FROM seed_case_workflow AS w
 CROSS JOIN LATERAL (VALUES (1, w.submitted_at), (2, w.submitted_again_at)) AS s(round, submitted_at)
-WHERE s.submitted_at IS NOT NULL;
+WHERE s.submitted_at IS NOT NULL AND NOT w.frozen_after_deadline
+  AND (s.round = 1 OR NOT w.awaiting_resubmission);
 CREATE UNIQUE INDEX ON seed_workflow_submissions (explanation_no);
 
 INSERT INTO public.explanation (explanation_no, case_id, member_id, relationship, narrative, created_at)
@@ -1056,7 +1068,7 @@ SELECT w.case_id, w.assignee_id, w.lead_id, v.version,
        END AS decided_at
 FROM seed_case_workflow AS w
 CROSS JOIN GENERATE_SERIES(1, CASE WHEN w.workflow = '반려재상신' THEN 2 ELSE 1 END) AS v(version)
-WHERE w.freeze_at IS NOT NULL;
+WHERE w.freeze_at IS NOT NULL AND NOT w.frozen_after_deadline;
 
 INSERT INTO public.report (report_no, case_id, version, status, action, opinion, drafted_by, signature_key, created_at)
 SELECT report_no, case_id, version, status, action,
@@ -1098,29 +1110,27 @@ SELECT w.case_id, events.stage, events.actor_id, events.event_time AS event_at
 FROM seed_case_workflow AS w
 CROSS JOIN LATERAL (VALUES
     ('탐지', NULL::bigint, w.detected_at),
-    ('검토중', w.assignee_id, CASE WHEN w.workflow = '단순오탐' THEN w.detected_at + INTERVAL '5 seconds'
-                                WHEN w.workflow = '직원소명' THEN w.detected_at + INTERVAL '1 minute' END),
-    ('소명요청', CASE WHEN w.workflow = '직원소명' THEN w.assignee_id END, w.requested_at),
-    ('소명도착', NULL, w.submitted_at),
-    ('검토중', w.assignee_id, w.submitted_at + INTERVAL '1 minute'),
-    ('재소명요청', w.assignee_id, w.requested_again_at),
-    ('소명도착', NULL, w.submitted_again_at),
-    ('검토중', w.assignee_id, w.submitted_again_at + INTERVAL '1 minute'),
-    ('기한초과', NULL, CASE WHEN w.workflow = '기한초과' THEN w.deadline END),
-    ('오탐종결', w.assignee_id, CASE WHEN w.workflow = '단순오탐' THEN w.cleared_at END),
-    ('홀딩해제', w.assignee_id, w.cleared_at),
-    ('동결', w.assignee_id, w.freeze_at),
-    ('검토중', w.assignee_id, CASE WHEN w.workflow = '반려재상신'
-                                 THEN w.freeze_at + INTERVAL '30 minutes' END),
+    ('소명도착', NULL, CASE WHEN NOT w.frozen_after_deadline THEN w.submitted_at END),
+    ('재소명요청', w.assignee_id, CASE WHEN NOT w.frozen_after_deadline THEN w.requested_again_at END),
+    ('소명도착', NULL, CASE WHEN NOT (w.awaiting_resubmission OR w.frozen_after_deadline)
+                           THEN w.submitted_again_at END),
+    ('오탐종결', w.assignee_id, CASE WHEN w.workflow = '단순오탐' AND NOT w.awaiting_detection_review
+                                    THEN w.cleared_at END),
+    ('홀딩해제', w.assignee_id, CASE WHEN NOT (w.awaiting_review OR w.awaiting_resubmission
+                                    OR w.closed_as_false_positive OR w.awaiting_detection_review)
+                                    THEN w.cleared_at END),
+    ('동결', CASE WHEN w.frozen_after_deadline THEN (
+                 SELECT employee_id FROM public.employee WHERE employee_no = '00000001'
+             ) ELSE w.assignee_id END, w.freeze_at),
     ('동결해제', w.assignee_id, w.release_at)
 ) AS events(stage, actor_id, event_time)
 WHERE events.event_time IS NOT NULL
 UNION ALL
 SELECT case_id, '상신', assignee_id, drafted_at FROM seed_workflow_reports
 UNION ALL
-SELECT case_id, '반려', lead_id, decided_at FROM seed_workflow_reports WHERE status = '반려'
-UNION ALL
-SELECT case_id, '동결유지', lead_id, decided_at FROM seed_workflow_reports WHERE status = '승인' AND action = '동결유지';
+SELECT case_id, '동결유지', lead_id, decided_at FROM seed_workflow_reports
+WHERE status = '반려' OR (status = '승인' AND action = '동결유지');
+CREATE INDEX ON seed_workflow_events (case_id, event_at);
 
 INSERT INTO public.progress (case_id, stage, actor_id, created_at)
 SELECT case_id, stage, actor_id, event_at FROM seed_workflow_events
@@ -1132,8 +1142,10 @@ FROM seed_case_workflow AS w
 CROSS JOIN LATERAL (VALUES
     ('탐지', '출금거래 일시제한', CASE WHEN w.risk_level = '저위험' THEN w.detected_at END),
     ('소명요청', '소명서류 요청', w.requested_at),
-    ('소명요청', '추가 소명서류 요청', w.requested_again_at),
-    ('결과', CASE WHEN w.workflow = '단순오탐' THEN '단순 오탐 처리' ELSE '일시제한 해제' END, w.cleared_at),
+    ('소명요청', '추가 소명서류 요청', CASE WHEN NOT w.frozen_after_deadline THEN w.requested_again_at END),
+    ('결과', CASE WHEN w.workflow = '단순오탐' THEN '단순 오탐 처리' ELSE '일시제한 해제' END,
+             CASE WHEN NOT (w.awaiting_review OR w.awaiting_resubmission OR w.awaiting_detection_review)
+                  THEN w.cleared_at END),
     ('결과', '계좌동결', w.freeze_at),
     ('결과', '계좌동결 해제', w.release_at)
 ) AS events(type, title, sent_at)
@@ -1212,11 +1224,33 @@ BEGIN
         RAISE EXCEPTION 'Invalid staff or detection history fixture';
     END IF;
 
+    IF EXISTS (
+        WITH latest AS (
+            SELECT DISTINCT ON (case_id) case_id, stage
+            FROM public.progress
+            ORDER BY case_id, created_at DESC, event_id DESC
+        ), coverage AS (
+            SELECT i.assignee_id, latest.stage, COUNT(*) AS cases
+            FROM latest JOIN public.incident AS i USING (case_id)
+            GROUP BY i.assignee_id, latest.stage
+        )
+        SELECT 1
+        FROM public.employee AS e
+        CROSS JOIN (VALUES ('탐지'), ('소명도착'), ('상신'), ('오탐종결'), ('홀딩해제'),
+                           ('재소명요청'), ('동결'), ('동결유지'), ('동결해제')) AS stages(stage)
+        LEFT JOIN coverage AS c ON c.assignee_id = e.employee_id AND c.stage = stages.stage
+        WHERE e.employee_no IN ('TEST-001', 'TEST-002', 'TEST-003', 'TEST-004')
+          AND COALESCE(c.cases, 0) < 2
+    ) THEN
+        RAISE EXCEPTION 'Each of TEST-001 through TEST-004 needs two or more cases in every current stage';
+    END IF;
+
     IF (SELECT COUNT(DISTINCT workflow) FROM seed_case_workflow) <> 12
        OR EXISTS (
            SELECT 1 FROM seed_case_workflow AS w JOIN public.incident AS i USING (case_id)
-           WHERE i.risk_level <> w.risk_level OR i.deadline IS DISTINCT FROM w.deadline
-              OR i.assignee_id IS DISTINCT FROM CASE WHEN w.workflow <> '검토대기' THEN w.assignee_id END
+           WHERE i.risk_level <> w.risk_level
+              OR i.deadline IS DISTINCT FROM CASE WHEN w.frozen_after_deadline THEN w.freeze_at ELSE w.deadline END
+              OR i.assignee_id IS DISTINCT FROM w.assignee_id
               OR (w.risk_level = '고위험' AND w.requested_at IS DISTINCT FROM w.detected_at)
               OR (w.workflow = '12시간자동' AND
                   w.requested_at IS DISTINCT FROM w.detected_at + INTERVAL '12 hours')
@@ -1232,12 +1266,15 @@ BEGIN
            SELECT case_id, stage, actor_id, event_at FROM seed_workflow_events
            EXCEPT ALL SELECT case_id, stage, actor_id, created_at FROM public.progress
        ) OR EXISTS (
-           SELECT 1 FROM public.progress AS p
-           WHERE p.actor_id IS NOT NULL AND (
+            SELECT 1 FROM public.progress AS p JOIN seed_case_workflow AS w USING (case_id)
+            WHERE p.actor_id IS NOT NULL
+              AND NOT (p.stage = '동결' AND w.frozen_after_deadline AND p.actor_id = (
+                  SELECT employee_id FROM public.employee WHERE employee_no = '00000001'
+              )) AND (
                SELECT role FROM public.role
                WHERE employee_id = p.actor_id AND valid_from <= p.created_at
                ORDER BY valid_from DESC, version DESC LIMIT 1
-           ) IS DISTINCT FROM CASE WHEN p.stage IN ('반려', '동결유지') THEN '팀장' ELSE '사원' END
+            ) IS DISTINCT FROM CASE WHEN p.stage = '동결유지' THEN '팀장' ELSE '사원' END
        ) THEN
         RAISE EXCEPTION 'Invalid hold, risk level or case event timeline';
     END IF;
@@ -1245,16 +1282,17 @@ BEGIN
     IF EXISTS (
         SELECT 1 FROM seed_workflow_notifications AS n JOIN seed_case_workflow AS w USING (case_id)
         WHERE n.member_id <> w.member_id OR n.sent_at < w.detected_at OR n.read_at < n.sent_at
-           OR NOT EXISTS (
+           OR (NOT (n.type = '소명요청' AND n.title = '소명서류 요청' AND n.sent_at = w.requested_at)
+               AND NOT EXISTS (
                SELECT 1 FROM seed_workflow_events AS event
                WHERE event.case_id = n.case_id AND event.event_at = n.sent_at
                  AND (n.type, n.title, event.stage) IN (
-                     ('탐지', '출금거래 일시제한', '탐지'), ('소명요청', '소명서류 요청', '소명요청'),
+                      ('탐지', '출금거래 일시제한', '탐지'),
                      ('소명요청', '추가 소명서류 요청', '재소명요청'), ('결과', '단순 오탐 처리', '오탐종결'),
                      ('결과', '일시제한 해제', '홀딩해제'), ('결과', '계좌동결', '동결'),
                      ('결과', '계좌동결 해제', '동결해제')
-                 )
-           )
+               )
+           ))
     ) OR EXISTS (
         SELECT member_id, type, title, read_at FROM public.notification
         EXCEPT ALL SELECT member_id, type, title, read_at FROM seed_workflow_notifications
@@ -1312,7 +1350,7 @@ BEGIN
         ) IS DISTINCT FROM '사원'
     ) OR EXISTS (
         SELECT 1 FROM seed_case_workflow AS w
-        WHERE w.freeze_at IS NOT NULL AND NOT EXISTS (
+        WHERE w.freeze_at IS NOT NULL AND NOT w.frozen_after_deadline AND NOT EXISTS (
             SELECT 1 FROM seed_workflow_submissions AS s
             JOIN public.explanation AS e USING (explanation_no)
             JOIN public.verification AS v USING (explanation_id)
@@ -1348,8 +1386,8 @@ BEGIN
                         AND NOT prior_decision.decision AND prior_decision.created_at < r.created_at
                         AND EXISTS (
                             SELECT 1 FROM public.progress AS p
-                            WHERE p.case_id = r.case_id AND p.stage = '검토중' AND p.actor_id = r.drafted_by
-                              AND p.created_at > prior_decision.created_at AND p.created_at < r.created_at
+                             WHERE p.case_id = r.case_id AND p.stage = '동결유지' AND p.actor_id = prior_line.employee_id
+                               AND p.created_at = prior_decision.created_at
                         )
                   )
               ))
@@ -1582,15 +1620,15 @@ SELECT employee_id, member_id, action, target_type, target_key, success, error_c
        )::text, 10, '0'), '192.0.2.10', method_name, occurred_at
 FROM (
     SELECT p.event_id, p.actor_id AS employee_id, NULL::bigint AS member_id,
-           CASE p.stage WHEN '검토중' THEN '사건 맡기' ELSE '소명 요청' END AS action,
+           '소명 요청' AS action,
            '사건' AS target_type, i.case_no AS target_key, true AS success,
            NULL::text AS error_code,
-           CASE p.stage WHEN '검토중' THEN 'ReviewWorkflow.claim' ELSE 'ReviewWorkflow.request' END AS method_name,
+           'ReviewWorkflow.request' AS method_name,
            p.created_at AS occurred_at
     FROM public.progress AS p JOIN public.incident AS i USING (case_id)
     JOIN public.employee AS e ON e.employee_id = p.actor_id
     JOIN seed_case_workflow AS w ON w.case_id = i.case_id
-    WHERE p.stage IN ('검토중', '소명요청', '재소명요청')
+    WHERE p.stage = '재소명요청'
       AND (e.employee_no = 'TEST-001' OR w.member_id IN (SELECT member_id FROM seed_test_members))
     UNION ALL
     SELECT r.report_id, r.drafted_by, NULL, '보고서 올리기', '사건', i.case_no,

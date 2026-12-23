@@ -8,10 +8,11 @@ import Tag from "../../../components/Tag";
 const dashboardCards = [
     { label: "이상거래 사건", href: "/alerts" },
     { label: "소명서류 도착", stage: "소명도착", href: "/evidence" },
-    { label: "검토 중", stage: "검토중", href: "/evidence" },
-    { label: "결재 진행 중", stage: "상신", href: "/evidence" },
+    { label: "결재 진행 중", stage: "상신", href: "/alerts" },
 ];
 const closedStages = new Set(["홀딩해제", "동결해제", "동결유지", "오탐종결"]);
+const openIncidentStages = new Set(["탐지", "소명도착"]);
+const dayMillis = 24 * 60 * 60 * 1000;
 
 export default function SubmittedEvidence({ leader = false, view = "evidence" }) {
     const { caseNo } = useParams();
@@ -23,6 +24,8 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
     const [claiming, setClaiming] = useState(null);
     const [visibleCount, setVisibleCount] = useState(12);
     const [stageFilter, setStageFilter] = useState("");
+    const [riskFilter, setRiskFilter] = useState("");
+    const [period, setPeriod] = useState("7");
     const path = "/api/staff/reviews" + (caseNo ? "/" + encodeURIComponent(caseNo) : "");
     const claim = async (no) => {
         setClaiming(no);
@@ -45,7 +48,7 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
         const request = client.get(path, { params: { leader } });
         request.then(async ({ data }) => {
             const rows = caseNo ? await reviewFiles(caseNo) : data;
-            if (active) setResult({ caseNo, rows, review: caseNo && data });
+            if (active) setResult({ caseNo, rows, review: caseNo && data, fetchedAt: Date.now() });
         }).catch((error) => {
             if (active) setResult({ caseNo, error: errorMessage(error) });
         });
@@ -70,16 +73,24 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
     };
 
     const current = result?.caseNo === caseNo ? result : null;
-    const rows = (current?.rows ?? []).filter(row =>
-        caseNo || view !== "alerts" || row.stage !== "홀딩해제"
-    );
+    const alerts = !caseNo && view === "alerts";
+    const evidence = !caseNo && !leader && view === "evidence";
+    const now = current?.fetchedAt;
+    const rows = (current?.rows ?? []).filter(row => {
+        if (evidence) return row.progressStage === "소명도착";
+        if (!alerts) return true;
+        if (riskFilter && row.riskLevel !== riskFilter) return false;
+        if (period === "all") return true;
+        const detectedAt = Date.parse(row.detectedAt);
+        return detectedAt >= now - Number(period) * dayMillis && detectedAt <= now;
+    });
     const stageCounts = new Map();
     for (const row of rows) {
         stageCounts.set(row.stage, (stageCounts.get(row.stage) ?? 0) + 1);
     }
-    const activeRows = rows.filter(row => !closedStages.has(row.stage));
-    const listRows = stageFilter ? rows.filter(row => row.stage === stageFilter)
-        : [...activeRows, ...rows.filter(row => closedStages.has(row.stage))];
+    const activeRows = rows.filter(row => row.needsRevision || !closedStages.has(row.stage));
+    const listRows = !evidence && stageFilter ? rows.filter(row => row.stage === stageFilter)
+        : [...activeRows, ...rows.filter(row => !row.needsRevision && closedStages.has(row.stage))];
     const submissions = new Map();
     if (caseNo && current?.rows) {
         for (const row of rows) {
@@ -105,9 +116,11 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
                 <div><button className="btn-line sm" onClick={() => refresh(value => value + 1)}>다시 조회</button></div>
             </section>}
             {downloadError && <p className="box pad error" role="alert">{downloadError}</p>}
-            {dashboard && current?.rows && <div className="kpi">
+            {dashboard && current?.rows && <div className="kpi case-kpi">
                 {dashboardCards.map(({ label, href, stage }) => <Link key={label} to={href}>
-                    <span>{label}</span><b className="num">{stage ? rows.filter(row => row.stage === stage).length : rows.length}건</b>
+                    <span>{label}</span><b className="num">{stage
+                        ? rows.filter(row => row.stage === stage).length
+                        : rows.filter(row => openIncidentStages.has(row.progressStage)).length}건</b>
                 </Link>)}
             </div>}
             {!caseNo && current?.rows && <div className="cols">
@@ -116,25 +129,52 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
                     ? <div className="box-head"><h2>진행 중인 사건</h2><Link className="link" to="/alerts">전체 보기</Link></div>
                     : <div className="box-head">
                         <span>총 {rows.length}건</span>
+                        {!evidence && <div className="review-filters">
+                        {alerts && <select className="input review-stage-filter" aria-label="위험군"
+                            value={riskFilter} onChange={event => {
+                                setRiskFilter(event.target.value);
+                                setVisibleCount(12);
+                            }}>
+                            <option value="">전체 위험군</option>
+                            <option value="저위험">저위험</option>
+                            <option value="고위험">고위험</option>
+                        </select>}
+                        {alerts && <select className="input review-stage-filter" aria-label="탐지 기간"
+                            value={period} onChange={event => {
+                                setPeriod(event.target.value);
+                                setVisibleCount(12);
+                            }}>
+                            <option value="7">최근 7일</option>
+                            <option value="30">최근 30일</option>
+                            <option value="90">최근 90일</option>
+                            <option value="all">전체 기간</option>
+                        </select>}
                         <select className="input review-stage-filter" aria-label="처리 단계"
                             value={stageFilter} onChange={event => {
                                 setStageFilter(event.target.value);
                                 setVisibleCount(12);
                             }}>
                             <option value="">전체 단계</option>
+                            {stageFilter && !stageCounts.has(stageFilter) &&
+                                <option value={stageFilter}>{stageFilter} (0건)</option>}
                             {[...stageCounts].map(([stage, count]) =>
                                 <option key={stage} value={stage}>{stage} ({count}건)</option>)}
                         </select>
+                        </div>}
                     </div>}
+                <div className={dashboard ? "review-queue-scroll" : undefined}
+                    role={dashboard ? "region" : undefined} aria-label={dashboard ? "진행 중인 사건 목록" : undefined}
+                    tabIndex={dashboard ? 0 : undefined}>
                 <table className="table review-queue">
-                    <thead><tr><th scope="col">사건번호</th><th scope="col">처리 단계</th><th scope="col" className="right">다음 할 일</th></tr></thead>
+                    <thead><tr><th scope="col">사건번호</th><th scope="col">위험군</th><th scope="col">처리 단계</th><th scope="col" className="right">다음 할 일</th></tr></thead>
                     <tbody>
-                        {(dashboard ? activeRows : listRows).length === 0 && <tr><td colSpan={3}>
+                        {(dashboard ? activeRows : listRows).length === 0 && <tr><td colSpan={4}>
                             {dashboard ? "진행 중인 사건이 없습니다." : stageFilter ? "해당 단계의 사건이 없습니다." : empty}
                         </td></tr>}
-                        {(dashboard ? activeRows.slice(0, 6) : listRows.slice(0, visibleCount)).map(row => <tr key={row.caseNo}
+                        {(dashboard ? activeRows : listRows.slice(0, visibleCount)).map(row => <tr key={row.caseNo}
                             className={["상신", "소명도착"].includes(row.stage) ? "on" : undefined}>
                             <td className="num">{row.caseNo}</td>
+                            <td>{row.riskLevel ?? "—"}</td>
                             <td><Tag color={leader && row.stage === "상신" ? "or" : undefined}>
                                 {leader && row.stage === "상신" ? "결재 대기" : row.stage}
                             </Tag></td>
@@ -148,6 +188,7 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
                         </tr>)}
                     </tbody>
                 </table>
+                </div>
                 {!dashboard && visibleCount < listRows.length && <button type="button" className="more"
                     onClick={() => setVisibleCount(count => count + 12)}>사건 더 보기</button>}
               </section>

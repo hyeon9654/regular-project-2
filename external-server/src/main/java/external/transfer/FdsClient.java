@@ -33,7 +33,8 @@ class FdsClient implements TransferRiskCheck {
         try {
             IncidentService incidentService = demoPolicyEnabled ? incidents.orElseThrow() : null;
             if (incidentService != null && incidentService.hasDetection(request.getRequestNo(), request.getAccountId())) {
-                outcome = TransferErrorCode.FDS_HELD;
+                outcome = incidentService.isDetectionReleased(request.getRequestNo(), request.getAccountId())
+                        ? null : TransferErrorCode.FDS_HELD;
             } else {
                 outcome = jobs.enabled() ? check(request, incidentService) : TransferErrorCode.FDS_UNAVAILABLE;
             }

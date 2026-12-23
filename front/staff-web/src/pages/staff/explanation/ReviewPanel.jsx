@@ -16,14 +16,12 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
     const [verdict, setVerdict] = useState("");
     const analysisUnavailable = analysis?.status === "UNAVAILABLE";
     const analyzing = ["QUEUED", "RUNNING"].includes(analysis?.status);
-    const reviewable = !leader && hasFiles && ["소명도착", "검토중", "반려"].includes(stage);
+    const reviewable = !leader && hasFiles && review.reviewable;
     const editable = reviewable && !analyzing && !analysisUnavailable && !review.resubmissionRequested;
-    const canRequest = !leader && !analyzing && !analysisUnavailable && (
-        ["탐지", "검토중", "동결", "소명도착", "기한초과"].includes(stage) || review.resubmissionRequested
-    );
+    const canRequest = !leader && !analyzing && !analysisUnavailable && review.canRequest;
     const canDecide = leader && report?.status === "대기" && stage === "상신";
     const pendingRelease = report?.status === "승인" && report.action === "해제" && stage === "상신";
-    const stageLabel = pendingRelease ? "해제 승인 · 원장 처리 대기" : stage === "동결유지" ? "동결 유지 승인" : stage;
+    const stageLabel = pendingRelease ? "해제 승인 · 처리 대기" : stage;
 
     useEffect(() => {
         if (!analyzing && !analysisUnavailable) return;
@@ -56,7 +54,7 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
             await client.post(path + "/" + route, body, { params: { eventId } });
             if (route === "compare") setAnalysis({ status: "QUEUED" });
             else done(leader ? body.approve
-                ? report.action === "해제" ? "해제 보고서를 승인했습니다. 원장 처리 대기 중입니다." : "동결유지 보고서를 승인했습니다."
+                ? report.action === "해제" ? "해제 보고서를 승인했습니다." : "동결유지 보고서를 승인했습니다."
                 : "보고서를 반려했습니다." : undefined);
         } catch (e) {
             setError(errorText(e));
@@ -81,7 +79,6 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
             <div><dt>출금 계좌 상태</dt><dd>{review.frozen == null ? "미확인" : review.frozen ? "동결" : "동결 없음"}</dd></div>
             <div><dt>거래</dt><dd>{review.trade} {review.amount.replace(/\B(?=(\d{3})+(?:\.|$))/g, ",")}원</dd></div>
         </dl>
-        {stage === "기한초과" && <p>소명 제출 기한이 지났습니다.</p>}
         <p className="num gray">요청 {review.requestedAt.replace("T", " ")}</p>
         {report && <article>
             <h3>{report.number} · {report.version}차 · {report.status} · {report.action}</h3>
@@ -108,6 +105,9 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
             </table>
         </section>}
         <fieldset disabled={busy}>
+            {review.canCloseFalsePositive && <button className="btn-line" onClick={() => {
+                if (window.confirm("오탐으로 종결하고 거래 보류를 해제할까요?")) send("false-positive");
+            }}>오탐종결</button>}
             {canRequest && <button className="btn-line" onClick={() => {
                 if (window.confirm("회원에게 서류 제출을 요청하고 기한을 지금부터 72시간으로 설정할까요?")) send("request");
             }}>{hasFiles ? "재소명 요청" : "소명 요청"}</button>}
