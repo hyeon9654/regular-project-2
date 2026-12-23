@@ -27,6 +27,19 @@ CASE_NOTE = "위험 등급은 탐지 모델이 정하며 이유는 알려 주지
 # 숫자 뒤에 붙여 Gemini만 읽을 규칙 (직원 화면에는 안 나감)
 CASE_RULE = "\n왜 고위험인지 물으면 '탐지 모델이 이유를 알려 주지 않아 알 수 없습니다'라고 답한다. 위 숫자를 고위험의 이유로 말하지 않는다."
 
+# 거래 목록을 한 줄에 한 건씩 글로 바꾸기
+def make_trade_text(trades):
+    # 돌려줄 글을 담을 빈 문자열
+    text = ""
+    # 거래를 하나씩 보기
+    for trade in trades:
+        # "2026-06-07T21:00:00"에서 앞 16글자만 쓰고 T는 빈칸으로 바꾸기
+        time = trade["time"][:16].replace("T", " ")
+        # 시각, 종류, 금액을 한 줄로 붙이기
+        text += f"{time} {trade['type']} {trade['amount']:,}원\n"
+    # 다 만든 글 돌려주기
+    return text
+
 # 사건 비교 숫자를 글로 바꾸기 (Gemini도 읽고, 답 뒤에도 그대로 붙임)
 def make_case_text(facts):
     # "2026-06-08T00:00:00"에서 앞 16글자만 쓰고 T는 빈칸으로 바꾸기
