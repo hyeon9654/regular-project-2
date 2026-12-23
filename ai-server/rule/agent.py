@@ -170,8 +170,8 @@ LLM = ChatGoogleGenerativeAI(                      # 파이썬에서 Gemini를 �
     timeout=20,                                    # 한 번 부를 때 20초까지만 기다림
     max_retries=2                                  # 두번만 부르고 다시 하지 않음
 )
-# Gemini가 쓸 수 있는 도구 목록 (나중에 CR 도구를 여기에 더함)
-tools = [search_rule, search_guide, check_case, read_reason]
+# Gemini가 쓸 수 있는 도구 목록 (법령, 가이드북, 거래 비교, 소명 읽기, 보낸 기록, 하루 거래)
+tools = [search_rule, search_guide, check_case, read_reason, find_sent, find_day]
 # Gemini에게 "이런 도구들이 있어"라고 알려 둔 모델 만들기
 LLM_WITH_TOOLS = LLM.bind_tools(tools)
 
@@ -265,10 +265,10 @@ def find_answer(question, kind):
     # 답 글과 찾은 조항 돌려주기
     return answer, chunks
 
-# Gemini가 툴을 스스로 골라 답하기 (자동 버튼, 에이전트)
-def auto_answer(question, case_facts=None, case_reason=None):
+def auto_answer(question, case_facts=None, case_reason=None, case_trades=None):
     # 질문을 대화 목록에 넣고 그래프 시작 (agent ↔ tools는 최대 10번까지만)
-    result = agent_graph.invoke({"messages": [HumanMessage(question)], "case_facts": case_facts, "case_reason": case_reason},
+    result = agent_graph.invoke({"messages": [HumanMessage(question)], "case_facts": case_facts,
+                                 "case_reason": case_reason, "case_trades": case_trades},
                                 config={"recursion_limit": 10})
     # 대화 목록의 마지막 메시지 = Gemini의 최종 답
     answer = result["messages"][-1].content
@@ -291,10 +291,10 @@ def auto_answer(question, case_facts=None, case_reason=None):
     return answer, chunks
 
 # 5) 버튼에 맞는 방법으로 답을 받고, 답에 쓴 조항만 골라 돌려주기 (kind를 안 주면 자동)
-def rag_agent(question, kind="AUTO", case_facts=None, case_reason=None):
+def rag_agent(question, kind="AUTO", case_facts=None, case_reason=None, case_trades=None):
     # 자동이면 Gemini가 툴을 고르기
     if kind == "AUTO":
-        answer, chunks = auto_answer(question, case_facts, case_reason)
+        answer, chunks = auto_answer(question, case_facts, case_reason, case_trades)
     # 법률이나 은행 업무면 고른 툴로 바로 답하기
     else:
         answer, chunks = find_answer(question, kind)
