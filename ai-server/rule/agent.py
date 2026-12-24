@@ -288,22 +288,26 @@ def find_answer(question, kind):
     return answer, chunks
 
 # Gemini가 툴을 스스로 골라 답하기 (자동 버튼, 에이전트)
-def auto_answer(question, case=None):
+def auto_answer(question, case=None, graph=agent_graph, thread_id=None):
     # 사건 값이 안 왔으면 모두 None으로 채우기
     case = case or {"case_facts": None, "case_reason": None, "case_trades": None}
     # 뒤에서 쓸 값 꺼내기
     case_facts = case["case_facts"]
     case_trades = case["case_trades"]
     # 질문과 사건 값을 넣고 그래프 시작 (**case는 묶은 값을 풀어 넣음, agent ↔ tools는 최대 10번까지만)
-    result = agent_graph.invoke({"messages": [HumanMessage(question)], **case},
-                                config={"recursion_limit": 10})
+    result = graph.invoke({"messages": [HumanMessage(question)], **case},
+                          config={"configurable": {"thread_id": thread_id}, "recursion_limit": 10})
     # 대화 목록의 마지막 메시지 = Gemini의 최종 답
     answer = result["messages"][-1].content
     # 답이 여러 칸으로 나뉘어 오면 모두 이어 붙이기
     if isinstance(answer, list):
         answer = "".join(part.get("text", "") for part in answer)
+    # 이번 질문의 위치 (직원 질문 중 맨 마지막)
+    now = [i for i, message in enumerate(result["messages"]) if message.type == "human"][-1]
+    # 이번 질문부터 끝까지만 남기기
+    new_messages = result["messages"][now:]
     # 이번에 쓴 툴 이름 모으기
-    used_tools = {message.name for message in result["messages"] if isinstance(message, ToolMessage)}
+    used_tools = {message.name for message in new_messages if isinstance(message, ToolMessage)}
     # 거래를 비교했으면 숫자와 안내를 답 뒤에 붙이기
     if "check_case" in used_tools and case_facts is not None:
         answer += "\n\n거래 비교\n" + make_case_text(case_facts) + CASE_NOTE
@@ -316,7 +320,7 @@ def auto_answer(question, case=None):
     # 툴이 찾은 조항을 모을 빈 목록
     chunks = []
     # 대화 목록을 처음부터 하나씩 보기
-    for message in result["messages"]:
+    for message in new_messages:
         # 툴 결과면 붙어 있는 조항들을 더하기 (없으면 빈 목록)
         if isinstance(message, ToolMessage):
             chunks += message.artifact or []
@@ -324,10 +328,10 @@ def auto_answer(question, case=None):
     return answer, chunks
 
 # 5) 버튼에 맞는 방법으로 답을 받고, 답에 쓴 조항만 골라 돌려주기 (kind를 안 주면 자동)
-def rag_agent(question, kind="AUTO", case=None):
+def rag_agent(question, kind="AUTO", case=None, graph=agent_graph, thread_id=None):
     # 자동이면 Gemini가 툴을 고르기
     if kind == "AUTO":
-        answer, chunks = auto_answer(question, case)
+        answer, chunks = auto_answer(question, case, graph, thread_id)
     # 법률이나 은행 업무면 고른 툴로 바로 답하기
     else:
         answer, chunks = find_answer(question, kind)
