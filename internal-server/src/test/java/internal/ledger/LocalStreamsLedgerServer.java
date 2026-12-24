@@ -15,7 +15,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @Import({LedgerTestConfiguration.class, LedgerStoreConfiguration.class, QueueJson.class, QueueWorker.class,
         SendMoneyHandler.class, FindBalanceHandler.class, FindHistoryHandler.class, FindPostingHandler.class,
         FindRecipientHandler.class, FindRecentHandler.class, LedgerCopySource.class,
-        CopyRangeHandler.class, CopyAccountsHandler.class, CopyEntriesHandler.class})
+        CopyRangeHandler.class, CopyAccountsHandler.class, CopyEntriesHandler.class,
+        LedgerTransferController.class, internal.security.SecurityConfig.class,
+        internal.common.exception.GlobalExceptionHandler.class})
 @ComponentScan(basePackages = "internal.account", useDefaultFilters = false,
         includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = "internal.account.FindAccountsHandler"))
 public class LocalStreamsLedgerServer {

@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +20,7 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 class FdsClient implements TransferRiskCheck {
+    private static final long APPROVAL_SECONDS = 300;
     private final AiJobs jobs;
     private final JsonMapper json;
     private final FdsTransactions transactions;
@@ -28,29 +30,39 @@ class FdsClient implements TransferRiskCheck {
     private boolean demoPolicyEnabled;
 
     @Override
-    public void requireApproval(TransferCreateRequest request) {
+    public Instant requireApproval(Long member, TransferCreateRequest request) {
+        Instant now = Instant.now();
+        long window = now.getEpochSecond() / APPROVAL_SECONDS;
+        Instant expiresAt = Instant.ofEpochSecond((window + 1) * APPROVAL_SECONDS);
         TransferErrorCode outcome;
         try {
             IncidentService incidentService = demoPolicyEnabled ? incidents.orElseThrow() : null;
-            if (incidentService != null && incidentService.hasDetection(request.getRequestNo(), request.getAccountId())) {
-                outcome = incidentService.isDetectionReleased(request.getRequestNo(), request.getAccountId())
-                        ? null : TransferErrorCode.FDS_HELD;
+            if (incidentService != null && incidentService.hasDetection(request.getRequestNo(), request.getAccountId())
+                    && !incidentService.isDetectionReleased(request.getRequestNo(), request.getAccountId())) {
+                outcome = TransferErrorCode.FDS_HELD;
             } else {
-                outcome = jobs.enabled() ? check(request, incidentService) : TransferErrorCode.FDS_UNAVAILABLE;
+                outcome = jobs.enabled() ? check(member, request, incidentService, window) : TransferErrorCode.FDS_UNAVAILABLE;
             }
         } catch (RuntimeException error) {
             outcome = TransferErrorCode.FDS_UNAVAILABLE;
         }
         if (outcome != null) throw new BusinessException(outcome);
+        if (!Instant.now().isBefore(expiresAt)) throw new BusinessException(TransferErrorCode.FDS_PENDING);
+        return expiresAt;
     }
 
-    private TransferErrorCode check(TransferCreateRequest request, IncidentService incidentService) {
+    static String jobId(Long member, TransferCreateRequest request, long window) {
+        String binding = "transfer-preflight:" + window + ":" + member + ":" + request.getAccountId()
+                + ":" + request.getToAccountNo() + ":" + request.getAmount().stripTrailingZeros().toPlainString()
+                + ":" + request.getRequestNo();
+        return UUID.nameUUIDFromBytes(binding.getBytes(StandardCharsets.UTF_8)).toString();
+    }
+
+    private TransferErrorCode check(Long member, TransferCreateRequest request, IncidentService incidentService, long window) {
         String requestNo = request.getRequestNo();
         long accountId = request.getAccountId();
 
-        // Use a separate key for results that include a risk level.
-        String id = UUID.nameUUIDFromBytes(("transaction-history:risk-level:" + requestNo)
-                .getBytes(StandardCharsets.UTF_8)).toString();
+        String id = jobId(member, request, window);
         Map<String, String> job = jobs.read("fds", id);
         if (job.isEmpty()) {
             long submitted = jobs.submit("fds", id, transactions.load(requestNo, accountId));

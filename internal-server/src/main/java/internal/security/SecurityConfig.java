@@ -1,5 +1,11 @@
 package internal.security;
 
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.web.authentication.preauth.x509.SubjectX500PrincipalExtractor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -8,9 +14,13 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 
-// 서버2는 HTTP 주소가 하나도 없다. 서버1의 요청은 모두 Redis 스트림 큐(stream:ledger)로만 들어온다.
+import java.security.cert.X509Certificate;
+
+// 비밀번호를 Redis에 보관하지 않도록 내부 이체 실행만 별도의 mTLS 경로를 사용한다.
 @Configuration
 public class SecurityConfig {
+    public static final String TRANSFER_PATH = "/internal/ledger/transfers";
+    private final SubjectX500PrincipalExtractor principal = new SubjectX500PrincipalExtractor();
     @Bean // 로그인할 수 있는 사람 명단 (비워 둠)
     public UserDetailsService nobody() {
         // 📦 스프링 제공 InMemoryUserDetailsManager: 메모리에 둔 명단에서 사용자를 찾는다
@@ -19,15 +29,28 @@ public class SecurityConfig {
     }
 
     @Bean // 서버2로 들어오는 HTTP 요청을 검사하는 규칙
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http,
+            @Value("${fink.ledger.transfer-mtls.enabled:false}") boolean transferEnabled) throws Exception {
         http
                 // 브라우저 쿠키로 로그인하는 곳이 아니라서 CSRF 검사는 끈다
                 .csrf(csrf -> csrf.disable())
                 // 로그인이 없으니 세션(JSESSIONID)도 만들지 않는다
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                // HTTP로 오는 요청은 주소와 상관없이 모두 막는다 (403)
-                .authorizeHttpRequests(auth -> auth.anyRequest().denyAll());
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.POST, TRANSFER_PATH).access((authentication, context) ->
+                                new AuthorizationDecision(transferEnabled && fromServerOne(context.getRequest())))
+                        .anyRequest().denyAll());
         // 위 규칙으로 필터 묶음을 완성한다
         return http.build();
+    }
+
+    private boolean fromServerOne(HttpServletRequest request) {
+        if (!request.isSecure() || !(request.getAttribute("jakarta.servlet.request.X509Certificate")
+                instanceof X509Certificate[] chain) || chain.length == 0) return false;
+        try {
+            return "external-server".equals(principal.extractPrincipal(chain[0]));
+        } catch (BadCredentialsException error) {
+            return false;
+        }
     }
 }

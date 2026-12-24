@@ -26,14 +26,15 @@ class TransferExecutionTest {
         request.setAccountPassword("1234");
         when(journal.reserve(7L, request)).thenReturn(new TransferJournal.Reservation(null, true));
         when(journal.recordFdsFailure("RQ-HELD", TransferErrorCode.FDS_HELD)).thenReturn(TransferErrorCode.FDS_HELD);
-        var held = new TransferExecution(journal, client, ignored -> {
+        var held = new TransferExecution(journal, client, (member, ignored) -> {
             throw new BusinessException(TransferErrorCode.FDS_HELD);
         });
         assertEquals(TransferErrorCode.FDS_HELD,
                 assertThrows(BusinessException.class, () -> held.submit(7L, request)).getErrorCode());
         verify(journal).recordFdsFailure("RQ-HELD", TransferErrorCode.FDS_HELD);
         verify(journal, never()).claimDispatch("RQ-HELD", 1);
-        verifyNoInteractions(client);
+        verify(client, never()).post(7L, request);
+        verify(client, never()).readPosting(7L, request);
     }
 
     @ParameterizedTest
@@ -64,7 +65,7 @@ class TransferExecutionTest {
             when(c.post(7L, r)).thenThrow(new BusinessException(code));
             when(j.releaseAuthenticationFailure("RQ-AUTH", 4)).thenReturn(true);
             BusinessException error = assertThrows(BusinessException.class,
-                    () -> new TransferExecution(j, c, request -> {}).submit(7L, r));
+                    () -> new TransferExecution(j, c, (member, request) -> java.time.Instant.now().plusSeconds(300)).submit(7L, r));
             assertEquals(code, error.getErrorCode());
             verify(j, never()).rejectFirstAttempt(org.mockito.ArgumentMatchers.anyString(),
                     org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any());
@@ -106,7 +107,8 @@ class TransferExecutionTest {
     }
     private final TransferJournal journal = mock(TransferJournal.class);
     private final LedgerClient client = mock(LedgerClient.class);
-    private final TransferExecution execution = new TransferExecution(journal, client, request -> {});
+    private final TransferExecution execution = new TransferExecution(journal, client,
+            (member, request) -> java.time.Instant.now().plusSeconds(300));
     private final LedgerPosting posting = new LedgerPosting("RQ-TEST", null,
             new LedgerPosting.Entry(1L, "TX-TEST", null, "입금", null, null, null, null, null), null);
 
@@ -161,7 +163,7 @@ class TransferExecutionTest {
         new TransferExecution(journal, client, fds).submit(7L, request);
 
         verify(client, never()).post(7L, request);
-        verify(fds, never()).requireApproval(request);
+        verify(fds, never()).requireApproval(7L, request);
         verify(journal).complete(7L, posting);
     }
 

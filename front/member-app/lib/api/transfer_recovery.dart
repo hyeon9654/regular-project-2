@@ -121,9 +121,11 @@ class TransferRecovery {
       required String requestType,
       required String amount,
       String? toAccountNo,
-      String? depositReference}) {
+      String? depositReference,
+      bool preview = false,
+      String? draftRequestNo}) {
     final scope = owner;
-    return _locked(scope, 'prepare:$accountId', () async {
+    return _locked(scope, '${preview ? 'preview' : 'prepare'}:$accountId', () async {
       final epoch = Session.authEpoch;
       final candidate = TransferOriginal(
           requestNo: 'validate-only',
@@ -142,7 +144,7 @@ class TransferRecovery {
         throw ApiError('UNRESOLVED_TRANSACTION', '이 계좌의 미확정 요청을 먼저 확인해 주세요');
       }
       final original = TransferOriginal(
-          requestNo: makeRequestNo(),
+          requestNo: draftRequestNo ?? makeRequestNo(),
           accountId: accountId,
           requestType: requestType,
           amount: amount,
@@ -153,7 +155,8 @@ class TransferRecovery {
           requestNo: original.requestNo,
           accountId: accountId,
           original: original);
-      await _save(attempt); // 첫 POST 전에 원본을 보존한다. 저장 실패 시 네트워크를 호출하지 않는다.
+      // 취소할 수 있는 검사 단계는 금융 실행 복구 목록에 넣지 않는다.
+      if (!preview) await _save(attempt);
       _sameSession(scope, epoch);
       return attempt;
     }).then((row) {
@@ -169,6 +172,21 @@ class TransferRecovery {
       }
       return row;
     });
+  }
+
+  Future<void> preflight(TransferAttempt draft) async {
+    final epoch = Session.authEpoch;
+    final original = draft.original;
+    _sameSession(draft.owner, epoch);
+    if (!writesAllowed || original?.requestType != '이체') {
+      throw ApiError('INVALID_REQUEST_TYPE', '이체 사전 검사 요청을 확인해 주세요');
+    }
+    final response = apiMap(await connection.postJson(
+        '/api/customer/transfers/preflight', original!.jsonBody));
+    _sameSession(draft.owner, epoch);
+    if (response['requestNo'] != draft.requestNo || response['ready'] != true) {
+      throw ApiError('INVALID_RESPONSE', '이체 사전 검사 결과를 확인할 수 없습니다');
+    }
   }
 
   Future<TransferAttempt> submit(TransferAttempt prepared,
@@ -319,12 +337,16 @@ class TransferRecovery {
       // 서버1이 첫 요청을 접수하기 전에 반환하는 두 오류만 재전송 불명 상태에서 제외한다.
       final notAccepted = post && !base.attempted && e.statusCode == 503 &&
           (e.code == 'TRANSFER_STORE_NOT_READY' || e.code == 'CORE_NOT_CONNECTED');
+      final preflightFailure = post && base.original?.requestType == '이체' &&
+          (e.statusCode == 503 &&
+                  (e.code == 'FDS_PENDING' || e.code == 'FDS_UNAVAILABLE') ||
+              e.statusCode == 409 && e.code == 'FDS_HELD');
       row = row.update(
-          attempted: notAccepted ? false : null,
-          passwordRequired: post ? _passwordNeeded(e) : base.passwordRequired,
+          attempted: notAccepted || preflightFailure ? false : null,
+          passwordRequired: post ? !preflightFailure && _passwordNeeded(e) : base.passwordRequired,
           issue: issue,
           code: e.code,
-          message: post && e.code == 'FDS_PENDING' && e.statusCode == 503
+          message: post && !preflightFailure && e.code == 'FDS_PENDING' && e.statusCode == 503
               ? '${e.message}\n계좌 비밀번호는 아직 검증되지 않았습니다. 신규 전송 시 다시 입력해 주세요.'
               : e.message,
           recoveryBlocked: row.recoveryBlocked ||
@@ -333,7 +355,8 @@ class TransferRecovery {
     }
     await _save(row);
     _sameSession(row.owner, epoch); // 회원 전환/로그아웃 뒤 늦게 온 응답을 화면에 전달하지 않는다.
-    if (post && row.issue == TransferIssue.business) {
+    if (post && (row.issue == TransferIssue.business ||
+        row.original?.requestType == '이체' && row.issue == TransferIssue.uncertain)) {
       // 동일 요청의 잠금을 유지한 상태에서 서버에 저장된 거래 상태를 조회한다.
       return _lookup(row.requestNo, row.accountId, row.owner, epoch);
     }

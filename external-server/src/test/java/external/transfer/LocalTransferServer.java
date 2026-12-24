@@ -79,11 +79,12 @@ public class LocalTransferServer {
                                         @Value("${fink.local.crash-point:}") String crashPoint,
                                         @Value("${fink.local.crash-request:}") String crashRequest) {
         // 기존 성공 거래 시나리오의 통과 조건은 테스트 진입점에만 둔다.
-        TransferRiskCheck riskCheck = useQueue ? fds : request -> {};
-        return new TransferExecution(journal, client, request -> {
+        TransferRiskCheck riskCheck = useQueue ? fds : (member, request) -> java.time.Instant.now().plusSeconds(300);
+        return new TransferExecution(journal, client, (member, request) -> {
             haltAt("after-reserve", crashPoint, crashRequest, request);
-            riskCheck.requireApproval(request);
+            var expiresAt = riskCheck.requireApproval(member, request);
             haltAt("after-fds", crashPoint, crashRequest, request);
+            return expiresAt;
         });
     }
 
