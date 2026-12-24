@@ -49,6 +49,30 @@ def rag_pointer(question, kind, case, thread_id):
     # 답과 근거 조항 돌려주기
     return result
 
+# 5) 대화방의 대화 모두 불러오기
+def history_pointer(thread_id):
+    # 대화방 상태 꺼내기
+    state = chat_agent_graph.get_state({"configurable": {"thread_id": thread_id}})
+    # 화면에 보낼 대화를 담을 빈 목록
+    talks = []
+    # 메시지를 하나씩 보기 (대화가 없으면 빈 목록)
+    for message in state.values.get("messages", []):
+        # 직원 질문이면 담기
+        if message.type == "human":
+            talks.append({"role": "user", "text": message.content, "laws": []})
+        # 툴을 부르는 말이 아닌 진짜 답이면 근거 조항과 같이 담기
+        elif message.type == "ai" and not message.tool_calls:
+            talks.append({"role": "assistant", "text": message.content, "laws": message.additional_kwargs.get("laws", [])})
+    # 대화 목록 돌려주기
+    return {"talks": talks}
+
+# 6) 대화방의 대화 모두 지우기
+def delete_pointer(thread_id):
+    # DB1에서 이 대화방의 기록만 지우기
+    memory.delete_thread(thread_id)
+    # 빈 대화 목록 돌려주기
+    return {"talks": []}
+
 # 이 파일을 실행하면 표가 준비됐는지 보기
 if __name__ == "__main__":
     print("대화 표 준비 끝")
