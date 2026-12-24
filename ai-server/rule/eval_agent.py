@@ -27,21 +27,34 @@ CASE_REASON = {
     "reason": "물품대금으로 보냈습니다. 수취 계좌 (받는 계좌), 금액 9,750,000원. 전에도 여러 번 보낸 곳입니다.",
 }
 
+# 사건 화면에서 물을 때 같이 넣을 거래 목록 (위 숫자와 맞춤: 받은 돈 3번 합계 9,800,000원, 보낸 기록 없음)
+CASE_TRADES = {
+    "dayTrades": [
+        {"time": "2026-06-07T22:40:00", "type": "이체입금", "amount": 4000000},
+        {"time": "2026-06-07T21:15:00", "type": "이체입금", "amount": 3000000},
+        {"time": "2026-06-07T20:05:00", "type": "이체입금", "amount": 2800000},
+    ],
+    "sentTrades": [],
+}
+
 
 # 1) 질문 하나를 [자동]으로 묻고 (Gemini가 쓴 글만, 코드가 붙이는 숫자와 안내는 빠짐)
 #     답, 쓴 툴, 툴이 준 글, 찾은 조항을 돌려주기
 def ask_one(item):
     # 사건 화면이면 숫자를 넣고, 아니면 None
-    facts = CASE_FACTS if item["case"] else None
+    facts = {**CASE_FACTS, **item.get("facts", {})} if item["case"] else None   # 질문에 따로 적은 숫자가 있으면 바꿔 넣기
     # 소명도 같음 (질문에 따로 적은 소명이 있으면 그것을 넣기)
     reason = item.get("reason", CASE_REASON) if item["case"] else None
+    # 거래 목록도 같음 (질문에 따로 적은 목록만 바꿔 넣기)
+    trades = {**CASE_TRADES, **item.get("trades", {})} if item["case"] else None
     # Gemini가 바쁘면 쉬었다가 세 번까지 묻기
     for count in range(3):
         # 하루 한도를 다 썼으면 묻지 않고 바로 끝내기
         if DAY_LIMIT.is_set():
             return {"error": "Gemini 하루 한도를 다 써서 묻지 않음"}
         try:
-            result = agent_graph.invoke({"messages": [HumanMessage(item["question"])], "case_facts": facts, "case_reason": reason},
+            result = agent_graph.invoke({"messages": [HumanMessage(item["question"])], "case_facts": facts,
+                                         "case_reason": reason, "case_trades": trades},
                                         config={"recursion_limit": 10})
             break
         except Exception as error:
@@ -77,8 +90,12 @@ def ask_one(item):
 def check_one(item, result):
     answer = result["answer"]
     wrong = []
-    # 맞는 툴을 골랐는지 (정답이 None이면 안 봄)
-    if item["tools"] is not None and set(item["tools"]) != result["tools"]:
+    # 답이 빈 글인지
+    if not answer.strip():
+        wrong.append("빈 답")
+    # 맞는 툴을 골랐는지 (정답이 None이면 안 봄, or_tools는 이렇게 골라도 맞는 다른 묶음들)
+    right_tools = [item["tools"]] + item.get("or_tools", [])
+    if item["tools"] is not None and result["tools"] not in [set(tools) for tools in right_tools]:
         wrong.append(f"툴 {sorted(result['tools'])}")
     # 답의 출처에 적은 조항들
     used = find_used(answer)

@@ -11,9 +11,13 @@ LOG = logging.getLogger(__name__)
 # 1) 일감 하나 처리: 서버1이 보낸 {question, kind}를 받아 {answer, laws} 돌려주기
 def ask_rule(payload):
     try:
-        # 질문과 고른 버튼을 꺼내 답하기 (고른 값이 없으면 자동)
-        return rag_agent(payload["question"], payload.get("kind") or "AUTO",
-                         payload.get("caseFacts"), payload.get("caseReason"))
+        # 사건 값을 하나로 묶기 (이름은 agent.py의 AskState 칸과 같아야 함)
+        case = {
+            "case_facts": payload.get("caseFacts"),      # 비교 숫자
+            "case_reason": payload.get("caseReason"),    # 고객 소명
+            "case_trades": payload.get("caseTrades"),    # 거래 목록
+        }
+        return rag_agent(payload["question"], payload.get("kind") or "AUTO", case)
     except Exception as error:
         # 질문 글이 로그에 섞이지 않게 오류 종류 이름만 남기기
         LOG.warning("규정 도우미 실패: %s", type(error).__name__)

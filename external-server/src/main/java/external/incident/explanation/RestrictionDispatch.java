@@ -37,7 +37,9 @@ class RestrictionDispatch {
             LEFT JOIN public.approver line ON line.report_id=r.report_id AND line.step=2
             LEFT JOIN public.approval vote ON vote.line_id=line.line_id AND vote.decision
             WHERE (
-                (t.request_type IN ('출금','이체') AND (
+                (t.request_type IN ('출금','이체') AND NOT EXISTS (
+                    SELECT 1 FROM public.progress f WHERE f.case_id=i.case_id AND f.stage='동결'
+                ) AND (
                     (p.stage IN ('탐지','소명요청','재소명요청')
                         AND i.deadline >= ? AND i.deadline < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Seoul'))
                     OR (p.stage='기한초과' AND p.created_at >= ?)
