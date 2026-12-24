@@ -176,6 +176,24 @@ tools = [search_rule, search_guide, check_case, read_reason, find_sent, find_day
 # Gemini에게 "이런 도구들이 있어"라고 알려 둔 모델 만들기
 LLM_WITH_TOOLS = LLM.bind_tools(tools)
 
+# 이번 질문과 앞 질문 2개만 골라내기 (앞 질문은 툴이 찾은 자료를 빼고 질문과 답만)
+def get_recent(messages):
+    # 직원 질문이 몇 번째에 있는지 모으기
+    places = [i for i, message in enumerate(messages) if message.type == "human"]
+    # 뒤에서 세 번째 질문의 위치 (3개보다 적으면 첫 질문)
+    start = places[-3:][0]
+    # 이번 질문의 위치
+    now = places[-1]
+    # 앞 대화에서 고른 것을 담을 빈 목록
+    old = []
+    # 앞 대화를 하나씩 보기
+    for message in messages[start:now]:
+        # 직원 질문이거나, 툴을 부르는 말이 아닌 진짜 답이면 담기
+        if message.type == "human" or (message.type == "ai" and not message.tool_calls):
+            old.append(message)
+    # 고른 앞 대화 뒤에 이번 질문부터 끝까지 붙여 돌려주기
+    return old + messages[now:]
+
 # 3) agent 칸: 규칙과 지금까지의 대화를 Gemini에 보내고 다음 행동을 받기
 def agent_node(state):                        # state = 그래프가 넘겨주는 지금 상태 (대화 목록이 들어 있음)
     # Gemini가 지킬 규칙 만들기
@@ -195,11 +213,11 @@ def agent_node(state):                        # state = 그래프가 넘겨주�
     - 사기인지, 해제할지, 왜 고위험인지는 정하거나 짐작하지 않는다. 거래 비교에는 출처를 적지 않는다.
 7. 소명은 '고객은 ~라고 적었습니다'처럼 쓰고 출처는 적지 않는다.
 """)   # "이건 지침이다"라고 표시한 메시지
-    # 규칙을 맨 앞에 두고 지금까지 쌓인 대화를 붙여 Gemini에게 보내기
-    response = LLM_WITH_TOOLS.invoke([sys_msg] + state["messages"])
+    # 규칙을 맨 앞에 두고 최근 대화를 붙여 Gemini에게 보내기
+    response = LLM_WITH_TOOLS.invoke([sys_msg] + get_recent(state["messages"]))
     # 부를 툴도 없고 답도 빈 글이면 한 번만 더 묻기
     if not response.tool_calls and not response.text.strip():
-        response = LLM_WITH_TOOLS.invoke([sys_msg] + state["messages"])
+        response = LLM_WITH_TOOLS.invoke([sys_msg] + get_recent(state["messages"]))
     # Gemini의 대답을 대화 목록에 더하라고 돌려주기
     return {"messages": [response]}
 

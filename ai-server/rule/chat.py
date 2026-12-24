@@ -20,7 +20,7 @@ pg_conn = Connection.connect(
     row_factory=dict_row,                      # 찾은 줄을 딕셔너리로 받기
 )
 
-# 2) 대화를 DB1에 저장하고 꺼내는 도구 만들기 (수업 6-2)
+# 2) 대화를 DB1에 저장하고 꺼내는 도구 만들기
 memory = PostgresSaver(pg_conn)                # 랭그래프 제공: 대화 상태를 PostgreSQL에 저장하는 클래스
 memory.setup()                                 # 대화 표 4개 만들기 (이미 있으면 넘어감)
 
