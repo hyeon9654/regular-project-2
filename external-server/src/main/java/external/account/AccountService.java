@@ -9,11 +9,18 @@ import external.common.exception.BusinessException;
 import external.idcard.*;
 import external.queue.BusyStore;
 import external.queue.QueueTypes;
+import external.transfer.LedgerClient;
+import external.transfer.LedgerCopyBatchStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,6 +30,13 @@ import java.util.UUID;
 @RequiredArgsConstructor
 class AccountService {
 
+    private static final DefaultRedisScript<Long> FINISH_OPEN = new DefaultRedisScript<>("""
+            if redis.call('GET', KEYS[1]) == ARGV[1] then
+                return redis.call('DEL', KEYS[1])
+            end
+            return 0
+            """, Long.class);
+
     private final PinCheckService pinCheckService;                    // 간편비밀번호 확인 (실패 횟수,잠금 포함)
     private final PasswordEncoder passwordEncoder;
     private final AccountSendService accountSendService;              // 서버2에 계좌 개설 보내기
@@ -30,6 +44,9 @@ class AccountService {
     private final FaceService faceService;                            // 얼굴 통과 확인
     private final IdCardCopyService idCardCopyService;                // 신분증 사본 저장
     private final BusyStore busyStore;                                // "처리 중" 쪽지 (따닥 막기)
+    private final LedgerClient ledgerClient;
+    private final LedgerCopyBatchStore ledgerCopyBatchStore;
+    private final StringRedisTemplate redis;
 
     // 계좌 개설 (서버2를 부르므로 @Transactional을 붙이지 않음)
     public AccountOpenResponse openAccount(Long memberId, AccountOpenRequest request) {
@@ -53,7 +70,7 @@ class AccountService {
             account = accountSendService.submitAccount(requestId,
                     new InternalAccountRequest(memberId, passwordHash));           // 3. 서버2에 마감 없이 맡김
         } catch (RuntimeException error) {                            // 사본 저장 실패, 서버2 실패 답, Redis 끊김
-            busyStore.finish(QueueTypes.OPEN_ACCOUNT, memberId);      // 쪽지 떼기
+            finishOpen(memberId, requestId);                          // 쪽지 떼기
             throw error;                                              // 에러는 그대로 앱까지
         }
 
@@ -64,7 +81,9 @@ class AccountService {
             return new AccountOpenResponse(null, 0L, requestId);      // 202용: 요청번호만 줌 (쪽지는 남겨 둠)
         }
 
-        busyStore.finish(QueueTypes.OPEN_ACCOUNT, memberId);          // 끝났으니 쪽지 떼기
+        if (!copyOpenedAccount(memberId, account.get())) {
+            return new AccountOpenResponse(null, 0L, requestId);       // 같은 요청번호로 사본 저장을 다시 확인한다
+        }
         Long accountId = account.get().accountId();                   // 상자에서 계좌 ID
 
         try {                                                         // 4-2. 사본 기록에 계좌 ID 적기
@@ -73,6 +92,7 @@ class AccountService {
             log.error("사본에 계좌 ID 적기 실패: accountId={}", accountId, error);  // 로그만 남기고 계속
         }
 
+        finishOpen(memberId, requestId);                             // 끝났으니 쪽지 떼기
         return new AccountOpenResponse(account.get().accountNo(), 0L, null); // 5. 새 계좌라 잔액 0, 끝났으니 요청번호는 안 줌
     }
 
@@ -87,7 +107,7 @@ class AccountService {
         try {
             account = accountSendService.findResult(requestId);                 // 2. 결과판 읽기
         } catch (BusinessException error) {                                     // 3-나. 서버2가 실패로 끝냄
-            busyStore.finish(QueueTypes.OPEN_ACCOUNT, memberId);                // 쪽지 떼기 (다시 신청할 수 있게)
+            finishOpen(memberId, requestId);                                    // 쪽지 떼기 (다시 신청할 수 있게)
             throw error;                                                        // 에러는 그대로 앱까지
         }
 
@@ -95,13 +115,45 @@ class AccountService {
             return new AccountOpenResponse(null, 0L, requestId);                // 202용: 요청번호만
         }
 
-        busyStore.finish(QueueTypes.OPEN_ACCOUNT, memberId);                    // 3-다. 끝났으니 쪽지 떼기
+        if (!copyOpenedAccount(memberId, account.get())) {
+            return new AccountOpenResponse(null, 0L, requestId);                  // 202용: 기존 요청번호로 사본 저장만 재시도
+        }
         Long accountId = account.get().accountId();                             // 상자에서 계좌 ID
         try {
             idCardCopyService.addLateAccountId(memberId, accountId);            // 사본에 계좌 ID 적기
         } catch (RuntimeException error) {                                      // 적지 못해도 계좌는 이미 생겼으니
             log.error("사본에 늦게 계좌 ID 적기 실패: accountId={}", accountId, error);  // 로그만 남기고 계속
         }
+        finishOpen(memberId, requestId);                                        // 3-다. 끝났으니 쪽지 떼기
         return new AccountOpenResponse(account.get().accountNo(), 0L, null);    // 201용: 계좌번호
+    }
+
+    private boolean copyOpenedAccount(Long memberId, InternalAccountResponse opened) {
+        Long accountId = opened.accountId();
+        if (accountId == null || accountId <= 0 || opened.accountNo() == null) {
+            log.warn("계좌 개설 결과의 계좌 식별자를 확인할 수 없습니다");
+            return false;
+        }
+        try {
+            var accounts = ledgerClient.copyAccounts(accountId - 1, accountId, 1);
+            if (accounts.size() != 1
+                    || !accountId.equals(accounts.get(0).accountId())
+                    || !memberId.equals(accounts.get(0).memberId())
+                    || !opened.accountNo().equals(accounts.get(0).accountNo())) {
+                log.warn("계좌 개설 결과와 원장 계좌 정보가 일치하지 않습니다");
+                return false;
+            }
+            // 별도 DB1 트랜잭션의 커밋이 성공한 뒤에만 개설 완료로 응답한다.
+            ledgerCopyBatchStore.accounts(accounts);
+            return true;
+        } catch (BusinessException | DataAccessException | TransactionException error) {
+            log.warn("개설 계좌 사본 저장을 완료하지 못했습니다 ({})", error.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private void finishOpen(Long memberId, String requestId) {
+        // 늦게 끝난 조회가 BusyStore에 적힌 다음 개설 요청을 지우지 않도록 한다.
+        redis.execute(FINISH_OPEN, List.of("busy:" + QueueTypes.OPEN_ACCOUNT + ":" + memberId), requestId);
     }
 }

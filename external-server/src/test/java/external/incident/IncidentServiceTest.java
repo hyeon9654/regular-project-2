@@ -39,8 +39,8 @@ class IncidentServiceTest {
 
         var events = inOrder(progress, notifications);
         events.verify(progress).insertDetection(20L, detectedAt);
-        events.verify(progress).insertAutomaticExplanationRequest(20L, detectedAt);
         events.verify(notifications).saveNotification(3640L, "소명요청", "소명서류 요청");
+        verifyNoMoreInteractions(progress);
         verifyNoMoreInteractions(notifications);
     }
 
@@ -64,8 +64,8 @@ class IncidentServiceTest {
                 detectedAt, detectedAt.plusHours(72));
         var events = inOrder(progress, notifications);
         events.verify(progress).insertDetection(20L, detectedAt);
-        events.verify(progress).insertAutomaticExplanationRequest(20L, detectedAt);
         events.verify(notifications).saveNotification(3640L, "소명요청", "소명서류 요청 · FD-0000000000000014");
+        verifyNoMoreInteractions(progress);
         verifyNoInteractions(involvement);
     }
 
@@ -79,7 +79,9 @@ class IncidentServiceTest {
         verify(incidents).insertModelIncident(20L, "FD-0000000000000014", 10L, "저위험", detectedAt, null);
         verify(progress).insertDetection(20L, detectedAt);
         verifyNoMoreInteractions(progress);
-        verifyNoInteractions(notifications, involvement);
+        verify(notifications).saveNotification(3640L, "탐지", "이상거래 탐지 · FD-0000000000000014");
+        verifyNoMoreInteractions(notifications);
+        verifyNoInteractions(involvement);
     }
 
     private void prepareModelTransfer() {

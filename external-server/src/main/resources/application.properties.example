@@ -38,6 +38,16 @@ server.forward-headers-strategy=native
 logging.pattern.level=%5p [%X{requestId:-}]
 
 # 서버2(원장)와는 Redis 스트림 큐(stream:ledger)로만 통신함 → 주소·인증서 설정 없음 (Redis 설정은 위 spring.data.redis.*)
+# 거래 쓰기는 기본 꺼짐. 켜면 DB1에 필요한 컬럼·권한·고유 키와 원장 Redis 연결을 기동 시 확인한다.
+fink.transfer.write.enabled=false
+# DB2 원장 스키마·앱 권한·거래 및 계좌 인증 설정, FDS 정책과 Redis 접근·보관 조건을 확인한 환경에서만 true.
+# 원장 Redis는 인증 및 서버 검증이 포함된 TLS(spring.data.redis.ssl.enabled)가 필요하다.
+# Redis ACL과 영속 파일·백업의 계좌 비밀번호 보호를 별도 확인한다.
+fink.transfer.write.prerequisites-verified=false
+# 서버1·2에 같은 Base64 32바이트 키를 비밀 환경변수로 전달한다.
+fink.ledger.payload-key=${FINK_LEDGER_PAYLOAD_KEY:}
+# 교육 환경에서 평가 결과를 정상 거래·사건 보류로 반영하는 기존 정책.
+fink.fds.demo-policy.enabled=false
 
 # 서버2 등 바깥 서버를 부를 때 시간 제한 (연결 3초, 응답 5초)
 spring.http.clients.connect-timeout=3s

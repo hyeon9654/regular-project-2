@@ -3,8 +3,8 @@ package external.rule;
 import external.ai.AiJobs;
 import external.common.exception.BusinessException;
 import external.market.MarketRedis;
-import external.rule.dto.RuleAskRequest;
-import external.rule.dto.RuleAskResponse;
+import external.rule.dto.*;
+import io.lettuce.core.ScriptOutputType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -21,10 +21,13 @@ public class RuleAskService {
     static final String KIND = "rule";                 // 작업 큐 종류 (서버3 rule_worker.py의 JobQueue(redis, "rule")와 같아야 함)
     private static final long WAIT_MILLIS = 50000;     // 답을 기다리는 최대 시간 50초 (Nginx 60초보다 짧게)
     private static final long CHECK_MILLIS = 500;      // 결과 칸을 보는 간격 0.5초
+    private static final String KEEP_SECONDS = "600";  // 일감을 Redis에 두는 최대 시간 600초 (10분)
 
     private final AiJobs jobs;                 // 서버3 작업 큐에 넣기·읽기 (불러다 쓰기만)
     private final MarketRedis marketRedis;     // 다 쓴 일감 지우기 (시황 코드, 불러다 쓰기만)
     private final JsonMapper jsonMapper;
+    private final CaseCheckService caseCheckService;   // 사건 비교 숫자 세기
+    private final CaseReasonService caseReasonService; // 고객 소명을 가려서 꺼내기
 
 
     // 결과 칸을 0.5초마다 보다가 답을 돌려줌 (서버3 실패, 50초 넘김, 서버 꺼짐이면 null)
@@ -49,30 +52,47 @@ public class RuleAskService {
         }
     }
 
+    // 일감이 10분 뒤 저절로 지워지게 하기 (서버1이 꺼져도 고객 소명이 안 남게)
+    private void setTimeOver(String id) {
+        jobs.evaluate(
+                "return redis.call('EXPIRE', KEYS[1], ARGV[1])",   // Redis 명령: 이 칸을 정한 초 뒤에 지워라
+                ScriptOutputType.INTEGER,                          // 돌려받는 값은 숫자
+                new String[]{"ai:jobs:" + KIND + ":job:" + id},    // KEYS[1] = 이 일감이 든 칸 이름
+                KEEP_SECONDS);                                     // ARGV[1] = 600초
+    }
+
     // 다 쓴 일감을 Redis에서 지움 (아직 안 꺼낸 일감이면 대기 줄에서도 뺌, 실패해도 로그만 남김)
-    private void deleteJob(String id, RuleAskRequest request) {
+    private void deleteJob(String id, RuleJob job) {
         try {
-            marketRedis.finish(KIND, id, jsonMapper.writeValueAsString(request));   // 넣을 때와 같은 JSON 글자를 줘야 지워짐
+            marketRedis.finish(KIND, id, jsonMapper.writeValueAsString(job));   // 넣을 때와 같은 JSON 글자를 줘야 지워짐
         } catch (RuntimeException e) {                                              // Redis가 끊겼으면
             log.warn("규정 일감 지우기 실패 {}", e.getClass().getSimpleName());        // 오류 종류만 남김 (질문 글은 로그에 안 남김)
         }
     }
 
     // 규정 질문을 서버3에 묻고 답 받기
-    public RuleAskResponse ask(RuleAskRequest request) {
+    public RuleAskResponse ask(RuleAskRequest request, long employeeId) {
         if (!jobs.enabled()) {                                          // 작업 큐 설정(ai.jobs.redis.url)이 비어 있으면
             throw new BusinessException(RuleErrorCode.RULE_OFF);        // 503
         }
+        CaseFacts caseFacts = null;                                     // 사건 화면이 아니면 null 그대로
+        CaseReason caseReason = null;                                   // 사건 화면이 아니면 null 그대로
+        if (request.kind() == RuleKind.AUTO && request.caseNo() != null) {          // [자동]이고 사건 번호가 왔으면
+            caseFacts = caseCheckService.findFacts(request.caseNo(), employeeId);   // 내 사건인지 확인하고 숫자 세기 (아니면 404)
+            caseReason = caseReasonService.findReason(request.caseNo());            // 내 사건이 맞으니 소명 꺼내기
+        }
+        RuleJob job = new RuleJob(request.question(), request.kind(), caseFacts, caseReason);   // 서버3에 보낼 일감
         String id = UUID.randomUUID().toString();                       // 질문마다 새 일감 번호
         RuleAskResponse answer = null;                                  // 받은 답 (못 받으면 null 그대로)
         try {
-            if (jobs.submit(KIND, id, request) == 1) {                  // 일감 넣기 (1 = 새로 넣음)
+            if (jobs.submit(KIND, id, job) == 1) {                      // 일감 넣기 (1 = 새로 넣음)
+                setTimeOver(id);                                        // 10분 만료 걸기  ← 이 줄만 더하기
                 answer = waitAnswer(id);                                // 답 기다리기
             }
         } catch (RuntimeException e) {                                  // Redis 끊김, 결과 JSON 모양이 틀림
             log.warn("규정 도우미 실패 {}", e.getClass().getSimpleName()); // 오류 종류만 남김 (질문 글은 안 남김)
         } finally {                                                     // 답을 받았든 못 받았든 꼭 실행
-            deleteJob(id, request);                                     // 다 쓴 일감 지우기
+            deleteJob(id, job);                                         // 다 쓴 일감 지우기
         }
         if (answer == null || answer.answer() == null) {                // 답이 없거나 서버3이 실패로 답했으면
             throw new BusinessException(RuleErrorCode.RULE_NO_ANSWER);  // 502

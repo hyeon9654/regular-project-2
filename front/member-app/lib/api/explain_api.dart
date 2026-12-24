@@ -26,11 +26,9 @@ class ExplanationCase {
         fileCount = json["fileCount"] as int,
         analysisStatus = json["analysisStatus"] as String?;
 
-  bool get awaitingExplanation => stage == "소명요청" || stage == "재소명요청";
-  bool get canSubmit => awaitingExplanation && _submissionOpen;
+  bool get canSubmit => _submissionOpen;
   String get displayStage {
     if (stage == "해제승인·처리대기") return "해제 승인 · 원장 처리 대기";
-    if (stage == "동결유지") return "동결 유지 승인";
     if (stage == "소명도착" && (analysisStatus == "QUEUED" || analysisStatus == "RUNNING")) {
       return "소명 접수 · 서류 분석 중";
     }

@@ -11,6 +11,11 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,6 +24,12 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class LedgerClientTest {
+    private final JsonMapper json = JsonMapper.builder().build();
+    private final byte[] fixtureKey = new byte[32];
+
+    private LedgerClient client(LedgerQueue queue) {
+        return new LedgerClient(queue, json, Base64.getEncoder().encodeToString(fixtureKey));
+    }
 
     @Test
     void restrictionBusyRequiresExactQueueStatus() {
@@ -26,7 +37,7 @@ class LedgerClientTest {
             var queue = mock(LedgerQueue.class);
             when(queue.submit(anyString(), any(), any(), any(), any())).thenThrow(
                     new QueueAnswerException(new QueueReply(status, "RESTRICTION_BUSY", null, null)));
-            var error = assertThrows(BusinessException.class, () -> new LedgerClient(queue).post(7L, request()));
+            var error = assertThrows(BusinessException.class, () -> client(queue).post(7L, request()));
             assertEquals(status == 503 ? TransferErrorCode.RESTRICTION_BUSY : TransferErrorCode.RESULT_UNCONFIRMED,
                     error.getErrorCode());
         }
@@ -39,23 +50,28 @@ class LedgerClientTest {
     }
 
     @Test
-    void accountAuthenticationErrorsRequireExactStatusAndExplicitCredentialEnvelope() {
+    void accountAuthenticationErrorsRequireExactStatusAndEncryptedCredentialEnvelope() throws Exception {
         for (int status : List.of(403, 401, 500)) {
             var queue = mock(LedgerQueue.class);
             when(queue.submit(anyString(), eq(QueueTypes.SEND_MONEY), eq(7L), any(), any()))
                     .thenThrow(new QueueAnswerException(new QueueReply(status, "ACCOUNT_PASSWORD_MISMATCH", null, null)));
-            var error = assertThrows(BusinessException.class, () -> new LedgerClient(queue).post(7L, request()));
+            var error = assertThrows(BusinessException.class, () -> client(queue).post(7L, request()));
             assertEquals(status == 403 ? TransferErrorCode.ACCOUNT_PASSWORD_MISMATCH : TransferErrorCode.RESULT_UNCONFIRMED,
                     error.getErrorCode());                                   // 이름과 숫자가 둘 다 맞아야 비밀번호 틀림으로 봄
 
             ArgumentCaptor<Object> body = ArgumentCaptor.forClass(Object.class);
-            verify(queue).submit(anyString(), eq(QueueTypes.SEND_MONEY), eq(7L), body.capture(), any());
-            var json = JsonMapper.builder().build().readTree(JsonMapper.builder().build().writeValueAsString(body.getValue()));
-            assertEquals("4937", json.get("accountPassword").asString());     // 비밀번호는 본문에만 담김
-            assertEquals("RQ-AUTH", json.get("requestNo").asString());
-            assertFalse(json.has("memberId"));                                // 회원 번호는 본문이 아니라 큐 메시지 칸으로
-            assertFalse(json.has("passwordHash"));
-            assertEquals("AuthenticatedTransfer[redacted]", body.getValue().toString()); // 로그에 비밀번호가 안 찍힘
+            ArgumentCaptor<String> queueId = ArgumentCaptor.forClass(String.class);
+            verify(queue).submit(queueId.capture(), eq(QueueTypes.SEND_MONEY), eq(7L), body.capture(), any());
+            byte[] packet = Base64.getDecoder().decode(assertInstanceOf(String.class, body.getValue()));
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(fixtureKey, "AES"),
+                    new GCMParameterSpec(128, packet, 0, 12));
+            cipher.updateAAD(("SEND_MONEY:v1:" + queueId.getValue() + ":7").getBytes(StandardCharsets.UTF_8));
+            var decoded = json.readTree(cipher.doFinal(packet, 12, packet.length - 12));
+            assertEquals("4937", decoded.get("accountPassword").asString());
+            assertEquals("RQ-AUTH", decoded.get("requestNo").asString());
+            assertFalse(decoded.has("memberId"));
+            assertFalse(decoded.has("passwordHash"));
         }
     }
 
@@ -71,7 +87,7 @@ class LedgerClientTest {
         when(broken.submit(anyString(), any(), any(), any(), any()))
                 .thenThrow(new BusinessException(InternalErrorCode.LEDGER_BAD_ANSWER));          // 답이 깨짐
         for (LedgerQueue queue : List.of(late, down, broken)) {
-            var error = assertThrows(BusinessException.class, () -> new LedgerClient(queue).post(7L, request()));
+            var error = assertThrows(BusinessException.class, () -> client(queue).post(7L, request()));
             assertEquals(TransferErrorCode.RESULT_UNCONFIRMED, error.getErrorCode());
         }
     }
@@ -81,7 +97,7 @@ class LedgerClientTest {
         // 같은 requestNo 를 다시 보내도 큐 번호는 새로 → 이전 시도의 늦은 답을 잘못 받지 않음
         var queue = mock(LedgerQueue.class);
         when(queue.submit(anyString(), any(), any(), any(), any())).thenReturn(Optional.empty());
-        var client = new LedgerClient(queue);
+        var client = client(queue);
         assertThrows(BusinessException.class, () -> client.post(7L, request()));
         assertThrows(BusinessException.class, () -> client.post(7L, request()));
         ArgumentCaptor<String> ids = ArgumentCaptor.forClass(String.class);

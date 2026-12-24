@@ -20,7 +20,13 @@ class RuleWorkerTest(unittest.TestCase):
         answer = {'answer': 'fixture answer', 'laws': [{'no': '제4조', 'title': 'fixture'}]}
         self.agent.rag_agent.return_value = answer
         self.assertEqual(answer, self.worker.ask_rule({'question': 'fixture question'}))
-        self.agent.rag_agent.assert_called_once_with('fixture question')
+        self.agent.rag_agent.assert_called_once_with('fixture question', 'AUTO', None, None)
+
+    # 서버1이 보낸 사건 숫자와 소명이 자리를 바꾸지 않고 넘어가는지
+    def test_case_facts_and_reason_are_passed_in_order(self):
+        facts, reason = {'amount': 1}, {'relation': '친구', 'reason': '빌린 돈'}
+        self.worker.ask_rule({'question': 'q', 'kind': 'AUTO', 'caseFacts': facts, 'caseReason': reason})
+        self.agent.rag_agent.assert_called_once_with('q', 'AUTO', facts, reason)
 
     def test_failure_redacts_question_and_exception_message(self):
         self.agent.rag_agent.side_effect = ValueError('private fixture question')

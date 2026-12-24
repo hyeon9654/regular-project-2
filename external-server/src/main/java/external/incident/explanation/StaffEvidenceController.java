@@ -75,6 +75,11 @@ public class StaffEvidenceController {
         workflow.request(no,employeeId(),eventId);
     }
 
+    @PostMapping("/reviews/{no}/false-positive")
+    public void closeFalsePositive(@PathVariable("no") String no, @RequestParam("eventId") long eventId) {
+        workflow.closeFalsePositive(no,employeeId(),eventId);
+    }
+
     @PostMapping("/reviews/{no}/compare")
     public ResponseEntity<Void> compare(@PathVariable("no") String no, @RequestParam("eventId") long eventId) {
         workflow.retryAnalysis(no,employeeId(),eventId);
