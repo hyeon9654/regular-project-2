@@ -209,14 +209,54 @@ class ReviewWorkflowTest {
             dispatch.dispatch();
             dispatch.dispatch();
             assertEquals("동결", service.review("B",2,false).stage());
-            assertThrows(BusinessException.class,
-                    () -> service.request("B",2,service.review("B",2,false).eventId()));
+            assertTrue(service.review("B",2,false).deadlineFreeze());
+            assertTrue(service.queue(2,false).stream().anyMatch(item -> item.caseNo().equals("B") && item.deadlineFreeze()));
+            long frozenEvent = service.review("B",2,false).eventId();
+            assertEquals(external.common.exception.CommonErrorCode.FORBIDDEN,
+                    assertThrows(BusinessException.class, () -> service.request("B",3,frozenEvent)).getErrorCode());
             assertEquals("00000001", db.queryForObject("""
                     SELECT e.employee_no FROM public.progress p JOIN public.employee e ON e.employee_id=p.actor_id
                     WHERE p.case_id=2 AND p.stage='동결'
                     """, String.class));
             assertEquals(1, db.queryForObject("SELECT count(*) FROM public.notification WHERE title='계좌 동결 · B'", Integer.class));
             verify(restrictionQueue, times(2)).applyRestriction(eq(7L), startsWith("EX-"), any());
+
+            assertTrue(service.review("B",2,false).canRequest());
+            assertThrows(BusinessException.class, () -> member.submit("B",7,"지인","직원 요청 전",true,List.of(file)));
+            assertEquals(0, db.queryForObject("SELECT count(*) FROM public.notification WHERE title='재소명요청 · B'", Integer.class));
+            service.request("B",2,service.review("B",2,false).eventId());
+            assertEquals("재소명요청", service.review("B",2,false).stage());
+            db.update("UPDATE public.incident SET deadline='2020-01-02' WHERE case_no='B'");
+            dispatch.dispatch();
+            assertEquals("재소명요청", service.review("B",2,false).stage());
+            verify(restrictionQueue, times(2)).applyRestriction(eq(7L), startsWith("EX-"), any());
+            service.request("B",2,service.review("B",2,false).eventId());
+            member.submit("B",7,"지인","고객 요청 후 제출",true,List.of(file));
+            failAnalyses(states);
+            service.submit("B",2,new ReviewWorkflow.Draft(service.review("B",2,false).eventId(),3,
+                    "동결유지","계좌 동결 유지","확인불가",png));
+            service.decide("B",3,service.review("B",3,true).report().id(),new ReviewWorkflow.Decision(true,null,png));
+            assertEquals("동결유지", service.review("B",2,false).stage());
+            var approved = service.review("B",2,false).report();
+            assertEquals("2", approved.authorNo());
+            assertEquals("3", approved.leaderNo());
+            assertNotNull(approved.draftedAt());
+            assertNotNull(approved.decidedAt());
+            service.request("B",2,service.review("B",2,false).eventId());
+            member.submit("B",7,"지인","재심사 증빙",true,List.of(file));
+            failAnalyses(states);
+            service.submit("B",2,new ReviewWorkflow.Draft(service.review("B",2,false).eventId(),3,
+                    "해제","추가 증빙으로 거래 목적 확인","일치",png));
+            var reopened = service.review("B",3,true).report();
+            assertEquals(2, reopened.version());
+            service.decide("B",3,reopened.id(),new ReviewWorkflow.Decision(true,null,png));
+            assertEquals("상신", service.review("B",2,false).stage());
+            String releaseCommand = "RL-" + Long.toString(reopened.id(), 36).toUpperCase(java.util.Locale.ROOT);
+            when(restrictionQueue.restrictionResult(7L, releaseCommand)).thenReturn(Optional.of(
+                    new RestrictionQueue.RestrictionResult(new RestrictionQueue.Restriction(11L, releaseCommand,
+                            1L, "해제", "B", 10L, "2", "3", LocalDateTime.now()), false)));
+            dispatch.dispatch();
+            assertEquals("동결해제", service.review("B",2,false).stage());
 
             db.execute("""
                     INSERT INTO public.transfer VALUES(3,1,'RQ-3','이체',30000,'2020-01-01');

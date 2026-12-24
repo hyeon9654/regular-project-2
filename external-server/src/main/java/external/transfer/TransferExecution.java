@@ -22,7 +22,7 @@ public class TransferExecution {
     private final LedgerClient client;
     private final TransferRiskCheck riskCheck;
 
-    // DB1 접수 커밋 → FDS → 전송 권한 커밋 → 원장 HTTP 요청 → DB1 사본 커밋 순서다.
+    // DB1 접수 커밋 → 이체 FDS 검사 → 전송 권한 커밋 → 원장 HTTP 요청 → DB1 사본 커밋 순서다.
     public TransferCreateResponse submit(Long member, TransferCreateRequest request) {
         TransferJournal.Reservation reservation = journal.reserve(member, request);
         if (reservation.completed() != null) return reservation.completed();
@@ -50,7 +50,9 @@ public class TransferExecution {
             throw new BusinessException(TransferErrorCode.ACCOUNT_PASSWORD_REQUIRED);
         }
         try {
-            riskCheck.requireApproval(request);
+            if (TransferEntity.TRANSFER.equals(request.getRequestType())) {
+                riskCheck.requireApproval(request);
+            }
         } catch (BusinessException error) {
             if (!(error.getErrorCode() instanceof TransferErrorCode reason)
                     || (reason != TransferErrorCode.FDS_PENDING && reason != TransferErrorCode.FDS_UNAVAILABLE

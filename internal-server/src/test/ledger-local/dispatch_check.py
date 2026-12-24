@@ -35,6 +35,8 @@ def exercise_dispatch(sql, internal, external, edge, customer, http, start_crash
         ("after-claim", "RQ-STAGE-CLAIMED", "POSSIBLY_SENT"),
     ):
         body = dict(requestNo=number, accountId=1, requestType="출금", amount=1)
+        if stage == "NOT_SENT":
+            body.update(requestType="이체", toAccountNo="110-2000")
         original_posts = len(proxy.posts)
         port, stop = start_crash_edge(boundary, number)
         try:
