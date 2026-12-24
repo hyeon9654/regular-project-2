@@ -3,8 +3,9 @@ from dotenv import load_dotenv
 from psycopg import Connection
 from psycopg.rows import dict_row
 from langgraph.checkpoint.postgres import PostgresSaver
+from langchain_core.messages import AIMessage, HumanMessage
 
-from rule.agent import workFlow
+from rule.agent import workFlow, rag_agent
 
 # .env 파일에 적은 값 읽어 두기
 load_dotenv(".env")
@@ -26,6 +27,27 @@ memory.setup()                                 # 대화 표 4개 만들기 (이�
 
 # 3) 대화를 기억하는 그래프 만들기 (agent.py의 그래프와 칸은 같고, 저장만 더함)
 chat_agent_graph = workFlow.compile(checkpointer=memory)    # checkpointer: 한 칸이 끝날 때마다 상태를 memory에 저장
+
+# 4) 대화방에 이어서 묻고, 화면에 보일 답 그대로 저장하기 (수업 6-3)
+def rag_pointer(question, kind, case, thread_id):
+    # 기억하는 그래프와 대화방 번호를 넣어 묻기
+    result = rag_agent(question, kind, case, chat_agent_graph, thread_id)
+    # 어느 대화방인지 적기
+    config = {"configurable": {"thread_id": thread_id}}
+    # 화면에 보일 답을 메시지로 만들기 (근거 조항도 같이 넣어 둠)
+    answer = AIMessage(result["answer"], additional_kwargs={"laws": result["laws"]})
+    # 자동이면 그래프가 이미 질문과 답을 저장했음
+    if kind == "AUTO":
+        # 저장된 마지막 답의 번호를 똑같이 써서, 새로 더하지 않고 바꿔 넣기
+        answer.id = chat_agent_graph.get_state(config).values["messages"][-1].id
+        messages = [answer]
+    # 법률이나 은행 업무면 저장된 것이 없으니 질문과 답을 모두 넣기
+    else:
+        messages = [HumanMessage(question), answer]
+    # 대화방에 저장하기 (as_node: agent 칸이 답한 것으로 치기)
+    chat_agent_graph.update_state(config, {"messages": messages}, as_node="agent")
+    # 답과 근거 조항 돌려주기
+    return result
 
 # 이 파일을 실행하면 표가 준비됐는지 보기
 if __name__ == "__main__":
