@@ -5,7 +5,7 @@ import Tag from "../../../components/Tag";
 import "./reviewPanel.css";
 
 export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
-    const { eventId, stage, report, leaders } = review;
+    const { eventId, stage, report, leaders, hadFreeze } = review;
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [analysis, setAnalysis] = useState(review.analysis);
@@ -18,7 +18,7 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
     const analyzing = ["QUEUED", "RUNNING"].includes(analysis?.status);
     const reviewable = !leader && hasFiles && review.reviewable;
     const editable = reviewable && !analyzing && !analysisUnavailable && !review.resubmissionRequested;
-    const canRequest = !leader && !analyzing && !analysisUnavailable && review.canRequest;
+    const canRequest = !leader && !analyzing && review.canRequest;
     const canDecide = leader && report?.status === "대기" && stage === "상신";
     const pendingRelease = report?.status === "승인" && report.action === "해제" && stage === "상신";
     const stageLabel = pendingRelease ? "해제 승인 · 처리 대기" : stage;
@@ -53,6 +53,7 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
         try {
             await client.post(path + "/" + route, body, { params: { eventId } });
             if (route === "compare") setAnalysis({ status: "QUEUED" });
+            else if (route === "request") done(hadFreeze || hasFiles ? "재소명 요청을 보냈습니다." : "소명 요청을 보냈습니다.");
             else done(leader ? body.approve
                 ? report.action === "해제" ? "해제 보고서를 승인했습니다." : "동결유지 보고서를 승인했습니다."
                 : "보고서를 반려했습니다." : undefined);
@@ -80,9 +81,21 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
             <div><dt>거래</dt><dd>{review.trade} {review.amount.replace(/\B(?=(\d{3})+(?:\.|$))/g, ",")}원</dd></div>
         </dl>
         <p className="num gray">요청 {review.requestedAt.replace("T", " ")}</p>
+        {review.deadlineFreeze && <p>동결 사유 · 소명 제출 기한 상실{review.deadline && (
+            <> · 제출 기한 <time dateTime={review.deadline}>{review.deadline.replace("T", " ")}</time></>
+        )}</p>}
+        <dl className="kv3 review-facts">
+            <div><dt>검토 직원</dt><dd>{report ? `${report.author} (${report.authorNo})` : "검토 기록 없음"}
+                {report?.draftedAt && <><br /><time dateTime={report.draftedAt}>{report.draftedAt.replace("T", " ")}</time></>}
+            </dd></div>
+            <div><dt>{report?.decidedAt ? "결재 직원" : "지정 결재자"}</dt>
+                <dd>{report ? `${report.leader} (${report.leaderNo})` : "미지정"}
+                    {report?.decidedAt && <><br /><time dateTime={report.decidedAt}>{report.decidedAt.replace("T", " ")}</time></>}
+                </dd>
+            </div>
+        </dl>
         {report && <article>
             <h3>{report.number} · {report.version}차 · {report.status} · {report.action}</h3>
-            <p>{report.author} → {report.leader}</p>
             {report.verdict && <p>담당자 판정 · {report.verdict}</p>}
             <p>{report.opinion}</p>
             {report.comment && <p>결재 의견 · {report.comment}</p>}
@@ -90,7 +103,7 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
         {review.resubmissionRequested && !leader && <p>동결유지 보고서가 반려됐습니다. 재소명을 요청해 주세요.</p>}
         {analyzing && <p role="status">제출한 서류를 분석 중입니다.</p>}
         {analysis?.status === "FAILED" && <p>서류 분석에 실패했습니다. 다시 분석하거나 원본을 직접 검토해 주세요.</p>}
-        {analysisUnavailable && <p>분석 상태를 조회할 수 없습니다. 원본 열람은 가능하며, 상태 확인 후 다음 단계가 열립니다.</p>}
+        {analysisUnavailable && <p>분석 상태를 조회할 수 없습니다. 원본은 열람할 수 있으며, 보고서 상신은 분석 상태 확인 후 가능합니다.</p>}
         {analysis?.result && <section className="review-findings" aria-label="AI 소명 분석">
             <h3>항목별 판정</h3>
             <p>{analysis.result.documentSummary}</p>
@@ -110,7 +123,7 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
             }}>오탐종결</button>}
             {canRequest && <button className="btn-line" onClick={() => {
                 if (window.confirm("회원에게 서류 제출을 요청하고 기한을 지금부터 72시간으로 설정할까요?")) send("request");
-            }}>{hasFiles ? "재소명 요청" : "소명 요청"}</button>}
+            }}>{hadFreeze || hasFiles ? "재소명 요청" : "소명 요청"}</button>}
             {reviewable && !review.resubmissionRequested && (!analysis || analysis.status === "FAILED") &&
                 <button className="btn-line" onClick={() => send("compare")}>서류 분석 재요청</button>}
             {editable && <>
@@ -121,7 +134,7 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
                     <option>일치</option><option>불일치</option><option>확인불가</option>
                 </select>
                 <select aria-label="조치" value={action} onChange={e => setAction(e.target.value)}>
-                    <option value="">조치 선택</option><option>해제</option><option>동결유지</option>
+                    <option value="">조치 선택</option><option value="해제">{hadFreeze ? "동결해제" : "해제"}</option><option>동결유지</option>
                 </select>
                 <select aria-label="결재자" value={leaderId} onChange={e => setLeaderId(e.target.value)}>
                     <option value="">결재 팀장 선택</option>
@@ -137,7 +150,7 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
                 <div className="btns review-actions">
                 {editable && <button className="btn" disabled={!action || !leaderId || !verdict || !opinion.trim() || !signature}
                     onClick={() => send("reports", { eventId, leaderId: Number(leaderId), action, verdict, opinion, signature })}>
-                    {report ? "수정 후 재상신" : "결재 상신"}</button>}
+                    {report?.status === "반려" ? "수정 후 재상신" : "결재 상신"}</button>}
                 {canDecide && <>
                     <button className="btn-red" disabled={!opinion.trim() || !signature} onClick={() => decide(false)}>반려</button>
                     <button className="btn" disabled={!signature} onClick={() => decide(true)}>승인</button>

@@ -34,19 +34,24 @@ public class ReviewWorkflow {
             ORDER BY employee_id, valid_from DESC, version DESC
             """;
     private static final String LATEST = """
-            JOIN LATERAL (SELECT stage, event_id, case_id FROM public.progress WHERE case_id=i.case_id
+            JOIN LATERAL (SELECT stage, event_id, case_id, actor_id FROM public.progress WHERE case_id=i.case_id
                           ORDER BY created_at DESC, event_id DESC LIMIT 1) p ON true
+            """;
+    private static final String DEADLINE_FREEZE = """
+            p.stage='동결' AND p.actor_id=(SELECT employee_id FROM public.employee WHERE employee_no='00000001')
             """;
 
     public record Leader(long id, String name) {}
     public record QueueItem(String caseNo, String stage, String progressStage, OffsetDateTime detectedAt,
-                            String riskLevel, boolean needsRevision) {}
+                            String riskLevel, boolean needsRevision, boolean deadlineFreeze) {}
     public record Report(long id, String number, int version, String status, String action,
-                         String opinion, String author, String leader, String comment, String verdict) {}
+                         String opinion, String author, String leader, String comment, String verdict,
+                         String authorNo, String leaderNo, LocalDateTime draftedAt, LocalDateTime decidedAt) {}
     public record Review(long eventId, String stage, String risk, String trade, String amount,
                          LocalDateTime requestedAt, Report report, List<Leader> leaders,
                          ExplanationAnalysis.Summary analysis, boolean resubmissionRequested, Boolean frozen,
-                         boolean canRequest, boolean reviewable, boolean canCloseFalsePositive) {}
+                         boolean canRequest, boolean reviewable, boolean canCloseFalsePositive, boolean hadFreeze,
+                         boolean deadlineFreeze, LocalDateTime deadline) {}
     public record Draft(long eventId, long leaderId, String action, String opinion, String verdict, String signature) {}
     public record Decision(Boolean approve, String comment, String signature) {}
     private record Incident(long id, long member, long account, long event, String stage, Long explanation,
@@ -72,13 +77,14 @@ public class ReviewWorkflow {
                   p.stage IN ('동결유지','반려') AND (
                       SELECT status FROM public.report WHERE case_id=i.case_id
                       ORDER BY created_at DESC,report_id DESC LIMIT 1
-                  )='반려'
+                  )='반려',
+                """ + DEADLINE_FREEZE + """
                 FROM public.incident i
                 """ + LATEST
                 + filter + " ORDER BY p.event_id DESC",
                 (r,n) -> new QueueItem(r.getString(1), r.getObject(3)==null ? "미배정" : r.getString(2),
                         r.getString(4), r.getObject(5, LocalDateTime.class).atZone(SEOUL).toOffsetDateTime(),
-                        r.getString(6), r.getBoolean(7)), employee);
+                        r.getString(6), r.getBoolean(7), r.getBoolean(8)), employee);
     }
 
     // 사건을 맡은 직원을 감사로그에 남긴다 (이미 맡은 사건이면 실패로 남음)
@@ -111,7 +117,7 @@ public class ReviewWorkflow {
                 SELECT p.event_id,p.stage,(SELECT explanation_id FROM public.explanation WHERE case_id=p.case_id
                     ORDER BY created_at DESC, explanation_id DESC LIMIT 1) AS explanation_id, i.deadline, i.risk_level,
                     EXISTS (SELECT 1 FROM public.progress f WHERE f.case_id=i.case_id AND f.stage='동결'),
-                    p.actor_id=(SELECT employee_id FROM public.employee WHERE employee_no='00000001')
+                """ + DEADLINE_FREEZE + """
                 FROM public.progress p JOIN public.incident i USING(case_id)
                 WHERE p.case_id=? ORDER BY p.created_at DESC,p.event_id DESC LIMIT 1
                 """, (r,n) -> new Incident(row[0],row[1],row[2],r.getLong(1),r.getString(2),r.getObject(3,Long.class),
@@ -137,7 +143,7 @@ public class ReviewWorkflow {
                 """, (r,n) -> new Review(i.event, i.stage, r.getString(1),r.getString(2),r.getString(3),
                 r.getObject(4,LocalDateTime.class),report,leaders,summary,resubmissionRequested,frozen,
                 !leader && canRequest(i, report), !leader && reviewable(i, report),
-                !leader && canCloseFalsePositive(i)), i.id);
+                !leader && canCloseFalsePositive(i), i.hadFreeze, i.deadlineFreeze, i.deadline), i.id);
     }
 
     private Boolean accountFrozen(Incident incident) {
@@ -165,7 +171,8 @@ public class ReviewWorkflow {
 
     private boolean canRequest(Incident i, Report report) {
         return ("탐지".equals(i.stage) && i.deadline == null)
-                || ("동결".equals(i.stage) && i.explanation != null && !i.deadlineFreeze)
+                || (i.hadFreeze && ("동결".equals(i.stage) || "동결유지".equals(i.stage)
+                    || ("재소명요청".equals(i.stage) && i.deadline != null && i.deadline.isBefore(LocalDateTime.now(SEOUL)))))
                 || "소명도착".equals(i.stage) || "검토중".equals(i.stage) || requiresResubmission(i.stage, report);
     }
 
@@ -178,14 +185,17 @@ public class ReviewWorkflow {
                 SELECT r.report_id,r.report_no,r.version,r.status,r.action,r.opinion,d.name,l.name,a.comment,
                        (SELECT v.verdict FROM public.verification v JOIN public.explanation x USING(explanation_id)
                         WHERE x.case_id=r.case_id AND v.item='소명 종합' AND v.checked_by=r.drafted_by
-                        AND x.created_at<=r.created_at ORDER BY v.check_id DESC LIMIT 1)
+                        AND x.created_at<=r.created_at ORDER BY v.check_id DESC LIMIT 1),
+                       d.employee_no,l.employee_no,r.created_at,a.created_at
                 FROM public.report r JOIN public.employee d ON d.employee_id=r.drafted_by
                 JOIN public.approver line ON line.report_id=r.report_id AND line.step=2
                 JOIN public.employee l ON l.employee_id=line.employee_id
                 LEFT JOIN public.approval a ON a.line_id=line.line_id
                 WHERE r.case_id=? ORDER BY r.created_at DESC,r.report_id DESC LIMIT 1
                 """, (r,n) -> new Report(r.getLong(1),r.getString(2),r.getInt(3),r.getString(4),r.getString(5),
-                r.getString(6),r.getString(7),r.getString(8),r.getString(9),r.getString(10)),id).stream().findFirst().orElse(null);
+                r.getString(6),r.getString(7),r.getString(8),r.getString(9),r.getString(10),
+                r.getString(11),r.getString(12),r.getObject(13,LocalDateTime.class),
+                r.getObject(14,LocalDateTime.class)),id).stream().findFirst().orElse(null);
     }
 
     private void progress(Incident i, long actor, String stage, LocalDateTime time) {
@@ -202,8 +212,9 @@ public class ReviewWorkflow {
             throw conflict();
         LocalDateTime now = LocalDateTime.now(SEOUL);
         db.update("UPDATE public.incident SET deadline=? WHERE case_id=?", now.plusHours(72),i.id);
-        if (i.explanation != null) progress(i,employee,"재소명요청",now);
-        notifyCustomer(i,"소명요청",(i.explanation == null ? "소명서류 요청" : "재소명요청")+" · "+no);
+        boolean resubmission = i.hadFreeze || i.explanation != null;
+        if (resubmission) progress(i,employee,"재소명요청",now);
+        notifyCustomer(i,"소명요청",(resubmission ? "재소명요청" : "소명서류 요청")+" · "+no);
     }
 
     @Audit("단순 오탐 처리")
@@ -242,8 +253,10 @@ public class ReviewWorkflow {
                 || !Set.of("해제","동결유지").contains(draft.action)
                 || !Set.of("일치","불일치","확인불가").contains(draft.verdict)) throw invalid();
         String opinion = text(draft.opinion);
+        boolean reopeningApprovedFreeze = i.hadFreeze && "소명도착".equals(i.stage)
+                && prior != null && "승인".equals(prior.status) && "동결유지".equals(prior.action);
         if (analysis.active(i.explanation) || requiresResubmission(i.stage, prior)
-                || (prior != null && !"반려".equals(prior.status))) throw conflict();
+                || (prior != null && !"반려".equals(prior.status) && !reopeningApprovedFreeze)) throw conflict();
         LocalDateTime now = LocalDateTime.now(SEOUL);
         String number = prior == null ? "RP-" + now.toLocalDate().toString().replace("-","") + "-" + i.id : prior.number;
         String key = storage.saveSignature(draft.signature);

@@ -4,6 +4,8 @@ import external.common.exception.BusinessException;
 import external.transfer.dto.LedgerPosting;
 import external.transfer.dto.TransferCreateRequest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.TransactionSystemException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,6 +22,7 @@ class TransferExecutionTest {
     void evaluatedHoldPersistsBeforeClaimingDispatch() {
         TransferCreateRequest request = new TransferCreateRequest();
         request.setRequestNo("RQ-HELD");
+        request.setRequestType(TransferEntity.TRANSFER);
         request.setAccountPassword("1234");
         when(journal.reserve(7L, request)).thenReturn(new TransferJournal.Reservation(null, true));
         when(journal.recordFdsFailure("RQ-HELD", TransferErrorCode.FDS_HELD)).thenReturn(TransferErrorCode.FDS_HELD);
@@ -31,6 +34,20 @@ class TransferExecutionTest {
         verify(journal).recordFdsFailure("RQ-HELD", TransferErrorCode.FDS_HELD);
         verify(journal, never()).claimDispatch("RQ-HELD", 1);
         verifyNoInteractions(client);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {TransferEntity.WITHDRAWAL, TransferEntity.DEPOSIT})
+    void directAccountTransactionDoesNotCallFds(String requestType) {
+        TransferCreateRequest request = successfulLedgerRequest();
+        request.setRequestType(requestType);
+        TransferRiskCheck fds = mock(TransferRiskCheck.class);
+
+        new TransferExecution(journal, client, fds).submit(7L, request);
+
+        verifyNoInteractions(fds);
+        verify(client).post(7L, request);
+        verify(journal).complete(7L, posting);
     }
 
     @Test
@@ -79,6 +96,7 @@ class TransferExecutionTest {
     @Test
     void missingPasswordNeverClaimsDispatchOrCallsRiskCheck() {
         TransferCreateRequest r = new TransferCreateRequest(); r.setRequestNo("RQ-MISSING");
+        r.setRequestType(TransferEntity.TRANSFER);
         when(journal.reserve(7L, r)).thenReturn(new TransferJournal.Reservation(null, true));
         TransferRiskCheck risk = mock(TransferRiskCheck.class);
         assertEquals(TransferErrorCode.ACCOUNT_PASSWORD_REQUIRED,
@@ -135,6 +153,7 @@ class TransferExecutionTest {
     @Test
     void pendingRecoveryUsesOnlyCommittedResultEvenIfFdsIsUnavailable() {
         TransferCreateRequest request = new TransferCreateRequest();
+        request.setRequestType(TransferEntity.TRANSFER);
         TransferRiskCheck fds = mock(TransferRiskCheck.class);
         when(journal.reserve(7L, request)).thenReturn(new TransferJournal.Reservation(null, false));
         when(client.readPosting(7L, request)).thenReturn(posting);
