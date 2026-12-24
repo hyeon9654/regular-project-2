@@ -38,6 +38,7 @@ public class LedgerClient {
     private static final SecureRandom NONCES = new SecureRandom();
     private final JsonMapper json;
     private final SecretKeySpec payloadKey;
+    private final Optional<LedgerTransferHttpClient> transferChannel;
     // 받는 사람 찾기: 서버2에 FIND_RECIPIENT 로 묻는다 (계좌번호 형식 틀림 400, 없으면 404, 그 밖의 실패는 "지금 찾을 수 없음")
     public external.transfer.dto.RecipientResponse recipient(Long member,String no) {
         external.transfer.dto.RecipientResponse row;
@@ -103,12 +104,23 @@ public class LedgerClient {
         this(queue, JsonMapper.builder().build(), "");
     }
 
+    LedgerClient(LedgerQueue queue, JsonMapper json,
+                 String encodedKey) {
+        this(queue, json, encodedKey, Optional.empty());
+    }
+
     @Autowired
     LedgerClient(LedgerQueue queue, JsonMapper json,
-                 @Value("${fink.ledger.payload-key:}") String encodedKey) {
+                 @Value("${fink.ledger.payload-key:}") String encodedKey,
+                 Optional<LedgerTransferHttpClient> transferChannel) {
         this.queue = queue;
         this.json = json;
         this.payloadKey = encodedKey.isBlank() ? null : payloadKey(encodedKey);
+        this.transferChannel = transferChannel;
+    }
+
+    void requireTransferChannel() {
+        if (transferChannel.isEmpty()) throw new BusinessException(TransferErrorCode.CORE_NOT_CONNECTED);
     }
 
     private SecretKeySpec payloadKey(String encodedKey) {
@@ -147,13 +159,30 @@ public class LedgerClient {
     // 5초 안에 결과를 못 받거나 큐가 이상하면 꼭 RESULT_UNCONFIRMED 로 바꾼다.
     // 그래야 TransferExecution 이 "거절"로 적지 않고, 같은 requestNo 로 readPosting 해서 결과를 되찾는다.
     public String post(Long member, TransferCreateRequest request) {
+        boolean transfer = TransferEntity.TRANSFER.equals(request.getRequestType());
+        var payload = new AuthenticatedTransfer(request.getRequestNo(), request.getAccountId(),
+                request.getRequestType(), request.getAmount(), request.getToAccountNo(),
+                request.getToBank(), request.getDepositReference(), request.getAccountPassword());
+        LedgerResult result;
+        if (transfer) {
+            requireTransferChannel();
+            try {
+                result = transferChannel.orElseThrow().post(member, payload);
+            } catch (QueueAnswerException error) {
+                throw toError(error);
+            }
+        } else {
+            result = postQueued(member, payload);
+        }
+        return checkedPosting(request, transfer, result);
+    }
+
+    private LedgerResult postQueued(Long member, AuthenticatedTransfer payload) {
         Optional<LedgerResult> answer;
         String queueId = UUID.randomUUID().toString();
         try {
             answer = queue.submit(queueId, QueueTypes.SEND_MONEY, member, // 이전 전송의 늦은 답과 안 섞이게
-                    protect(queueId, member, new AuthenticatedTransfer(request.getRequestNo(), request.getAccountId(),
-                            request.getRequestType(), request.getAmount(), request.getToAccountNo(),
-                            request.getToBank(), request.getDepositReference(), request.getAccountPassword())),
+                    protect(queueId, member, payload),
                     LedgerResult.class);                                     // 같은 거래인지는 서버2가 requestNo 로 알아봄
         } catch (QueueAnswerException error) {                               // 서버2가 확실히 거절함 (잔액 부족, 비밀번호 틀림 등)
             throw toError(error);                                            // 서버2 코드 → 서버1 에러 (모르는 코드는 RESULT_UNCONFIRMED)
@@ -163,9 +192,11 @@ public class LedgerClient {
         if (answer.isEmpty()) {                                              // 5초 안에 안 끝남 (서버2가 나중에 처리할 수 있음)
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
-        LedgerResult result = answer.get();                                  // 서버2가 기록한 거래
+        return answer.get();
+    }
+
+    private String checkedPosting(TransferCreateRequest request, boolean transfer, LedgerResult result) {
         // 서버2의 처리 결과가 방금 보낸 거래와 일치하는지 검사한다. expected는 비교용 표시 금액이다.
-        boolean transfer = TransferEntity.TRANSFER.equals(request.getRequestType());
         String type = transfer ? "이체출금" : request.getRequestType();
         BigDecimal expected = request.getAmount();
         if (!TransferEntity.DEPOSIT.equals(type)) {

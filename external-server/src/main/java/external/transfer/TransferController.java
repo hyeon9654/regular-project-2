@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.List;
+import java.util.Map;
 
 // 임시 API 계약. 팀 최종 REST 명세 확정 시 transfer 패키지 안에서 조정한다.
 // 기존 SecurityConfig의 고객 경로와 JWT 필터를 그대로 사용한다. UPDATE/DELETE API는 없다.
@@ -43,6 +44,13 @@ public class TransferController {
     public TransferCreateResponse create(Authentication authentication,
                                           @Valid @RequestBody TransferCreateRequest request) {
         return transferService.create(getMemberId(authentication), request);
+    }
+
+    @PostMapping("/preflight")
+    public Map<String, Object> preflight(Authentication authentication,
+                                         @Valid @RequestBody TransferCreateRequest request) {
+        transferService.preflight(getMemberId(authentication), request);
+        return Map.of("requestNo", request.getRequestNo(), "ready", true);
     }
 
     // 주소에서 요청번호를 읽고, 로그인한 고객의 입금·출금·이체 요청 한 건을 조회한다.

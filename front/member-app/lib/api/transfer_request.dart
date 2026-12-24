@@ -140,7 +140,10 @@ class TransferAttempt {
       this.message = ''});
   bool get isFinal => receipt?.isFinal == true;
   bool get notAccepted => !attempted &&
-      (code == 'TRANSFER_STORE_NOT_READY' || code == 'CORE_NOT_CONNECTED');
+      (code == 'TRANSFER_STORE_NOT_READY' || code == 'CORE_NOT_CONNECTED' ||
+          original?.requestType == '이체' && isPreflightError);
+  bool get isPreflightError =>
+      const ['FDS_PENDING', 'FDS_UNAVAILABLE', 'FDS_HELD'].contains(code);
   bool get accountAuthenticationFailed => const [
         TransferIssue.accountPassword,
         TransferIssue.accountLocked,

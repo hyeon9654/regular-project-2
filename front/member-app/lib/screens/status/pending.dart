@@ -130,6 +130,17 @@ class _PendingScreenState extends State<PendingScreen> {
 
   Future<void> requestPassword() async {
     if (!mounted || !canView || !api.writesAllowed) return;
+    if (current.type == '이체출금') {
+      try {
+        final original = await api.stored(current.requestNo);
+        if (original == null) return;
+        await api.preflight(original);
+        if (!mounted || !canView || ModalRoute.of(context)?.isCurrent != true) return;
+      } on ApiError catch (e) {
+        if (mounted && canView) setState(() { error = e.message; });
+        return;
+      }
+    }
     final account = Account(
         id: current.accountId!,
         no: current.accountNo,
