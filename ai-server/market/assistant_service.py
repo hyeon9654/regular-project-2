@@ -9,6 +9,8 @@
 
 # re : 정규 표현식 ( 피드백 글 속 출처 번호 [1,4] 지우기 )
 import re
+# 날짜 ( 안내 글에 넣을 오늘 날짜 , 12-24 )
+import datetime as dt
 # 랭체인 도구 만들기 , 메세지 종류
 from langchain_core.tools import tool
 from langchain_core.messages import HumanMessage , AIMessage , ToolMessage
@@ -189,16 +191,31 @@ class AssistantService :
                 tool_calls.append( { "name" : call["name"] , "args" : call.get( "args" ) or { } , "id" : call.get( "id" ) or f"gen-{i}" } )
         return AIMessage( content = text , tool_calls = tool_calls , additional_kwargs = { "parts" : parts } )
 
-    # 5. 질문에 답하기
+    # 5. 오늘 날짜 안내 한 줄 ( 12-24 )
+    # 왜 : 안내 글에 날짜가 없으면 Gemini 가 오늘을 몰라서 "어제 내 예측" 을 어느 날로 볼지 못 정하고 일반적인 말만 한다
+    # 한국은 서머타임이 없어서 UTC+9 로 고정한다 ( dt.timezone( dt.timedelta( hours = 9 ) ) , 서버가 UTC 로 돌아도 한국 날짜 )
+    # now : 시험에서 날짜를 정해 줄 수 있게 받는다 ( 없으면 지금 )
+    def today_line( self , now = None ) :
+        if now is None :
+            now = dt.datetime.now( dt.timezone( dt.timedelta( hours = 9 ) ) )
+        days = "월화수목금토일"
+        # now.weekday( ) : 월요일 0 ~ 일요일 6
+        text  = f"\n- 오늘은 {now.year}년 {now.month}월 {now.day}일 ( {days[ now.weekday( ) ]} ) 이야. "
+        text += "어제 , 오늘 , 지난주 같은 말은 이 날짜로 따져. 그 날짜를 대상일로 한 예측이 없으면 먼저 그날 예측은 없다고 말하고 , 대상일이 가장 가까운 예측으로 답해."
+        return text
+
+    # 6. 질문에 답하기
     # messages : 화면에서 온 대화 [ { "who" : "me" / "ai" , "text" : "..." } , ... ] ( 맨 끝이 이번 질문 )
     # 돌려주는 값 : { "text" : 답 , "tools" : [ 쓴 도구 화면 이름 ] }
     def answer( self , user_id , messages ) :
         tool_list = self.tools( user_id )
         declarations = self.declarations( tool_list )
+        # 안내 글 = 지켜야 할 규칙 + 오늘 날짜 ( 질문할 때마다 새로 붙인다 , 자정이 지나도 맞게 )
+        system = self.system + self.today_line( )
 
         # 상태 준비 : 지금까지 대화 ( state ) 를 받아 LLM 이 다음 행동을 정하는 노드
         def agent_node( state ) :
-            content = server1_client.chat( self.system , self.to_contents( state['messages'] ) , declarations )
+            content = server1_client.chat( system , self.to_contents( state['messages'] ) , declarations )
             return { "messages" : [ self.to_message( content ) ] }
 
         # 랭그래프 구성 ( 공부한 것과 같은 순서 )
