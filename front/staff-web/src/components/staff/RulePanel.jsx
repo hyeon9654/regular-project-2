@@ -30,7 +30,7 @@ export default function RulePanel( ){
                     <h2>업무 도우미</h2>
                     <button type="button" onClick={onClose}>닫기</button>
                 </div>
-                <div className="rule-panel-body"><RuleHelper></RuleHelper></div>
+                <div className="rule-panel-body"><RuleHelper shown={open}></RuleHelper></div>
             </aside>
         </>
     );
