@@ -5,11 +5,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import javax.sql.DataSource;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -20,6 +22,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 
 /** Reads one customer's completed transactions across all accounts and removes every real identifier. */
 class ShadowHistory {
@@ -53,6 +57,15 @@ class ShadowHistory {
             LIMIT ?
             """;
 
+    private static final String OWNER = """
+            SELECT a.member_id, t.account_id, t.amount, t.to_account_no
+            FROM public.transfer t JOIN public.account a ON a.account_id = t.account_id
+            WHERE t.request_no = ? AND t.request_type = '이체'
+            """;
+    private static final long APPROVAL_SECONDS = 300;
+    // Ten minutes in the V2 queue, ten minutes since V2 finished, and room for the recovery itself.
+    private static final int RECENT_WINDOWS = 6;
+
     private record Target(long requestId, long memberId, LocalDateTime localTime, OffsetDateTime createdAt,
                           OffsetDateTime since, OffsetDateTime opened, Map<String, Object> request) {
     }
@@ -66,6 +79,30 @@ class ShadowHistory {
         // A separate template keeps the short time limit away from the financial queries.
         jdbc = new JdbcTemplate(source);
         jdbc.setQueryTimeout(QUERY_SECONDS);
+    }
+
+    /**
+     * The account of a job found again after a restart, or null when the job is not from this database.
+     * The FDS job ID is a hash of the transfer, so only the same member, account, amount and recipient give it.
+     */
+    Long ownAccount(String jobId, String requestNo) {
+        long window = Instant.now().getEpochSecond() / APPROVAL_SECONDS;
+        return jdbc.query(OWNER, (r, n) -> {
+            for (int age = 0; age < RECENT_WINDOWS; age++) {
+                if (jobId.equals(jobId(window - age, r.getLong("member_id"), r.getLong("account_id"),
+                        r.getString("to_account_no"), r.getBigDecimal("amount"), requestNo))) {
+                    return r.getLong("account_id");
+                }
+            }
+            return null;
+        }, requestNo).stream().filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    /** The same value as FdsClient.jobId. A contract test compares both. */
+    static String jobId(long window, long memberId, long accountId, String recipient, BigDecimal amount, String requestNo) {
+        String binding = "transfer-preflight:" + window + ":" + memberId + ":" + accountId + ":" + recipient
+                + ":" + amount.stripTrailingZeros().toPlainString() + ":" + requestNo;
+        return UUID.nameUUIDFromBytes(binding.getBytes(StandardCharsets.UTF_8)).toString();
     }
 
     Job load(String jobId, String requestNo, long accountId) {

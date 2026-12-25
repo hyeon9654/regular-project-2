@@ -69,7 +69,7 @@ class FdsClient implements TransferRiskCheck {
         if (job.isEmpty()) {
             long submitted = jobs.submit("fds", id, transactions.load(requestNo, accountId));
             if (submitted > 0) {
-                // Record-only customer log check. It returns at once and never changes this outcome.
+                // Record-only. It waits for the V2 result elsewhere and checks detected transfers only.
                 shadow.ifPresent(check -> check.offer(id, requestNo, accountId));
                 return TransferErrorCode.FDS_PENDING;
             }

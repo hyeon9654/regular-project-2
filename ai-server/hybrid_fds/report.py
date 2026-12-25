@@ -72,8 +72,9 @@ def line(job_id, result):
     if result["state"] != "COMPLETED":
         return f"{job_id}  {NAMES.get(result['state'], result['state'])} ({result['reason']})"
     rules = ", ".join(signals(result)) or "-"
-    return (f"{job_id}  {NAMES[result['customerFinding']]} | {NAMES[result['data']]} | 규칙 {rules}"
-            f" | V2 {result['v2']['riskLevel']} | {result['elapsedUs'] / 1000:.1f} ms")
+    # Two separate statements: V2 decided about the transfer, the customer log check only adds a remark.
+    return (f"{job_id}  V2 등급 {result['v2']['riskLevel']} | 고객 로그 검사 {NAMES[result['customerFinding']]}"
+            f" | {NAMES[result['data']]} | 규칙 {rules} | {result['elapsedUs'] / 1000:.1f} ms")
 
 
 def by_request(queue, results, rows, request_no):
@@ -119,8 +120,8 @@ def main(arguments=None):
     print(f"Redis 메모리: {state['memory_used'] / 2**20:.1f} MB{limit}")
     print(f"누적: {counted(state['counters'])}")
     print(f"보관 중인 결과 {len(rows)}건: {counted(state['states'])}")
-    print(f"  판단: {counted(state['findings'])}")
-    print(f"  이력: {counted(state['data'])}")
+    print(f"  고객 로그 검사 판단: {counted(state['findings'])}")
+    print(f"  고객 이력: {counted(state['data'])}")
     for job_id, result in rows[:max(0, options.recent)]:
         print(line(job_id, result))
     if options.request:
