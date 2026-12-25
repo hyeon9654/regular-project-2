@@ -12,6 +12,8 @@
 
 이전 보고서는 1~3번과 다른 결론을 냈다. 원문은 [EARLIER_RESULTS.md](policy_study/EARLIER_RESULTS.md)에 남겼다. **그 문서의 TX05 수치는 개선 성과로 쓰면 안 된다.**
 
+모델 연구는 여기서 끝낸다. 처음부터의 전체 과정은 [RESEARCH_RECORD.md](RESEARCH_RECORD.md)에 있다.
+
 ## 연구 흐름
 
 |단계|한 일|결과|
