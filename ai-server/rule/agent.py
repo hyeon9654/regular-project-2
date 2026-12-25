@@ -4,6 +4,8 @@ from typing import Annotated
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.tools import tool
+
+from rule.pick import make_calls
 from rule.search import search_chunks
 from langgraph.graph import StateGraph, MessagesState, START
 from langgraph.prebuilt import ToolNode, tools_condition, InjectedState
@@ -257,6 +259,15 @@ def agent_node(state):                        # state = 그래프가 넘겨주�
     # 부를 툴도 없고 답도 빈 글이면 한 번만 더 묻기
     if not response.tool_calls and not response.text.strip():
         response = LLM_WITH_TOOLS.invoke([sys_msg] + get_recent(state["messages"]))
+        # 대화의 마지막 말 꺼내기
+    last = state["messages"][-1]
+    # Gemini가 툴을 안 골랐고, 마지막 말이 직원의 질문이면
+    if not response.tool_calls and last.type == "human":
+        # 질문에 맞는 툴을 코드가 골라 보기
+        calls = make_calls(last.text)
+        # 고른 툴이 있으면 첫 답 대신 그 툴을 부르게 하기
+        if calls:
+            response = AIMessage("", tool_calls=calls)
     # Gemini의 대답을 대화 목록에 더하라고 돌려주기
     return {"messages": [response]}
 
