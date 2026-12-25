@@ -107,3 +107,8 @@ deploy/*.env
 /research/FINK_FDS_V8/phase4/tests/*.parquet
 /research/FINK_FDS_V8/phase4/tests/point.json
 /research/FINK_FDS_V8/phase4/logs/*.json
+
+# 로컬 실행 중 생기는 파일 ( Redis 저장 파일 , Nginx pid · 로그 )
+.local/
+*.rdb
+deploy/nginx/logs/
