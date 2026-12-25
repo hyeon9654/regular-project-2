@@ -1,10 +1,10 @@
 # 핵심 검사 코드
 
-저장소의 실제 코드를 그대로 옮겼다. 발표에는 필요한 것만 골라 쓰면 된다.
+저장소의 실제 코드를 옮겼다. 긴 함수는 필요한 부분만 잘랐다. 발표에는 필요한 것만 골라 쓰면 된다.
 
 ## 평소와 다른 시간대(TX05)
 
-현재 시각의 앞뒤 1시간을 합친 과거 거래 비중이 5% 이하이면 신호를 낸다. 이력이 부족하면 판정하지 않는다. 원본은 `rules/transactions.py`에 있다.
+**추천을 철회한 규칙이다.** 시간 이상을 설명하는 참고 기록으로만 쓴다. 현재 시각의 앞뒤 1시간을 합친 과거 거래 비중이 5% 이하이면 신호를 낸다. 이력이 부족하면 판정하지 않는다. 원본은 `rules/transactions.py`에 있다.
 
 ```python
 def unusual_hour(ctx, max_share):
@@ -37,7 +37,7 @@ def amount_jump(ctx, min_count, ratio, mad_multiple):
 
 ## 신규 수취인(TX06)
 
-관측 기간에 이체한 적 없는 상대인지 본다. 추천안에서는 단독이면 참고로만 남긴다. 원본은 `rules/transactions.py`에 있다.
+관측 기간에 이체한 적 없는 상대인지 본다. 단독이면 참고로만 남긴다. 원본은 `rules/transactions.py`에 있다.
 
 ```python
 def new_peer(ctx, min_peers):
@@ -54,7 +54,7 @@ def new_peer(ctx, min_peers):
 
 ## 독립 원인 묶기와 분류
 
-같은 원인의 규칙은 하나로 세고, V2 경보는 그대로 통과시킨다. 이 함수는 거래를 막지 않는다. 원본은 `policy_study/policies.py`에 있다.
+같은 원인의 규칙은 하나로 세고, V2 경보는 그대로 통과시킨다. 이 함수는 거래를 막지 않는다. 비교 실험에 썼으며 채택하지 않았다. 원본은 `policy_study/policies.py`에 있다.
 
 ```python
 def classify(fired, v2_alert, policy):
@@ -72,4 +72,75 @@ def classify(fired, v2_alert, policy):
         tier = "NONE"
     return {"tier": tier, "causes": causes, "newPeer": "RAISED" if "TX06" in fired and len(causes) > 1
             else "REFERENCE" if "TX06" in fired else None}
+```
+
+## 정상과 이상거래의 시각을 같은 습관에서 뽑기
+
+편향을 막은 부분이다. 시각은 먼저 그 고객의 습관에서 뽑고, 정한 비율만 드문 시각으로 바꾼다. 수취인 중립이면 신규 수취인 비율도 정상거래와 같게 한다. 원본은 `policy_study/worlds.py`에 있다.
+
+```python
+    if peer_neutral:
+        # New recipients become as common as in normal behaviour, so their label link disappears.
+        fresh = new_peer
+        new_peer = lambda: fresh() if rng.random() < .10 else rng.choice(len(c.peers), p=c.weight)
+    day = int(rng.integers(max(SETTINGS["anomalies_from_day"], int(np.ceil(c.joined))), days))
+    usual, rare, unusual = c.moment(rng, day), c.rare_moment(rng, day), rng.random() < time_share
+    at = rare if unusual else usual
+```
+
+## V2 임계값만 낮춘 경우와 비교하기
+
+규칙이 표시한 수만큼 V2 임계값을 낮췄을 때보다 더 찾았는지 센다. 고객 단위로 다시 뽑아 95% 구간을 구한다. 원본은 `policy_study/evaluate_worlds.py`에 있다.
+
+```python
+def compare(d, flag):
+    """The policy against the same model with a lower cut-off, at equal alerts and at equal recall."""
+    _, block = np.unique(-d.frame.v2.to_numpy(), return_inverse=True)
+
+    def once(w):
+        size, tp = (np.r_[0, np.cumsum(np.bincount(block, x))] for x in (w, w * d.y))
+        alerts, found = (w * flag).sum(), (w * flag * d.y).sum()
+        reached, first = np.unique(tp, return_index=True)
+        return found - np.interp(alerts, size, tp), np.interp(found, reached, size[first]) - alerts
+
+    point = once(np.ones(len(d.y)))
+    draws = np.array([once(w[d.account]) for w in d.weights])
+    return {"gain_tp_same_alerts": point[0], "gain_tp_same_alerts_95": list(np.quantile(draws[:, 0], (.025, .975))),
+            "saved_fp_same_recall": point[1], "saved_fp_same_recall_95": list(np.quantile(draws[:, 1], (.025, .975)))}
+```
+
+## 개인화 피처
+
+엔진이 검증한 입력과 고객 프로필에서 계산하므로 학습과 추론의 정의가 같다. 이력이 적으면 시간 비중을 고른 분포 쪽으로 당긴다. 20개 중 일부만 옮겼다. 원본은 `personal_study/features.py`에 있다.
+
+```python
+def ratio_log(a, b):
+    return log(a / b) if a and b else nan
+
+# behaviour() 안에서 시간 비중을 구하는 부분
+    near = sum(hours[(now + i) % 24] for i in (-1, 0, 1))
+    # Pulled towards an even spread while there is little history, so a new customer never looks extreme.
+    share = (near + PRIOR * 3 / 24) / (support + PRIOR)
+
+# behaviour() 결과의 일부
+        "amount_to_median_log": ratio_log(current.amount, same["median"]) if same else nan,
+        "count_24h_to_usual_log": log((day + 1) / (profile["transactions_per_day"] + 1)) if support else nan,
+        "gap_to_usual_log": ratio_log(cadence.get("since_last_s"), cadence.get("median_gap_s")),
+        "pair_count_log": log(1 + pair["count"]) if pair else nan,
+        "amount_to_pair_log": ratio_log(current.amount, pair["amount"]["median"]) if pair and pair["amount"] else nan,
+        "profile_confidence": support / (support + PRIOR),
+```
+
+## 모델 비교와 학습
+
+비교하는 모델은 입력만 다르다. 나무 구조의 한도는 V2와 같고 나무 수만 개발 고객에서 정한다. 원본은 `personal_study/train.py`에 있다.
+
+```python
+INPUTS = {"M1": BASE, "M2": BASE + BEHAVIOUR, "M3": BASE + RULE_INPUTS, "M4": BASE + BEHAVIOUR + RULE_INPUTS}
+
+
+def fit(train, dev, columns, seed, rounds=600):
+    data = lgb.Dataset(train[columns], train.y)
+    return lgb.train({**PARAMS, "seed": seed}, data, rounds, [lgb.Dataset(dev[columns], dev.y, reference=data)],
+                     callbacks=[lgb.early_stopping(60, verbose=False)])
 ```

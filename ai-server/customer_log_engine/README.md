@@ -124,11 +124,15 @@ AUTH03 회원별 로그인 실패, AUTH04 인증수단 변경, SES03 실제 로�
 
 `policy_study`는 규칙과 정책을 합성 자료에서 비교하는 연구 코드다. Shadow 작업자는 사용하지 않는다. `policies.classify(fired, v2_alert, policy)`는 같은 원인의 규칙을 하나로 세어 거래를 V2 경보, CRITICAL 후보, 추가 확인 대상, 참고 기록으로 나눈다. 모두 기록용 분류이며 거래를 막지 않는다. 설정은 [research_policy.json](policy_study/research_policy.json)에 있다.
 
-현재 결론은 시간대 규칙(TX05)을 추가 확인 대상으로 추천하고, 신규 수취인(TX06) 단독은 참고로만 두며, CD 후보는 채택하지 않는 것이다. 근거와 한계는 [연구 결과](RESULTS.md)에, 발표 자료는 [presentation](presentation/README.md)에 있다.
+최종 결론은 V2를 유지하고 엔진은 기록에만 쓰는 것이다. 한때 추천한 시간대 규칙(TX05)은 독립 자료에서 다시 확인한 뒤 철회했다. 근거와 한계는 [연구 결과](RESULTS.md)에, 발표 자료는 [presentation](presentation/README.md)에 있다.
+
+## 개인화 모델 연구
+
+`personal_study`는 엔진 프로필에서 만든 연속형 피처 20개를 LightGBM에 넣어 비교한다. `features.behaviour(inputs, profile)`는 학습과 추론에서 같은 계산을 쓴다. 모델 파일은 저장하지 않으며 서버와 Shadow 작업자는 이 코드를 쓰지 않는다. 엔진 본체와 달리 numpy, pandas, lightgbm이 필요하다.
 
 ## 검증과 한계
 
-Windows Python 3.12.10에서 가상 입력 테스트 102건이 통과했다. 여기에는 필드를 무작위로 훼손한 입력 3,000건이 예외 없이 처리되는지 보는 검사가 있다. 단일 프로세스에서 가상 완료 이력 30건·1,000건·2,000건을 각각 500회·100회·100회 검사했다. inspect 내부 처리의 중앙값과 95백분위는 0.79·1.65ms, 22.6·35.0ms, 43.3·69.7ms였다. DB·통신·모델·직렬화 및 동시 부하를 포함하지 않는다. 승인된 실거래 라벨은 사용하지 않았다. 합성 자료의 비교 결과는 연구 결과 문서에 있다. 실제 고객의 탐지율이나 오탐 개선은 미검증이다.
+Windows Python 3.12.10에서 가상 입력 테스트 115건이 통과했다. 여기에는 필드를 무작위로 훼손한 입력 3,000건이 예외 없이 처리되는지 보는 검사가 있다. 단일 프로세스에서 가상 완료 이력 30건·1,000건·2,000건을 각각 500회·100회·100회 검사했다. inspect 내부 처리의 중앙값과 95백분위는 0.79·1.65ms, 22.6·35.0ms, 43.3·69.7ms였다. DB·통신·모델·직렬화 및 동시 부하를 포함하지 않는다. 승인된 실거래 라벨은 사용하지 않았다. 합성 자료의 비교 결과는 연구 결과 문서에 있다. 실제 고객의 탐지율이나 오탐 개선은 미검증이다.
 
 ## 파일 구성
 
@@ -138,5 +142,7 @@ Windows Python 3.12.10에서 가상 입력 테스트 102건이 통과했다. 여
 - 설명·결합·평가 — explain.py, decision_interface.py, evaluation.py, research_evaluation.py
 - 예제 — examples/__init__.py, examples/run_demo.py, examples/scenarios.py, examples/replay_v8.py
 - 가상 검증 — tests/__init__.py, tests/support.py, tests/test_validators.py, tests/test_behavior.py, tests/test_access.py, tests/test_engine.py, tests/test_evidence.py, tests/test_candidates.py, tests/test_research_evaluation.py
-- 정책 연구 — policy_study/PROTOCOL.md, research_policy.json, policies.py, measure.py, study.py, cases.py, charts.py, tests/test_policy_study.py
+- 정책 연구 — policy_study/PROTOCOL.md, research_policy.json, policies.py, measure.py, study.py, cases.py, charts.py, EARLIER_RESULTS.md, tests/test_policy_study.py
+- 편향 검증 — policy_study/FINAL_VALIDATION_PLAN.md, bias.py, worlds.json, worlds.py, measure_worlds.py, evaluate_worlds.py, final_charts.py, tests/test_worlds.py
+- 개인화 연구 — personal_study/PROTOCOL.md, plan.json, features.py, train.py, final.py, tests/test_personal_study.py
 - 문서 — README.md, RESULTS.md, results, presentation, SOURCE_AUDIT.md

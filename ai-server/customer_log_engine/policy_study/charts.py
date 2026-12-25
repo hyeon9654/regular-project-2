@@ -1,4 +1,7 @@
-"""Slide images from the result tables: python -m customer_log_engine.policy_study.charts <results> <output>"""
+"""Charts of the earlier policy study. Its TX05 conclusion was withdrawn, so these are records, not results.
+
+final_charts.py makes the slide images. This one: python -m customer_log_engine.policy_study.charts <results> <output>
+"""
 import argparse
 from pathlib import Path
 
@@ -12,6 +15,7 @@ BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
 INK, MUTED, GRID = "#191919", "#666666", "#e6e6e6"
 NAMES = {"DEV-202": "DEV-202 (탐색)", "DEV-411": "DEV-411 (재검증)", "NOVEL-613": "NOVEL-613 (재검증)"}
 SOURCE = "합성 자료. 실제 고객 성능이 아님"
+WITHDRAWN = "이전 결과. 자료의 시간 편향이 확인되어 추천을 철회했다. 개선 성과로 쓰지 말 것"
 plt.rcParams.update({"font.family": "Malgun Gothic", "axes.unicode_minus": False, "font.size": 13, "text.color": INK,
                      "axes.labelcolor": MUTED, "xtick.color": MUTED, "ytick.color": INK, "axes.edgecolor": GRID,
                      "axes.spines.top": False, "axes.spines.right": False, "axes.spines.left": False,
@@ -57,18 +61,18 @@ def legend(figure, series):
 
 def policy_chart(critical, folder):
     series = [("P0", "V2 단독", BLUE), ("P2", "V2 + 원인 2종 조합", ORANGE), ("P3_CHECK_TX05", "V2 + 조합 + 시간대 추가 확인", AQUA)]
-    figure, axes = canvas("규칙을 더하면 더 찾지만 정상거래 표시도 늘어난다", "전체 거래 대비가 아니라 이상거래·정상거래 각각을 분모로 한 비율", 2, sharey=True)
+    figure, axes = canvas("[이전 결과] 규칙을 더하면 더 찾지만 정상거래 표시도 늘어난다", "전체 거래 대비가 아니라 이상거래·정상거래 각각을 분모로 한 비율", 2, sharey=True)
     get = critical.set_index(["dataset", "policy"])
     for axis, column, title in zip(axes, ("recall", "fpr"), ("찾은 이상거래 비율(재현율)", "표시된 정상거래 비율(오경보율)")):
         bars(axis, {d: {k: 100 * get.at[(d, k), column] for k, *_ in series} for d in NAMES}, series, title)
     legend(figure, series)
     figure.subplots_adjust(left=0.19, right=0.97, top=0.74, bottom=0.12, wspace=0.12)
-    save(figure, folder, "01_v2_and_rules.png")
+    save(figure, folder, "01_v2_and_rules.png", WITHDRAWN)
 
 
 def gain_chart(critical, folder):
     rows = [("P2", "원인 2종 조합", ORANGE), ("P3_CHECK_TX05", "조합 + 시간대 확인", AQUA)]
-    figure, axis = canvas("시간대 확인을 더하면 V2 기준만 낮춘 것보다 더 많이 찾는다",
+    figure, axis = canvas("[이전 결과] 편향된 자료에서 본 시간대 확인의 이득",
                           "같은 수의 거래를 표시할 때, V2 임계값만 낮춘 경우보다 더 찾은 이상거래 수. 선은 95% 구간")
     get, ticks, y = critical.set_index(["dataset", "policy"]), [], 0
     for d in NAMES:
@@ -88,25 +92,25 @@ def gain_chart(critical, folder):
     axis.grid(axis="y", visible=False)
     axis.set_xlabel("더 찾은 이상거래(건)")
     figure.subplots_adjust(left=0.21, right=0.96, top=0.84, bottom=0.15)
-    save(figure, folder, "02_gain_over_lowered_v2.png")
+    save(figure, folder, "02_gain_over_lowered_v2.png", WITHDRAWN)
 
 
 def tx06_chart(tx06, folder):
     series = [("A", "A: 신규 수취인 단독도 경보", BLUE), ("C", "C: 단독은 참고 기록", ORANGE)]
-    figure, axes = canvas("신규 수취인 단독 경보를 빼면 오경보가 크게 줄지만 미탐도 는다", "V2 경보와 TX 규칙을 합친 결과", 2, sharey=True)
+    figure, axes = canvas("[이전 결과] 신규 수취인 단독 경보를 빼면 오경보가 크게 줄지만 미탐도 는다", "V2 경보와 TX 규칙을 합친 결과", 2, sharey=True)
     get = tx06[tx06.with_v2.astype(str) == "True"].set_index(["dataset", "policy"])
     for axis, column, title in zip(axes, ("recall", "fpr"), ("찾은 이상거래 비율(재현율)", "표시된 정상거래 비율(오경보율)")):
         bars(axis, {d: {k: 100 * get.at[(d, k), column] for k, *_ in series} for d in NAMES}, series, title)
     legend(figure, series)
     figure.subplots_adjust(left=0.19, right=0.97, top=0.74, bottom=0.12, wspace=0.12)
-    save(figure, folder, "03_tx06.png")
+    save(figure, folder, "03_tx06.png", WITHDRAWN)
 
 
 def rule_chart(rules, folder):
     names = {"TX05": "평소와 다른 시간대", "TX01": "개인 금액 급증", "TX06": "신규 수취인", "TX09": "최근 금액 분포 변화",
              "TX07": "기존 상대 금액 급증", "CD01": "개인 최대 금액 초과", "CD02": "하루 누적 금액 급증", "CD04": "장기 미사용 후 거래",
              "CD05": "신규 수취인 고액", "CD06": "입금 직후 자금 이동"}
-    figure, axis = canvas("시간대 규칙만 네 자료에서 모두 기준선 2배를 넘었다", "규칙 단독 정밀도가 이상거래 비율의 몇 배인지. 1배면 무작위로 고른 것과 같다")
+    figure, axis = canvas("[이전 결과] 편향된 자료에서 본 규칙별 정밀도", "규칙 단독 정밀도가 이상거래 비율의 몇 배인지. 1배면 무작위로 고른 것과 같다")
     for y, rule in enumerate(names):
         part = rules[(rules.rule == rule) & (rules.tp + rules.fp >= 20)]
         axis.plot([part.lift.min(), part.lift.max()], [y, y], color="#cfcfcf", linewidth=2, zorder=1)
@@ -123,7 +127,7 @@ def rule_chart(rules, folder):
     axis.set_xlabel("정밀도 ÷ 이상거래 비율(배)")
     legend(figure, [("", "탐색 자료", BLUE), ("", "재검증 자료", ORANGE)])
     figure.subplots_adjust(left=0.25, right=0.96, top=0.8, bottom=0.14)
-    save(figure, folder, "04_rules.png", SOURCE + ". 표시한 거래가 20건 미만인 점은 뺐다")
+    save(figure, folder, "04_rules.png", WITHDRAWN + ". 20건 미만인 점은 뺐다")
 
 
 def amount_chart(folder):
@@ -154,7 +158,7 @@ def amount_chart(folder):
 
 
 def flow_chart(folder):
-    figure, axis = canvas("연구용 분류 흐름", "실제 거래의 승인·보류·거절은 기존 V2 정책만 결정한다. 아래 분류는 기록이다")
+    figure, axis = canvas("[이전 안] 연구용 분류 흐름", "실제 거래의 승인·보류·거절은 기존 V2 정책만 결정한다. 아래 분류는 기록이다")
     axis.set(xlim=(0, 12), ylim=(0, 6))
     axis.axis("off")
 
@@ -184,7 +188,7 @@ def flow_chart(folder):
     axis.plot([8.45, 8.45, 1.35], [4.6, 4.08, 4.08], color=MUTED, linewidth=1.5)
     arrow((1.35, 4.08), (1.35, 3.55))
     figure.subplots_adjust(left=0.035, right=0.975, top=0.86, bottom=0.08)
-    save(figure, folder, "06_flow.png", "마지막 질문도 아니요이면 표시하지 않는다. CRITICAL 후보는 거래 차단이 아니다")
+    save(figure, folder, "06_flow.png", "채택하지 않은 안이다. 시간대 규칙의 추가 확인 추천은 철회했다")
 
 
 def main():
@@ -198,7 +202,6 @@ def main():
     gain_chart(critical, args.output)
     tx06_chart(tx06, args.output)
     rule_chart(rules, args.output)
-    amount_chart(args.output)
     flow_chart(args.output)
 
 

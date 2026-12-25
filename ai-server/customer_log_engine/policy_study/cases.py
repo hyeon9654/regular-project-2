@@ -63,7 +63,9 @@ def main():
     data, measured = dev(args.source).sort_values(["account", "at"], kind="stable"), pd.read_parquet(args.measured)
     engine, policy = RuleEngine(), load_policy()
     lines = ["# 검사 사례", "", "합성 개발 자료 DEV-411의 거래를 실제 엔진으로 검사한 결과다. 실제 고객 거래가 아니다. "
-             "조건에 맞는 첫 거래를 골랐으며 식별자는 뺐다.", ""]
+             "조건에 맞는 첫 거래를 골랐으며 식별자는 뺐다.", "",
+             "이 분류는 이전 연구 정책의 결과다. **시간대 규칙(TX05)을 추가 확인에 쓰는 안과 CRITICAL 후보는 채택하지 않았다.** "
+             "이 자료에는 시간 편향이 있으므로 사례 4와 5를 성과로 쓰면 안 된다. 규칙이 근거를 어떻게 설명하는지 보여주는 용도다.", ""]
     for i, (title, key) in enumerate(pick(measured, policy).items(), 1):
         items = list(data[data.account == data.at[key, "account"]].itertuples())
         at = [x.Index for x in items].index(key)
