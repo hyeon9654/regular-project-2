@@ -2,7 +2,7 @@ import logging
 import os
 from dotenv import load_dotenv
 from job_worker import JobQueue, poll, redis_connection
-from rule.agent import rag_agent
+from rule.chat import rag_pointer
 
 # 이 파일의 로그를 남길 도구
 LOG = logging.getLogger(__name__)
@@ -17,7 +17,8 @@ def ask_rule(payload):
             "case_reason": payload.get("caseReason"),    # 고객 소명
             "case_trades": payload.get("caseTrades"),    # 거래 목록
         }
-        return rag_agent(payload["question"], payload.get("kind") or "AUTO", case)
+        # 대화방에 이어서 묻고, 답을 그 방에 저장하기 (room: 서버1이 만든 대화방 번호)
+        return rag_pointer(payload["question"], payload.get("kind") or "AUTO", case, payload["room"])
     except Exception as error:
         # 질문 글이 로그에 섞이지 않게 오류 종류 이름만 남기기
         LOG.warning("규정 도우미 실패: %s", type(error).__name__)
