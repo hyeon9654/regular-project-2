@@ -1,11 +1,14 @@
 import { useEffect , useState } from "react";
 import { useLocation , useSearchParams } from "react-router-dom";
-import { read } from "../../api/staffApi";
-import { EXAMPLE } from "../../api/client";
+import { fromServer , read } from "../../api/staffApi";
+import { errorText } from "../../api/client";
 import { transactionTypes } from "../../data/choices";
 
-// S11 거래내역 조회 ( DB1 사본 )
+// S11 거래내역 조회 ( DB1 사본 , 서버 스위치를 켜면 서버1 GET /api/staff/ledger )
 export default function LedgerList( ){
+
+    const server = fromServer( "ledger" );              // 서버1 에서 받는지 ( 아니면 예시 값 )
+    const [ error , setError ] = useState( "" );
 
     // 1. 조회한 조건 : 새로고침하거나 뒤로 가기를 해도 같은 조건으로 다시 조회한다
     //    기간과 유형은 주소에 담는다 ( /ledger?from=2026.11.26&to=2026.11.26&type=입금 )
@@ -31,12 +34,19 @@ export default function LedgerList( ){
             if( searchedTo !== "" ){ params.to = searchedTo; }
             if( searchedNo !== "" ){ params.accountNo = searchedNo; }
             if( searchedType !== "전체" ){ params.type = searchedType; }
-            const response = await read( "ledger" , params );
-            setData( response );
-            // 입력 칸도 조회한 조건으로 채운다
-            setFrom( searchedFrom || response.from );
-            setTo( searchedTo || response.to );
-            setAccountNo( searchedNo );
+            try {
+                const response = await read( "ledger" , params );
+                setData( response );
+                setError( "" );
+                // 입력 칸도 조회한 조건으로 채운다
+                setFrom( searchedFrom || response.from );
+                setTo( searchedTo || response.to );
+                setAccountNo( searchedNo );
+            } catch( err ){
+                // 날짜 모양이 틀리거나 31일을 넘으면 서버1 이 400 으로 돌려보낸다 ( 표는 지난 조회 결과 그대로 )
+                setError( errorText( err ) );
+                setData( ( before ) => { return before || { copiedAt : "-" , from : searchedFrom , to : searchedTo , rows : [ ] , recon : null }; } );
+            }
         };
         조회( );
     } , [ searchedFrom , searchedTo , searchedType , searchedNo ] );
@@ -65,7 +75,7 @@ export default function LedgerList( ){
     return (
         <>
             <div className="title-line"><h1>거래내역 조회</h1><span className="num">
-                {EXAMPLE ? "예시 거래내역" : "DB1 사본"} · 마지막 반영 {data.copiedAt}
+                {server ? "DB1 사본" : "예시 거래내역"} · 마지막 반영 {data.copiedAt}
             </span></div>
             <form className="box search" onSubmit={onSearch}>
                 <div className="input num period">
@@ -83,13 +93,14 @@ export default function LedgerList( ){
                 <span className="fill"></span>
                 <button type="submit" className="btn go">조회</button>
             </form>
+            { error ? <p className="error">{error}</p> : null }
             <section className="box">
                 <table className="table">
                     <thead><tr><th>거래번호</th><th>일시</th><th>계좌번호</th><th>유형</th><th className="right">금액</th><th className="right">거래 후 잔액</th><th>상대 계좌</th><th>메모</th></tr></thead>
                     <tbody>
                         { rows.map( ( row ) => {
                             return (
-                                <tr key={row.txNo}>
+                                <tr key={ row.txNo + row.accountNo + row.type }>
                                     <td className="num">{row.txNo}</td><td className="num">{row.time}</td><td className="num">{row.accountNo}</td><td>{row.type}</td>
                                     <td className="num right">{row.amount}</td><td className="num right">{row.balance}</td><td className="num">{row.other}</td><td>{row.memo}</td>
                                 </tr>
@@ -99,13 +110,21 @@ export default function LedgerList( ){
                     </tbody>
                 </table>
             </section>
-            <section className="box recon">
-                <h2>00시 대사 · {data.recon.date} 거래분</h2>
-                <span>계좌 <b className="num">{data.recon.total}</b></span>
-                <span>일치 <b className="num green">{data.recon.same}</b></span>
-                <span>불일치 <b className="num red">{data.recon.diff}</b></span>
-                <span className="num gray">{data.recon.note}</span>
-            </section>
+            {/* 00시 대사 : 서버1 이 맞추기 결과를 아직 저장하지 않아 서버에서 받으면 null */}
+            { data.recon ? (
+                <section className="box recon">
+                    <h2>00시 대사 · {data.recon.date} 거래분</h2>
+                    <span>계좌 <b className="num">{data.recon.total}</b></span>
+                    <span>일치 <b className="num green">{data.recon.same}</b></span>
+                    <span>불일치 <b className="num red">{data.recon.diff}</b></span>
+                    <span className="num gray">{data.recon.note}</span>
+                </section>
+            ) : (
+                <section className="box recon">
+                    <h2>00시 대사</h2>
+                    <span className="gray">아직 저장된 대사 결과가 없습니다.</span>
+                </section>
+            ) }
         </>
     );
 }

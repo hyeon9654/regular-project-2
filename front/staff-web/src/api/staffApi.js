@@ -105,13 +105,17 @@ const paths = {
     submits : "[경로 미정]" ,        // S8 상신 알림
     approval : "[경로 미정]" ,       // S9 결재할 보고서
     freeze : "[경로 미정]" ,         // S10 동결 요청할 사건
-    ledger : "[경로 미정]" ,         // S11 거래내역 사본
-    security : "[경로 미정]"         // S12 접속 기록 · 감사 로그 ( PC 목록은 위 findPcs )
+    ledger : "/api/staff/ledger" ,   // S11 거래내역 사본 ( 12-25 연결 )
+    security : "/api/staff/security" // S12 접속 기록 · 감사 로그 ( 12-25 연결 , PC 목록은 위 findPcs )
 };
+
+// 예시 상태에서도 서버 스위치( VITE_SERVER_LOGIN )를 켜면 서버1 에서 받는 이름
+export const SERVER_READS = [ "ledger" , "security" ];
+export const fromServer = ( name ) => { return !EXAMPLE || ( SERVER_LOGIN && SERVER_READS.includes( name ) ); }
 
 // name : 위 이름 , params : 조회 조건 ( 예 : { caseNo : "CA-..." } )
 export const read = async ( name , params ) => {
-    if( EXAMPLE ){ return data[name]; }
+    if( !fromServer( name ) ){ return data[name]; }
     const response = await client.get( paths[name] , { params } );
     return response.data;
 }
