@@ -38,6 +38,8 @@ CASE_NOTE = "위험 등급은 탐지 모델이 점수로 정합니다. 0.80 이�
 REASON_RULE = "\n소명이 맞는지 확인해 달라고 하면, 답하기 전에 소명에 적힌 말에 맞는 도구를 이어서 부른다. 처음 보냈는지, 자주 보냈는지는 find_sent, 월급처럼 들어온 돈은 find_day로 본다. 답에는 맞는 점과 다른 점만 적고, 확인할 수 없는 것은 확인할 수 없다고 적는다."
 # 숫자 뒤에 붙여 Gemini만 읽을 규칙 (직원 화면에는 안 나감)
 CASE_RULE = "\n다음에 할 일을 물으면, 답하기 전에 search_guide를 이어서 부른다. 왜 고위험인지 물으면 '탐지 모델이 이유를 알려 주지 않아 알 수 없습니다'라고 답한다. 위 숫자를 고위험의 이유로 말하지 않는다."
+# 내 사건 목록 뒤에 붙여 Gemini만 읽을 규칙 (직원 화면에는 안 나감)
+CASES_RULE = "\n목록은 프로그램이 답 뒤에 붙이므로 다시 적지 않는다. 1번 사건부터 보라고 하고, 그 까닭을 위 글에 있는 말로만 한두 문장으로 쓴다. 출처는 적지 않는다."
 
 # 거래 목록을 한 줄에 한 건씩 글로 바꾸기
 def make_trade_text(trades):
@@ -49,6 +51,26 @@ def make_trade_text(trades):
         time = trade["time"][:16].replace("T", " ")
         # 시각, 종류, 금액을 한 줄로 붙이기
         text += f"{time} {trade['type']} {trade['amount']:,}원\n"
+    # 다 만든 글 돌려주기
+    return text
+# 내 사건 목록을 글로 바꾸기 (show_no: 사건 번호를 넣을지, Gemini에 보낼 때는 False)
+def make_cases_text(cases, show_no):
+    # 돌려줄 글을 담을 빈 문자열
+    text = ""
+    # 사건을 하나씩 보며 1번부터 번호 붙이기
+    for number, case in enumerate(cases, 1):
+        # 사건 번호를 넣을 때만 담기 (아니면 빈 글)
+        case_no = f"{case['caseNo']} " if show_no else ""
+        # 탐지된 시각에서 앞 16글자만 쓰기
+        found_at = case["foundAt"][:16].replace("T", " ")
+        # 기한이 없으면 내가 처리할 차례
+        if case["deadline"] is None:
+            turn = "내가 처리할 차례"
+        # 있으면 고객을 기다리는 중이니 기한도 적기
+        else:
+            turn = f"고객 소명을 기다리는 중, 기한 {case['deadline'][:16].replace('T', ' ')}"
+        # 사건 하나를 한 줄로 붙이기
+        text += f"{number}. {case_no}{case['stage']}, {case['risk']}, {case['amount']:,}원, {found_at} 탐지, {turn}\n"
     # 다 만든 글 돌려주기
     return text
 
@@ -162,6 +184,16 @@ def find_day(trades: Annotated[dict | None, InjectedState("case_trades")]):   # 
     # 제목을 붙여 돌려주기 (찾은 조항은 없으니 빈 목록)
     return f"이번 거래 전 24시간 안의 입출금 (최근 것부터 10건까지만, 월급인지 같은 돈의 이유는 기록에 없음)\n{text}", []
 
+# 7) 급한 내 사건 찾기 도구 (Gemini가 필요할 때 부름)
+@tool(response_format="content_and_artifact") # 다른 도구와 같은 모양으로 돌려줌
+def find_cases(cases: Annotated[list | None, InjectedState("my_cases")]):   # 상태의 my_cases 칸을 그래프가 넣어 줌
+    """직원이 맡은 사건 중 급한 것을 찾을 때 사용합니다. 오늘 할 일, 급한 사건, 먼저 처리할 사건, 기한이 가까운 사건, 내 사건 목록을 물으면 씁니다."""
+    # 맡은 사건이 없으면 (None이거나 빈 목록) 안내하기
+    if not cases:
+        return "맡은 사건 중 지금 급한 것이 없습니다.", []
+    # 사건 번호를 뺀 글에 규칙을 붙여 돌려주기 (찾은 조항은 없으니 빈 목록)
+    return "급한 순서로 고른 내 사건 (5건까지만)\n" + make_cases_text(cases, False) + CASES_RULE, []
+
 # .env 파일에 적은 값 읽어 두기
 load_dotenv(".env")
 
@@ -173,8 +205,9 @@ LLM = ChatGoogleGenerativeAI(                      # 파이썬에서 Gemini를 �
     timeout=20,                                    # 한 번 부를 때 20초까지만 기다림
     max_retries=2                                  # 두번만 부르고 다시 하지 않음
 )
-# Gemini가 쓸 수 있는 도구 목록 (법령, 가이드북, 거래 비교, 소명 읽기, 보낸 기록, 하루 거래)
-tools = [search_rule, search_guide, check_case, read_reason, find_sent, find_day]
+
+# Gemini가 쓸 수 있는 도구 목록 (법령, 가이드북, 거래 비교, 소명 읽기, 보낸 기록, 하루 거래, 내 사건)
+tools = [search_rule, search_guide, check_case, read_reason, find_sent, find_day, find_cases]
 # Gemini에게 "이런 도구들이 있어"라고 알려 둔 모델 만들기
 LLM_WITH_TOOLS = LLM.bind_tools(tools)
 
