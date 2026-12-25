@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -27,9 +28,11 @@ public class RuleAskService {
     private final AiJobs jobs;                 // 서버3 작업 큐에 넣기·읽기 (불러다 쓰기만)
     private final MarketRedis marketRedis;     // 다 쓴 일감 지우기 (시황 코드, 불러다 쓰기만)
     private final JsonMapper jsonMapper;
+
     private final CaseCheckService caseCheckService;   // 사건 비교 숫자 세기
     private final CaseReasonService caseReasonService; // 고객 소명을 가려서 꺼내기
     private final CaseTradeService caseTradeService;   // 이어진 거래를 한 건씩 찾기
+    private final MyCaseService myCaseService;         // 급한 내 사건 찾기
 
 
     // 결과 칸을 0.5초마다 보다가 답을 돌려줌 (서버3 실패, 50초 넘김, 서버 꺼짐이면 null)
@@ -106,15 +109,19 @@ public class RuleAskService {
         CaseFacts caseFacts = null;                                     // 사건 화면이 아니면 null 그대로
         CaseReason caseReason = null;                                   // 사건 화면이 아니면 null 그대로
         CaseTrades caseTrades = null;                                   // 사건 화면이 아니면 null 그대로
+        List<MyCase> myCases = null;                                    // [자동]이 아니면 null 그대로
 
         if (request.kind() == RuleKind.AUTO && request.caseNo() != null) {          // [자동]이고 사건 번호가 왔으면
             caseFacts = caseCheckService.findFacts(request.caseNo(), employeeId);   // 내 사건인지 확인하고 숫자 세기 (아니면 404)
             caseReason = caseReasonService.findReason(request.caseNo());            // 내 사건이 맞으니 소명 꺼내기
             caseTrades = caseTradeService.findTrades(request.caseNo(), caseFacts.type());   // 거래 목록 찾기
         }
+        if (request.kind() == RuleKind.AUTO) {                          // [자동]이면 (사건 화면이 아니어도)
+            myCases = myCaseService.findMyCases(employeeId);            // 급한 내 사건 5건 찾기
+        }
         String room = makeRoom(employeeId, request.caseNo());           // 이 직원, 이 사건의 대화방 번호
         String question = TextHider.hide(request.question(), null, null);   // 질문 속 긴 번호 가리기 (비교할 계좌번호는 없으니 null)
-        RuleJob job = new RuleJob(question, request.kind(), caseFacts, caseReason, caseTrades, room); // 서버3에 보낼 일감
+        RuleJob job = new RuleJob(question, request.kind(), caseFacts, caseReason, caseTrades, myCases, room); // 서버3에 보낼 일감
         RuleAskResponse answer = sendJob(job, RuleAskResponse.class);   // 일감을 보내고 답 받기
         if (answer == null || answer.answer() == null) {                // 답이 없거나 서버3이 실패로 답했으면
             throw new BusinessException(RuleErrorCode.RULE_NO_ANSWER);  // 502
