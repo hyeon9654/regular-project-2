@@ -94,7 +94,8 @@ public class RuleAskService {
             caseTrades = caseTradeService.findTrades(request.caseNo(), caseFacts.type());   // 거래 목록 찾기
         }
         String room = makeRoom(employeeId, request.caseNo());           // 이 직원, 이 사건의 대화방 번호
-        RuleJob job = new RuleJob(request.question(), request.kind(), caseFacts, caseReason, caseTrades, room); // 서버3에 보낼 일감
+        String question = TextHider.hide(request.question(), null, null);   // 질문 속 긴 번호 가리기 (비교할 계좌번호는 없으니 null)
+        RuleJob job = new RuleJob(question, request.kind(), caseFacts, caseReason, caseTrades, room); // 서버3에 보낼 일감
         String id = UUID.randomUUID().toString();                       // 질문마다 새 일감 번호
         RuleAskResponse answer = null;                                  // 받은 답 (못 받으면 null 그대로)
         try {

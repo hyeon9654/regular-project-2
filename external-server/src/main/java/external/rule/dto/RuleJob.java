@@ -1,6 +1,6 @@
 package external.rule.dto;
 
-// 서버1 → 서버3 일감 (사건 번호는 넣지 않고 비교 숫자만 넣음)
+// 서버1 → 서버3 일감 (사건 번호는 대화방 번호 안에만 들어감)
 public record RuleJob(
         String question,           // 직원이 쓴 질문
         RuleKind kind,             // 고른 버튼 (AUTO, LAW, GUIDE)
