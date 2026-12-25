@@ -72,6 +72,7 @@ public class CaseCheckService {
                         && !"미배정".equals(item.stage()));                             // 맡은 사람이 있는 사건이면 true
     }
 
+    // 내 사건이면 비교 숫자 돌려주기 (누가 어느 사건을 조사했는지 감사로그에 남음)
     @Audit("사건 조사")
     public CaseFacts findFacts(@AuditTarget("사건") String caseNo, long employeeId) {
         if (!isMine(caseNo, employeeId)) {                                             // 내 사건이 아니면

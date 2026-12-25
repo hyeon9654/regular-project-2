@@ -2,6 +2,7 @@ package external.rule;
 
 import external.ai.AiJobs;
 import external.common.exception.BusinessException;
+import external.common.exception.CommonErrorCode;
 import external.market.MarketRedis;
 import external.rule.dto.*;
 import io.lettuce.core.ScriptOutputType;
@@ -119,5 +120,32 @@ public class RuleAskService {
             throw new BusinessException(RuleErrorCode.RULE_NO_ANSWER);  // 502
         }
         return answer;                                                  // 답과 찾은 조항 돌려주기
+    }
+
+
+    // 대화방에 할 일을 서버3에 보내고 대화 받기
+    private TalkList sendTalk(TalkWork work, String caseNo, long employeeId) {
+        if (!jobs.enabled()) {                                                     // 작업 큐가 꺼져 있으면
+            throw new BusinessException(RuleErrorCode.RULE_OFF);                   // 503
+        }
+        if (caseNo != null && !caseCheckService.isMine(caseNo, employeeId)) {      // 사건 화면인데 내 사건이 아니면
+            throw new BusinessException(CommonErrorCode.NOT_FOUND);                // 404
+        }
+        TalkJob job = new TalkJob(work, makeRoom(employeeId, caseNo));             // 할 일과 대화방 번호를 담은 일감
+        TalkList talks = sendJob(job, TalkList.class);                             // 일감을 보내고 대화 받기
+        if (talks == null) {                                                       // 못 받았으면
+            throw new BusinessException(RuleErrorCode.RULE_NO_ANSWER);             // 502
+        }
+        return talks;                                                              // 대화 돌려주기
+    }
+
+    // 대화 불러오기
+    public TalkList readTalks(String caseNo, long employeeId) {
+        return sendTalk(TalkWork.READ, caseNo, employeeId);                        // 할 일 = 불러오기
+    }
+
+    // 대화 지우기 (빈 목록이 돌아옴)
+    public TalkList deleteTalks(String caseNo, long employeeId) {
+        return sendTalk(TalkWork.DELETE, caseNo, employeeId);                      // 할 일 = 지우기
     }
 }
