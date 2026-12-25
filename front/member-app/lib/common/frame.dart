@@ -181,9 +181,9 @@ class AppFooter extends StatelessWidget {
   }
 }
 
-// 맨 아래 메뉴 : 홈 , 거래내역 , 이체 , 서류
+// 맨 아래 메뉴 : 홈 , 거래내역 , 이체 , 마이
 class BottomMenu extends StatelessWidget {
-  final String on;       // 지금 화면 ( home list swap doc )
+  final String on;       // 지금 화면 ( home list swap profile )
 
   const BottomMenu( { super.key, this.on = "" } );
 
@@ -204,7 +204,7 @@ class BottomMenu extends StatelessWidget {
           menuItem( "home", "홈", () { Go.home( context ); } ),
           menuItem( "list", "거래내역", () { Go.deals( context ); } ),
           menuItem( "swap", Session.frozen ? "이체 제한" : "이체", () { Go.transfer( context ); } ),
-          menuItem( "doc", "서류", () { Go.papers( context ); } ),
+          menuItem( "profile", "마이", () { Go.papers( context ); } ),
         ],
       ),
     );
