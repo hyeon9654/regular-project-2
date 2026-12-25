@@ -1,0 +1,35 @@
+# Local credentials and approvals
+.env
+.env.*
+!.env.example
+*.local.properties
+*.local.yml
+*.local.yaml
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+
+# Isolated build / execution data
+.cache/
+.local/
+**/.gradle/
+**/build/
+**/.venv/
+**/.venv312/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.ruff_cache/
+**/*.egg-info/
+database/runtime/
+database/backups/
+database/redis-data/
+*.log
+*.pid
+frontend/**/node_modules/
+frontend/**/.dart_tool/
+frontend/**/dist/
+.idea/
+.vscode/

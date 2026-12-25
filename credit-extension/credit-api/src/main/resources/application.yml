@@ -1,0 +1,37 @@
+server:
+  address: 127.0.0.1
+  port: ${CREDIT_API_PORT:18080}
+spring:
+  application:
+    name: credit-api
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+  sql:
+    init:
+      mode: never
+  flyway:
+    enabled: false
+    clean-disabled: true
+    baseline-on-migrate: false
+credit:
+  business-zone: Asia/Seoul
+  infrastructure-enabled: ${CREDIT_INFRASTRUCTURE_ENABLED:false}
+  database-enabled: ${CREDIT_DB_ENABLED:false}
+  redis-enabled: ${CREDIT_REDIS_ENABLED:false}
+  database:
+    port: ${CREDIT_DB_PORT:15432}
+    jdbc-url: ${CREDIT_DB_URL:jdbc:postgresql://127.0.0.1:${CREDIT_DB_PORT:15432}/fink_credit_dev}
+    username: fink_credit_app
+    password: ${CREDIT_DB_PASSWORD:}
+  redis:
+    host: 127.0.0.1
+    port: ${CREDIT_REDIS_PORT:16380}
+    database: 0
+    password: ${CREDIT_REDIS_PASSWORD:}
+  migrations:
+    enabled: ${CREDIT_MIGRATIONS_ENABLED:false}
+    approval: ${CREDIT_MIGRATION_APPROVAL:}
+    username: fink_credit_migrator
+    password: ${CREDIT_MIGRATION_PASSWORD:}
