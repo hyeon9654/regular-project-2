@@ -1,0 +1,3 @@
+# PHASE 02 HTTP skeleton only. ML dependencies are deferred to PHASE 03.
+fastapi==0.168.5
+uvicorn==0.58.0
