@@ -24,16 +24,18 @@ class RuleWorkerTest(unittest.TestCase):
         self.chat.rag_pointer.return_value = answer
         self.assertEqual(answer, self.worker.ask_rule({'question': 'fixture question', 'room': '12:'}))
         self.chat.rag_pointer.assert_called_once_with('fixture question', 'AUTO',
-                                                      {'case_facts': None, 'case_reason': None, 'case_trades': None}, '12:')
+                                                      {'case_facts': None, 'case_reason': None, 'case_trades': None, 'my_cases': None}, '12:')
 
-    # 서버1이 보낸 사건 숫자, 소명, 거래 목록이 맞는 이름으로 묶이고, 대화방 번호도 같이 넘어가는지
+    # 서버1이 보낸 사건 숫자, 소명, 거래 목록, 내 사건 목록이 맞는 이름으로 묶이고, 대화방 번호도 같이 넘어가는지
     def test_case_values_are_passed_with_right_names(self):
         facts, reason = {'amount': 1}, {'relation': '친구', 'reason': '빌린 돈'}
         trades = {'dayTrades': [], 'sentTrades': None}
+        cases = [{'caseNo': 'CASE-1', 'stage': '소명도착'}]
         self.worker.ask_rule({'question': 'q', 'kind': 'AUTO', 'caseFacts': facts, 'caseReason': reason,
-                              'caseTrades': trades, 'room': '12:CASE-1'})
+                              'caseTrades': trades, 'myCases': cases, 'room': '12:CASE-1'})
         self.chat.rag_pointer.assert_called_once_with('q', 'AUTO',
-                                                      {'case_facts': facts, 'case_reason': reason, 'case_trades': trades}, '12:CASE-1')
+                                                      {'case_facts': facts, 'case_reason': reason, 'case_trades': trades,
+                                                       'my_cases': cases}, '12:CASE-1')
 
     def test_failure_redacts_question_and_exception_message(self):
         self.chat.rag_pointer.side_effect = ValueError('private fixture question')

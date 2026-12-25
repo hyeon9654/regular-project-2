@@ -54,7 +54,7 @@ def ask_one(item):
             return {"error": "Gemini 하루 한도를 다 써서 묻지 않음"}
         try:
             result = agent_graph.invoke({"messages": [HumanMessage(item["question"])], "case_facts": facts,
-                                         "case_reason": reason, "case_trades": trades},
+                                         "case_reason": reason, "case_trades": trades, "my_cases": None},
                                         config={"recursion_limit": 10})
             break
         except Exception as error:

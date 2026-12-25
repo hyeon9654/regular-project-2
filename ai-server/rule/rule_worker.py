@@ -16,6 +16,7 @@ def ask_rule(payload):
             "case_facts": payload.get("caseFacts"),      # 비교 숫자
             "case_reason": payload.get("caseReason"),    # 고객 소명
             "case_trades": payload.get("caseTrades"),    # 거래 목록
+            "my_cases": payload.get("myCases"),          # 급한 내 사건 목록
         }
         # 대화방에 이어서 묻고, 답을 그 방에 저장하기 (room: 서버1이 만든 대화방 번호)
         return rag_pointer(payload["question"], payload.get("kind") or "AUTO", case, payload["room"])

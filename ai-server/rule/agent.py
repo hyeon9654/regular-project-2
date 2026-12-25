@@ -18,6 +18,8 @@ class AskState(MessagesState):
     case_reason: dict | None
     # 이어진 거래 목록 두 개 (사건 화면이 아니면 None)
     case_trades: dict | None
+    # 급한 내 사건 목록 (자동 버튼이 아니면 None)
+    my_cases: list | None
 
 # 찾은 조항들을 Gemini가 읽을 글 하나로 이어 붙이기 (두 도구가 같이 씀)
 def make_text(chunks):
@@ -290,7 +292,7 @@ def find_answer(question, kind):
 # Gemini가 툴을 스스로 골라 답하기 (자동 버튼, 에이전트)
 def auto_answer(question, case=None, graph=agent_graph, thread_id=None):
     # 사건 값이 안 왔으면 모두 None으로 채우기
-    case = case or {"case_facts": None, "case_reason": None, "case_trades": None}
+    case = case or {"case_facts": None, "case_reason": None, "case_trades": None, "my_cases": None}
     # 뒤에서 쓸 값 꺼내기
     case_facts = case["case_facts"]
     case_trades = case["case_trades"]
