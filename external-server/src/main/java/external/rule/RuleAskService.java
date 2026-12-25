@@ -71,6 +71,14 @@ public class RuleAskService {
         }
     }
 
+    // 대화방 번호 만들기 (직원마다, 사건마다 방이 따로)
+    private String makeRoom(long employeeId, String caseNo) {
+        if (caseNo == null) {                    // 사건 화면이 아니면
+            return employeeId + ":";             // 직원 번호만 쓰기 (예: "12:")
+        }
+        return employeeId + ":" + caseNo;        // 직원 번호와 사건 번호 잇기 (예: "12:MK-20261223-0558C")
+    }
+
     // 규정 질문을 서버3에 묻고 답 받기
     public RuleAskResponse ask(RuleAskRequest request, long employeeId) {
         if (!jobs.enabled()) {                                          // 작업 큐 설정(ai.jobs.redis.url)이 비어 있으면
@@ -85,7 +93,8 @@ public class RuleAskService {
             caseReason = caseReasonService.findReason(request.caseNo());            // 내 사건이 맞으니 소명 꺼내기
             caseTrades = caseTradeService.findTrades(request.caseNo(), caseFacts.type());   // 거래 목록 찾기
         }
-        RuleJob job = new RuleJob(request.question(), request.kind(), caseFacts, caseReason, caseTrades); // 서버3에 보낼 일감
+        String room = makeRoom(employeeId, request.caseNo());           // 이 직원, 이 사건의 대화방 번호
+        RuleJob job = new RuleJob(request.question(), request.kind(), caseFacts, caseReason, caseTrades, room); // 서버3에 보낼 일감
         String id = UUID.randomUUID().toString();                       // 질문마다 새 일감 번호
         RuleAskResponse answer = null;                                  // 받은 답 (못 받으면 null 그대로)
         try {
