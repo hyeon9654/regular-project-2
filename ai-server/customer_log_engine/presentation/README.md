@@ -2,6 +2,8 @@
 
 모든 수치는 합성 자료의 결과다. 슬라이드에도 이 사실을 함께 적는다. **시간대 규칙(TX05)의 이전 성능 수치는 개선 성과로 쓰지 않는다.**
 
+PPT 4-4~4-6을 고칠 문안은 [SLIDE_GUIDE.md](SLIDE_GUIDE.md)에 있다. 전달용 폴더와 ZIP은 `ai-server`에서 `python -B -m customer_log_engine.policy_study.build_package <새 폴더> <테스트 기록 폴더>`로 만든다. [PACKAGE_README.md](PACKAGE_README.md)는 그 폴더의 안내문이다.
+
 ## 그래프
 
 |순서|파일|보여주는 것|함께 말할 내용|원본 수치|

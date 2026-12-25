@@ -132,7 +132,7 @@ AUTH03 회원별 로그인 실패, AUTH04 인증수단 변경, SES03 실제 로�
 
 ## 검증과 한계
 
-Windows Python 3.12.10에서 가상 입력 테스트 115건이 통과했다. 여기에는 필드를 무작위로 훼손한 입력 3,000건이 예외 없이 처리되는지 보는 검사가 있다. 단일 프로세스에서 가상 완료 이력 30건·1,000건·2,000건을 각각 500회·100회·100회 검사했다. inspect 내부 처리의 중앙값과 95백분위는 0.79·1.65ms, 22.6·35.0ms, 43.3·69.7ms였다. DB·통신·모델·직렬화 및 동시 부하를 포함하지 않는다. 승인된 실거래 라벨은 사용하지 않았다. 합성 자료의 비교 결과는 연구 결과 문서에 있다. 실제 고객의 탐지율이나 오탐 개선은 미검증이다.
+Windows Python 3.12.10에서 가상 입력 테스트 116건이 통과했다. 여기에는 필드를 무작위로 훼손한 입력 3,000건이 예외 없이 처리되는지 보는 검사가 있다. 단일 프로세스에서 가상 완료 이력 30건·1,000건·2,000건을 각각 500회·100회·100회 검사했다. inspect 내부 처리의 중앙값과 95백분위는 0.79·1.65ms, 22.6·35.0ms, 43.3·69.7ms였다. DB·통신·모델·직렬화 및 동시 부하를 포함하지 않는다. 승인된 실거래 라벨은 사용하지 않았다. 합성 자료의 비교 결과는 연구 결과 문서에 있다. 실제 고객의 탐지율이나 오탐 개선은 미검증이다.
 
 ## 파일 구성
 
@@ -140,9 +140,9 @@ Windows Python 3.12.10에서 가상 입력 테스트 115건이 통과했다. 여
 - 검증·시점 필터·프로필 — validators.py, log_filter.py, customer_profile.py
 - 검사 — rule_engine.py, combination.py, quality.py, rules/__init__.py, rules/common.py, rules/authentication.py, rules/transactions.py, rules/candidates.py
 - 설명·결합·평가 — explain.py, decision_interface.py, evaluation.py, research_evaluation.py
-- 예제 — examples/__init__.py, examples/run_demo.py, examples/scenarios.py, examples/replay_v8.py
+- 예제 — examples/__init__.py, examples/run_demo.py, examples/scenarios.py, examples/replay_v8.py, examples/slide_cases.py
 - 가상 검증 — tests/__init__.py, tests/support.py, tests/test_validators.py, tests/test_behavior.py, tests/test_access.py, tests/test_engine.py, tests/test_evidence.py, tests/test_candidates.py, tests/test_research_evaluation.py
 - 정책 연구 — policy_study/PROTOCOL.md, research_policy.json, policies.py, measure.py, study.py, cases.py, charts.py, EARLIER_RESULTS.md, tests/test_policy_study.py
-- 편향 검증 — policy_study/FINAL_VALIDATION_PLAN.md, bias.py, worlds.json, worlds.py, measure_worlds.py, evaluate_worlds.py, final_charts.py, tests/test_worlds.py
+- 편향 검증 — policy_study/FINAL_VALIDATION_PLAN.md, bias.py, worlds.json, worlds.py, measure_worlds.py, evaluate_worlds.py, final_charts.py, build_package.py, tests/test_worlds.py, tests/test_slide_material.py
 - 개인화 연구 — personal_study/PROTOCOL.md, plan.json, features.py, train.py, final.py, tests/test_personal_study.py
-- 문서 — README.md, RESULTS.md, results, presentation, SOURCE_AUDIT.md
+- 문서 — README.md, RESULTS.md, RESEARCH_RECORD.md, results, presentation, SOURCE_AUDIT.md
