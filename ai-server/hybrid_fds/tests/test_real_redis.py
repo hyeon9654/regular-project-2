@@ -116,7 +116,8 @@ class RecoveryTest(ServerCase):
         self.assertFalse(process_one(queue, V2Results(server.client), ShadowRuntime()))
         server.client.zadd(queue.leases, {JOB: 0})  # the 30 second lease is over
         self.worker(server, server)
-        raw = wait_for(lambda: server.client.get(queue.result_prefix + JOB))
+        # The killed worker's own key lasts up to 15 seconds. The next worker starts after that.
+        raw = wait_for(lambda: server.client.get(queue.result_prefix + JOB), 30)
         self.assertEqual(json.loads(raw)["state"], "COMPLETED")
         self.assertEqual(server.client.hget(queue.stats, "COMPLETED"), "1")
 

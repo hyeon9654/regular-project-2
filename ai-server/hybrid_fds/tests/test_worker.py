@@ -1,6 +1,8 @@
 """Queue and worker rules on fakeredis. test_real_redis.py repeats the critical ones on a server."""
 import json
 import os
+import threading
+import time
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
@@ -134,6 +136,42 @@ class WorkerTest(QueueCase):
         self.assertEqual(self.stored()["state"], "COMPLETED")
         self.assertEqual(self.redis.hget(self.queue.stats, "expired"), "1")
 
+    def test_only_one_worker_is_active_and_the_next_takes_over(self):
+        self.assertTrue(self.queue.present("first"))
+        self.assertTrue(self.queue.present("first"))
+        self.assertFalse(self.queue.present("second"))
+        self.assertTrue(0 < self.redis.ttl(self.queue.worker) <= 15)
+        self.assertEqual(self.queue.leave("second"), 0)
+        self.assertEqual(self.queue.leave("first"), 1)
+        self.assertTrue(self.queue.present("second"))
+
+    def test_standby_worker_takes_no_job(self):
+        self.finish_v2()
+        self.submit()
+        stop, active = threading.Event(), threading.Event()
+        thread = threading.Thread(target=shadow_worker.poll,
+                                  args=(self.queue, self.results, self.runtime, stop, active))
+        thread.start()
+        try:
+            time.sleep(0.7)
+            self.assertIsNone(self.stored())
+            active.set()
+            for _ in range(50):
+                if self.stored():
+                    break
+                time.sleep(0.1)
+            self.assertEqual(self.stored()["state"], "COMPLETED")
+        finally:
+            stop.set()
+            thread.join()
+
+    def test_result_time_is_configurable(self):
+        self.queue = ShadowQueue(self.redis, result_seconds=120)
+        self.finish_v2()
+        self.submit()
+        self.run_one()
+        self.assertTrue(0 < self.redis.ttl(self.queue.result_prefix + JOB) <= 120)
+
     def test_logs_have_no_identifiers(self):
         self.finish_v2()
         self.submit()
@@ -155,9 +193,18 @@ class StartupTest(TestCase):
                 shadow_worker.main()
                 connect.assert_not_called()
 
-    def test_shadow_redis_has_no_silent_default(self):
-        with (patch.dict(os.environ, {"FDS_SHADOW_ENABLED": "true", "AI_JOBS_REDIS_URL": "redis://127.0.0.1:1"}),
-              patch.object(shadow_worker, "load_dotenv")):
-            os.environ.pop("FDS_SHADOW_REDIS_URL", None)
-            with self.assertRaises(KeyError):
-                shadow_worker.main()
+    def test_existing_redis_is_reused_until_a_dedicated_one_is_set(self):
+        shared, dedicated = "redis://127.0.0.1:1/0", "redis://127.0.0.1:2/0"
+        for value, expected in (("", (shared, False)), (dedicated, (dedicated, True))):
+            with (patch.dict(os.environ, {"AI_JOBS_REDIS_URL": shared, "FDS_SHADOW_REDIS_URL": value}),
+                  patch.object(shadow_worker, "redis_connection", side_effect=lambda url: url)):
+                queue, results, separate = shadow_worker.connections()
+                self.assertEqual((queue.redis, separate), expected)
+                self.assertEqual(results.redis, shared)
+
+    def test_wrong_settings_end_without_a_restart(self):
+        for change in ({"AI_JOBS_REDIS_URL": ""}, {"AI_JOBS_REDIS_URL": "redis://example.com:6379"},
+                       {"FDS_SHADOW_RESULT_SECONDS": "5"}, {"FDS_SHADOW_RESULT_SECONDS": "x"}):
+            env = {"FDS_SHADOW_ENABLED": "true", "AI_JOBS_REDIS_URL": "redis://127.0.0.1:1", **change}
+            with patch.dict(os.environ, env), patch.object(shadow_worker, "load_dotenv"):
+                self.assertEqual(shadow_worker.main(), 2)
