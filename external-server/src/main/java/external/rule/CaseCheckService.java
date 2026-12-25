@@ -62,16 +62,19 @@ public class CaseCheckService {
     private final RoleRepository roleRepository;   // 직원의 지금 직급 찾기
     private final ReviewWorkflow reviewWorkflow;   // 직원이 볼 수 있는 사건 목록 (소명 담당 코드, 불러다 쓰기만)
 
-    // 내가 볼 수 있는 사건인지 확인하고 비교 숫자 돌려주기 (누가 어느 사건을 조사했는지 감사로그에 남음)
-    @Audit("사건 조사")
-    public CaseFacts findFacts(@AuditTarget("사건") String caseNo, long employeeId) {
+    // 내가 볼 수 있는 사건인지 보기 (볼 수 있으면 true)
+    public boolean isMine(String caseNo, long employeeId) {
         boolean leader = roleRepository.findNowRole(employeeId, LocalDateTime.now())   // 지금 직급 찾기
                 .map(RoleEntity::isLeader)                                             // 팀장이면 true
                 .orElse(false);                                                        // 직급이 없으면 false
-        boolean mine = reviewWorkflow.queue(employeeId, leader).stream()               // 볼 수 있는 사건을 하나씩 보기
+        return reviewWorkflow.queue(employeeId, leader).stream()                       // 볼 수 있는 사건을 하나씩 보기
                 .anyMatch(item -> item.caseNo().equals(caseNo)                         // 번호가 같고
                         && !"미배정".equals(item.stage()));                             // 맡은 사람이 있는 사건이면 true
-        if (!mine) {                                                                   // 내 사건이 아니면
+    }
+
+    @Audit("사건 조사")
+    public CaseFacts findFacts(@AuditTarget("사건") String caseNo, long employeeId) {
+        if (!isMine(caseNo, employeeId)) {                                             // 내 사건이 아니면
             throw new BusinessException(CommonErrorCode.NOT_FOUND);                    // 404
         }
         return countFacts(caseNo);                                                     // 비교 숫자 세기
