@@ -4,6 +4,7 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
+from customer_log_engine.strict_json import loads
 from customer_log_engine.validators import Invalid, instant
 
 MODEL_CONFIG = Path(__file__).resolve().parents[1] / "models" / "FINK_FDS_V2" / "config" / "model_config.json"
@@ -37,7 +38,7 @@ def v2_reference(path=MODEL_CONFIG):
 def parse_payload(raw, job_id):
     """Return the engine input. The observation never starts before the customer did."""
     try:
-        payload = json.loads(raw)
+        payload = loads(raw)
     except (TypeError, ValueError):
         raise ContractError("PAYLOAD_FORMAT") from None
     if type(payload) is not dict or not REQUIRED <= payload.keys():
@@ -66,7 +67,7 @@ def parse_payload(raw, job_id):
 def v2_prediction(raw, request_no, reference):
     """Translate main's PredictionResult. Refuse a result of another request or another cut-off."""
     try:
-        result = json.loads(raw)
+        result = loads(raw)
         score, suspicious, level = result["riskScore"], result["isSuspicious"], result["riskLevel"]
         name, status = result["requestNo"], result["status"]
     except (TypeError, ValueError, KeyError):

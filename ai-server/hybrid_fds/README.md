@@ -46,13 +46,13 @@ python -m hybrid_fds.shadow_worker
 
 |`state`|뜻|
 |---|---|
-|`COMPLETED`|검사 완료. `data`, `customerFinding`, `v2`, `check`가 있다|
+|`COMPLETED`|검사 완료. `data`, `customerFinding`, `v2`, `evidence`, `check`가 있다|
 |`INVALID`|입력 또는 V2 결과가 계약과 다름. `reason`에 코드|
 |`V2_UNAVAILABLE`|V2가 실패했거나 약 2분 안에 끝나지 않음|
 |`ERROR`|검사 중 예외. 예외 종류만 기록|
 |`ABANDONED`|작업자가 두 번 중단됨|
 
-`data`는 `SUFFICIENT`·`INSUFFICIENT`(이력 부족)·`NOT_AVAILABLE`(미수집), `customerFinding`은 `SIGNAL`·`NO_SIGNAL`·`UNDETERMINED`다. 자료가 부족하면 정상이 아니라 `UNDETERMINED`다.
+`data`는 `SUFFICIENT`·`INSUFFICIENT`(이력 부족)·`NOT_AVAILABLE`(미수집), `customerFinding`은 `SIGNAL`·`NO_SIGNAL`·`UNDETERMINED`다. 자료가 부족하면 정상이 아니라 `UNDETERMINED`다. `evidence.toThreshold`는 신호가 난 규칙의 관측값을 기준값으로 나눈 배수다. 확률이 아니다.
 
 ## 한도
 
@@ -62,7 +62,7 @@ python -m hybrid_fds.shadow_worker
 
 ```sh
 python -B -m unittest discover -s customer_log_engine/tests -t .
-python -B -m unittest hybrid_fds.tests.test_runtime hybrid_fds.tests.test_worker
+python -B -m unittest hybrid_fds.tests.test_runtime hybrid_fds.tests.test_worker hybrid_fds.tests.test_decision
 FDS_SHADOW_TEST_REDIS_EXE=<redis-server 경로> PYTHONPATH=tests python -B -m unittest hybrid_fds.tests.test_real_redis
 ```
 

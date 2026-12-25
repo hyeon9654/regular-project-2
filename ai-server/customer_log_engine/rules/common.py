@@ -3,8 +3,11 @@ from datetime import timedelta
 from ..schemas import Finding, Inputs, Status
 
 
-def outcome(trigger, reason):
-    return Finding(Status.FAIL if trigger else Status.PASS, reason)
+def outcome(trigger, reason, observed=None, threshold=None, unit=None, baseline=None, sense="AT_LEAST"):
+    """observed against threshold explains the result. baseline is the customer's own usual value."""
+    evidence = None if unit is None else {
+        "observed": observed, "threshold": threshold, "unit": unit, "baseline": baseline, "sense": sense}
+    return Finding(Status.FAIL if trigger else Status.PASS, reason, evidence=evidence)
 
 
 def missing(reason):

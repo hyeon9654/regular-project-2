@@ -29,6 +29,19 @@ def coverage(report):
     return data, finding
 
 
+def evidence(report):
+    """Relative strength only. Amounts and other customer values stay out of the stored record."""
+    ratios = {}
+    for rule in report["rules"]:
+        found = rule["evidence"]
+        if rule["signal"] and found and found["sense"] == "AT_LEAST":
+            ratios[rule["rule_id"]] = round(found["observed"] / found["threshold"], 2)
+    return {"toThreshold": ratios, "patterns": report["combination"]["patterns"],
+            # Excluding a log of the same instant is normal handling and must not change the record.
+            "warnings": sorted({w["code"] for w in report["quality"]["warnings"]} - {"SAME_INSTANT_EXCLUDED"}),
+            "checkedRules": report["quality"]["checked"]}
+
+
 class ShadowRuntime:
     def __init__(self, engine=None, reference=None):
         self.engine = engine or RuleEngine()
@@ -60,4 +73,5 @@ class ShadowRuntime:
         amount = int(payload["request"]["amount"])
         return record("COMPLETED", data=data, customerFinding=finding,
                       v2={"riskLevel": level, "modelVersion": prediction["modelVersion"]},
+                      evidence=evidence(report),
                       check=decide(self.policy, prediction, amount, report, "NOT_AVAILABLE"))

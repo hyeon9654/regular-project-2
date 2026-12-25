@@ -11,7 +11,8 @@ def amount_jump(ctx, min_count, ratio, mad_multiple):
     if ctx.profile["same_kind_count"] < min_count:
         return unknown("FEW_SAME_KIND")
     limit = max(group["median"] * ratio, group["median"] + mad_multiple * group["mad"])
-    return outcome(ctx.current.amount >= limit, "동일 유형 중앙값 배수와 MAD 가산 기준 중 큰 값과 비교")
+    return outcome(ctx.current.amount >= limit, "동일 유형 중앙값 배수와 MAD 가산 기준 중 큰 값과 비교",
+                   ctx.current.amount, limit, "KRW", group["median"])
 
 
 def frequency(ctx, window_s, min_count, ratio):
@@ -24,8 +25,10 @@ def frequency(ctx, window_s, min_count, ratio):
     if prior <= 0 or seconds <= 0:
         return unknown("NO_OLDER_BASELINE")
     baseline = prior * window_s / seconds
-    return outcome(recent + 1 >= max(min_count, baseline * ratio),
-                   f"최근 {window_s}초 요청 포함 {recent+1}건을 앞선 기간의 환산 빈도와 비교")
+    limit = max(min_count, baseline * ratio)
+    return outcome(recent + 1 >= limit,
+                   f"최근 {window_s}초 요청 포함 {recent+1}건을 앞선 기간의 환산 빈도와 비교",
+                   recent + 1, limit, "COUNT", baseline)
 
 
 def burst(ctx, window_s, min_count):
@@ -33,7 +36,7 @@ def burst(ctx, window_s, min_count):
     if gap:
         return gap
     n = len(ctx.recent("history", window_s)) + 1
-    return outcome(n >= min_count, f"직전 완료 이력과 현재 요청을 합쳐 {window_s}초간 {n}건")
+    return outcome(n >= min_count, f"직전 완료 이력과 현재 요청을 합쳐 {window_s}초간 {n}건", n, min_count, "COUNT")
 
 
 def identical(ctx, window_s, min_count):
@@ -44,7 +47,7 @@ def identical(ctx, window_s, min_count):
         return gap
     n = 1 + sum(e.transaction.request_type == "이체" and e.transaction.amount == ctx.current.amount
                 for e in ctx.recent("history", window_s))
-    return outcome(n >= min_count, f"현재 요청 포함 {window_s}초간 동일액 이체 {n}건")
+    return outcome(n >= min_count, f"현재 요청 포함 {window_s}초간 동일액 이체 {n}건", n, min_count, "COUNT")
 
 
 def unusual_hour(ctx, max_share):
@@ -53,7 +56,9 @@ def unusual_hour(ctx, max_share):
         return gap
     hour = ctx.current.at.astimezone(KST).hour
     count = sum(ctx.profile["hour_counts_kst"][(hour+i) % 24] for i in (-1, 0, 1))
-    return outcome(count / ctx.profile["support"] <= max_share, "한국 시각 기준 현재 시간대와 양옆 시간대의 과거 비중 비교")
+    share = count / ctx.profile["support"]
+    return outcome(share <= max_share, "한국 시각 기준 현재 시간대와 양옆 시간대의 과거 비중 비교",
+                   share, max_share, "SHARE", sense="AT_MOST")
 
 
 def new_peer(ctx, min_peers):
@@ -64,7 +69,8 @@ def new_peer(ctx, min_peers):
         return gap
     if ctx.profile["recipients"] < min_peers:
         return unknown("FEW_TRANSFER_PEERS")
-    return outcome(ctx.profile["current_pair"]["count"] == 0, "관측 기간 내 고객의 완료 이체 상대와 대조")
+    count = ctx.profile["current_pair"]["count"]
+    return outcome(count == 0, "관측 기간 내 고객의 완료 이체 상대와 대조", count, 0, "COUNT", sense="AT_MOST")
 
 
 def changed_pair(ctx, min_count, ratio):
@@ -76,8 +82,10 @@ def changed_pair(ctx, min_count, ratio):
     pair = ctx.profile["current_pair"]
     if pair["count"] < min_count:
         return unknown("FEW_PAIR_TRANSFERS")
-    return outcome(ctx.current.amount >= pair["amount"]["median"] * ratio,
-                   f"동일 수취인 과거 {pair['count']}건의 중앙값 대비 금액 변화")
+    usual = pair["amount"]["median"]
+    return outcome(ctx.current.amount >= usual * ratio,
+                   f"동일 수취인 과거 {pair['count']}건의 중앙값 대비 금액 변화",
+                   ctx.current.amount, usual * ratio, "KRW", usual)
 
 
 def fanout(ctx, window_s, min_peers):
@@ -89,7 +97,8 @@ def fanout(ctx, window_s, min_peers):
     keys = {e.transaction.recipient_key for e in ctx.recent("history", window_s)
             if e.transaction.request_type == "이체"}
     keys.add(ctx.current.recipient_key)
-    return outcome(len(keys) >= min_peers, f"현재 요청 포함 {window_s}초간 서로 다른 수취 계좌 {len(keys)}개")
+    return outcome(len(keys) >= min_peers, f"현재 요청 포함 {window_s}초간 서로 다른 수취 계좌 {len(keys)}개",
+                   len(keys), min_peers, "COUNT")
 
 
 def drift(ctx, min_recent, min_older, ratio):
@@ -100,7 +109,8 @@ def drift(ctx, min_recent, min_older, ratio):
     if p["older_count"] < min_older or p["recent_count"] < min_recent:
         return unknown("FEW_PERIOD_SAMPLES")
     return outcome(p["recent"]["median"] >= ratio * p["older"]["median"],
-                   f"현재 거래를 뺀 최근 {p['recent_days']}일 중앙값과 앞선 기간 비교")
+                   f"현재 거래를 뺀 최근 {p['recent_days']}일 중앙값과 앞선 기간 비교",
+                   p["recent"]["median"], ratio * p["older"]["median"], "KRW", p["older"]["median"])
 
 
 TIME = ("request.requested_at", "history.created_at")

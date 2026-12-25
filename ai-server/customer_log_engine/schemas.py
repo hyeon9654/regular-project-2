@@ -72,6 +72,7 @@ class Finding:
     status: Status
     reason: str
     failure_reason: str | None = None
+    evidence: dict | None = None
 
 
 @dataclass(frozen=True, slots=True)

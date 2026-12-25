@@ -13,7 +13,7 @@ def mismatches(ctx, window_s, min_count):
     if all(x.mismatch is None for x in rows):
         return unknown("NO_CONCLUSIVE_CHECKS")
     count = sum(x.mismatch is True for x in rows)
-    return outcome(count >= min_count, f"최근 {window_s}초 본인 확인 불일치 {count}회")
+    return outcome(count >= min_count, f"최근 {window_s}초 본인 확인 불일치 {count}회", count, min_count, "COUNT")
 
 
 def pin_streak(ctx, min_count):
@@ -21,7 +21,8 @@ def pin_streak(ctx, min_count):
     if snapshot is None:
         return missing("NO_CREDENTIAL_SNAPSHOT")
     n = snapshot["failed_count"]
-    return outcome(n >= min_count, f"조회 시점 연속 PIN 오류 {n}건. 성공 전 실패 이력은 알 수 없음")
+    return outcome(n >= min_count, f"조회 시점 연속 PIN 오류 {n}건. 성공 전 실패 이력은 알 수 없음",
+                   n, min_count, "COUNT")
 
 
 def token_age(ctx, max_age_s):
@@ -31,14 +32,16 @@ def token_age(ctx, max_age_s):
     if ctx.current.at >= jwt["expires_at"]:
         return unknown("EXPIRED_CLAIMS")
     age = (ctx.current.at - jwt["issued_at"]).total_seconds()
-    return outcome(age <= max_age_s, f"발급 후 {max_age_s}초 이내 여부. 실제 로그인 시각은 별도 확인 필요")
+    return outcome(age <= max_age_s, f"발급 후 {max_age_s}초 이내 여부. 실제 로그인 시각은 별도 확인 필요",
+                   age, max_age_s, "SECONDS", sense="AT_MOST")
 
 
 def expiry(ctx):
     jwt = ctx.data.snapshots.get("jwt")
     if jwt is None:
         return missing("NO_VERIFIED_CLAIMS")
-    return outcome(jwt["expires_at"] <= ctx.current.at, "요청 시각과 검증된 토큰 만료 시각 비교")
+    return outcome(jwt["expires_at"] <= ctx.current.at, "요청 시각과 검증된 토큰 만료 시각 비교",
+                   (jwt["expires_at"] - ctx.current.at).total_seconds(), 0, "SECONDS", sense="AT_MOST")
 
 
 def registration(ctx, max_age_s):
@@ -46,7 +49,8 @@ def registration(ctx, max_age_s):
     if reg is None:
         return missing("NO_REGISTRATION")
     age = (ctx.current.at - reg["created_at"]).total_seconds()
-    return outcome(age <= max_age_s, f"등록 후 {max_age_s}초 이내 여부. 실제 접속 기기 일치 여부는 미확인")
+    return outcome(age <= max_age_s, f"등록 후 {max_age_s}초 이내 여부. 실제 접속 기기 일치 여부는 미확인",
+                   age, max_age_s, "SECONDS", sense="AT_MOST")
 
 
 def ip_change(ctx, window_s, min_changes):
@@ -62,7 +66,7 @@ def ip_change(ctx, window_s, min_changes):
         return unknown("AMBIGUOUS_ORDER")
     sequence = [e.ip_key for e in rows] + [ctx.data.ip_key]
     n = sum(a != b for a, b in zip(sequence, sequence[1:]))
-    return outcome(n >= min_changes, f"최근 {window_s}초 관측 접속 주소 변경 {n}회")
+    return outcome(n >= min_changes, f"최근 {window_s}초 관측 접속 주소 변경 {n}회", n, min_changes, "COUNT")
 
 
 # Explicit coverage gaps. No speculative IP-to-member matches or invented device logs.
