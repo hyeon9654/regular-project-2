@@ -86,7 +86,9 @@ class Study(TestCase):
     def test_lowered_model_control(self):
         d = self.data()
         control = d.lowered_v2(policies(d)["P2"])  # four alerts, two found
+        low, high = control.pop("gain_95")
         self.assertEqual(control, {"same_alerts_tp": 3.0, "same_recall_fp": 1.0})
+        self.assertLessEqual(low, high)
 
     def test_ablation_direction(self):
         rows = {(r["view"], r["change"], r["rule"]): r for r in ablation_rows(self.data())}

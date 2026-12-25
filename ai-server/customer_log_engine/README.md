@@ -120,9 +120,15 @@ AUTH03 회원별 로그인 실패, AUTH04 인증수단 변경, SES03 실제 로�
 - `evaluation.evaluate(pairs, target_recall=0.90)`는 사후 검증 전용이다. pairs의 각 행에 유일한 비식별 id, 확정 이진 y, 원본 ml 확률, 외부에서 별도 승인된 candidate 점수, 같은 거래의 engine 결과를 제공한다. 키 정렬과 동일 모집단 여부는 제공자가 사전에 대조한다. 미확정·누락 점수·규칙 예외를 자동 삭제하지 않고 평가를 중단한다. 목표 재현율을 만족하는 최대 임계값을 각 점수의 양성 순위에서 구하며 동률은 포함한다. 실제 재현율이 다르면 오탐 감소량을 비워 둔다. 지표·혼동행렬, 규칙별 신호와 정상 오탐, 프로필별 상태, 처리 시간을 집계한다. 운영 임계값을 선정하거나 새 결합 점수를 만들지 않는다.
 - `research_evaluation.compare(rows, repeats=300, seed=0)`는 V2 단독, 엔진 단독, 둘의 결합을 같은 표본에서 비교한다. 각 행은 id, customer, y, report이고 v2 경보 여부와 하위집단 이름을 더할 수 있다. 하위집단·규칙별 결과와 고객 단위 부트스트랩 구간을 돌려준다. 검증 실패나 규칙 오류가 있으면 해당 행을 빼지 않고 중단한다.
 
+## 정책 연구
+
+`policy_study`는 규칙과 정책을 합성 자료에서 비교하는 연구 코드다. Shadow 작업자는 사용하지 않는다. `policies.classify(fired, v2_alert, policy)`는 같은 원인의 규칙을 하나로 세어 거래를 V2 경보, CRITICAL 후보, 추가 확인 대상, 참고 기록으로 나눈다. 모두 기록용 분류이며 거래를 막지 않는다. 설정은 [research_policy.json](policy_study/research_policy.json)에 있다.
+
+현재 결론은 시간대 규칙(TX05)을 추가 확인 대상으로 추천하고, 신규 수취인(TX06) 단독은 참고로만 두며, CD 후보는 채택하지 않는 것이다. 근거와 한계는 [연구 결과](RESULTS.md)에, 발표 자료는 [presentation](presentation/README.md)에 있다.
+
 ## 검증과 한계
 
-Windows Python 3.12.10에서 가상 입력 테스트 93건이 통과했다. 여기에는 필드를 무작위로 훼손한 입력 3,000건이 예외 없이 처리되는지 보는 검사가 있다. 단일 프로세스에서 가상 완료 이력 30건·1,000건·2,000건을 각각 500회·100회·100회 검사했다. inspect 내부 처리의 중앙값과 95백분위는 0.79·1.65ms, 22.6·35.0ms, 43.3·69.7ms였다. DB·통신·모델·직렬화 및 동시 부하를 포함하지 않는다. 승인된 실거래 라벨 및 동일 표본의 결합 후보 점수는 사용하지 않았다. 고객 탐지율이나 오탐 개선은 미검증이다.
+Windows Python 3.12.10에서 가상 입력 테스트 102건이 통과했다. 여기에는 필드를 무작위로 훼손한 입력 3,000건이 예외 없이 처리되는지 보는 검사가 있다. 단일 프로세스에서 가상 완료 이력 30건·1,000건·2,000건을 각각 500회·100회·100회 검사했다. inspect 내부 처리의 중앙값과 95백분위는 0.79·1.65ms, 22.6·35.0ms, 43.3·69.7ms였다. DB·통신·모델·직렬화 및 동시 부하를 포함하지 않는다. 승인된 실거래 라벨은 사용하지 않았다. 합성 자료의 비교 결과는 연구 결과 문서에 있다. 실제 고객의 탐지율이나 오탐 개선은 미검증이다.
 
 ## 파일 구성
 
@@ -132,4 +138,5 @@ Windows Python 3.12.10에서 가상 입력 테스트 93건이 통과했다. 여�
 - 설명·결합·평가 — explain.py, decision_interface.py, evaluation.py, research_evaluation.py
 - 예제 — examples/__init__.py, examples/run_demo.py, examples/scenarios.py, examples/replay_v8.py
 - 가상 검증 — tests/__init__.py, tests/support.py, tests/test_validators.py, tests/test_behavior.py, tests/test_access.py, tests/test_engine.py, tests/test_evidence.py, tests/test_candidates.py, tests/test_research_evaluation.py
-- 문서 — README.md, RESULTS.md, results/v8_fit_1000.json, SOURCE_AUDIT.md
+- 정책 연구 — policy_study/PROTOCOL.md, research_policy.json, policies.py, measure.py, study.py, cases.py, charts.py, tests/test_policy_study.py
+- 문서 — README.md, RESULTS.md, results, presentation, SOURCE_AUDIT.md

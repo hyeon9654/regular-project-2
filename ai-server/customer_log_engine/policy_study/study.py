@@ -3,6 +3,7 @@
 The folder holds <name>.parquet files written by measure.py. The output holds aggregates only.
 """
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 from itertools import combinations
 import json
 from pathlib import Path
@@ -78,7 +79,18 @@ class Data:
         # Fewest alerts that reach each count. Later cut-offs with the same count only add false alarms.
         reached, first = np.unique(tp, return_index=True)
         needed = float(np.interp(found, reached, size[first])) if found else 0.0
-        return {"same_alerts_tp": round(same_count, 1), "same_recall_fp": round(needed - found, 1)}
+        return {"same_alerts_tp": round(same_count, 1), "same_recall_fp": round(needed - found, 1),
+                "gain_95": self.gain(flag)}
+
+    def gain(self, flag):
+        """Interval of (found by the policy) - (found by the lowered model with as many alerts)."""
+        _, block = np.unique(-self.frame.v2.to_numpy(), return_inverse=True)
+        values = []
+        for weights in self.weights:
+            w = weights[self.account]
+            size, tp = (np.r_[0, np.cumsum(np.bincount(block, x))] for x in (w, w * self.y))
+            values.append((w * flag * self.y).sum() - np.interp((w * flag).sum(), size, tp))
+        return [float(x) for x in np.quantile(values, (0.025, 0.975))]
 
 
 def rule_rows(d):
@@ -117,7 +129,8 @@ def policies(d):
     compound = d.causes(rules) >= d.policy["min_causes"]
     result = {"P1": current, "P2": compound, "P2_THREE_CAUSES": d.causes(rules) >= 3,
               "P2_WITH_CD": d.causes(rules + CD) >= d.policy["min_causes"],
-              "P3_CHECK_ALL": compound | d.any(material), "P3_CHECK_TX05": compound | d.any(d.policy["review_rules"])}
+              "P3_CHECK_ALL": compound | d.any(material), "P3_CHECK_TX05": compound | d.any(d.policy["review_rules"]),
+              "POST_HOC_TX05_ONLY": d.any(["TX05"])}
     return {"P0": d.v2, **{k: v | d.v2 for k, v in result.items()}} if d.has_v2 else result
 
 
@@ -204,22 +217,27 @@ def check_single_implementation(d):
             raise AssertionError("policy implementations differ")
 
 
+def run(path):
+    d = Data(path.stem, pd.read_parquet(path), load_policy())
+    summary = {"requests": len(d.y), "positives": int(d.y.sum()), "accounts": int(d.account.max() + 1),
+               "states": d.frame.state.value_counts().to_dict(), "max_amount": int(d.frame.amount.max()),
+               "at_least_100m_won": int(d.hit["TX10"].sum()), "v2_applied": bool(d.has_v2)}
+    return d.name, summary, analyse(d)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("folder", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--only", nargs="*")
     args = parser.parse_args()
-    policy, tables, summary = load_policy(), {}, {}
-    for path in sorted(args.folder.glob("*.parquet")):
-        if args.only and path.stem not in args.only:
-            continue
-        d = Data(path.stem, pd.read_parquet(path), policy)
-        summary[d.name] = {"requests": len(d.y), "positives": int(d.y.sum()), "accounts": int(d.account.max() + 1),
-                           "states": d.frame.state.value_counts().to_dict(), "max_amount": int(d.frame.amount.max()),
-                           "at_least_100m_won": int(d.hit["TX10"].sum()), "v2_applied": bool(d.has_v2)}
-        for name, rows in analyse(d).items():
-            tables.setdefault(name, []).extend(rows)
+    tables, summary = {}, {}
+    paths = [p for p in sorted(args.folder.glob("*.parquet")) if not args.only or p.stem in args.only]
+    with ProcessPoolExecutor(min(4, len(paths))) as pool:
+        for dataset, facts, parts in pool.map(run, paths):
+            summary[dataset] = facts
+            for name, rows in parts.items():
+                tables.setdefault(name, []).extend(rows)
     args.output.mkdir(parents=True, exist_ok=True)
     for name, rows in tables.items():
         pd.DataFrame(rows).to_csv(args.output / f"{name}.csv", index=False, encoding="utf-8-sig", float_format="%.6g",
