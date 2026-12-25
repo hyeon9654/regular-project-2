@@ -2,7 +2,7 @@ package external.rule.dto;
 
 import java.util.List;
 
-// 서버1 → 서버3 일감 (사건 번호는 대화방 번호 안에만 들어감)
+// 서버1 → 서버3 일감 (사건 번호는 대화방 번호와 내 사건 목록에만 들어감)
 public record RuleJob(
         String question,           // 직원이 쓴 질문
         RuleKind kind,             // 고른 버튼 (AUTO, LAW, GUIDE)
