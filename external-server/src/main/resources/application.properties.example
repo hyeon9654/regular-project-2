@@ -72,6 +72,14 @@ market.gemini.api-key=
 # 비워 두면 이슈 묶기·AI 피드백 예약을 쉬고 AI 도우미는 503. 서버3 ai-server/.env 의 AI_JOBS_REDIS_URL 과 같은 Redis
 # Dedicated Redis for Python jobs. Set AI_JOBS_REDIS_URL in the process environment.
 ai.jobs.redis.url=${AI_JOBS_REDIS_URL:}
+# 고객 로그 Shadow 검사: FDS 등록 뒤 고객 전체 계좌의 과거 거래를 가명으로 바꿔 서버3 shadow_worker 에 넘김. 기록만 남기고 거래 판정은 바꾸지 않음
+# 켜려면 서버1과 서버3 모두 환경변수 FDS_SHADOW_ENABLED=true. 이 줄이 없는 예전 설정 파일에서도 환경변수로 켜짐
+fink.fds.shadow.enabled=${FDS_SHADOW_ENABLED:false}
+# 비워 두면 위 ai.jobs.redis.url 을 함께 씀 (큐·결과 키는 따로). 전용 Redis 로 나눌 때만 적고 서버3과 같은 값으로 맞춤
+fink.fds.shadow.redis.url=${FDS_SHADOW_REDIS_URL:}
+# Redis 대기열 최대 건수 (1~50)와 작업 보관 시간(초, 60~600)
+fink.fds.shadow.max-waiting=50
+fink.fds.shadow.job-ttl-seconds=600
 
 # 업로드 파일 크기 제한 (신분증 사진 1장 5MB, 요청 전체 6MB)
 spring.servlet.multipart.max-file-size=5MB
