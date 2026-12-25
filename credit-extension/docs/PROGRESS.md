@@ -1,0 +1,236 @@
+# PHASE 02 결과 및 PHASE 02-FIX 문서 복구 기록
+
+기준일은 2026-12-26, 집 PC 기준이다. 아래 결과는 이전 실행 기록과 이번 문서 검증을 구분한다. 금융 업무는 미구현이며 기존 Fink 인프라·API·SMS를 실행하지 않았다.
+
+## 1. Git과 파일 보존
+
+이전 승인된 fetch 결과 HEAD는 `8c016904193c24f5a251c19250dc49e3361d2ad7`, origin/main은 `b8bf4077c09c41aedf5212e05d77232d4234aa6e`였다. 파일 차이 27개·credit-extension 충돌 0개로 당시 동일 tree 조건부 브랜치 생성은 보류했다.
+
+PHASE 02-FIX는 사용자가 지정 HEAD 기준 feature/credit-line 생성을 별도 승인했다. 생성 직전 HEAD·동명 브랜치·신규 후보 해시를 검사하며 기존 hyunmin·main 포인터를 보존한다. 브랜치 생성 결과와 최종 검증은 아래 FIX 결과에 기록한다. 원격 병합·rebase·스테이징·커밋·푸시는 하지 않는다.
+
+초기 골격의 관리 파일은 55개였고 최종 후보는 68개다. PHASE 01 문서 4개는 이동 전후 해시 일치를 확인했으며 기존 신규 API .venv도 보존했다. 이번 FIX의 변경은 지정 문서 13개·API_SPEC.md·AGENTS.md의 15개뿐이며 나머지 후보 해시를 보존한다. 전체 목록은 [FILES.md](FILES.md)에 있다.
+
+## 2. Python과 의존성 검증
+
+집 PC에서 ai-server 전용 venv와 독립 Python 3.12를 찾지 못했다. 학교의 3.12.2는 사용자 보고이며 이 PC의 실행 결과가 아니다. MySQL 번들 DLL은 독립 실행에 실패했고 사용하지 않았다. 무단 설치·기존 .venv 삭제 없이 진행했다.
+
+현재 API .venv 3.15에서 테스트 2건·pip check·실제 HTTP Health가 통과했다. CP312 Windows용 요청 라이브러리 11개와 전이 의존성 포함 wheel 46개를 다운로드했지만 실제 3.12 설치·import·Health는 미실행이다. Pandas 2.3.3·LightGBM 4.7.0은 기존 명세와 맞췄고 나머지 미확인 버전은 학교 baseline 확보 후 재검토한다. API·ML·DB 도구 의존성을 분리했고 모델 학습은 0회다.
+
+## 3. PostgreSQL 구축·권한
+
+신규 PostgreSQL 18.1을 credit-extension/database/runtime/pg18, 127.0.0.1:15432, fink_credit_dev에 구성했다. credit_owner, fink_credit_migrator, fink_credit_app과 credit/credit_guard Schema·환경 marker를 만들었다. Windows 서비스로 등록하지 않아 재부팅 후 자동 기동되지 않는다.
+
+기존 5432·C:/Program Files/PostgreSQL/18/data는 OS 메타데이터로만 확인했고 기존 DB에 접속하지 않았다. 신규 HBA는 새 DB·전용 역할로 제한했다. app의 DDL·트리거 비활성화·replication role·marker·Flyway 이력 변경을 거부함을 검증했다. 비밀번호는 named pipe·메모리·Windows DPAPI 암호문으로만 취급하며 명령행·평문 파일·Git·출력에 남기지 않았다.
+
+## 4. Flyway와 실제 원장 제약 테스트
+
+Java 17 비웹 기동으로 V001/V002 적용 후 재실행했고 성공 이력은 2건으로 유지됐다. marker 확인 전에 DDL을 수행하지 않으며 clean·baseline·자동 Schema·JPA 생성은 비활성이다. 적용된 V001/V002는 수정하지 않는다. demo fixture는 미실행이다.
+
+신규 DB pytest 33건이 모두 통과했다. PK·FK·UNIQUE·CHECK·NOT NULL, 균형/불균형 분개, POSTED 수정·삭제·추가 거부, 행 잠금·롤백·중복 요청·계정 권한을 검증했다. 분개 확정과 행 추가의 양방향 READ COMMITTED 경합, revision 갱신에 따른 REPEATABLE READ 직렬화 실패 40001도 검증했다. 잘못된 DB URL은 Java에서 연결 전에 차단했다.
+
+초기 status 검증은 서버 주소의 CIDR 표현 차이로 실패했으며 host(inet_server_addr())로 확인 방식을 고친 뒤 통과했다. 최초 실패를 성공으로 간주하지 않았다. 검증 종료 시 합성 journal 9건·journal_line 20건·ledger_account 18건, test_member/customer_account 각 0건을 기록했다. 이는 테스트 증거이며 실제 대출 데이터나 모델 학습 결과가 아니다. PHASE 02-FIX에서 재조회·추가 DB 테스트는 하지 않는다.
+
+## 5. Redis·OS 조사
+
+Docker Desktop·실행 가능한 WSL/Linux·전용 Redis는 미구성이다. WSL·VirtualMachinePlatform은 조사 당시 Disabled였다. Windows 11 Home, RAM 약 16GiB, C: 가용 약 48.5GiB를 확인했다. 가상화 WMI 결과가 혼재하므로 BIOS 상태를 단정하지 않는다.
+
+OS 기능·관리자 권한·설치·재부팅은 실행하지 않았다. Compose는 이미지 버전·외부 비밀 파일 지정이 필요한 초안이다. 기존 Redis 주요 버전과 설치 승인이 남아 있으며 Redis 연결·PING 검증은 미완료다. 설치 명령 후보·영향·8~15GiB 추정 예산·대안은 [ENVIRONMENT.md](ENVIRONMENT.md)에 기록한다.
+
+## 6. 빌드·테스트와 Health — 이전 실행 결과
+
+| 검증 | 실제 결과 | 이번 FIX |
+|---|---|---|
+| Java 17·Boot 4.2.0·Gradle 8.14.3 빌드 | 성공, Java 테스트 25건 실패/오류 0 | 재실행하지 않음 |
+| 신규 PostgreSQL pytest | 33건 실패/오류 0 | DB에 접속하지 않음 |
+| 임시 Python 3.15 API | unittest 2건·pip check 통과 | 재실행하지 않음 |
+| Python 3.12·ML import·모델 학습 | 미실행 | 설치·학습하지 않음 |
+| Java·Python 실제 HTTP Health | 각 200 UP | 재기동하지 않음 |
+| 기본 Java Readiness | 503, DB·Redis NOT_CONFIGURED | 이전 기록 확인 |
+| 신규 DB만 켠 Java Readiness | 503, database UP·redis NOT_CONFIGURED | 전체 준비 성공으로 보고하지 않음 |
+
+Java XML 25건과 .local/postgres-tests.xml의 33건 결과를 커밋 전 검증에서 확인했다. Python 2건은 앞선 실행 기록이 근거다. HTTP smoke는 새 프로세스만 시작·종료했고 기존 AI·Worker는 실행하지 않았다. Python 테스트의 HTTPX TestClient 전환 권고 경고는 남아 있으나 테스트 실패는 아니다.
+
+## 7. 금융 정책과 서비스 규격
+
+원금 전용 요청의 미납 충돌 거부·일반 상환 재동의, 충당 3단계, 09:00 납부/재시도, 기일 다음 날 00:00 연체, D+1 00:05 일별 이자, 소수점 12자리·HALF_EVEN·절사·이월·최종 절사를 문서에 반영했다. 정상 12%·연체 15% 상한과 이자용 차입 제한 등 이전 확정 정책도 유지했다.
+
+정기 청구 기간 [직전 납부일, 이번 납부일), 00:10 청구 확정, 최초 납부일·만기 최종 정산·경합 시각은 [BILLING_AND_SCHEDULING.md](BILLING_AND_SCHEDULING.md)의 상세 설계안이다. 플랫폼 장애로 늦게 확정한 청구의 연체 책임·기일 조정 등은 미확정이며 임의로 금융 로직을 구현하지 않는다.
+
+Java 21에서 17로, dev.fink.credit에서 credit로 통일했고 group은 com.bank다. 오류 본문은 기존 Fink처럼 code/message 두 필드이고 추적 ID는 헤더·로그에 둔다. 미래 API는 /api/customer/credit 및 /api/staff/credit 경로를 제안한다. JWT sub/role·양수 고객 ID 계약만 참고했고 실제 JWT·직원 권한 검증은 미구현이다. 기존 Flutter 앱·React 웹의 최종 통합이 목표이며 메뉴·인증 연계는 별도 승인 대상이다.
+
+## 8. 기존 시스템 보호와 남은 조건
+
+기존 tracked·staged diff는 없다. 기존 DB1/DB2/DB3·Redis·FDS·Shadow·AI·Worker·AWS·금융 API·SOLAPI에 접속·호출·수정을 하지 않았다. 기존 PostgreSQL 서비스와 신규 클러스터는 별도 경로·포트·프로세스로 분리했고 시스템 기본 Java·기존 의존성을 변경하지 않았다.
+
+Python 3.12 전환, 기존 AI 실제 의존성 목록·Redis 주요 버전 확보, 독립 Redis 실행·Readiness 검증이 남아 있다. 최초/최종 청구·장애·경합·활성 슬롯 등의 상세 금융 해석과 FDS 상태 조회·신규 인출 간 분산 동시성도 후속 설계가 필요하다. PHASE 03 금융 업무 착수는 남은 경계를 검토한 뒤 별도 명시적 승인이 필요하다.
+
+## 9. PHASE 02-FIX 복구 근거와 검증
+
+커밋 전 검사에서 13개 문서의 한글이 실제 물음표로 치환된 것을 발견했다. 원인은 Windows PowerShell에서 한글 리터럴을 Python 표준입력 파이프로 전달하는 과정의 인코딩 변환이며 UTF-8 재디코딩으로 원문을 되살릴 수 없다.
+
+사용자 대화의 확정 정책, 실제 구현 클래스·설정, 이전 테스트 XML·검증 기록을 근거로 손상된 문장을 재작성했다. 원래 문장의 정확한 표현·어순은 복구할 수 없으며 바이트 단위 원문 복원이라고 주장하지 않는다. ENVIRONMENT·FILES·PROGRESS 설명과 손상된 정책·추가 단락을 복구하고 당시 단계 기록은 아래에 보존한다. 근거 없는 버전·실행 성공·금융 결정은 추가하지 않았다.
+
+API_SPEC.md는 실제 ErrorResponse·GlobalExceptionHandler·SecurityConfiguration 및 테스트 기준으로 수정한다. 과거 ApiError/ApiErrors/ApiExceptionHandler라는 클래스명은 현재 소스에 없고 테스트 이름 ApiExceptionHandlerTest만 남아 있다. 미인증 GET 401 UNAUTHORIZED와 설정상 권한 거부 403 FORBIDDEN을 구분하며 실제 인증 연동·403 통합 검증은 미완료로 명시한다.
+
+AGENTS.md에 UTF-8 명시, PowerShell 파이프 주의, 저장 바이트 재읽기, 물음표·대체 문자 검사, 문서·구현 일치 규칙을 추가했다. .gitignore는 변경하지 않는다.
+
+### FIX 브랜치 생성 결과
+
+- feature/credit-line 생성 성공. HEAD는 승인된 8c016904193c24f5a251c19250dc49e3361d2ad7로 유지됐다.
+- 기존 hyunmin은 같은 8c016904193c24f5a251c19250dc49e3361d2ad7, main은 214d582939f2c997faf881f92008e365a1269699로 보존됐다. backup-hyunmin-1130도 변경하지 않았다.
+- 생성 직전·직후 후보 68개의 경로와 SHA256이 모두 같아 브랜치 전환 중 파일 유실·내용 변경이 없었다.
+- 최초 시도는 샌드박스의 .git 참조 쓰기 제한으로 실패했다. 사용자 승인 범위에서 권한 확장 후 같은 조건을 재확인하여 생성했다. 강제 전환·원격 병합·rebase·스테이징·커밋·푸시는 하지 않았다.
+- 권장 3개 커밋의 정확한 파일 분할과 의존 관계는 [FILES.md](FILES.md)에 기록한다. 빌드가 마이그레이션 리소스를 포함하므로 API와 V001/V002를 첫 단위에 함께 둔다.
+
+### FIX 최종 커밋 전 검증 결과
+
+| 검사 | 결과 |
+|---|---|
+| 복구 범위 | 요청한 손상 문서 13개, API_SPEC.md, AGENTS.md만 변경. 원래 표현·어순은 미확인이고 근거 기반 재작성 |
+| UTF-8·한글 | 후보 중 텍스트 67개 UTF-8 strict 디코딩 성공. Markdown 16개에 물음표 치환·U+FFFD·비정상 제어문자 없음 |
+| 문서 링크·앵커 | 로컬 링크 55개, 그중 앵커 2개 정상. FILES 목록은 후보 68개와 일치·중복 없음 |
+| 정책 보존 | P14·D20·O16·S20·T16의 ID 전체 보존. 확정 정책·남은 제안 구분 검토 |
+| API 정합성 | 미인증 GET 401, 설정상 권한 거부 403, code/message 두 필드·헤더 추적 ID, 미구현 API 구분을 소스·기존 테스트와 대조 |
+| 제외 규칙 | git check-ignore 35개 사례 통과. 후보 68개 모두 추적 가능, 두 .gitignore 해시 변경 없음 |
+| 민감정보 | 알려진 비밀 패턴 미검출. 실제 신규 DB 비밀번호 3개와 후보 68개를 메모리에서 비교해 일치 0개, 값 출력 없음 |
+| Git 공백 | tracked·cached diff --check 통과. 신규 텍스트 67개도 개별 no-index --check 통과 |
+| 기존 파일·코드·SQL | tracked·staged diff 없음. 이번 15개 문서 외 53개 후보와 적용된 V001/V002 해시 보존 |
+| 실행 경계 | DB·Redis·HTTP·금융 API·SMS 접속/호출, 설치·빌드·DB 테스트 재실행 없음 |
+
+민감정보 비교의 첫 DPAPI 호출은 샌드박스 사용자 차이로 실패했다. 현재 Windows 사용자 권한에서 암호문을 메모리로만 읽어 재검사했고 성공했다. DB 접속은 하지 않았다. 이 실패를 비밀번호 미검출 결과로 간주하지 않았다.
+
+최초 커밋 후보는 총 68개이며 신규·수정·삭제의 Git 분류는 신규 미추적 68개·tracked 수정/삭제 0개다. 권장 커밋 1/2/3은 각각 31/22/15개로 중복 없이 완결하며 2는 1에, 3은 1·2의 실행 기록에 의존한다. 문서 손상과 API 불일치의 커밋 차단 사유는 해소됐다. Python 3.12·Redis 미완료와 남은 금융 설계는 기존 제한으로 명시되어 있으며 PHASE 03 완료나 착수 승인을 의미하지 않는다. add·commit·push는 수행하지 않았고 사용자가 직접 진행한다.
+
+<details>
+<summary>이전 PHASE 01 보완·PHASE 02 초기 골격 결과 — 당시 상태의 보존 기록</summary>
+
+## PHASE 01 보완 및 PHASE 02 결과
+
+- 기준일: 2026-12-26, Asia/Seoul.
+- 상태: 독립 실행 골격·외부 연결 없는 검증 완료. DB/Redis 실구성·마이그레이션·금융 업무 미구현.
+- 작업 브랜치: hyunmin (변경하지 않음).
+- 시작 HEAD: 8c016904193c24f5a251c19250dc49e3361d2ad7.
+- 시작 tracked/staged diff 없음. 미추적 PHASE 01 Markdown 4개만 존재.
+- 승인 근거: 사용자의 PHASE 01 방향 승인 및 credit-extension 내부 PHASE 02 개발 지시. fetch·브랜치·DB 실행 승인은 포함하지 않음.
+
+### 1. PHASE 01 보완 결과
+
+| 항목 | 결과 |
+|---|---|
+| 기존 4개 문서 | 읽은 후 신규 docs로 이동·필요 부분만 갱신. 동일 문서의 중복 보관 없음 |
+| DB_DESIGN.md | 16개 업무 영역, 전체 ERD, 핵심/후속 테이블·제약·인덱스·원장 불변식 |
+| API_SPEC.md | Health 구현과 금융 API 설계안 구분, 권한·멱등성·상환 의도 |
+| TEST_SCENARIOS.md | 환경·보호·Health 검증과 승인 후 DB/PHASE 03 시나리오 구분 |
+| PROGRESS.md | 이 문서. 실제 결과·변경 경계·승인 절차 |
+| AGENTS.md | 신규 프로젝트 범위·기존 시스템 보호·단계·설명/검증 지침 |
+| .gitignore | 신규 비밀·venv·빌드·캐시·DB/Redis 데이터·로그 제외 |
+
+정상 12%·연체 15% 상한, 약정+3%p, 미납 이자 자체 연체이자 미부과, 만기 경과 원금 연체금리, 정상/연체 중복 금지, 충당 순서, 다음 날 연체, 달력일, 매일 재시도, 소수점 12자리·절사·이월 정책을 PRODUCT_POLICY.md에 S01~S20으로 반영했다.
+
+다음 해석은 금융 구현 전에 확인받는다.
+
+- 고객 원금 지정은 의도이며 우선 채무를 건너뛰지 않는다. 원금 전용을 명시하고 우선 채무가 존재하면 거부·재동의를 제안한다.
+- 매일 재시도 시각 09:00, 내부 나눗셈 HALF_EVEN은 제안이며 아직 채택하지 않는다.
+- 최초/마지막 청구 범위·일 마감 처리 순서·윤일 계약 기간·활성 슬롯·금리 하한 등은 남은 상세 결정이다.
+
+### 2. 디렉터리와 3. 파일
+
+루트 [README](../README.md)의 트리와 [FILES.md](FILES.md)의 전체 파일 목록을 참조한다. 실제 이동 파일은 아래 4개뿐이다. 해시는 이동 직전/직후 동일했으며, 이후 승인 정책 보완은 신규 위치에서만 수행했다.
+
+| 원본 (현재 비어 있음) | 새 위치 | 이동 검증 SHA256 |
+|---|---|---|
+| docs/credit/phase01/README.md | credit-extension/docs/PHASE01_OVERVIEW.md | 065CC11EC1B1FABEE1CCA36D8ECE6D04BD67DB2EAF30CF24E4D1541CD30C545D |
+| docs/credit/phase01/PRODUCT_POLICY.md | credit-extension/docs/PRODUCT_POLICY.md | C0CC24E50542FE5F814F1F11650E055F6C4E13A0E71E24C6DBE74561D315DF6E |
+| docs/credit/phase01/ARCHITECTURE.md | credit-extension/docs/ARCHITECTURE.md | 54252F7315F7E67E5C660650497845FA7F5EFB973F7BAEA5DE51DD85F4CCDE8B |
+| docs/credit/phase01/ML_DESIGN.md | credit-extension/docs/ML_DESIGN.md | 2FE6706F0C200CC8DE807141C45BFDF71C14C0D762DDBDE9639CFDBB094DB16E |
+
+### 4. Java·Spring Boot·Gradle
+
+기존 두 서버는 Java toolchain 17·Boot 4.2.0·Gradle 8.14.3이다. 신규는 설치된 JDK 21.0.12.1 LTS·Boot 4.2.0·Gradle 8.14.3으로 구성했다. 공식 요구사항과 실제 빌드로 호환성을 확인했다. 기존 build.gradle·Wrapper는 변경하지 않았다. 신규 Wrapper 배포물은 공식 SHA256을 고정했다.
+
+### 5. Python
+
+credit-ai/.venv는 Python 3.15.0에서 독립 생성했다. FastAPI 0.168.5·Uvicorn 0.58.0·HTTPX 0.29.0과 전이 의존성을 설치하고 lock에 기록했다. 기존 ai-server 환경은 변경하지 않았다. 모델·Worker·ML 의존성은 없다. Python 3.15에서 향후 LightGBM·SHAP 등은 별도 호환 검증이 필요하다.
+
+### 6. PostgreSQL·Redis와 7. 포트
+
+실제 새 DB/Redis는 생성·기동·연결하지 않았다. PostgreSQL 18.1 바이너리만 확인했다. Docker·redis-server 명령은 없으며 전역 설치도 하지 않았다. 신규 PostgreSQL 클러스터와 Redis 설치/실행 방식은 [ENVIRONMENT.md](ENVIRONMENT.md)의 별도 승인 계획이다.
+
+18080·15432·16380·18000·15173·14000은 OS 수신 목록 확인 시 미사용이었다. 기본 포트는 환경변수로 변경 가능하고 기존 일반 DB/Redis 포트·잘못된 DB명·역할·호스트는 보호 코드에서 거부한다. 기본 DB/Redis/Flyway는 비활성이다. HTTP smoke에서 18080·18000만 사용하고 직접 시작한 프로세스를 종료했다.
+
+### 8. ERD·9. 제약·10. 분개
+
+[DB_DESIGN.md](DB_DESIGN.md)에 전체 목표 ERD와 PK·FK·UNIQUE·CHECK·NOT NULL·인덱스를 정리했다. 후속 교차 계약/회원의 복합 FK, 원금/한도·현금 가용성, 회원별 활성 슬롯은 설계이며 아직 SQL로 만들지 않았다.
+
+핵심 V001/V002 초안은 테스트 회원·고객 계좌·장부 계정·journal·line을 대상으로 한다. 확정 원장의 차대 합계·양수 한쪽 분개·통화·수정 금지와 부모 journal 행 잠금 설계를 담았다. 실제 PostgreSQL 제약과 경합은 승인 후 검증 대상이다.
+
+분개 예시는 서비스 운영자 장부에서 대출 인출 시 원금 채권 차변/고객 현금 부채 대변, 이자 납부 시 고객 현금 부채 차변/이자 미수 대변이다. 이자용 추가 대출과 납부는 별도 journal·같은 operation·단일 DB 트랜잭션으로 설계했다. 애플리케이션 금융 트랜잭션은 구현하지 않았다.
+
+### 11. Flyway
+
+기존 DB에 연결될 수 있는 자동 초기화를 피하기 위해 라이브러리와 명시적 조건부 Runner를 구성했다. Spring Flyway 자동 활성화와 신규 migrations 플래그는 기본 false다. clean·baseline·자동 Schema 생성은 막는다.
+
+흐름은 승인 플래그 확인→전용 URL·migrator·자격 검사→사전 생성 marker 조회→V001/V002다. marker는 별도 신규 클러스터 provisioning으로만 만든다. 실제 실행은 0회다. provisioning·fixture는 jar에 넣지 않으며 승인 계획에도 fixture 자동 적용은 없다.
+
+### 12. 검증 결과
+
+| 검증 | 실제 결과 |
+|---|---|
+| 신규 Wrapper 기반 Java test·bootJar | BUILD SUCCESSFUL |
+| Java 테스트 | 25건, 실패 0·오류 0 |
+| 기본 컨텍스트 | DataSource·RedisConnectionFactory·Flyway bean 없음 검증 |
+| 연결 대상·마이그레이션 보호 | 실제 연결 없이 URL/역할/포트/승인/marker 오류 차단 검증 |
+| 공통 오류·Clock·Health | 테스트 통과, 내부 예외 정보 응답 미노출 |
+| Python unittest | 2건 통과 |
+| pip check | No broken requirements found |
+| 신규 Java 실제 HTTP /health | 18080에서 200 UP |
+| 신규 Python 실제 HTTP /health | 18000에서 200 UP |
+| 신규 Java 실제 HTTP /health/ready | 503 NOT_CONFIGURED, DB/Redis 비활성 |
+| smoke 프로세스 | 이번 검증이 시작한 두 프로세스만 종료 |
+| 문서·정책·배포물 | 로컬 링크 33개와 P14/D20/O16/S20 항목 확인, jar의 최신 V001/V002 포함·provisioning/fixture/비밀 파일 제외 확인 |
+| Git·파일 경계 | 관리 파일 55개 모두 credit-extension 내부 미추적, tracked/staged diff 없음, 캐시·venv·빌드·로컬 로그 제외 확인 |
+| PostgreSQL/Flyway/Redis 실연결 | 미실행. 연결 성공·DB 제약 성공으로 보고하지 않음 |
+| 금융 업무·모델·SMS·기존 API | 미구현/미호출 |
+
+검증 명령은 scripts/Build.ps1, credit-ai의 unittest·pip check, scripts/smoke_health.py다. 빌드 결과는 credit-api/build/reports/tests/test/index.html, XML은 build/test-results/test 아래에 있다. 신규 HTTP 로그는 .local에만 있다.
+
+초기 제한된 네트워크에서는 의존성 조회가 실패했고, 허용된 공식 저장소 다운로드 후 빌드했다. 최초 테스트 컴파일의 Bean 메서드 접근 범위 문제는 신규 파일에서 수정했다. 최종 결과는 위 표와 같다. Python 테스트에는 HTTPX TestClient 경로의 향후 전환 권고 경고가 있으나 현재 테스트 실패는 아니다.
+
+### 핵심 코드 설명
+
+| 코드 | 필요한 이유·데이터 흐름·검증 |
+|---|---|
+| CreditApplication | 별도 패키지만 스캔하는 기동점. 기존 Bean·스케줄러를 불러오지 않음 |
+| CreditProperties·InfrastructureSafety | 비밀의 문자열 노출을 막고 객체 생성 전 전용 대상·역할·포트 검사. 네트워크 없는 단위 테스트 |
+| InfrastructureConfiguration | 명시적 opt-in일 때만 JDBC·Redis 연결 객체 구성. 기본 객체 부재 테스트 |
+| MigrationConfiguration·MigrationSafety | 운영자 실행 승인과 marker 확인 전 DDL 방지. 가짜 JDBC로 실패 순서 검증 |
+| BusinessTimeConfiguration | 업무 날짜의 기준을 Clock으로 주입. 서울 날짜 경계 테스트 |
+| HealthController | 생존과 준비 구분. 기본 Health는 외부 I/O 없음 |
+| 초기 오류 처리·SecurityConfiguration | 예외 상세 미노출, 구현하지 않은 금융 경로 거부, 기본 임시 로그인 사용자 없음. 현재 오류 클래스명은 ErrorResponse·GlobalExceptionHandler |
+| credit_ai.app | 모델·Worker가 없는 Health 골격. import 부작용 없는 인프로세스 테스트 |
+
+현재 실행 코드에 금융 동시성·멱등성 로직은 없다. 원장 SQL 초안·DB/API 설계에서 해당 요건을 명시했으며, PHASE 03 구현·실제 DB 승인 후에 검증한다. 면접 설명에서도 설계와 구현·실행 검증을 구분한다.
+
+### 13. 기존 시스템 영향
+
+기존 tracked 파일·DB·Redis·AWS·FDS·Shadow·start.py·job_worker.py·금융 API·SOLAPI는 변경·연결·실행하지 않았다. 신설 파일·설치·캐시·서비스는 credit-extension 내부다. 기존 Gradle 실행 파일·Wrapper 파일과 PostgreSQL 버전 정보는 읽기만 했다.
+
+### 14. Git
+
+기존 tracked/staged diff는 없다. 신규 변경은 credit-extension의 미추적 파일뿐이며 add·commit·push·merge를 하지 않았다. 브랜치와 HEAD는 시작 기준을 유지한다. PHASE 01 원본 위치에는 중복 파일을 남기지 않았다. 원격 fetch는 하지 않아 서버 최신 상태는 미확인이다.
+
+### 15. 별도 승인 요청
+
+[ENVIRONMENT.md](ENVIRONMENT.md)의 실행 계획을 승인받아야 한다.
+
+- A: git fetch origin과 분기 기준 재확인. 같은 tree일 경우 feature/credit-line을 새로 생성하되 main/hyunmin 참조를 이동하지 않는 절차. 기준이 달라지면 새 SHA·차이를 다시 보고한다.
+- B: 신규 127.0.0.1:15432 클러스터·fink_credit_dev·전용 역할/Schema/marker 생성과 V001/V002 적용. 기존 DB에는 접속하지 않는다. fixture는 별도 승인이다.
+- C: Docker 신규 설치/컨테이너 또는 별도 WSL/Linux Redis 중 실행 환경 선택과 설치·기동 승인. 구체 경로·명령은 방식 선택 후 제시한다.
+
+현재 이 승인들을 받았다고 간주하지 않는다.
+
+### 16. PHASE 03 착수 조건
+
+남은 금융 해석·재시도/반올림·날짜 규칙, 승인 후 신규 PostgreSQL 제약 검증, 독립 Redis 실행 방식, 고객·직원 인증과 기존 FDS 상태 조회 경계를 확정한다. 그 후 명시적으로 금융 업무 구현 승인을 받아 신청·심사·계약·원장부터 단계적으로 개발한다. 현재 결과는 실제 마이너스통장 서비스 완성이나 운영 배포가 아니다.
+
+</details>
