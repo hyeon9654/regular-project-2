@@ -8,7 +8,7 @@
 | `fink-stack.yaml` | VPC , EC2 3대 , RDS 2개 ( PostgreSQL 17 ) , ElastiCache ( TLS + 비밀번호 ) , EFS , S3 3개 , CloudFront . 모든 자원 태그 `Project=fink` |
 | `bootstrap/serverN.sh` | EC2 가 처음 켜질 때 S3 `kit/READY` 를 기다렸다가 설치하고 서버를 켠다 ( 진행은 S3 `state/logs/` ) |
 | `bootstrap/update-serverN.sh` | 배포 뒤 최신본으로 바꾸기 ( 서버에서 `sudo fink-update` ) |
-| `server1/` `server2/` | 배포용 설정 ( 값은 환경변수 , 비밀 값 없음 ) , 서버1 Nginx ( 도메인 없는 판 ) |
+| `server1/` `server2/` | 배포용 설정 `serverN.properties` ( kit 에는 `application.properties` 이름으로 넣는다 , 값은 환경변수 , 비밀 값 없음 ) , 서버1 Nginx ( 도메인 없는 판 ) |
 | `server3/requirements-lock.txt` | 로컬에서 시험한 서버3 라이브러리 판 |
 | `make-secrets.py` | 비밀 값 파일과 스택 매개변수 4개 만들기 ( 값은 화면에 안 찍음 ) |
 | `dump-dbs.ps1` | 로컬 DB 두 개를 SQL 묶음으로 받기 ( 서버1 이 RDS 로 되살린다 ) |
@@ -28,10 +28,10 @@
 ```
 kit/
   bootstrap/    ← 이 폴더의 bootstrap/*.sh
-  server1/      ← external-server.jar ( gradlew bootJar ) , application.properties , nginx-fink.conf ,
+  server1/      ← external-server.jar ( gradlew bootJar ) , application.properties ( = server1/server1.properties ) , nginx-fink.conf ,
                    staff-web/ ( VITE_SERVER_LOGIN=true · VITE_SERVER_MARKET=true 로 빌드 ) ,
                    rule-account.sql ( deploy/ ) , rule_chunk.sql ( external-server/.../db/ )
-  server2/      ← internal-server.jar , application.properties
+  server2/      ← internal-server.jar , application.properties ( = server2/server2.properties )
   server3/      ← ai-server.tar.gz ( .venv · .env 빼고 모델 파일 포함 , git 에 없는 market/model · rule/model ) , requirements-lock.txt
   db/           ← dump-dbs.ps1 결과 ( fink_service.sql.gz , fink_ledger.sql.gz )
   secrets/      ← make-secrets.py 결과 ( server1~3.env , db-admin.env , origin-secret.conf , pc-ca.crt · key )
