@@ -13,8 +13,11 @@ PPT 4-4~4-6을 고칠 문안은 [SLIDE_GUIDE.md](SLIDE_GUIDE.md)에 있다. 전�
 |3|[02_time_share.png](02_time_share.png)|독립 자료의 재검증|이상거래의 25%가 시간 이상일 때도 V2 임계값만 낮춘 것보다 96건을 덜 찾았다|`results/bias_study/independent_policies.csv`|
 |4|[03_personal_models.png](03_personal_models.png)|모델 6개 비교|재학습 모델은 평가 자료와 같은 생성기로 배웠다. V2보다 우수하다고 말하면 안 된다|`results/personal_study/personal_models.csv`|
 |5|[04_personal_gain.png](04_personal_gain.png)|행동 피처의 이득과 손해|학습과 다른 자료에서는 234건을 덜 찾았다|`results/personal_study/personal_pairs.csv`|
-|6|[06_structure.png](06_structure.png)|최종 구조|회색 경로는 기본 꺼짐이고 판정에 쓰이지 않는다|코드 구조|
-|7|[07_service_performance.png](07_service_performance.png)|검사를 켜고 끈 응답 시간|개발 PC에서 가상 고객 40명으로 측정했다. 운영 성능이 아니다|`hybrid_fds/results/load_summary.csv`|
+|6|[06_structure.png](06_structure.png)|최종 구조와 흐름|V2가 이상으로 본 거래만 검사한다. 회색 경로는 기본 꺼짐이고 판정에 쓰이지 않는다|코드 구조|
+|7|[07_service_performance.png](07_service_performance.png)|검사 끔, 변경 전, 변경 후의 응답 시간|차이가 회차별 흔들림보다 작다. 빨라졌다고 말하지 않는다|`hybrid_fds/results/detected_only/summary.csv`|
+|8|[08_before_after.png](08_before_after.png)|모든 이체 검사와 V2 이상 탐지만 검사의 비교|개발 PC에서 짧게 몰아 보낸 시험이다. 큰 금액의 비율은 가정이다|같은 파일|
+
+`first_connection/`의 그래프 두 장은 모든 이체를 검사하던 처음 구조의 기록이다. 최종 구조로 소개하지 않는다.
 
 [cases.md](cases.md)는 엔진이 근거를 설명하는 사례이고 [core_code.md](core_code.md)는 핵심 Python 코드다. 자세한 표와 실험 조건은 [연구 결과](../RESULTS.md)에 있다.
 
@@ -29,7 +32,7 @@ PPT 4-4~4-6을 고칠 문안은 [SLIDE_GUIDE.md](SLIDE_GUIDE.md)에 있다. 전�
 5. **라벨과 규칙의 중첩 발견.** 자료를 만들 때 정상거래만 선호 시간대로 옮긴 것이 원인이었다.
 6. **독립 재검증.** 편향을 없앤 새 자료에서 기준을 통과하지 못해 추천을 철회했다.
 7. **개인화 LightGBM.** 행동 피처는 도움이 됐지만 이상거래의 모습이 바뀌면 손해였다.
-8. **최종 선정.** V2를 유지하고 엔진은 거래 판정과 분리해 기록만 한다.
+8. **최종 선정.** V2를 유지한다. 연구에서는 엔진을 모든 이체에 독립으로 돌렸고, 서비스에서는 V2가 탐지한 거래에 근거를 더하는 데만 쓴다.
 
 ## 결론 슬라이드 문안
 
@@ -42,4 +45,5 @@ PPT 4-4~4-6을 고칠 문안은 [SLIDE_GUIDE.md](SLIDE_GUIDE.md)에 있다. 전�
 - 실제 고객 자료로 확인하지 않았다.
 - 시간 이상 비율 25%는 연구용 가정이다.
 - 이력이 적은 고객의 이상거래는 33건뿐이라 결론을 내리기 어렵다.
+- 서비스의 검사는 V2가 탐지한 거래만 본다. V2가 놓친 거래는 보완하지 못한다.
 - 서비스 연결은 개발 PC에서 가상 데이터로만 시험했다. 운영에서는 켜지 않았다.

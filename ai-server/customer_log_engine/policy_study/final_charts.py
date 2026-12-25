@@ -106,8 +106,8 @@ def gain_chart(root, folder):
 
 
 def structure_chart(folder):
-    figure, axis = canvas("거래 판정은 V2가 하고, 고객 로그 검사는 옆에서 기록만 한다",
-                          "이체 한 건이 지나가는 길. 회색은 켰을 때만 동작하며 판정으로 돌아가는 길이 없다")
+    figure, axis = canvas("V2가 이상으로 본 거래만 고객 로그를 한 번 더 확인한다",
+                          "이체 한 건이 지나가는 길. 회색은 켰을 때만 동작하며 거래 판정으로 돌아가는 길이 없다")
     axis.set(xlim=(0, 12), ylim=(0, 6))
     axis.axis("off")
 
@@ -119,55 +119,85 @@ def structure_chart(folder):
     def arrow(a, b):
         axis.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=14, color=MUTED, linewidth=1.5, shrinkA=2, shrinkB=2))
 
-    box(0, 3.9, "Spring FdsClient\n이체 요청")
-    box(3.6, 3.9, "FDS 작업\nRedis List")
-    box(7.0, 3.9, "FDS 작업자\nV2 모델")
-    box(10.1, 3.9, "거래 판정\n기존 정책", 1.9)
-    for a, b in ((2.5, 3.6), (6.1, 7.0), (9.5, 10.1)):
-        arrow((a, 4.42), (b, 4.42))
-    box(0, 1.2, "Spring ShadowJobs\n전체 계좌 이력, 가명 처리", 2.7, color="#ececec")
-    box(3.6, 1.2, "Shadow 작업\nRedis List", color="#ececec")
-    box(7.0, 1.2, "Shadow 작업자\nPython 규칙 엔진", color="#ececec")
-    box(10.1, 1.2, "연구 기록\n24시간 보관", 1.9, color="#ececec")
-    arrow((1.25, 3.9), (1.25, 2.25))
-    for a, b in ((2.7, 3.6), (6.1, 7.0), (9.5, 10.1)):
-        arrow((a, 1.72), (b, 1.72))
-    arrow((8.25, 3.9), (8.25, 2.25))
-    axis.text(1.4, 3.0, "등록 뒤 전달만 하고\n기다리지 않음", color=MUTED, fontsize=11, va="center")
-    axis.text(8.4, 3.0, "V2 결과 읽기만", color=MUTED, fontsize=11, va="center")
+    box(0, 4.5, "서버1 FdsClient\n이체 요청")
+    box(3.5, 4.5, "FDS 작업\nRedis List")
+    box(6.9, 4.5, "FDS 작업자\nV2 모델")
+    box(10.1, 4.5, "거래 판정\n기존 정책", 1.9)
+    for a, b in ((2.5, 3.5), (6.0, 6.9), (9.4, 10.1)):
+        arrow((a, 5.02), (b, 5.02))
+    gray = "#ececec"
+    box(6.9, 2.5, "서버1 ShadowJobs\nV2 결과를 0.5초마다 확인", color=gray)
+    arrow((8.15, 4.5), (8.15, 3.55))
+    box(10.1, 2.5, "여기서 끝\n이력을 읽지 않음", 1.9, color=gray)
+    arrow((9.4, 3.02), (10.1, 3.02))
+    axis.text(9.75, 3.2, "정상", ha="center", fontsize=12, color=INK)
+    box(6.9, .5, "고객 전체 계좌 이력\n조회와 가명 처리", color=gray)
+    arrow((8.15, 2.5), (8.15, 1.55))
+    axis.text(8.3, 2.02, "이상 (LOW, HIGH)", va="center", fontsize=12, color=INK)
+    box(3.5, .5, "검사 작업자\nPython 규칙 엔진", color=gray)
+    box(0, .5, "근거 기록\n24시간 보관", color=gray)
+    arrow((6.9, 1.02), (6.0, 1.02))
+    arrow((3.5, 1.02), (2.5, 1.02))
+    axis.text(6.7, 3.02, "고객 앱이 다시 묻지\n않아도 확인한다", ha="right", va="center", color=MUTED, fontsize=11)
     figure.subplots_adjust(left=.04, right=.97, top=.86, bottom=.08)
-    save(figure, folder, "06_structure.png", "Shadow는 기본 꺼짐. 원장 요청에 쓰는 Redis Streams(서버1과 서버2 사이)는 그림에서 생략")
+    save(figure, folder, "06_structure.png",
+         "기본 꺼짐. V2가 정상으로 본 거래는 검사하지 않으므로 V2의 미탐을 보완하지 않는다")
+
+
+MODES = [("off", "검사 끔", "#b9c4d0"), ("before", "변경 전: 모든 이체를 검사", ORANGE), ("after", "변경 후: V2 이상 탐지만 검사", BLUE)]
 
 
 def service_chart(folder):
-    table = pd.read_csv(SERVICE / "load_summary.csv").set_index(["measure", "parallel", "shadow"])
-    figure, (left, right) = canvas("고객 로그 검사를 켜도 이체 응답 시간은 거의 같았다",
-                                   "왼쪽은 이체 검사 요청의 응답 시간, 오른쪽은 응답 뒤 따로 처리되는 검사 시간", 2)
-    rows = [(1, "mean", "하나씩, 평균"), (1, "p95", "하나씩, 95백분위"), (8, "mean", "동시 8건, 평균"), (8, "p95", "동시 8건, 95백분위")]
-    series = [("off", "검사 끔", "#b9c4d0"), ("on", "검사 켬", BLUE)]
-    for y, (parallel, column, _) in enumerate(rows):
-        for shift, (mode, _, color) in zip((-.2, .2), series):
-            value = table.loc[("transfer_reply_ms", parallel, mode), column]
-            left.barh(y + shift, value, .36, color=color)
-            left.text(value + .8, y + shift, f"{value:.1f}", va="center", fontsize=12)
-    left.set_yticks(range(len(rows)), [r[2] for r in rows])
-    left.set(ylim=(len(rows) - .5, -.5), xlim=(0, 60), xlabel="밀리초. 설정마다 600건")
-    left.set_title("이체 응답", loc="left", fontsize=14)
-    own = [("history_query_ms_small", "이력 조회\n200건 이하"), ("history_query_ms_large", "이력 조회\n1,000건"),
-           ("engine_check_ms", "규칙 엔진 검사\n전체")]
-    for y, (name, _) in enumerate(own):
-        r = table.loc[name].iloc[0]
-        right.barh(y, r["mean"], .45, color=BLUE)
-        right.text(r["mean"] + .8, y, f"평균 {r['mean']:.1f}  (95백분위 {r['p95']:.0f}, {r['n']:.0f}건)", va="center", fontsize=12)
-    right.set_yticks(range(len(own)), [n for _, n in own])
-    right.set(ylim=(len(own) - .5, -.5), xlim=(0, 60), xlabel="밀리초")
-    right.set_title("응답 뒤 처리", loc="left", fontsize=14)
-    for axis in (left, right):
+    table = pd.read_csv(SERVICE / "detected_only" / "summary.csv").set_index(["large_share", "parallel", "mode"])
+    figure, axes = canvas("이체 응답 시간은 어느 방식에서나 비슷했다",
+                          "이체 검사 요청의 응답 시간. 막대는 평균, 점은 95백분위(밀리초)", 2, sharex=True, sharey=True)
+    shares = [(0, "정상 이체만"), (10, "10%가 큰 금액"), (100, "모두 큰 금액")]
+    for axis, (parallel, title) in zip(axes, ((1, "하나씩 요청"), (8, "동시 8건 요청"))):
+        for y, (share, _) in enumerate(shares):
+            for shift, (mode, _, color) in zip((-.27, 0, .27), MODES):
+                r = table.loc[(share, parallel, mode)]
+                axis.barh(y + shift, r.reply_mean_ms, .24, color=color)
+                axis.plot(r.reply_p95_ms, y + shift, "o", color=color, markersize=8, markeredgecolor="white")
+                axis.text(r.reply_p95_ms + 1.5, y + shift, f"{r.reply_mean_ms:.1f} / {r.reply_p95_ms:.1f}", va="center", fontsize=11)
+        axis.set_yticks(range(len(shares)), [n for _, n in shares])
+        axis.set(ylim=(len(shares) - .5, -.5), xlabel="밀리초")
+        axis.set_xlim(0, 1.45 * table.reply_p95_ms.max())
+        axis.set_title(title, loc="left", fontsize=14)
         axis.grid(axis="y", visible=False)
-    legend(figure, series)
-    figure.subplots_adjust(left=.15, right=.97, top=.76, bottom=.15, wspace=.38)
+    legend(figure, MODES)
+    figure.subplots_adjust(left=.12, right=.97, top=.76, bottom=.15, wspace=.08)
+    n = int(table.requests.iloc[0])
     save(figure, folder, "07_service_performance.png",
-         "개발 PC 한 대에서 가상 고객 40명으로 측정. 요청이 몰리면 검사 일부를 버리며, 이체에는 영향이 없다. 운영 성능이 아니다")
+         f"개발 PC 한 대, 가상 고객 40명, 막대마다 {n}건. 큰 금액의 비율은 시험용 가정이다. 운영 성능이 아니다")
+
+
+def workload_chart(folder):
+    table = pd.read_csv(SERVICE / "detected_only" / "summary.csv")
+    table = table.groupby(["large_share", "mode"]).sum(numeric_only=True)
+    figure, axes = canvas("정상 거래의 이력 조회가 없어지고, 탐지된 거래는 모두 기록했다",
+                          "왼쪽은 고객 이력 조회 수, 오른쪽은 V2가 이상으로 탐지한 거래 가운데 검사 기록이 남은 비율", 2, sharey=True)
+    shares = [(0, "정상 이체만"), (10, "10%가 큰 금액"), (100, "모두 큰 금액")]
+    for y, (share, _) in enumerate(shares):
+        for shift, (mode, _, color) in zip((-.18, .18), MODES[1:]):
+            r = table.loc[(share, mode)]
+            axes[0].barh(y + shift, r.history_queries, .32, color=color)
+            axes[0].text(r.history_queries + 8, y + shift, f"{r.history_queries:.0f}건", va="center", fontsize=12)
+            kept = r.checks_done - r.checks_of_normal
+            share_kept = 100 * kept / r.v2_detected if r.v2_detected else 0
+            axes[1].barh(y + shift, share_kept, .32, color=color)
+            text = f"{share_kept:.0f}%  ({kept:.0f}/{r.v2_detected:.0f}건)" if r.v2_detected else "탐지된 거래 없음"
+            axes[1].text(share_kept + 1.5, y + shift, text, va="center", fontsize=12)
+    axes[0].set_yticks(range(len(shares)), [n for _, n in shares])
+    n = int(table.requests.iloc[0])
+    axes[0].set(ylim=(len(shares) - .5, -.5), xlim=(0, 1.2 * n), xlabel=f"건 (이체 요청 {n}건마다)")
+    axes[1].set(xlim=(0, 135), xlabel="%", xticks=range(0, 101, 20))
+    for axis, title in zip(axes, ("고객 이력 조회", "탐지된 거래의 검사 기록")):
+        axis.set_title(title, loc="left", fontsize=14)
+        axis.grid(axis="y", visible=False)
+    legend(figure, MODES[1:])
+    figure.subplots_adjust(left=.12, right=.97, top=.76, bottom=.15, wspace=.08)
+    save(figure, folder, "08_before_after.png",
+         "개발 PC에서 짧게 몰아 보낸 시험. 변경 전에는 정상 거래도 검사해 대기열이 넘쳤다. 큰 금액의 비율은 시험용 가정이다")
 
 
 def main():
@@ -181,6 +211,7 @@ def main():
     amount_chart(args.output)
     structure_chart(args.output)
     service_chart(args.output)
+    workload_chart(args.output)
 
 
 if __name__ == "__main__":

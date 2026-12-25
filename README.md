@@ -325,6 +325,7 @@ stateDiagram-v2
     해제 --> [*]
 ```
 
+- **위험 등급은 서버3의 V2 모델이 정합니다.** 고객 로그 검사를 켜면 V2가 이상으로 판정한 이체만 고객의 과거 거래와 비교해 근거를 따로 기록합니다. 기본은 꺼짐이고 등급과 거래 판정을 바꾸지 않습니다.
 - **만든 사람과 승인한 사람은 달라야 합니다.** 동결과 해제 기록에 `registered_by <> approved_by` 제약을 DB에 걸었습니다 (maker-checker).
 - **해제도 기록을 고치지 않습니다.** 해제는 새 줄로 남기고, 어떤 동결을 푸는지 `releases_id`로 가리킵니다.
 
@@ -702,7 +703,7 @@ cp internal-server/src/main/resources/application.properties.example internal-se
 | 이체 기능 | `fink.ledger.client.enabled`, `fink.ledger.client.base-url`, `fink.ledger.client.service-secret`, `fink.ledger.store.enabled` |
 | 서버1 시황 | `market.ecos.api-key`, `market.krx.api-key`, `market.telegram.enabled`, `market.gemini.api-key`, `ai.jobs.redis.url` |
 | 서버3 `ai-server/.env` | `AI_JOBS_REDIS_URL` (서버1 `ai.jobs.redis.url` 과 같은 Redis). 틀은 `ai-server/.env.example` |
-| 고객 로그 검사 (선택, 기본 꺼짐) | 서버1과 서버3 모두 `FDS_SHADOW_ENABLED=true` |
+| 고객 로그 검사 (선택, 기본 꺼짐, V2 이상 탐지 거래만) | 서버1과 서버3 모두 `FDS_SHADOW_ENABLED=true` |
 
 </details>
 
@@ -722,7 +723,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe start.py
 ```
 
-`start.py`는 `AI_JOBS_REDIS_URL`이 있으면 `job_worker.py`도 함께 켭니다. 이상거래 탐지와 고객 로그 검사를 켜고 확인하는 방법은 [FDS 실행 가이드](docs/fds-shadow-guide.md)에 있습니다.
+`start.py`는 `AI_JOBS_REDIS_URL`이 있으면 `job_worker.py`도 함께 켭니다. 고객 로그 검사는 V2가 이상으로 판정한 이체만 고객의 과거 거래와 비교해 근거를 남기며, 켜도 거래 판정은 바뀌지 않습니다. 켜고 확인하는 방법은 [FDS 실행 가이드](docs/fds-shadow-guide.md)에 있습니다.
 
 **4. 원장 통합 시험** (임시 PostgreSQL을 띄워 두 서버의 테스트를 돌리고 서버까지 켜 봄)
 

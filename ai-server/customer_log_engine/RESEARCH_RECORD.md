@@ -32,7 +32,7 @@
 |ML13|자료 정합성 복원|오탐이 줄지 않음|자료만 개선|
 |ML14~ML17|최적화, 어려운 오탐 학습, 결합, 최종 확인|오탐 43건 감소, 95% 구간에 0 포함. 어려운 오탐 학습 7종은 모두 악화|V2 유지|
 |딥러닝(DL)|TabM, FT-Transformer|같은 409건에서 오탐 2,137건과 2,096건|V2보다 나쁨|
-|규칙 엔진|고객별 이력 검사|근거를 설명하고 자료가 부족하면 보류|Shadow 기록용|
+|규칙 엔진|고객별 이력 검사|근거를 설명하고 자료가 부족하면 보류|V2 탐지 거래의 근거 기록용|
 |정책 연구|새 규칙 8개, 규칙 조합|6개는 근거 부족, 2개는 평가 불가|CD02만 보류, 나머지 미채택|
 |TX05|평소와 다른 시간대|편향된 자료에서 좋아 보임. 독립 자료에서 실패|**추천 철회**|
 |개인화 M0~M5|연속형 행동 피처|H1 통과, H2·H3 실패, 자료가 달라지면 손해|M2만 후속 후보|
@@ -88,7 +88,7 @@ M2 연구를 다시 시작하려면 실제 이상거래의 신규 수취인 비�
 |같은 경보 수에서 V2와 비교|`policy_study/evaluate_worlds.py`|
 |개인화 피처와 학습|`personal_study/features.py`, `train.py`, `final.py`|
 |Shadow 큐와 작업자|`../hybrid_fds/shadow_queue.py`, `shadow_worker.py`|
-|Spring의 이력 조회와 작업 등록|`external-server`의 `ShadowHistory.java`, `ShadowJobs.java`|
+|Spring의 V2 결과 확인, 이력 조회, 작업 등록|`external-server`의 `ShadowHistory.java`, `ShadowJobs.java`|
 
 발표에 쓸 발췌는 [core_code.md](presentation/core_code.md)에 있다.
 
@@ -103,4 +103,11 @@ M2 연구를 다시 시작하려면 실제 이상거래의 신규 수취인 비�
 
 ## 다음 단계
 
-모델 연구를 마치고 엔진을 서비스에 연결했다. 구조와 남은 결정은 [INTEGRATION_PLAN.md](../hybrid_fds/INTEGRATION_PLAN.md)에 있다.
+모델 연구를 마치고 엔진을 서비스에 연결했다. 연결은 두 번에 걸쳐 바뀌었다.
+
+|순서|구조|바꾼 이유|
+|---|---|---|
+|1|모든 이체를 V2와 독립으로 검사하고 기록 (커밋 `9f71cb3`)|연구에서 쓴 방식을 그대로 옮겼다|
+|2|V2가 LOW·HIGH로 판정한 이체만 검사 (최종)|정상 거래의 이력까지 읽었고, 요청이 몰리면 기록의 절반가량을 버렸다. 엔진이 V2의 미탐을 줄인다는 근거도 없었다|
+
+두 번째 구조는 V2가 놓친 거래를 보지 않는다. 엔진의 역할은 미탐 보완이 아니라 탐지된 거래의 근거 기록이다. 전후 측정값은 [서비스 시험 결과](../hybrid_fds/results/README.md)에 있다. 구조와 남은 결정은 [INTEGRATION_PLAN.md](../hybrid_fds/INTEGRATION_PLAN.md)에 있다.

@@ -1,6 +1,6 @@
 # FDS와 고객 로그 검사 실행 가이드
 
-이체를 요청하면 V2 모델이 거래를 판정하고, 고객 로그 검사(Shadow)가 옆에서 근거를 기록한다. **Shadow는 기본으로 꺼져 있고, 켜도 승인·보류·거절은 바뀌지 않는다.**
+이체를 요청하면 V2 모델이 거래를 판정한다. **V2가 이상(LOW, HIGH)으로 본 거래만** 고객 로그 검사(Shadow)가 고객의 과거 거래와 비교해 근거를 기록한다. **Shadow는 기본으로 꺼져 있고, 켜도 승인·보류·거절은 바뀌지 않는다.**
 
 ## 1. 빠른 시작
 
@@ -100,6 +100,14 @@ fink.fds.shadow.enabled=${FDS_SHADOW_ENABLED:false}
 fink.fds.shadow.redis.url=${FDS_SHADOW_REDIS_URL:}
 ```
 
+서버1에는 기본값으로 충분한 세부 설정이 있다. 바꿀 때만 적는다.
+
+|설정|기본|뜻|
+|---|---:|---|
+|`fink.fds.shadow.poll-ms`|500|V2 결과를 확인하는 간격(밀리초)|
+|`fink.fds.shadow.retry-seconds`|5,30,120|실패한 뒤 다시 시도할 간격(초). 세 개까지|
+|`fink.fds.shadow.max-watched`|10000|V2 결과를 기다리는 거래의 최대 수|
+
 비밀번호가 든 주소는 `.env`나 환경변수에만 적고 저장소에 올리지 않는다.
 
 **한쪽만 켜면** 검사하지 않을 뿐 이체는 정상이다. 서버1만 켜면 작업자가 없는 것을 보고 아무것도 등록하지 않는다. AI 서버만 켜면 작업자가 빈 큐를 기다린다.
@@ -150,12 +158,14 @@ fink.fds.shadow.redis.url=${FDS_SHADOW_REDIS_URL:}
 1. 앱에서 이체한다. API로는 로그인 토큰과 함께 `POST /api/customer/transfers/preflight`를 보낸다.
 
    ```json
-   {"requestNo": "TEST-001", "accountId": 1, "requestType": "이체", "amount": 12500, "toAccountNo": "받는 계좌번호"}
+   {"requestNo": "TEST-001", "accountId": 1, "requestType": "이체", "amount": 1000000, "toAccountNo": "받는 계좌번호"}
    ```
+
+   V2가 정상으로 본 거래에는 검사 결과가 없다. 시험 자료에서는 평소 1만 원대로 이체하던 가상 고객의 100만 원 이체가 LOW로 나왔다. 고객의 이력에 따라 등급은 달라진다.
 
 2. 처음 응답은 `FDS_PENDING`이다. V2 검사가 등록됐다는 뜻이다.
 3. 같은 `requestNo`로 `POST /api/customer/transfers`를 보낸다. 본문에 `accountPassword`를 더한다. 결과는 완료나 보류다.
-4. Shadow 결과를 본다.
+4. Shadow 결과를 본다. 3번을 하지 않아도 이상 거래라면 몇 초 안에 남는다.
 
    ```powershell
    python -m hybrid_fds.report --request TEST-001
@@ -163,14 +173,16 @@ fink.fds.shadow.redis.url=${FDS_SHADOW_REDIS_URL:}
    ```
 
    ```text
-   누적: 검사 완료 6, accepted 6
-   보관 중인 결과 6건: 검사 완료 6
-     판단: 신호 없음 1, 신호 있음 1, 판단 보류 4
-     이력: 이력 부족 4, 이력 충분 2
-   d42fa5f7-…  신호 있음 | 이력 충분 | 규칙 TX01, TX06 | V2 LOW | 2.1 ms
+   누적: 검사 완료 7, accepted 9
+   보관 중인 결과 7건: 검사 완료 7
+     고객 로그 검사 판단: 신호 없음 1, 신호 있음 2, 판단 보류 4
+     고객 이력: 이력 부족 4, 이력 충분 3
+   b42cba2f-…  V2 등급 LOW | 고객 로그 검사 신호 있음 | 이력 충분 | 규칙 TX01, TX06 | 3.0 ms
    ```
 
-|결과|뜻|
+`V2 등급`은 거래 판정에 쓰인 모델의 결과다. `고객 로그 검사`는 그 거래가 고객의 평소와 다른지 따로 본 결과이며 V2 등급을 바꾸지 않는다.
+
+|고객 로그 검사|뜻|
 |---|---|
 |신호 있음|고객의 평소 거래와 다른 점을 찾았다. 이상거래라는 뜻은 아니다|
 |신호 없음|이력이 충분하고 다른 점이 없었다|
@@ -184,10 +196,12 @@ fink.fds.shadow.redis.url=${FDS_SHADOW_REDIS_URL:}
 cd internal-server; .\gradlew.bat bootJar; cd ..\external-server; .\gradlew.bat bootJar; cd ..\ai-server
 $env:FDS_SHADOW_TEST_REDIS_EXE="redis-server.exe의 경로"
 python -B -m hybrid_fds.tests.service_check flow
+python -B -m hybrid_fds.tests.service_check recovery
 python -B -m hybrid_fds.tests.service_check failures
+python -B -m hybrid_fds.tests.service_check restarts
 ```
 
-둘을 동시에 실행하지 않는다. `failures`가 PC 전체의 프로세스 수를 세기 때문이다.
+명령 하나에 2~3분쯤 걸린다. 터미널을 나눠 동시에 실행해도 된다.
 
 ### FDS만 실행하기
 
@@ -207,9 +221,13 @@ python -B -m hybrid_fds.tests.service_check failures
 |`FDS_UNAVAILABLE`|`report`로 Redis 연결과 FDS Worker를 확인한다. 두 서버의 `AI_JOBS_REDIS_URL`이 같은지 본다|
 |`FDS_PENDING`이 계속됨|FDS Worker가 꺼져 있다. `start.py` 로그에서 `job_worker`를 찾는다|
 |Shadow Worker `신호 없음`|AI 서버의 `FDS_SHADOW_ENABLED`를 확인하고 다시 켠다|
+|검사 결과가 없음|V2가 정상으로 본 거래는 검사하지 않는다. 이상이었다면 아래 `skipped` 이유를 본다|
 |작업이 하나도 쌓이지 않음|서버1 로그에서 `FDS shadow`를 찾는다. 켜졌다면 `FDS shadow registration is on`이 있다|
 |`skipped reason=NO_WORKER`|Shadow 작업자가 없거나 두 서버의 Redis 주소가 다르다|
-|`skipped reason=REDIS_QUEUE_FULL`, `LOCAL_QUEUE_FULL`|요청이 몰려 Shadow 기록만 버렸다. 이체에는 영향이 없다|
+|`skipped reason=REDIS_QUEUE_FULL`|검사가 밀려 자리를 기다리는 중이다. 이체에는 영향이 없다|
+|`skipped reason=GAVE_UP`|네 번 실패했거나 10분이 지나 그 거래의 검사를 포기했다. 앞에 나온 이유를 고친다|
+|`skipped reason=DUPLICATE`|이미 검사한 이체다. 서버1을 다시 켠 직후에는 정상이다|
+|`skipped reason=NOT_THIS_DATABASE`|다른 환경의 작업이 같은 Redis에 있다. 환경마다 Redis나 DB 번호를 나눈다|
 |`skipped reason=REDIS_MEMORY`|Redis 메모리가 70%를 넘었다|
 |`stays off`|설정이 틀렸거나 실패가 반복됐다. 바로 위 로그를 보고 고친 뒤 `start.py`를 다시 켠다|
 

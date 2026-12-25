@@ -85,19 +85,24 @@ def slide_numbers():
                 round(100 * r.recall_at_alerts_low, 1), round(100 * r.recall_at_alerts_high, 1))
             add("부록", f"{label} {model}: 정밀도", round(100 * r.precision_at_alerts, 1), "%", name, where)
             add("부록", f"{label} {model}: PR-AUC", round(r.ap, 3), "", name, where)
-    name = "service/load_summary.csv"
-    table = pd.read_csv(SHADOW / "results" / "load_summary.csv").set_index(["measure", "parallel", "shadow"])
+    name = "service/requests.csv"
+    table = pd.read_csv(SHADOW / "results" / "detected_only" / "requests.csv")
+    modes = (("off", "검사 끔"), ("before", "변경 전"), ("after", "변경 후"))
     for parallel, way in ((1, "하나씩"), (8, "동시 8건")):
-        for mode, state in (("off", "검사 끔"), ("on", "검사 켬")):
-            r = table.loc[("transfer_reply_ms", parallel, mode)]
-            for column, label in (("mean", "평균"), ("p95", "95백분위")):
-                add("4-6", f"이체 응답 {way}, {state}, {label}", float(f"{r[column]:.1f}"), "ms", name,
-                    f"transfer_reply_ms {parallel} {mode}")
-    for measure, label in (("engine_check_ms", "규칙 엔진 검사"), ("history_query_ms_small", "이력 조회 200건 이하"),
-                           ("history_query_ms_large", "이력 조회 1,000건")):
-        r = table.loc[measure].iloc[0]
-        for column, kind in (("mean", "평균"), ("p95", "95백분위")):
-            add("4-6", f"{label}, {kind} (이체 응답에 포함되지 않음)", float(f"{r[column]:.1f}"), "ms", name, measure)
+        for mode, state in modes:
+            reply = table[(table.parallel == parallel) & (table["mode"] == mode)].reply_ms
+            for value, label in ((reply.mean(), "평균"), (reply.quantile(.95), "95백분위")):
+                add("4-6", f"이체 응답 {way}, {state}, {label}", float(f"{value:.1f}"), "ms", name,
+                    f"mode={mode} parallel={parallel} reply_ms")
+    name = "service/summary.csv"
+    table = pd.read_csv(SHADOW / "results" / "detected_only" / "summary.csv").groupby(["large_share", "mode"]).sum(numeric_only=True)
+    for share, what in ((0, "정상 이체만 600건"), (10, "600건 중 큰 금액 10%"), (100, "모두 큰 금액 600건")):
+        for mode, state in modes[1:]:
+            r, where = table.loc[(share, mode)], f"large_share={share} mode={mode} (두 줄의 합)"
+            add("4-6", f"{what}, {state}: 고객 이력 조회", int(r.history_queries), "건", name, where)
+            add("4-6", f"{what}, {state}: V2가 탐지한 거래", int(r.v2_detected), "건", name, where)
+            add("4-6", f"{what}, {state}: 탐지된 거래 중 검사 기록", int(r.checks_done - r.checks_of_normal), "건", name, where)
+            add("4-6", f"{what}, {state}: 요청당 Redis 명령", float(f"{r.redis_commands / r.requests:.1f}"), "회", name, where)
     return out
 
 
@@ -133,8 +138,10 @@ def build(output, logs):
     for part in ("bias_study", "personal_study"):
         for file in sorted((RESULTS / part).iterdir()):
             copy(file, output / "data" / part / file.name)
-    for file in sorted((SHADOW / "results").glob("*.csv")):
+    for file in sorted((SHADOW / "results" / "detected_only").glob("*.csv")):
         copy(file, output / "data" / "service" / file.name)
+    for file in sorted((SHADOW / "results" / "first_connection").iterdir()) + sorted((slides / "first_connection").iterdir()):
+        copy(file, output / "before_change" / file.name)
     copy(slides / "core_code.md", output / "code" / "core_code.md")
     for file in ("FdsClient.java", "fds/ShadowJobs.java", "fds/ShadowHistory.java"):
         copy(REPOSITORY / JAVA / file, output / "code" / "java" / Path(file).name)

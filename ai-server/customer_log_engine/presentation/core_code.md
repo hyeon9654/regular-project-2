@@ -147,7 +147,7 @@ def fit(train, dev, columns, seed, rounds=600):
 
 # 서비스 연결
 
-이체 요청에서 검사 기록까지 이어지는 코드다. 구현했고 가상 데이터로 시험했다. 기본은 꺼짐이다.
+이체 요청에서 검사 기록까지 이어지는 코드다. **V2가 이상(LOW, HIGH)으로 판정한 거래만 검사한다.** 구현했고 가상 데이터로 시험했다. 기본은 꺼짐이다.
 
 ## 이체 요청에서 전달하기
 
@@ -155,27 +155,59 @@ V2 작업이 새로 등록됐을 때만 부른다. 반환값은 전과 같다. �
 
 ```java
 if (submitted > 0) {
-    // Record-only customer log check. It returns at once and never changes this outcome.
+    // Record-only. It waits for the V2 result elsewhere and checks detected transfers only.
     shadow.ifPresent(check -> check.offer(id, requestNo, accountId));
     return TransferErrorCode.FDS_PENDING;
 }
 ```
 
-## 기다리지 않고 등록하기
+## 기다리지 않고 맡기기
 
-메모리 대기열에 넣고 바로 돌아온다. 가득 차거나 오류가 나면 검사만 버린다. 원본은 `external/transfer/fds/ShadowJobs.java`에 있다.
+목록에 넣고 바로 돌아온다. 이 시점에는 이력을 읽지도, 검사를 등록하지도 않는다. 원본은 `external/transfer/fds/ShadowJobs.java`에 있다.
 
 ```java
 public void offer(String jobId, String requestNo, long accountId) {
-    if (executor == null) return;
-    try {
-        executor.execute(() -> register(jobId, requestNo, accountId));
-    } catch (RejectedExecutionException busy) {
-        skip("LOCAL_QUEUE_FULL");
-    } catch (RuntimeException error) {
-        skip(error.getClass().getSimpleName());
+    if (executor == null || executor.isShutdown()) return;
+    if (watching.incrementAndGet() > maxWatched) {
+        watching.decrementAndGet();
+        skip("WATCH_FULL");
+        return;
     }
+    arrivals.add(new Check(jobId, requestNo, accountId));
 }
+```
+
+## V2 결과를 보고 이상 거래만 검사하기
+
+서버1의 전용 스레드가 0.5초마다 V2 결과를 읽는다. 고객 앱이 다시 묻지 않아도 된다. 정상 거래는 여기서 끝난다. `readResults()`의 마지막 부분이다.
+
+```java
+if (check.level != null && check.level != FdsPredictionResult.RiskLevel.NORMAL) {
+    detected.add(check);
+    check.nextTry = System.nanoTime();
+} else {
+    // A normal transfer ends here: no customer query and no Redis write.
+    watching.decrementAndGet();
+    if (reason != null) skip(reason);
+}
+```
+
+## 같은 이체를 두 번 검사하지 않기
+
+이력을 읽기 전에 표시를 잡고, 등록하는 순간 그 표시가 아직 내 것인지 Redis 안에서 다시 확인한다. 서버가 여러 대여도 검사는 한 번이다.
+
+```java
+// The reservation is checked again in the same step that registers the job, in case it ran out meanwhile.
+static final String REGISTER = "if redis.call('GET', KEYS[6]) ~= ARGV[6] then return -3 end\n"
+        + "local function submit()\n" + SUBMIT + "end\n" + """
+        local result = submit()
+        if result == -1 then
+            redis.call('DEL', KEYS[6])
+        else
+            redis.call('SET', KEYS[6], 'done', 'EX', ARGV[7])
+        end
+        return result
+        """;
 ```
 
 ## 고객 전체 계좌의 이력 조회
