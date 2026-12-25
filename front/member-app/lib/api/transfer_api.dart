@@ -27,14 +27,19 @@ class TransferApi extends TransferRecovery {
       required int amount,
       Receiver? to,
       String? accountPassword,
-      String? depositReference}) async {
+      String? depositReference,
+      TransferAttempt? draft}) async {
     if (writesAllowed) {
       final original = await prepare(
           accountId: account.id,
           requestType: type,
           amount: apiInt(amount).toString(),
           toAccountNo: to?.no,
-          depositReference: depositReference);
+          depositReference: depositReference,
+          draftRequestNo: draft?.requestNo);
+      if (draft != null && original.requestNo != draft.requestNo) {
+        throw ApiError('UNRESOLVED_TRANSACTION', '같은 계좌의 기존 요청을 먼저 확인해 주세요');
+      }
       final result = original.attempted
           ? await recover(original.requestNo,
               accountId: account.id, accountPassword: accountPassword)

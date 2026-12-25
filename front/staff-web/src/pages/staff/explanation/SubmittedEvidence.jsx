@@ -19,7 +19,8 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
     const dashboard = view === "dashboard";
     const base = leader ? "/approvals" : view === "alerts" || dashboard ? "/alerts" : "/evidence";
     const navigate = useNavigate();
-    const { state } = useLocation();
+    const { state, search } = useLocation();
+    const deadlineFreezeOnly = !leader && view === "alerts" && new URLSearchParams(search).get("freeze") === "deadline";
     const [revision, refresh] = useState(0);
     const [claiming, setClaiming] = useState(null);
     const [visibleCount, setVisibleCount] = useState(12);
@@ -32,7 +33,7 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
         setDownloadError("");
         try {
             await client.post(path + "/" + encodeURIComponent(no) + "/claim");
-            navigate(base + "/" + encodeURIComponent(no));
+            navigate(base + "/" + encodeURIComponent(no) + search);
         } catch (error) {
             setDownloadError(errorText(error));
             refresh(value => value + 1);
@@ -42,6 +43,7 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
     };
     const [result, setResult] = useState(null);
     const [downloadError, setDownloadError] = useState("");
+    const [actionMessage, setActionMessage] = useState(null);
 
     useEffect(() => {
         let active = true;
@@ -79,8 +81,9 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
     const rows = (current?.rows ?? []).filter(row => {
         if (evidence) return row.progressStage === "소명도착";
         if (!alerts) return true;
+        if (deadlineFreezeOnly && !row.deadlineFreeze) return false;
         if (riskFilter && row.riskLevel !== riskFilter) return false;
-        if (period === "all") return true;
+        if (deadlineFreezeOnly || period === "all") return true;
         const detectedAt = Date.parse(row.detectedAt);
         return detectedAt >= now - Number(period) * dayMillis && detectedAt <= now;
     });
@@ -100,16 +103,23 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
     }
     const title = caseNo ? leader ? "최종 결재" : view === "alerts" ? "이상거래 상세 보고" : "소명서류 확인"
         : dashboard ? "내 업무" : leader ? "상신된 서류 알림 로그"
-            : view === "alerts" ? "이상거래 탐지 알림 로그" : "소명서류";
+            : deadlineFreezeOnly ? "기한상실 동결 사건"
+                : view === "alerts" ? "이상거래 탐지 알림 로그" : "소명서류";
     const empty = leader ? "결재 대기 중인 보고서가 없습니다." : "조회할 수 있는 사건이 없습니다.";
 
     return (
         <>
             <div className="title-box">
                 <div className="left">{caseNo && <span className="num">{caseNo}</span>}<h1>{title}</h1></div>
-                {caseNo && <Link className="btn-line sm" to={base}>목록으로</Link>}
+                {caseNo && <Link className="btn-line sm" to={base + search}>목록으로</Link>}
+                {alerts && <Link className="btn-line sm" to={deadlineFreezeOnly ? base : base + "?freeze=deadline"}
+                    onClick={() => { setStageFilter(""); setRiskFilter(""); setVisibleCount(12); }}>
+                    {deadlineFreezeOnly ? "전체 이상거래 목록" : "기한상실 동결 사건"}
+                </Link>}
             </div>
             {!caseNo && state?.message && <p className="box pad" role="status">{state.message}</p>}
+            {caseNo && actionMessage?.caseNo === caseNo &&
+                <p className="box pad" role="status">{actionMessage.message}</p>}
             {!current && <p className="box pad" role="status">사건을 불러오는 중입니다.</p>}
             {current?.error && <section className="box pad">
                 <p className="error" role="alert">{current.error}</p>
@@ -139,7 +149,7 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
                             <option value="저위험">저위험</option>
                             <option value="고위험">고위험</option>
                         </select>}
-                        {alerts && <select className="input review-stage-filter" aria-label="탐지 기간"
+                        {alerts && !deadlineFreezeOnly && <select className="input review-stage-filter" aria-label="탐지 기간"
                             value={period} onChange={event => {
                                 setPeriod(event.target.value);
                                 setVisibleCount(12);
@@ -177,12 +187,13 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
                             <td>{row.riskLevel ?? "—"}</td>
                             <td><Tag color={leader && row.stage === "상신" ? "or" : undefined}>
                                 {leader && row.stage === "상신" ? "결재 대기" : row.stage}
+                                {row.deadlineFreeze && " · 기한상실"}
                             </Tag></td>
                             <td className="right">{row.stage === "미배정"
                                 ? <button className="link" disabled={claiming !== null} onClick={() => claim(row.caseNo)}>
                                     {claiming === row.caseNo ? "배정 중" : "담당하기"}
                                 </button>
-                                : <Link className="link" to={base + "/" + encodeURIComponent(row.caseNo)}>
+                                : <Link className="link" to={base + "/" + encodeURIComponent(row.caseNo) + search}>
                                     {leader ? "결재하기" : view === "evidence" ? "소명서류 확인" : "상세 보기"}
                                 </Link>}</td>
                         </tr>)}
@@ -222,7 +233,11 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
                     review={current.review} path={path} hasFiles={submissions.size > 0}
                     done={(message) => {
                         if (leader) navigate(base, { replace: true, state: { message } });
-                        else { setResult(null); refresh(revision + 1); }
+                        else {
+                            setActionMessage(message ? { caseNo, message } : null);
+                            setResult(null);
+                            refresh(revision + 1);
+                        }
                     }} />
             </div>}
         </>

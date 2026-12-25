@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:fink_app/api/account_api.dart';
@@ -8,10 +10,12 @@ import 'package:fink_app/data/session.dart';
 import 'package:fink_app/screens/transfer/transfer_to.dart';
 import 'package:fink_app/screens/transfer/transfer_amount.dart';
 import 'package:fink_app/screens/transfer/transfer_check.dart';
+import 'package:fink_app/screens/transfer/transfer_result.dart';
 import 'package:fink_app/screens/money/password_check.dart';
 import 'package:fink_app/screens/money/withdraw_amount.dart';
 import 'transfer_pending_test.dart' show openPending;
-import 'transfer_recovery_test.dart' show testCustomerToken, transferJson;
+import 'transfer_recovery_test.dart'
+    show isolatedApi, receiptJson, RefreshQueries, testCustomerToken, transferJson;
 import 'widget_test.dart' show loadFont;
 
 Account source() => Account(id:123,no:'110-1000',name:'계좌',balance:null,readOnly:true);
@@ -93,6 +97,95 @@ void main() {
     final dynamic state=tester.state(find.byType(TransferCheckScreen));
     await state.onSend(); await tester.pumpAndSettle();
     expect(find.byType(PasswordCheckScreen),findsNothing);
+  });
+  for (final responseLost in [false, true]) {
+    testWidgets('이체 사전 검사 후 비밀번호 한 번 입력, 응답 유실=$responseLost', (tester) async {
+      final queries = RefreshQueries();
+      final calls = <String>[];
+      final checkedBodies = <Map<String, dynamic>>[];
+      final lookupPaths = <String>[];
+      late Map<String, dynamic> executedBody;
+      late String requestNo;
+      final api = isolatedApi((request) async {
+        if (request.method == 'GET') {
+          calls.add('lookup');
+          lookupPaths.add(request.url.path);
+          return transferJson({...receiptJson(requestNo, '완료'),
+            'accountId': 123, 'requestType': '이체', 'amount': 2, 'toAccountNo': '110-2000'});
+        }
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        if (request.url.path.endsWith('/preflight')) {
+          calls.add('preflight');
+          checkedBodies.add(body);
+          if (checkedBodies.length == 1) {
+            requestNo = body['requestNo'] as String;
+            return transferJson({'code': 'FDS_PENDING', 'message': 'fixture'}, 503);
+          }
+          return transferJson({'requestNo': requestNo, 'ready': true});
+        }
+        calls.add('execute');
+        executedBody = body;
+        return responseLost
+            ? transferJson({'code': 'RESULT_UNCONFIRMED', 'message': 'fixture'}, 503)
+            : transferJson(receiptJson(requestNo, '완료'));
+      }, queries: queries);
+      await openPending(tester, TransferCheckScreen(from: source(),
+          to: Receiver('110-2000', '김*수'), amount: 2, queries: queries, api: api));
+      final dynamic state = tester.state(find.byType(TransferCheckScreen));
+      final Future<void> first = state.onSend();
+      await state.onSend();
+      await tester.pump();
+      expect(find.byType(PasswordCheckScreen), findsNothing);
+      expect(calls, ['preflight']);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(calls, ['preflight', 'preflight'], reason: state.error.toString());
+      expect(checkedBodies.first.containsKey('accountPassword'), isFalse);
+      expect(checkedBodies.last, checkedBodies.first);
+      expect(find.byType(PasswordCheckScreen), findsOneWidget);
+      final dynamic keypad = tester.state(find.byType(PasswordCheckScreen));
+      for (final digit in '1234'.split('')) {
+        keypad.onNumber(digit);
+      }
+      await tester.pumpAndSettle();
+      await first;
+      expect(find.byType(TransferDoneScreen), findsOneWidget);
+      expect(executedBody.remove('accountPassword'), '1234');
+      expect(executedBody, checkedBodies.first);
+      expect(calls, ['preflight', 'preflight', 'execute', if (responseLost) 'lookup']);
+      expect(lookupPaths, [if (responseLost) '/api/customer/transfers/$requestNo']);
+      expect(tester.takeException(), isNull);
+    });
+  }
+  testWidgets('사전 검사 보류와 화면 이탈은 비밀번호 창과 신규 이체를 막지 않는다', (tester) async {
+    final paths = <String>[];
+    final queries = RefreshQueries();
+    final api = isolatedApi((request) {
+      paths.add(request.url.path);
+      return paths.length == 1
+          ? transferJson({'code': 'FDS_HELD', 'message': '보류'}, 409)
+          : transferJson({'code': 'FDS_PENDING', 'message': '검사 중'}, 503);
+    });
+    await openPending(tester, TransferCheckScreen(from: source(),
+        to: Receiver('110-2000', '김*수'), amount: 2, queries: queries, api: api));
+    final dynamic state = tester.state(find.byType(TransferCheckScreen));
+    await state.onSend();
+    await tester.pump();
+    expect(find.byType(PasswordCheckScreen), findsNothing);
+    final Future<void> checking = state.onSend();
+    await tester.pump();
+    await tester.pump();
+    expect(paths, hasLength(2), reason: state.error.toString());
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    await checking;
+    expect(paths, List.filled(2, '/api/customer/transfers/preflight'));
+    expect(await api.pending(), isEmpty);
+    final next = await api.prepare(accountId: 123, requestType: '이체',
+        amount: '3', toAccountNo: '110-3000', preview: true);
+    expect(next.original!.amount, '3');
   });
   testWidgets('withdrawal retains selected account ID and loads zero balance without enabling writes', (tester) async {
     final queries=AccountQueries();

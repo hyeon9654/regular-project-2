@@ -13,6 +13,7 @@ import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.TransactionSystemException;
 
 import java.sql.SQLException;
+import java.time.Instant;
 
 // 실제 테이블 계약과 인증이 준비된 환경에서만 Bean으로 등록한다.
 @Slf4j
@@ -22,7 +23,20 @@ public class TransferExecution {
     private final LedgerClient client;
     private final TransferRiskCheck riskCheck;
 
-    // DB1 접수 커밋 → FDS → 전송 권한 커밋 → 원장 HTTP 요청 → DB1 사본 커밋 순서다.
+    public void preflight(Long member, TransferCreateRequest request) {
+        client.requireTransferChannel();
+        TransferJournal.Reservation reservation = journal.reserve(member, request);
+        if (!reservation.maySend()) {
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+        Instant expiresAt = checkRisk(member, request);
+        if (expiresAt == null) throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        if (!Instant.now().plusSeconds(15).isBefore(expiresAt)) {
+            throw new BusinessException(TransferErrorCode.FDS_PENDING);
+        }
+    }
+
+    // DB1 접수 커밋 → 이체 FDS 검사 → 전송 권한 커밋 → 원장 HTTP 요청 → DB1 사본 커밋 순서다.
     public TransferCreateResponse submit(Long member, TransferCreateRequest request) {
         TransferJournal.Reservation reservation = journal.reserve(member, request);
         if (reservation.completed() != null) return reservation.completed();
@@ -49,8 +63,28 @@ public class TransferExecution {
         if (request.getAccountPassword() == null || !request.getAccountPassword().matches("[0-9]{4}")) {
             throw new BusinessException(TransferErrorCode.ACCOUNT_PASSWORD_REQUIRED);
         }
+        boolean transfer = TransferEntity.TRANSFER.equals(request.getRequestType());
+        Instant expiresAt = null;
+        if (transfer) {
+            client.requireTransferChannel();
+            expiresAt = checkRisk(member, request);
+            if (expiresAt == null) return null;
+        }
         try {
-            riskCheck.requireApproval(request);
+            boolean claimed = transfer ? journal.claimDispatch(requestNo, dispatchAttempt, expiresAt)
+                    : journal.claimDispatch(requestNo, dispatchAttempt);
+            if (!claimed) return null;
+        } catch (DataAccessException | TransactionException error) {
+            // 커밋 응답까지 확인하지 못했으면 원장으로 금융 요청을 보내지 않는다.
+            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
+        }
+        return postClaimed(member, request, dispatchAttempt);
+    }
+
+    private Instant checkRisk(Long member, TransferCreateRequest request) {
+        String requestNo = request.getRequestNo();
+        try {
+            return riskCheck.requireApproval(member, request);
         } catch (BusinessException error) {
             if (!(error.getErrorCode() instanceof TransferErrorCode reason)
                     || (reason != TransferErrorCode.FDS_PENDING && reason != TransferErrorCode.FDS_UNAVAILABLE
@@ -67,13 +101,10 @@ public class TransferExecution {
             if (recorded == null) return null;
             throw recorded == reason ? error : new BusinessException(recorded);
         }
+    }
 
-        try {
-            if (!journal.claimDispatch(requestNo, dispatchAttempt)) return null;
-        } catch (DataAccessException | TransactionException error) {
-            // 커밋 응답까지 확인하지 못했으면 원장으로 금융 요청을 보내지 않는다.
-            throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
-        }
+    private String postClaimed(Long member, TransferCreateRequest request, long dispatchAttempt) {
+        String requestNo = request.getRequestNo();
         try {
             return client.post(member, request);
         } catch (BusinessException error) {

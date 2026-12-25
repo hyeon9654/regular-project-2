@@ -37,3 +37,5 @@ fink.ledger.account-auth.enabled=false
 fink.ledger.deposit.educational.enabled=false
 # 서버1과 같은 Base64 32바이트 키를 비밀 환경변수로 전달한다.
 fink.ledger.payload-key=${FINK_LEDGER_PAYLOAD_KEY:}
+# 내부 이체 수신을 켤 때 server.ssl.client-auth=need 및 서버1 인증서 CA를 설정한다.
+fink.ledger.transfer-mtls.enabled=false

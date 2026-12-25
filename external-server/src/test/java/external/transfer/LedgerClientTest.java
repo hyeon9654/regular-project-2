@@ -104,4 +104,20 @@ class LedgerClientTest {
         verify(queue, times(2)).submit(ids.capture(), any(), any(), any(), any());
         assertNotEquals(ids.getAllValues().get(0), ids.getAllValues().get(1));
     }
+
+    @Test
+    void internalTransferNeverFallsBackToRedisEvenOnTransportFailure() {
+        var request = request();
+        request.setRequestType(TransferEntity.TRANSFER);
+        var queue = mock(LedgerQueue.class);
+        var http = mock(LedgerTransferHttpClient.class);
+        when(http.post(eq(7L), any())).thenThrow(new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED));
+        var client = new LedgerClient(queue, json, "", Optional.of(http));
+
+        assertEquals(TransferErrorCode.RESULT_UNCONFIRMED,
+                assertThrows(BusinessException.class, () -> client.post(7L, request)).getErrorCode());
+        assertEquals(TransferErrorCode.CORE_NOT_CONNECTED,
+                assertThrows(BusinessException.class, () -> client(queue).post(7L, request)).getErrorCode());
+        verifyNoInteractions(queue);
+    }
 }

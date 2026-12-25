@@ -67,11 +67,15 @@ export default function Assistant( ){
                             if( row.who === "me" ){
                                 return <div className="me" key={index}><p>{row.text}</p><small>{row.at}</small></div>;
                             }
+                            // 도구를 하나도 안 쓴 답 ( 종목 추천 거절 같은 ) 은 「찾아본 자료」 없이 시각만 보인다 ( 12-24 )
+                            const used = row.tools || [ ];
                             return (
                                 <div className="ai" key={index}>
                                     <b>AI 도우미</b>
                                     <p>{row.text}</p>
-                                    <span className="used"><small>찾아본 자료</small>{ row.tools.map( ( tool ) => { return <span key={tool}>{tool}</span>; } ) }<small>· {row.at}</small></span>
+                                    { used.length > 0
+                                        ? <span className="used"><small>찾아본 자료</small>{ used.map( ( tool ) => { return <span key={tool}>{tool}</span>; } ) }<small>· {row.at}</small></span>
+                                        : <span className="used"><small>{row.at}</small></span> }
                                 </div>
                             );
                         } ) }

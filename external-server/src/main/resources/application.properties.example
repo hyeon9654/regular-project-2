@@ -46,6 +46,9 @@ fink.transfer.write.enabled=false
 fink.transfer.write.prerequisites-verified=false
 # 서버1·2에 같은 Base64 32바이트 키를 비밀 환경변수로 전달한다.
 fink.ledger.payload-key=${FINK_LEDGER_PAYLOAD_KEY:}
+# 내부 이체는 서버2 HTTPS 주소와 internal SSL bundle을 사용한다.
+fink.ledger.transfer-mtls.enabled=false
+# internal.url=https://localhost:8081
 # 교육 환경에서 평가 결과를 정상 거래·사건 보류로 반영하는 기존 정책.
 fink.fds.demo-policy.enabled=false
 

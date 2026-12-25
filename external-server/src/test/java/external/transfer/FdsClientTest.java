@@ -62,8 +62,28 @@ class FdsClientTest {
     void demoAllowsNormalPrediction() {
         enableDemoPolicy();
         when(jobs.read(eq("fds"), anyString())).thenReturn(prediction("NORMAL", 0.1, false));
-        assertDoesNotThrow(() -> client.requireApproval(request()));
+        assertDoesNotThrow(() -> client.requireApproval(7L, request()));
         verify(incidents, never()).registerModelDetection(anyString(), anyLong(), anyBoolean());
+    }
+
+    @Test
+    void approvalJobIsBoundToTheOriginalAndValidityWindow() {
+        var request = request();
+        request.setToAccountNo("110-123");
+        var original = FdsClient.jobId(7L, request, 1);
+        assertNotEquals(original, FdsClient.jobId(8L, request, 1));
+        assertNotEquals(original, FdsClient.jobId(7L, request, 2));
+        request.setAmount(BigDecimal.ONE);
+        assertNotEquals(original, FdsClient.jobId(7L, request, 1));
+        request.setAmount(BigDecimal.TEN);
+        request.setToAccountNo("110-456");
+        assertNotEquals(original, FdsClient.jobId(7L, request, 1));
+        request.setToAccountNo("110-123");
+        request.setAccountId(8L);
+        assertNotEquals(original, FdsClient.jobId(7L, request, 1));
+        request.setAccountId(7L);
+        request.setRequestNo("different");
+        assertNotEquals(original, FdsClient.jobId(7L, request, 1));
     }
 
     @Test
@@ -87,12 +107,14 @@ class FdsClientTest {
     }
 
     @Test
-    void releasedIncidentAllowsRetryWithoutRunningFdsAgain() {
+    void releasedIncidentAllowsRecheckButStillRequiresNormalResult() {
         enableDemoPolicy();
         when(incidents.hasDetection("test-request", 7L)).thenReturn(true);
         when(incidents.isDetectionReleased("test-request", 7L)).thenReturn(true);
-        assertDoesNotThrow(() -> client.requireApproval(request()));
-        verifyNoInteractions(jobs);
+        when(jobs.read(eq("fds"), anyString())).thenReturn(Map.of("status", "RUNNING"),
+                prediction("NORMAL", 0.1, false));
+        check(TransferErrorCode.FDS_PENDING);
+        assertDoesNotThrow(() -> client.requireApproval(7L, request()));
     }
 
     @Test
@@ -133,12 +155,12 @@ class FdsClientTest {
         when(jobs.read(eq("fds"), anyString())).thenReturn(Map.of("status", "SUCCEEDED", "result", """
                 {"requestNo":123,"status":"evaluated","riskScore":0.1,"isSuspicious":false}
                 """));
-        var error = assertThrows(BusinessException.class, () -> client.requireApproval(request));
+        var error = assertThrows(BusinessException.class, () -> client.requireApproval(7L, request));
         assertEquals(TransferErrorCode.FDS_UNAVAILABLE, error.getErrorCode());
     }
 
     private void check(TransferErrorCode expected) {
-        BusinessException error = assertThrows(BusinessException.class, () -> client.requireApproval(request()));
+        BusinessException error = assertThrows(BusinessException.class, () -> client.requireApproval(7L, request()));
         assertEquals(expected, error.getErrorCode());
     }
 
@@ -148,7 +170,7 @@ class FdsClientTest {
         request.setAccountPassword("4937");
         when(jobs.enabled()).thenReturn(true);
         when(jobs.submit(eq("fds"), anyString(), any())).thenReturn(1L);
-        assertThrows(BusinessException.class, () -> client.requireApproval(request));
+        assertThrows(BusinessException.class, () -> client.requireApproval(7L, request));
         var payload = org.mockito.ArgumentCaptor.forClass(Object.class);
         verify(jobs).submit(eq("fds"), anyString(), payload.capture());
         var json = JsonMapper.builder().build();

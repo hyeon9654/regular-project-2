@@ -40,8 +40,11 @@ def exercise_fds(sql, internal, external, free_port, start_edge, customer, call_
         redis = server.client
         edge = free_port()
         start_edge(edge, server.url)
-        def post(number, amount=2):
-            return http(edge, 'POST', path, dict(requestNo=number, accountId=1, requestType='출금', amount=amount), customer)
+        def post(number, amount=2, request_type='이체'):
+            body = dict(requestNo=number, accountId=1, requestType=request_type, amount=amount)
+            if request_type == '이체':
+                body['toAccountNo'] = '110-2000'
+            return http(edge, 'POST', path, body, customer)
         before, posts_before = snapshot(), len(core_posts)
         number = 'RQ-FDS-HOLD'
         status, body = post(number)
@@ -104,10 +107,10 @@ def exercise_fds(sql, internal, external, free_port, start_edge, customer, call_
         sql(external, f"INSERT INTO transfer(request_no,account_id,request_type,amount,status,created_at) VALUES('{number}',1,'출금',2,'처리중',CURRENT_TIMESTAMP); INSERT INTO transfer_intent(request_no,member_id) VALUES('{number}',7)")
         expect(call_core(dict(requestNo=number,accountId=1,requestType='출금',amount=2))[0], 200, 'prior committed core fixture')
         after_prior = snapshot()
-        expect(post(number)[1].get('status'), '완료', 'prior result recovered independently of FDS')
+        expect(post(number, request_type='출금')[1].get('status'), '완료', 'prior result recovered independently of FDS')
         expect(redis.exists(key(number)), 0, 'no FDS enqueue for prior result')
         expect(snapshot(), after_prior, 'recovery does not debit twice')
-        expect(post('RQ-W',100)[1].get('status'), '완료', 'completed request replay')
+        expect(post('RQ-W',100,request_type='출금')[1].get('status'), '완료', 'completed request replay')
         server.stop()
         status, body = post('RQ-FDS-DOWN')
         expect((status,body.get('code')), (503,'FDS_UNAVAILABLE'), 'Redis connection failure')
