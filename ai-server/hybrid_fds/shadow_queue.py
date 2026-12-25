@@ -8,6 +8,7 @@ PAYLOAD_SECONDS = 600
 RESULT_SECONDS = 86_400
 LEASE_MS = 30_000
 MAX_ATTEMPTS = 2
+PRESENCE_SECONDS = 15
 
 ACCEPTED, DUPLICATE, FULL, OVERSIZE = 1, 0, -1, -2
 
@@ -92,20 +93,36 @@ redis.call('HINCRBY', KEYS[4], ARGV[3], 1)
 return 1
 """
 
+# One active worker per Redis. The producer registers nothing while this key is missing.
+PRESENT = """
+local owner = redis.call('GET', KEYS[1])
+if owner and owner ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+return 1
+"""
+
+LEAVE = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
+return 0
+"""
+
 ABANDONED = json.dumps({"schema": 1, "mode": "shadow", "state": "ABANDONED", "reason": "ATTEMPTS_EXHAUSTED"})
 
 
 class ShadowQueue:
-    def __init__(self, redis, prefix=PREFIX, max_waiting=MAX_WAITING, lease_ms=LEASE_MS):
+    def __init__(self, redis, prefix=PREFIX, max_waiting=MAX_WAITING, lease_ms=LEASE_MS,
+                 result_seconds=RESULT_SECONDS):
         self.redis = redis
         self.job_prefix = prefix + "job:"
         self.result_prefix = prefix + "result:"
         self.ready, self.leases, self.stats = prefix + "ready", prefix + "leases", prefix + "stats"
+        self.worker = prefix + "worker"
+        self.result_seconds = result_seconds
         self.max_waiting = max_waiting
         self.lease_ms = lease_ms
 
     def submit(self, job_id, payload):
-        """Reference producer for tests and for the later Java port."""
+        """Reference producer. ShadowJobs.java uses the same script."""
         return self.redis.eval(SUBMIT, 5, self.job_prefix + job_id, self.result_prefix + job_id,
                                self.ready, self.leases, self.stats, job_id, payload,
                                self.max_waiting, MAX_PAYLOAD_BYTES, PAYLOAD_SECONDS)
@@ -113,7 +130,7 @@ class ShadowQueue:
     def claim(self, token):
         return self.redis.eval(CLAIM, 3, self.ready, self.leases, self.stats, self.job_prefix,
                                self.result_prefix, token, self.lease_ms, MAX_ATTEMPTS,
-                               RESULT_SECONDS, ABANDONED, PAYLOAD_SECONDS)
+                               self.result_seconds, ABANDONED, PAYLOAD_SECONDS)
 
     def _finish(self, job_id, token, action, value, time):
         return self.redis.eval(FINISH, 4, self.job_prefix + job_id, self.result_prefix + job_id,
@@ -123,4 +140,11 @@ class ShadowQueue:
         return self._finish(job_id, token, "DEFER", "", delay_ms)
 
     def complete(self, job_id, token, outcome):
-        return self._finish(job_id, token, outcome["state"], json.dumps(outcome, allow_nan=False), RESULT_SECONDS)
+        return self._finish(job_id, token, outcome["state"], json.dumps(outcome, allow_nan=False),
+                            self.result_seconds)
+
+    def present(self, token):
+        return bool(self.redis.eval(PRESENT, 1, self.worker, token, PRESENCE_SECONDS))
+
+    def leave(self, token):
+        return self.redis.eval(LEAVE, 1, self.worker, token)
