@@ -7,7 +7,7 @@ import pandas as pd
 from .charts import AQUA, BLUE, INK, MUTED, ORANGE, amount_chart, canvas, legend, save
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
-GREY = "#8a8a8a"
+SERVICE = Path(__file__).resolve().parents[2] / "hybrid_fds" / "results"
 RULE = dict(color=MUTED, linewidth=1.5, linestyle=(0, (6, 4)))
 
 
@@ -106,40 +106,68 @@ def gain_chart(root, folder):
 
 
 def structure_chart(folder):
-    figure, axis = canvas("거래 판정은 V2가 하고, 고객 로그 검사는 옆에서 기록만 한다", "실선은 구현됨, 점선은 아직 없는 연결")
+    figure, axis = canvas("거래 판정은 V2가 하고, 고객 로그 검사는 옆에서 기록만 한다",
+                          "이체 한 건이 지나가는 길. 회색은 켰을 때만 동작하며 판정으로 돌아가는 길이 없다")
     axis.set(xlim=(0, 12), ylim=(0, 6))
     axis.axis("off")
 
-    def box(x, y, text, width=2.5, color="#d7e8fb", height=1.05, missing=False):
-        axis.add_patch(FancyBboxPatch((x, y), width, height, boxstyle="round,pad=0,rounding_size=0.08", facecolor="white" if missing else color,
-                                      edgecolor=GREY if missing else "none", linestyle=(0, (4, 3)), linewidth=1.5))
+    def box(x, y, text, width=2.5, color="#d7e8fb", height=1.05):
+        axis.add_patch(FancyBboxPatch((x, y), width, height, boxstyle="round,pad=0,rounding_size=0.08",
+                                      facecolor=color, edgecolor="none"))
         axis.text(x + width / 2, y + height / 2, text, ha="center", va="center", fontsize=12, linespacing=1.4)
 
-    def arrow(a, b, text="", missing=False, dy=.16):
-        axis.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=14, color=MUTED, linewidth=1.5, shrinkA=2, shrinkB=2,
-                                       linestyle=(0, (4, 3)) if missing else "-"))
-        if text:
-            axis.text((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + dy, text, ha="center", color=MUTED, fontsize=11)
+    def arrow(a, b):
+        axis.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=14, color=MUTED, linewidth=1.5, shrinkA=2, shrinkB=2))
 
-    box(0, 3.9, "Spring\n이체 요청")
-    box(3.6, 3.9, "FDS Redis\nList")
+    box(0, 3.9, "Spring FdsClient\n이체 요청")
+    box(3.6, 3.9, "FDS 작업\nRedis List")
     box(7.0, 3.9, "FDS 작업자\nV2 모델")
     box(10.1, 3.9, "거래 판정\n기존 정책", 1.9)
     for a, b in ((2.5, 3.6), (6.1, 7.0), (9.5, 10.1)):
         arrow((a, 4.42), (b, 4.42))
-    axis.text(3.05, 4.62, "이체 전", ha="center", color=MUTED, fontsize=11)
-    box(0, 1.2, "고객 전체 계좌\n이력 조회·등록", missing=True)
-    box(3.6, 1.2, "Shadow Redis\nList", color="#ececec")
+    box(0, 1.2, "Spring ShadowJobs\n전체 계좌 이력, 가명 처리", 2.7, color="#ececec")
+    box(3.6, 1.2, "Shadow 작업\nRedis List", color="#ececec")
     box(7.0, 1.2, "Shadow 작업자\nPython 규칙 엔진", color="#ececec")
     box(10.1, 1.2, "연구 기록\n24시간 보관", 1.9, color="#ececec")
-    arrow((1.25, 3.9), (1.25, 2.25), missing=True)
-    arrow((2.5, 1.72), (3.6, 1.72), missing=True)
-    arrow((6.1, 1.72), (7.0, 1.72))
-    arrow((9.5, 1.72), (10.1, 1.72))
+    arrow((1.25, 3.9), (1.25, 2.25))
+    for a, b in ((2.7, 3.6), (6.1, 7.0), (9.5, 10.1)):
+        arrow((a, 1.72), (b, 1.72))
     arrow((8.25, 3.9), (8.25, 2.25))
-    axis.text(8.4, 3.0, "V2 결과 읽기만", color=MUTED, fontsize=11)
+    axis.text(1.4, 3.0, "등록 뒤 전달만 하고\n기다리지 않음", color=MUTED, fontsize=11, va="center")
+    axis.text(8.4, 3.0, "V2 결과 읽기만", color=MUTED, fontsize=11, va="center")
     figure.subplots_adjust(left=.04, right=.97, top=.86, bottom=.08)
-    save(figure, folder, "06_structure.png", "Shadow 작업자는 기본 꺼짐. Redis Streams는 서버1과 서버2 사이의 원장 요청에만 쓴다")
+    save(figure, folder, "06_structure.png", "Shadow는 기본 꺼짐. 원장 요청에 쓰는 Redis Streams(서버1과 서버2 사이)는 그림에서 생략")
+
+
+def service_chart(folder):
+    table = pd.read_csv(SERVICE / "load_summary.csv").set_index(["measure", "parallel", "shadow"])
+    figure, (left, right) = canvas("고객 로그 검사를 켜도 이체 응답 시간은 거의 같았다",
+                                   "왼쪽은 이체 검사 요청의 응답 시간, 오른쪽은 응답 뒤 따로 처리되는 검사 시간", 2)
+    rows = [(1, "mean", "하나씩, 평균"), (1, "p95", "하나씩, 95백분위"), (8, "mean", "동시 8건, 평균"), (8, "p95", "동시 8건, 95백분위")]
+    series = [("off", "검사 끔", "#b9c4d0"), ("on", "검사 켬", BLUE)]
+    for y, (parallel, column, _) in enumerate(rows):
+        for shift, (mode, _, color) in zip((-.2, .2), series):
+            value = table.loc[("transfer_reply_ms", parallel, mode), column]
+            left.barh(y + shift, value, .36, color=color)
+            left.text(value + .8, y + shift, f"{value:.1f}", va="center", fontsize=12)
+    left.set_yticks(range(len(rows)), [r[2] for r in rows])
+    left.set(ylim=(len(rows) - .5, -.5), xlim=(0, 60), xlabel="밀리초. 설정마다 600건")
+    left.set_title("이체 응답", loc="left", fontsize=14)
+    own = [("history_query_ms_small", "이력 조회\n200건 이하"), ("history_query_ms_large", "이력 조회\n1,000건"),
+           ("engine_check_ms", "규칙 엔진 검사\n전체")]
+    for y, (name, _) in enumerate(own):
+        r = table.loc[name].iloc[0]
+        right.barh(y, r["mean"], .45, color=BLUE)
+        right.text(r["mean"] + .8, y, f"평균 {r['mean']:.1f}  (95백분위 {r['p95']:.0f}, {r['n']:.0f}건)", va="center", fontsize=12)
+    right.set_yticks(range(len(own)), [n for _, n in own])
+    right.set(ylim=(len(own) - .5, -.5), xlim=(0, 60), xlabel="밀리초")
+    right.set_title("응답 뒤 처리", loc="left", fontsize=14)
+    for axis in (left, right):
+        axis.grid(axis="y", visible=False)
+    legend(figure, series)
+    figure.subplots_adjust(left=.15, right=.97, top=.76, bottom=.15, wspace=.38)
+    save(figure, folder, "07_service_performance.png",
+         "개발 PC 한 대에서 가상 고객 40명으로 측정. 요청이 몰리면 검사 일부를 버리며, 이체에는 영향이 없다. 운영 성능이 아니다")
 
 
 def main():
@@ -152,6 +180,7 @@ def main():
         chart(args.results, args.output)
     amount_chart(args.output)
     structure_chart(args.output)
+    service_chart(args.output)
 
 
 if __name__ == "__main__":

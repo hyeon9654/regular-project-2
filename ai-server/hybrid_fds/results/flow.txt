@@ -1,0 +1,71 @@
+ok   기본 설정: 이체 → V2 → 완료
+ok   기본 설정: V2 이상 탐지 → 보류
+ok   Shadow 꺼짐: Redis에 Shadow 키가 하나도 없음
+ok   Shadow 꺼짐: 서버1에 등록 기능이 만들어지지 않음
+ok   Shadow 꺼짐: Shadow Worker가 시작되지 않음
+ok   start.py 정상 종료
+ok   설정 불일치(서버1만 켬): 이체 응답은 그대로
+ok   설정 불일치(서버1만 켬): 작업이 쌓이지 않음
+ok   ON-TWIN 접수
+ok   ON-NEW 접수
+ok   ON-FEW 접수
+ok   ON-MANY 접수
+ok   ON-SHORT 접수
+ok   고객의 모든 계좌 이력을 전달
+ok   완료 거래만, 현재 거래 제외
+ok   현재 거래 이후의 기록 제외
+ok   시간순 정렬, 중복 없음
+ok   요청 시각이 실제 시각과 같고 한국 시각으로 표시
+ok   같은 수취인은 작업 안에서 같은 가명
+ok   다른 작업에서는 같은 수취인도 다른 가명
+ok   2,000건 초과: 최근 2,000건만, 불완전 표시
+ok   잘릴 때 최근 거래를 남김
+ok   신규 고객은 빈 이력
+ok   작업 내용에 원본 식별자 없음 (110-)
+ok   작업 내용에 원본 식별자 없음 (assword)
+ok   작업 내용에 원본 식별자 없음 (가상고객)
+ok   작업 내용에 원본 식별자 없음 ("member_id":)
+ok   작업 내용에 원본 식별자 없음 ("member_id":)
+ok   작업 내용에 원본 식별자 없음 ("member_id":)
+ok   작업 내용에 원본 식별자 없음 ("member_id":)
+ok   작업 내용에 원본 식별자 없음 ("member_id":)
+ok   작업 내용에 원본 식별자 없음 ("member_id":)
+ok   정해진 거래 항목만 전달
+ok   작업 보관 시간 10분 이하
+ok   같은 요청을 다시 보내도 작업은 하나
+ok   start.py 하나로 FastAPI, FDS Worker, Shadow Worker 시작
+ok   ON-TWIN: 꺼져 있던 동안 쌓인 작업도 검사 완료, SUFFICIENT/NO_SIGNAL
+ok   ON-NEW: 꺼져 있던 동안 쌓인 작업도 검사 완료, INSUFFICIENT/UNDETERMINED
+ok   ON-FEW: 꺼져 있던 동안 쌓인 작업도 검사 완료, INSUFFICIENT/UNDETERMINED
+ok   ON-MANY: 꺼져 있던 동안 쌓인 작업도 검사 완료, INSUFFICIENT/UNDETERMINED
+ok   ON-SHORT: 꺼져 있던 동안 쌓인 작업도 검사 완료, INSUFFICIENT/UNDETERMINED
+ok   Shadow 켜기 전후의 거래 결과가 같음 (완료, 보류)
+ok   Shadow 켜기 전후의 V2 위험도가 같음
+ok   큰 금액·새 수취인: Shadow 신호 기록, V2 결과와 같은 작업 ID로 연결
+ok   검사가 끝나면 이력은 삭제, 결과는 24시간 이하 보관
+ok   상태 확인 명령으로 요청번호의 결과 조회
+FDS_SHADOW_ENABLED: 켜짐
+Redis 연결: 정상 (기존 FDS Redis와 함께 사용)
+FDS Worker: 실행 중
+Shadow Worker: 실행 중
+작업: 대기 0, 처리·V2 대기 0
+Redis 메모리: 1.1 MB (한도 없음)
+누적: 검사 완료 6, accepted 6
+보관 중인 결과 6건: 검사 완료 6
+  판단: 신호 없음 1, 신호 있음 1, 판단 보류 4
+  이력: 이력 부족 4, 이력 충분 2
+d42fa5f7-8830-3108-8a31-2802282d1f9f  신호 있음 | 이력 충분 | 규칙 TX01, TX06 | V2 LOW | 2.1 ms
+
+ok   서버1이 UTC여도 요청 시각이 정확하고 한국 시각으로 표시
+ok   서버1이 UTC여도 과거 거래 시각이 정확
+ok   한국 자정을 넘는 거래의 날짜 경계
+ok   Shadow 로그가 남음
+ok   Shadow 로그에 식별자·비밀번호 없음
+ok   Shadow 로그에 식별자·비밀번호 없음
+ok   Shadow 로그에 식별자·비밀번호 없음
+ok   Shadow 로그에 식별자·비밀번호 없음
+ok   Shadow 로그에 식별자·비밀번호 없음
+ok   Shadow 로그에 식별자·비밀번호 없음
+ok   Shadow 로그에 식별자·비밀번호 없음
+ok   저장된 결과에 식별자·금액 없음
+flow: 58 checks passed in 135 s

@@ -22,7 +22,10 @@ CODE = {"customer_log_engine": [
     "policy_study/bias.py", "policy_study/worlds.py", "policy_study/worlds.json", "policy_study/evaluate_worlds.py",
     "personal_study/features.py", "personal_study/train.py", "personal_study/final.py", "personal_study/plan.json",
     "examples/slide_cases.py"],
-    "hybrid_fds": ["shadow_queue.py", "shadow_worker.py", "runtime.py", "context_adapter.py"]}
+    "hybrid_fds": ["shadow_queue.py", "shadow_worker.py", "runtime.py", "context_adapter.py", "report.py"],
+    "": ["start.py", "worker_supervisor.py"]}
+REPOSITORY = ENGINE.parents[1]
+JAVA = "external-server/src/main/java/external/transfer"
 
 
 def slide_numbers():
@@ -82,6 +85,19 @@ def slide_numbers():
                 round(100 * r.recall_at_alerts_low, 1), round(100 * r.recall_at_alerts_high, 1))
             add("부록", f"{label} {model}: 정밀도", round(100 * r.precision_at_alerts, 1), "%", name, where)
             add("부록", f"{label} {model}: PR-AUC", round(r.ap, 3), "", name, where)
+    name = "service/load_summary.csv"
+    table = pd.read_csv(SHADOW / "results" / "load_summary.csv").set_index(["measure", "parallel", "shadow"])
+    for parallel, way in ((1, "하나씩"), (8, "동시 8건")):
+        for mode, state in (("off", "검사 끔"), ("on", "검사 켬")):
+            r = table.loc[("transfer_reply_ms", parallel, mode)]
+            for column, label in (("mean", "평균"), ("p95", "95백분위")):
+                add("4-6", f"이체 응답 {way}, {state}, {label}", round(r[column], 1), "ms", name,
+                    f"transfer_reply_ms {parallel} {mode}")
+    for measure, label in (("engine_check_ms", "규칙 엔진 검사"), ("history_query_ms_small", "이력 조회 200건 이하"),
+                           ("history_query_ms_large", "이력 조회 1,000건")):
+        r = table.loc[measure].iloc[0]
+        for column, kind in (("mean", "평균"), ("p95", "95백분위")):
+            add("4-6", f"{label}, {kind} (이체 응답에 포함되지 않음)", round(r[column], 1), "ms", name, measure)
     return out
 
 
@@ -105,6 +121,8 @@ def build(output, logs):
     copy(ENGINE / "RESULTS.md", output / "02_FINAL_RESULTS.md")
     copy(ENGINE / "RESEARCH_RECORD.md", output / "03_RESEARCH_RECORD.md")
     copy(SHADOW / "INTEGRATION_PLAN.md", output / "04_INTEGRATION_PLAN.md")
+    copy(SHADOW / "results" / "README.md", output / "05_SERVICE_RESULTS.md")
+    copy(REPOSITORY / "docs" / "fds-shadow-guide.md", output / "06_RUN_GUIDE.md")
     numbers = slide_numbers()
     write_rows(output / "slide_numbers.csv", [r.values() for r in numbers], numbers[0].keys())
     write_rows(output / "engine_cases.csv", engine_cases(), ["입력", "엔진 결과"])
@@ -115,7 +133,11 @@ def build(output, logs):
     for part in ("bias_study", "personal_study"):
         for file in sorted((RESULTS / part).iterdir()):
             copy(file, output / "data" / part / file.name)
+    for file in sorted((SHADOW / "results").glob("*.csv")):
+        copy(file, output / "data" / "service" / file.name)
     copy(slides / "core_code.md", output / "code" / "core_code.md")
+    for file in ("FdsClient.java", "fds/ShadowJobs.java", "fds/ShadowHistory.java"):
+        copy(REPOSITORY / JAVA / file, output / "code" / "java" / Path(file).name)
     for package, files in CODE.items():
         for file in files:
             copy(ENGINE.parent / package / file, output / "code" / package / file)
