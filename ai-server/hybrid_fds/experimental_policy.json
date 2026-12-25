@@ -1,0 +1,10 @@
+{
+  "name": "shadow-v1",
+  "stage": "experimental",
+  "tx10_won": {
+    "MEDIUM": 100000000,
+    "HIGH": 1000000000,
+    "CRITICAL": 5000000000
+  },
+  "critical_min_groups": 2
+}
