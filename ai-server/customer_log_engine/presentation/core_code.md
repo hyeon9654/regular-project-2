@@ -144,3 +144,108 @@ def fit(train, dev, columns, seed, rounds=600):
     return lgb.train({**PARAMS, "seed": seed}, data, rounds, [lgb.Dataset(dev[columns], dev.y, reference=data)],
                      callbacks=[lgb.early_stopping(60, verbose=False)])
 ```
+
+# 서비스 연결
+
+이체 요청에서 검사 기록까지 이어지는 코드다. 구현했고 가상 데이터로 시험했다. 기본은 꺼짐이다.
+
+## 이체 요청에서 전달하기
+
+V2 작업이 새로 등록됐을 때만 부른다. 반환값은 전과 같다. 원본은 `external/transfer/FdsClient.java`에 있다.
+
+```java
+if (submitted > 0) {
+    // Record-only customer log check. It returns at once and never changes this outcome.
+    shadow.ifPresent(check -> check.offer(id, requestNo, accountId));
+    return TransferErrorCode.FDS_PENDING;
+}
+```
+
+## 기다리지 않고 등록하기
+
+메모리 대기열에 넣고 바로 돌아온다. 가득 차거나 오류가 나면 검사만 버린다. 원본은 `external/transfer/fds/ShadowJobs.java`에 있다.
+
+```java
+public void offer(String jobId, String requestNo, long accountId) {
+    if (executor == null) return;
+    try {
+        executor.execute(() -> register(jobId, requestNo, accountId));
+    } catch (RejectedExecutionException busy) {
+        skip("LOCAL_QUEUE_FULL");
+    } catch (RuntimeException error) {
+        skip(error.getClass().getSimpleName());
+    }
+}
+```
+
+## 고객 전체 계좌의 이력 조회
+
+회원 번호로 모든 계좌를 묶고, 이번 요청보다 먼저 완료된 거래만 최근 순으로 읽는다. 원본은 `external/transfer/fds/ShadowHistory.java`에 있다.
+
+```sql
+SELECT t.account_id, t.request_type, t.amount, t.to_account_no,
+       t.created_at::timestamptz AS created_at, t.processed_at::timestamptz AS processed_at
+FROM public.transfer t JOIN public.account a ON a.account_id = t.account_id
+WHERE a.member_id = ? AND t.request_id <> ? AND t.status = '완료'
+  AND t.created_at >= CAST(? AS timestamp) - INTERVAL '90 days'
+  AND t.created_at < ? AND t.processed_at < ?
+ORDER BY t.created_at DESC, t.request_id DESC
+LIMIT ?
+```
+
+## 계좌번호를 가명으로 바꾸기
+
+작업마다 새로 만든 난수 키를 쓰고 저장하지 않는다. 그래서 다른 작업의 수취인과 연결할 수 없다. 원본은 같은 파일에 있다.
+
+```java
+String recipient(String accountNo) {
+    byte[] digest = mac.doFinal(accountNo.getBytes(StandardCharsets.UTF_8));
+    StringBuilder key = new StringBuilder("cp_");
+    for (int i = 0; i < 16; i++) key.append(String.format("%02x", digest[i]));
+    return key.toString();
+}
+```
+
+## 명령 하나로 작업자까지 켜기
+
+원본은 `start.py`와 `worker_supervisor.py`에 있다. 작업자는 별도 프로세스라서 멈춰도 FastAPI는 계속 동작한다.
+
+```python
+if __name__ == "__main__":
+    from worker_supervisor import running_workers
+
+    with running_workers():  # job_worker.py, and the FDS shadow worker when it is switched on
+        uvicorn.run(
+            app,
+            host=os.getenv("AI_HOST", "127.0.0.1"),
+            port=int(os.getenv("AI_PORT", "8000")),
+        )
+```
+
+```python
+def run_once(self):
+    # Ctrl+C must reach start.py only. It then stops the workers in order.
+    options = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
+               else {"start_new_session": True})
+    self.process = subprocess.Popen(
+        [sys.executable, *self.arguments], cwd=HERE,
+        stdin=subprocess.PIPE if self.stop_by_stdin else subprocess.DEVNULL, **options)
+    LOG.info("%s started (pid %s)", self.name, self.process.pid)
+    try:
+        while self.process.poll() is None and not self.stop.wait(0.5):
+            pass
+    finally:
+        self.close()
+    return self.process.returncode
+```
+
+## 함께 종료하기
+
+`start.py`가 끝나면 연결된 입력이 닫히고, 검사 작업자는 하던 일을 마친 뒤 스스로 끝난다. 강제 종료일 때도 같다. 원본은 `hybrid_fds/shadow_worker.py`에 있다.
+
+```python
+def stop_with_parent(stop):
+    # start.py holds the other end. It closes on a normal stop and when start.py is killed.
+    os.read(sys.stdin.fileno(), 1)
+    stop.set()
+```

@@ -13,7 +13,8 @@ PPT 4-4~4-6을 고칠 문안은 [SLIDE_GUIDE.md](SLIDE_GUIDE.md)에 있다. 전�
 |3|[02_time_share.png](02_time_share.png)|독립 자료의 재검증|이상거래의 25%가 시간 이상일 때도 V2 임계값만 낮춘 것보다 96건을 덜 찾았다|`results/bias_study/independent_policies.csv`|
 |4|[03_personal_models.png](03_personal_models.png)|모델 6개 비교|재학습 모델은 평가 자료와 같은 생성기로 배웠다. V2보다 우수하다고 말하면 안 된다|`results/personal_study/personal_models.csv`|
 |5|[04_personal_gain.png](04_personal_gain.png)|행동 피처의 이득과 손해|학습과 다른 자료에서는 234건을 덜 찾았다|`results/personal_study/personal_pairs.csv`|
-|6|[06_structure.png](06_structure.png)|최종 구조|점선은 아직 만들지 않은 연결이다|코드 구조|
+|6|[06_structure.png](06_structure.png)|최종 구조|회색 경로는 기본 꺼짐이고 판정에 쓰이지 않는다|코드 구조|
+|7|[07_service_performance.png](07_service_performance.png)|검사를 켜고 끈 응답 시간|개발 PC에서 가상 고객 40명으로 측정했다. 운영 성능이 아니다|`hybrid_fds/results/load_summary.csv`|
 
 [cases.md](cases.md)는 엔진이 근거를 설명하는 사례이고 [core_code.md](core_code.md)는 핵심 Python 코드다. 자세한 표와 실험 조건은 [연구 결과](../RESULTS.md)에 있다.
 
@@ -41,4 +42,4 @@ PPT 4-4~4-6을 고칠 문안은 [SLIDE_GUIDE.md](SLIDE_GUIDE.md)에 있다. 전�
 - 실제 고객 자료로 확인하지 않았다.
 - 시간 이상 비율 25%는 연구용 가정이다.
 - 이력이 적은 고객의 이상거래는 33건뿐이라 결론을 내리기 어렵다.
-- Spring에서 Shadow로 작업을 보내는 연결은 아직 없다.
+- 서비스 연결은 개발 PC에서 가상 데이터로만 시험했다. 운영에서는 켜지 않았다.

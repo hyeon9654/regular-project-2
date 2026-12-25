@@ -88,6 +88,7 @@ M2 연구를 다시 시작하려면 실제 이상거래의 신규 수취인 비�
 |같은 경보 수에서 V2와 비교|`policy_study/evaluate_worlds.py`|
 |개인화 피처와 학습|`personal_study/features.py`, `train.py`, `final.py`|
 |Shadow 큐와 작업자|`../hybrid_fds/shadow_queue.py`, `shadow_worker.py`|
+|Spring의 이력 조회와 작업 등록|`external-server`의 `ShadowHistory.java`, `ShadowJobs.java`|
 
 발표에 쓸 발췌는 [core_code.md](presentation/core_code.md)에 있다.
 
@@ -102,4 +103,4 @@ M2 연구를 다시 시작하려면 실제 이상거래의 신규 수취인 비�
 
 ## 다음 단계
 
-모델 연구 대신 엔진을 서비스에 연결하는 준비를 한다. 계획은 [INTEGRATION_PLAN.md](../hybrid_fds/INTEGRATION_PLAN.md)에 있다.
+모델 연구를 마치고 엔진을 서비스에 연결했다. 구조와 남은 결정은 [INTEGRATION_PLAN.md](../hybrid_fds/INTEGRATION_PLAN.md)에 있다.

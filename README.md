@@ -701,7 +701,8 @@ cp internal-server/src/main/resources/application.properties.example internal-se
 | 서버2 | `spring.datasource.*` (PostgreSQL, 서버1과 다른 DB), `server.ssl.bundle`, `server.ssl.client-auth=need`, `spring.ssl.bundle.pem.server2.*` |
 | 이체 기능 | `fink.ledger.client.enabled`, `fink.ledger.client.base-url`, `fink.ledger.client.service-secret`, `fink.ledger.store.enabled` |
 | 서버1 시황 | `market.ecos.api-key`, `market.krx.api-key`, `market.telegram.enabled`, `market.gemini.api-key`, `ai.jobs.redis.url` |
-| 서버3 시황 `ai-server/.env` | `AI_JOBS_REDIS_URL` (서버1 `ai.jobs.redis.url` 과 같은 Redis) |
+| 서버3 `ai-server/.env` | `AI_JOBS_REDIS_URL` (서버1 `ai.jobs.redis.url` 과 같은 Redis). 틀은 `ai-server/.env.example` |
+| 고객 로그 검사 (선택, 기본 꺼짐) | 서버1과 서버3 모두 `FDS_SHADOW_ENABLED=true` |
 
 </details>
 
@@ -720,6 +721,8 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe start.py
 ```
+
+`start.py`는 `AI_JOBS_REDIS_URL`이 있으면 `job_worker.py`도 함께 켭니다. 이상거래 탐지와 고객 로그 검사를 켜고 확인하는 방법은 [FDS 실행 가이드](docs/fds-shadow-guide.md)에 있습니다.
 
 **4. 원장 통합 시험** (임시 PostgreSQL을 띄워 두 서버의 테스트를 돌리고 서버까지 켜 봄)
 
