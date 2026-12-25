@@ -7,7 +7,7 @@ from langchain_core.tools import tool
 from rule.search import search_chunks
 from langgraph.graph import StateGraph, MessagesState, START
 from langgraph.prebuilt import ToolNode, tools_condition, InjectedState
-from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
+from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage, AIMessage
 import re
 
 # 그래프가 들고 다니는 상태 (대화 목록 messages에 사건 숫자 한 칸을 더함)
@@ -40,6 +40,8 @@ REASON_RULE = "\n소명이 맞는지 확인해 달라고 하면, 답하기 전�
 CASE_RULE = "\n다음에 할 일을 물으면, 답하기 전에 search_guide를 이어서 부른다. 왜 고위험인지 물으면 '탐지 모델이 이유를 알려 주지 않아 알 수 없습니다'라고 답한다. 위 숫자를 고위험의 이유로 말하지 않는다."
 # 내 사건 목록 뒤에 붙여 Gemini만 읽을 규칙 (직원 화면에는 안 나감)
 CASES_RULE = "\n목록은 프로그램이 답 뒤에 붙이므로 다시 적지 않는다. 1번 사건부터 보라고 하고, 그 까닭을 위 글에 있는 말로만 한두 문장으로 쓴다. 출처는 적지 않는다."
+# 답 뒤에 붙일 내 사건 목록의 제목 (앞 답을 Gemini에 다시 보낼 때는 여기부터 잘라 냄)
+CASES_TITLE = "\n\n급한 내 사건\n"
 
 # 거래 목록을 한 줄에 한 건씩 글로 바꾸기
 def make_trade_text(trades):
@@ -223,9 +225,12 @@ def get_recent(messages):
     old = []
     # 앞 대화를 하나씩 보기
     for message in messages[start:now]:
-        # 직원 질문이거나, 툴을 부르는 말이 아닌 진짜 답이면 담기
-        if message.type == "human" or (message.type == "ai" and not message.tool_calls):
+        # 직원 질문이면 그대로 담기
+        if message.type == "human":
             old.append(message)
+        # 툴을 부르는 말이 아닌 진짜 답이면 뒤에 붙은 내 사건 목록을 잘라 내고 담기
+        elif message.type == "ai" and not message.tool_calls:
+            old.append(AIMessage(message.text.split(CASES_TITLE)[0]))
     # 고른 앞 대화 뒤에 이번 질문부터 끝까지 붙여 돌려주기
     return old + messages[now:]
 
@@ -329,6 +334,7 @@ def auto_answer(question, case=None, graph=agent_graph, thread_id=None):
     # 뒤에서 쓸 값 꺼내기
     case_facts = case["case_facts"]
     case_trades = case["case_trades"]
+    my_cases = case["my_cases"]
     # 질문과 사건 값을 넣고 그래프 시작 (**case는 묶은 값을 풀어 넣음, agent ↔ tools는 최대 10번까지만)
     result = graph.invoke({"messages": [HumanMessage(question)], **case},
                           config={"configurable": {"thread_id": thread_id}, "recursion_limit": 10})
@@ -352,6 +358,9 @@ def auto_answer(question, case=None, graph=agent_graph, thread_id=None):
     # 하루 거래를 봤으면 그 목록을 답 뒤에 붙이기
     if "find_day" in used_tools and case_trades is not None:
         answer += "\n\n" + find_day.func(case_trades)[0]
+        # 내 사건을 찾았으면 사건 번호가 있는 목록을 답 맨 뒤에 붙이기 (여기부터 잘라 내므로 꼭 마지막에)
+    if "find_cases" in used_tools and my_cases:
+        answer += CASES_TITLE + make_cases_text(my_cases, True)
     # 툴이 찾은 조항을 모을 빈 목록
     chunks = []
     # 대화 목록을 처음부터 하나씩 보기
