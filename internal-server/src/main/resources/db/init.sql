@@ -183,6 +183,17 @@ SELECT
 FROM GENERATE_SERIES(1, 10000) AS s(g)
 ORDER BY g;
 
+-- 회원 코드를 채웁니다. 비어 있으면 서버2가 내 정보 조회에 회원 코드 없이 답해 서버1이 502로 거절합니다.
+-- 새로 가입하는 회원과 같은 꼴( 서버2 MemberNoMaker : M-가입일-4자리 )로, 같은 날 가입한 회원끼리 0000부터 차례로 줍니다. ( 샘플은 하루 최대 6명 )
+UPDATE public.member AS m
+SET member_no = 'M-' || TO_CHAR(t.created_at, 'YYYYMMDD') || '-' || LPAD(t.n::TEXT, 4, '0')
+FROM (
+    SELECT member_id, created_at,
+           ROW_NUMBER() OVER (PARTITION BY created_at::DATE ORDER BY member_id) - 1 AS n
+    FROM public.member
+) AS t
+WHERE m.member_id = t.member_id;
+
 -- 초기 프로필 10,000행과 변경 이력 2,000행을 생성합니다.
 -- 상태 확인을 위해 일부 최신 프로필을 탈퇴 상태로 표시합니다.
 INSERT INTO public.profile
