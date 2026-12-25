@@ -194,6 +194,7 @@ class Stack:
         self.payload_key = base64.b64encode(secrets.token_bytes(32)).decode()
         self.admin_password, self.app_password = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
         self.edge = self.core = self.ai = None
+        self.starts = 0
 
     # ----- infrastructure -----
     def prepare(self):
@@ -232,12 +233,14 @@ class Stack:
            "--locale=C", "--pwfile", password)
         password.unlink()
         pg("pg_ctl", "-D", cluster, "-l", self.folder / "postgres.log", "-o",
-           f"-h {HOST} -p {self.pg_port} -c max_connections=60", "-w", "start")
+           f"-h {HOST} -p {self.pg_port} -c max_connections=60 -c shared_preload_libraries=pg_stat_statements",
+           "-w", "start")
         self.closers.append(lambda: pg("pg_ctl", "-D", cluster, "-m", "immediate", "-w", "stop"))
         for role in ("fink_ledger_app", "fink_service_app"):
             self.sql("postgres", f"CREATE ROLE {role} LOGIN PASSWORD '{self.app_password}'")
         self.sql("postgres", f"CREATE DATABASE {DB1}")
         self.sql("postgres", f"CREATE DATABASE {DB2}")
+        self.sql(DB1, "CREATE EXTENSION pg_stat_statements")
         internal = ROOT / "internal-server/src/main/resources/db"
         external = ROOT / "external-server/src/main/resources/db"
         self.sql(DB2, "CREATE EXTENSION pgcrypto;" + definitions(internal / "init.sql"))
@@ -253,16 +256,28 @@ class Stack:
             raise RuntimeError(done.stderr.replace(self.app_password, "***")[-800:])
         return done.stdout.strip()
 
+    def history_reads(self):
+        """How often the customer history was read, how long that took and how many rows it returned."""
+        calls, spent, rows = self.sql(DB1, """SELECT coalesce(sum(calls), 0), round(coalesce(sum(total_exec_time), 0)::numeric, 1),
+            coalesce(sum(rows), 0) FROM pg_stat_statements WHERE query LIKE '%a.member_id = $1 AND t.request_id <> $2%'
+            AND query NOT LIKE '%pg_stat_statements%'""").split("|")
+        return int(calls), float(spent), int(rows)
+
     # ----- servers -----
     def server(self, name, module, properties, environment, java=()):
-        jar = next(p for p in (ROOT / module / "build/libs").glob("*.jar") if "plain" not in p.name)
+        # An older server 1 can be measured with the same data and load.
+        other = os.environ.get("FINK_TEST_EDGE_JAR") if name == "server1" else None
+        jar = Path(other) if other else next(
+            p for p in (ROOT / module / "build/libs").glob("*.jar") if "plain" not in p.name)
         # The committed example is the configuration. Only addresses and switches are added here.
         config = self.folder / f"{name}.properties"
         config.write_text((ROOT / module / "src/main/resources/application.properties.example").read_text("utf8"),
                           encoding="utf8")
         clean = {k: v for k, v in os.environ.items()
                  if not k.startswith(("FINK_", "SPRING_", "PG", "JWT_", "SMS_", "FDS_", "AI_"))}
-        log = (self.folder / f"{name}.log").open("ab")
+        # One file per start: on Windows two processes would overwrite each other's lines in a shared one.
+        self.starts += 1
+        log = (self.folder / f"{name}.{self.starts:03}.log").open("ab")
         process = subprocess.Popen(
             [str(Path(os.environ["JAVA_HOME"]) / f"bin/java{EXE}"), "-Dfile.encoding=UTF-8", *java, "-jar", str(jar),
              f"--spring.config.location={config.as_uri()}", f"--server.address={HOST}",
@@ -357,8 +372,8 @@ class Stack:
                 raise AssertionError("start.py did not stop")
 
     def log(self, name):
-        path = self.folder / f"{name}.log"
-        return path.read_text("utf8", errors="replace") if path.exists() else ""
+        return "".join(path.read_text("utf8", errors="replace") for path in
+                       [*sorted(self.folder.glob(f"{name}.*.log")), self.folder / f"{name}.log"] if path.exists())
 
     # ----- requests -----
     def token(self, member):
