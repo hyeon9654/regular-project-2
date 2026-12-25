@@ -91,13 +91,13 @@ def slide_numbers():
         for mode, state in (("off", "검사 끔"), ("on", "검사 켬")):
             r = table.loc[("transfer_reply_ms", parallel, mode)]
             for column, label in (("mean", "평균"), ("p95", "95백분위")):
-                add("4-6", f"이체 응답 {way}, {state}, {label}", round(r[column], 1), "ms", name,
+                add("4-6", f"이체 응답 {way}, {state}, {label}", float(f"{r[column]:.1f}"), "ms", name,
                     f"transfer_reply_ms {parallel} {mode}")
     for measure, label in (("engine_check_ms", "규칙 엔진 검사"), ("history_query_ms_small", "이력 조회 200건 이하"),
                            ("history_query_ms_large", "이력 조회 1,000건")):
         r = table.loc[measure].iloc[0]
         for column, kind in (("mean", "평균"), ("p95", "95백분위")):
-            add("4-6", f"{label}, {kind} (이체 응답에 포함되지 않음)", round(r[column], 1), "ms", name, measure)
+            add("4-6", f"{label}, {kind} (이체 응답에 포함되지 않음)", float(f"{r[column]:.1f}"), "ms", name, measure)
     return out
 
 
