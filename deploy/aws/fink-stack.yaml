@@ -1,0 +1,551 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Fink! bank project ( 12-26 ). VPC, server1/2/3 EC2, RDS x2 (PostgreSQL 17), ElastiCache Redis (TLS + AUTH),
+  EFS (explanation files), S3 (deploy kit, ID card copies, explanation files), CloudFront (customer app).
+  Every resource carries the tag Project=fink. Delete the stack to remove everything (empty the S3 buckets first).
+
+Parameters:
+  Db1MasterPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    Description: DB1 (service) master password, from aws-params.txt
+  Db2MasterPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    Description: DB2 (ledger) master password, from aws-params.txt
+  RedisAuthToken:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+    Description: ElastiCache AUTH token, from aws-params.txt
+  OriginSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    Description: CloudFront to server1 secret header value, from aws-params.txt
+  Server1Type:
+    Type: String
+    Default: c7i-flex.large
+  Server2Type:
+    Type: String
+    Default: t3.small
+  Server3Type:
+    Type: String
+    Default: m7i-flex.large
+  LatestAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Mappings:
+  Managed:
+    CloudFront:
+      CachingDisabled: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+      AllViewerExceptHostHeader: b689b0a8-53d0-40ab-baf2-68738e2966ac
+
+Resources:
+  # ---------- 1. network ----------
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{Key: Name, Value: fink-vpc}, {Key: Project, Value: fink}]
+  Igw:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags: [{Key: Name, Value: fink-igw}, {Key: Project, Value: fink}]
+  IgwAttach:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: {VpcId: !Ref Vpc, InternetGatewayId: !Ref Igw}
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+      Tags: [{Key: Name, Value: fink-public-a}, {Key: Project, Value: fink}]
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.2.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+      Tags: [{Key: Name, Value: fink-public-b}, {Key: Project, Value: fink}]
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.11.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags: [{Key: Name, Value: fink-private-a}, {Key: Project, Value: fink}]
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.12.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      Tags: [{Key: Name, Value: fink-private-b}, {Key: Project, Value: fink}]
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags: [{Key: Name, Value: fink-public-rt}, {Key: Project, Value: fink}]
+  PublicDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: IgwAttach
+    Properties: {RouteTableId: !Ref PublicRouteTable, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Igw}
+  PublicAssocA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PublicSubnetA, RouteTableId: !Ref PublicRouteTable}
+  PublicAssocB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PublicSubnetB, RouteTableId: !Ref PublicRouteTable}
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags: [{Key: Name, Value: fink-private-rt}, {Key: Project, Value: fink}]
+  PrivateAssocA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PrivateSubnetA, RouteTableId: !Ref PrivateRouteTable}
+  PrivateAssocB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PrivateSubnetB, RouteTableId: !Ref PrivateRouteTable}
+  # S3 gateway endpoint (free): server2 has no internet, it gets the kit and Amazon Linux packages through this
+  S3Endpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.s3
+      VpcEndpointType: Gateway
+      RouteTableIds: [!Ref PublicRouteTable, !Ref PrivateRouteTable]
+
+  # ---------- 2. security groups ----------
+  SgServer1:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: server1 nginx (443 staff with PC certificate, 80 CloudFront with secret header)
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0}
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0}
+      Tags: [{Key: Name, Value: fink-sg-server1}, {Key: Project, Value: fink}]
+  SgServer2:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: server2 ledger (no inbound)
+      VpcId: !Ref Vpc
+      Tags: [{Key: Name, Value: fink-sg-server2}, {Key: Project, Value: fink}]
+  SgServer3:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: server3 AI workers (no inbound)
+      VpcId: !Ref Vpc
+      Tags: [{Key: Name, Value: fink-sg-server3}, {Key: Project, Value: fink}]
+  SgDb1:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: RDS DB1 service (server1, server3 rule helper)
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref SgServer1}
+        - {IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref SgServer3}
+      Tags: [{Key: Name, Value: fink-sg-db1}, {Key: Project, Value: fink}]
+  SgDb2:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: RDS DB2 ledger (server2, server1 only for the first restore)
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref SgServer2}
+        - {IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref SgServer1}
+      Tags: [{Key: Name, Value: fink-sg-db2}, {Key: Project, Value: fink}]
+  SgRedis:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: ElastiCache Redis (server1, server2, server3)
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 6379, ToPort: 6379, SourceSecurityGroupId: !Ref SgServer1}
+        - {IpProtocol: tcp, FromPort: 6379, ToPort: 6379, SourceSecurityGroupId: !Ref SgServer2}
+        - {IpProtocol: tcp, FromPort: 6379, ToPort: 6379, SourceSecurityGroupId: !Ref SgServer3}
+      Tags: [{Key: Name, Value: fink-sg-redis}, {Key: Project, Value: fink}]
+  SgEfs:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: EFS explanation files (server1, server3)
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 2049, ToPort: 2049, SourceSecurityGroupId: !Ref SgServer1}
+        - {IpProtocol: tcp, FromPort: 2049, ToPort: 2049, SourceSecurityGroupId: !Ref SgServer3}
+      Tags: [{Key: Name, Value: fink-sg-efs}, {Key: Project, Value: fink}]
+  SgEndpoint:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: SSM interface endpoints (Session Manager into server2)
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 10.0.0.0/16}
+      Tags: [{Key: Name, Value: fink-sg-endpoint}, {Key: Project, Value: fink}]
+  SsmEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ssm
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnetA]
+      SecurityGroupIds: [!Ref SgEndpoint]
+  SsmMessagesEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ssmmessages
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnetA]
+      SecurityGroupIds: [!Ref SgEndpoint]
+  Ec2MessagesEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ec2messages
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnetA]
+      SecurityGroupIds: [!Ref SgEndpoint]
+
+  # ---------- 3. data ----------
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: fink private subnets
+      SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+      Tags: [{Key: Project, Value: fink}]
+  DbParams:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Family: postgres17
+      Description: fink Asia/Seoul
+      Parameters: {timezone: Asia/Seoul}
+      Tags: [{Key: Project, Value: fink}]
+  Db1:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceIdentifier: fink-db1
+      Engine: postgres
+      EngineVersion: "17"
+      DBInstanceClass: db.t4g.micro
+      AllocatedStorage: "20"
+      StorageType: gp3
+      DBName: fink_service
+      MasterUsername: fink_admin
+      MasterUserPassword: !Ref Db1MasterPassword
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      DBParameterGroupName: !Ref DbParams
+      VPCSecurityGroups: [!Ref SgDb1]
+      PubliclyAccessible: false
+      MultiAZ: false
+      BackupRetentionPeriod: 0
+      DeletionProtection: false
+      Tags: [{Key: Name, Value: fink-db1}, {Key: Project, Value: fink}]
+  Db2:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceIdentifier: fink-db2
+      Engine: postgres
+      EngineVersion: "17"
+      DBInstanceClass: db.t4g.micro
+      AllocatedStorage: "20"
+      StorageType: gp3
+      DBName: fink_ledger
+      MasterUsername: fink_admin
+      MasterUserPassword: !Ref Db2MasterPassword
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      DBParameterGroupName: !Ref DbParams
+      VPCSecurityGroups: [!Ref SgDb2]
+      PubliclyAccessible: false
+      MultiAZ: false
+      BackupRetentionPeriod: 0
+      DeletionProtection: false
+      Tags: [{Key: Name, Value: fink-db2}, {Key: Project, Value: fink}]
+  RedisSubnetGroup:
+    Type: AWS::ElastiCache::SubnetGroup
+    Properties:
+      Description: fink private subnets
+      SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+      Tags: [{Key: Project, Value: fink}]
+  Redis:
+    Type: AWS::ElastiCache::ReplicationGroup
+    Properties:
+      ReplicationGroupId: fink-redis
+      ReplicationGroupDescription: fink ledger queue, OTP, AI jobs (TLS + AUTH)
+      Engine: redis
+      EngineVersion: "7.1"
+      CacheNodeType: cache.t4g.micro
+      NumCacheClusters: 1
+      AutomaticFailoverEnabled: false
+      TransitEncryptionEnabled: true
+      AtRestEncryptionEnabled: true
+      AuthToken: !Ref RedisAuthToken
+      CacheSubnetGroupName: !Ref RedisSubnetGroup
+      SecurityGroupIds: [!Ref SgRedis]
+      Port: 6379
+      Tags: [{Key: Name, Value: fink-redis}, {Key: Project, Value: fink}]
+  Efs:
+    Type: AWS::EFS::FileSystem
+    Properties:
+      Encrypted: true
+      FileSystemTags: [{Key: Name, Value: fink-explanation-files}, {Key: Project, Value: fink}]
+  EfsMountA:
+    Type: AWS::EFS::MountTarget
+    Properties: {FileSystemId: !Ref Efs, SubnetId: !Ref PublicSubnetA, SecurityGroups: [!Ref SgEfs]}
+  # c7i-flex.large is not offered in ap-northeast-2a (server1 runs in 2b), m7i-flex.large is not in 2b (server3 stays in 2a)
+  EfsMountB:
+    Type: AWS::EFS::MountTarget
+    Properties: {FileSystemId: !Ref Efs, SubnetId: !Ref PublicSubnetB, SecurityGroups: [!Ref SgEfs]}
+
+  # ---------- 4. S3 ----------
+  DeployBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub fink-deploy-${AWS::AccountId}
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+      BucketEncryption: {ServerSideEncryptionConfiguration: [{ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}}]}
+      Tags: [{Key: Project, Value: fink}]
+  IdcardBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub fink-idcard-${AWS::AccountId}
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+      BucketEncryption: {ServerSideEncryptionConfiguration: [{ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}}]}
+      Tags: [{Key: Project, Value: fink}]
+  ExplanationBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub fink-explanation-${AWS::AccountId}
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+      BucketEncryption: {ServerSideEncryptionConfiguration: [{ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}}]}
+      Tags: [{Key: Project, Value: fink}]
+
+  # ---------- 5. IAM (one role per server) ----------
+  Server1Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore]
+      Policies:
+        - PolicyName: fink-server1
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: s3:ListBucket, Resource: !GetAtt DeployBucket.Arn}
+              - {Effect: Allow, Action: s3:GetObject, Resource: [!Sub "${DeployBucket.Arn}/kit/*", !Sub "${DeployBucket.Arn}/state/*"]}
+              - {Effect: Allow, Action: s3:PutObject, Resource: !Sub "${DeployBucket.Arn}/state/*"}
+              - {Effect: Allow, Action: s3:PutObject, Resource: !Sub "${IdcardBucket.Arn}/idcard/*"}
+              - {Effect: Allow, Action: [s3:PutObject, s3:GetObject], Resource: !Sub "${ExplanationBucket.Arn}/*"}
+              - {Effect: Allow, Action: rekognition:CompareFaces, Resource: "*"}
+      Tags: [{Key: Project, Value: fink}]
+  Server2Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore]
+      Policies:
+        - PolicyName: fink-server2
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: s3:ListBucket, Resource: !GetAtt DeployBucket.Arn}
+              - {Effect: Allow, Action: s3:GetObject, Resource: [!Sub "${DeployBucket.Arn}/kit/server2/*", !Sub "${DeployBucket.Arn}/kit/bootstrap/*", !Sub "${DeployBucket.Arn}/kit/secrets/server2.env", !Sub "${DeployBucket.Arn}/kit/READY", !Sub "${DeployBucket.Arn}/state/*"]}
+              - {Effect: Allow, Action: s3:PutObject, Resource: !Sub "${DeployBucket.Arn}/state/*"}
+      Tags: [{Key: Project, Value: fink}]
+  Server3Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore]
+      Policies:
+        - PolicyName: fink-server3
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: s3:ListBucket, Resource: !GetAtt DeployBucket.Arn}
+              - {Effect: Allow, Action: s3:GetObject, Resource: [!Sub "${DeployBucket.Arn}/kit/server3/*", !Sub "${DeployBucket.Arn}/kit/bootstrap/*", !Sub "${DeployBucket.Arn}/kit/secrets/server3.env", !Sub "${DeployBucket.Arn}/kit/READY", !Sub "${DeployBucket.Arn}/state/*"]}
+              - {Effect: Allow, Action: s3:PutObject, Resource: !Sub "${DeployBucket.Arn}/state/*"}
+              - {Effect: Allow, Action: s3:GetObject, Resource: !Sub "${ExplanationBucket.Arn}/*"}
+      Tags: [{Key: Project, Value: fink}]
+  Server1Profile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: {Roles: [!Ref Server1Role]}
+  Server2Profile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: {Roles: [!Ref Server2Role]}
+  Server3Profile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: {Roles: [!Ref Server3Role]}
+
+  # ---------- 6. EC2 ----------
+  Server1Eip:
+    Type: AWS::EC2::EIP
+    DependsOn: IgwAttach
+    Properties:
+      Domain: vpc
+      Tags: [{Key: Name, Value: fink-server1-eip}, {Key: Project, Value: fink}]
+  Server1:
+    Type: AWS::EC2::Instance
+    DependsOn: [EfsMountB, PublicDefaultRoute, PublicAssocB]
+    Properties:
+      ImageId: !Ref LatestAmi
+      InstanceType: !Ref Server1Type
+      SubnetId: !Ref PublicSubnetB
+      SecurityGroupIds: [!Ref SgServer1]
+      IamInstanceProfile: !Ref Server1Profile
+      MetadataOptions: {HttpTokens: required, HttpEndpoint: enabled}
+      BlockDeviceMappings: [{DeviceName: /dev/xvda, Ebs: {VolumeSize: 30, VolumeType: gp3, Encrypted: true}}]
+      Tags: [{Key: Name, Value: fink-server1}, {Key: Project, Value: fink}]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          mkdir -p /etc/fink /root/fink
+          cat > /etc/fink/hosts.env <<EOF
+          REGION=${AWS::Region}
+          DEPLOY_BUCKET=${DeployBucket}
+          DB1_HOST=${Db1.Endpoint.Address}
+          DB2_HOST=${Db2.Endpoint.Address}
+          REDIS_HOST=${Redis.PrimaryEndPoint.Address}
+          EFS_ID=${Efs}
+          IDCARD_BUCKET=${IdcardBucket}
+          EXPLANATION_BUCKET=${ExplanationBucket}
+          SERVER1_EIP=${Server1Eip}
+          EOF
+          export AWS_DEFAULT_REGION=${AWS::Region}
+          until aws s3 ls s3://${DeployBucket}/kit/READY >/dev/null 2>&1; do sleep 30; done
+          aws s3 cp s3://${DeployBucket}/kit/bootstrap/common.sh /root/fink/common.sh
+          aws s3 cp s3://${DeployBucket}/kit/bootstrap/server1.sh /root/fink/server1.sh
+          sed -i 's/\r$//' /root/fink/*.sh
+          bash /root/fink/server1.sh
+  Server1EipAssoc:
+    Type: AWS::EC2::EIPAssociation
+    Properties: {AllocationId: !GetAtt Server1Eip.AllocationId, InstanceId: !Ref Server1}
+  Server2:
+    Type: AWS::EC2::Instance
+    DependsOn: [S3Endpoint, PrivateAssocA, SsmEndpoint]
+    Properties:
+      ImageId: !Ref LatestAmi
+      InstanceType: !Ref Server2Type
+      SubnetId: !Ref PrivateSubnetA
+      SecurityGroupIds: [!Ref SgServer2]
+      IamInstanceProfile: !Ref Server2Profile
+      MetadataOptions: {HttpTokens: required, HttpEndpoint: enabled}
+      BlockDeviceMappings: [{DeviceName: /dev/xvda, Ebs: {VolumeSize: 20, VolumeType: gp3, Encrypted: true}}]
+      Tags: [{Key: Name, Value: fink-server2}, {Key: Project, Value: fink}]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          mkdir -p /etc/fink /root/fink
+          cat > /etc/fink/hosts.env <<EOF
+          REGION=${AWS::Region}
+          DEPLOY_BUCKET=${DeployBucket}
+          DB2_HOST=${Db2.Endpoint.Address}
+          REDIS_HOST=${Redis.PrimaryEndPoint.Address}
+          EOF
+          export AWS_DEFAULT_REGION=${AWS::Region}
+          until aws s3 ls s3://${DeployBucket}/kit/READY >/dev/null 2>&1; do sleep 30; done
+          aws s3 cp s3://${DeployBucket}/kit/bootstrap/common.sh /root/fink/common.sh
+          aws s3 cp s3://${DeployBucket}/kit/bootstrap/server2.sh /root/fink/server2.sh
+          sed -i 's/\r$//' /root/fink/*.sh
+          bash /root/fink/server2.sh
+  Server3:
+    Type: AWS::EC2::Instance
+    DependsOn: [EfsMountA, PublicDefaultRoute, PublicAssocA]
+    Properties:
+      ImageId: !Ref LatestAmi
+      InstanceType: !Ref Server3Type
+      SubnetId: !Ref PublicSubnetA
+      SecurityGroupIds: [!Ref SgServer3]
+      IamInstanceProfile: !Ref Server3Profile
+      MetadataOptions: {HttpTokens: required, HttpEndpoint: enabled}
+      BlockDeviceMappings: [{DeviceName: /dev/xvda, Ebs: {VolumeSize: 40, VolumeType: gp3, Encrypted: true}}]
+      Tags: [{Key: Name, Value: fink-server3}, {Key: Project, Value: fink}]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          mkdir -p /etc/fink /root/fink
+          cat > /etc/fink/hosts.env <<EOF
+          REGION=${AWS::Region}
+          DEPLOY_BUCKET=${DeployBucket}
+          DB1_HOST=${Db1.Endpoint.Address}
+          REDIS_HOST=${Redis.PrimaryEndPoint.Address}
+          EFS_ID=${Efs}
+          EXPLANATION_BUCKET=${ExplanationBucket}
+          EOF
+          export AWS_DEFAULT_REGION=${AWS::Region}
+          until aws s3 ls s3://${DeployBucket}/kit/READY >/dev/null 2>&1; do sleep 30; done
+          aws s3 cp s3://${DeployBucket}/kit/bootstrap/common.sh /root/fink/common.sh
+          aws s3 cp s3://${DeployBucket}/kit/bootstrap/server3.sh /root/fink/server3.sh
+          sed -i 's/\r$//' /root/fink/*.sh
+          bash /root/fink/server3.sh
+
+  # ---------- 7. CloudFront (customer app) ----------
+  CustomerCdn:
+    Type: AWS::CloudFront::Distribution
+    DependsOn: Server1EipAssoc
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: fink customer app API
+        PriceClass: PriceClass_200
+        HttpVersion: http2
+        Origins:
+          - Id: server1
+            DomainName: !Join ["", ["ec2-", !Join ["-", !Split [".", !Ref Server1Eip]], ".", !Ref "AWS::Region", ".compute.amazonaws.com"]]
+            CustomOriginConfig: {HTTPPort: 80, OriginProtocolPolicy: http-only, OriginReadTimeout: 60, OriginKeepaliveTimeout: 5}
+            OriginCustomHeaders: [{HeaderName: X-Fink-Origin, HeaderValue: !Ref OriginSecret}]
+        DefaultCacheBehavior:
+          TargetOriginId: server1
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+          CachedMethods: [GET, HEAD]
+          CachePolicyId: !FindInMap [Managed, CloudFront, CachingDisabled]
+          OriginRequestPolicyId: !FindInMap [Managed, CloudFront, AllViewerExceptHostHeader]
+      Tags: [{Key: Project, Value: fink}]
+
+Outputs:
+  StaffUrl:
+    Description: staff web (self-signed certificate, Chrome warns once, PC certificate required)
+    Value: !Sub https://${Server1Eip}
+  CustomerApiUrl:
+    Description: member app API_URL (flutter build ... --dart-define=API_URL=this)
+    Value: !Sub https://${CustomerCdn.DomainName}
+  DeployBucketName:
+    Description: upload the kit folder here as kit/ (READY last)
+    Value: !Ref DeployBucket
+  Server1Ip:
+    Description: add to Solapi allowed IP list
+    Value: !Ref Server1Eip
+  IdcardBucketName:
+    Value: !Ref IdcardBucket
+  ExplanationBucketName:
+    Value: !Ref ExplanationBucket
+  Db1Endpoint:
+    Value: !GetAtt Db1.Endpoint.Address
+  Db2Endpoint:
+    Value: !GetAtt Db2.Endpoint.Address
+  RedisEndpoint:
+    Value: !GetAtt Redis.PrimaryEndPoint.Address
