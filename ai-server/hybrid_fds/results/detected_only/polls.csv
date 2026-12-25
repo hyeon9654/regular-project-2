@@ -1,0 +1,5 @@
+﻿measure,poll_ms,n,idle_reads_in_5s,reads_per_transfer,delay_mean_ms,delay_p95_ms,delay_max_ms
+poll,250,25,0,3.1,199.7,390.2,551.5
+poll,500,25,0,2,328.6,446.2,620.9
+poll,1000,25,0,2,828.2,931.3,1146.9
+poll,2000,25,0,2.0,1804.5,1948.6,1972.5
