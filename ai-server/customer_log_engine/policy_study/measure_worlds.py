@@ -6,6 +6,7 @@ import argparse
 from concurrent.futures import ProcessPoolExecutor
 from datetime import timedelta
 import hashlib
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -19,6 +20,8 @@ from ..schemas import KST
 from ..validators import Invalid, validate
 
 POLICY = CONFIG["policy"]
+PERSONAL = json.loads((Path(__file__).parents[1] / "personal_study/plan.json").read_text(encoding="utf-8"))
+CONDITIONS = SETTINGS["rule_evaluation"]["conditions"] | PERSONAL["extra_conditions"]
 
 
 def transaction(r):
@@ -74,7 +77,7 @@ def prepare(raw, from_day):
 
 def run(output, jobs, from_day, workers):
     with ProcessPoolExecutor(workers) as pool:
-        built = {job: pool.submit(world, job[0], *SETTINGS["rule_evaluation"]["conditions"][job[1]]) for job in jobs}
+        built = {job: pool.submit(world, job[0], *CONDITIONS[job[1]]) for job in jobs}
         raws = {job: f.result() for job, f in built.items()}
         scores = {job: pool.submit(v2_inputs, raw) for job, raw in raws.items()}
         parts = {}

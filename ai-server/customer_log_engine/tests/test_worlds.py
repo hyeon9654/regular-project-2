@@ -15,7 +15,7 @@ from ..rule_engine import RuleEngine
 from ..validators import validate
 
 SMALL = {**worlds.SETTINGS, "customers": 60, "transfer_anomaly_share": .3}
-USUAL, MIXED = worlds.world(5, 0, 0, SMALL), worlds.world(5, .5, 0, SMALL)
+USUAL, MIXED = worlds.world(5, 0, settings=SMALL), worlds.world(5, .5, settings=SMALL)
 
 
 class Labels(TestCase):
@@ -28,6 +28,14 @@ class Labels(TestCase):
         self.assertTrue((same == ~b.unusual_time.to_numpy(bool)).all())
         self.assertFalse(USUAL.unusual_time.any())
         self.assertTrue(b.unusual_time.any() and not b.unusual_time.all())
+
+    def test_neutral_recipients_remove_the_link_with_the_label(self):
+        neutral = worlds.world(5, 0, peer_neutral=True, settings=SMALL)
+        share = lambda w: w[w.target.eq(1)].to_account_no.str.split("-").str[1].astype(int).ge(100).mean()
+        self.assertGreater(share(USUAL), .6)
+        self.assertLess(share(neutral), .3)
+        a, b = (w[w.scenario.eq("normal")].reset_index(drop=True) for w in (USUAL, neutral))
+        pd.testing.assert_frame_equal(a, b)
 
     def test_every_customer_can_pay_at_any_hour(self):
         for seed in range(20):

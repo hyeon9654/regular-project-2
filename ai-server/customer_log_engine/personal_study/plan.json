@@ -1,0 +1,22 @@
+{
+ "status": "frozen",
+ "train": {"seeds": [41101, 41102, 41103, 41104, 41105, 41106], "condition": "T10", "days": [60, 90]},
+ "later": {"seeds": [41101, 41102, 41103, 41104, 41105, 41106], "condition": "T10", "days": [90, 120]},
+ "dev": {"seeds": [42101, 42102], "condition": "T10", "days": [60, 120]},
+ "calibration": {"seeds": [43101, 43102], "condition": "T10", "days": [60, 120]},
+ "extra_conditions": {"T10_PEER_NEUTRAL": [0.1, 0.0, true]},
+ "final": {"seeds": [44101, 44102, 44103, 44104, 44105], "conditions": ["T00", "T10", "T25", "T10_PEER_NEUTRAL"], "days": [90, 120]},
+ "alert_share": 0.02,
+ "recall": 0.6,
+ "model_seeds": [42, 77, 202],
+ "hypotheses": {
+  "H1": "Continuous behaviour inputs (M2) find more than the retrained model without them (M1) at equal alerts",
+  "H2": "The continuous values (M2) find more than the pass or fail results of the same rules (M3)",
+  "H3": "With under 10 past requests M2 is not worse than M1, and the confidence inputs are the reason"
+ },
+ "criterion": "Transfers, more anomalies found at equal alerts, 95 percent interval of 2000 customer bootstrap draws above 0, on the final customers of T10",
+ "H1_must_also_hold": ["FINAL_T00", "TRAINED_WITHOUT_PERSONAL_JUMP", "FINAL_T10_PEER_NEUTRAL with TRAINED_WITHOUT_LINK"],
+ "H3_rule": "M2 minus M1 not below 0 for under 10 past requests, and M2 above M2_NO_confidence there",
+ "if_H1_fails": "keep V2 and record the inputs as not proven",
+ "if_H1_holds": "research candidate only. The operating model, its cut-off and the transfer decision stay as they are"
+}

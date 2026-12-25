@@ -103,8 +103,12 @@ def normal_rows(rng, c, days, new_peer):
     return rows
 
 
-def anomaly_rows(rng, c, days, time_share, new_peer):
+def anomaly_rows(rng, c, days, time_share, new_peer, peer_neutral):
     """One episode. Every transfer in it is labelled."""
+    if peer_neutral:
+        # New recipients become as common as in normal behaviour, so their label link disappears.
+        fresh = new_peer
+        new_peer = lambda: fresh() if rng.random() < .10 else rng.choice(len(c.peers), p=c.weight)
     day = int(rng.integers(max(SETTINGS["anomalies_from_day"], int(np.ceil(c.joined))), days))
     usual, rare, unusual = c.moment(rng, day), c.rare_moment(rng, day), rng.random() < time_share
     at = rare if unusual else usual
@@ -129,7 +133,7 @@ def anomaly_rows(rng, c, days, time_share, new_peer):
     return [(*row, family, unusual) for row in rows]
 
 
-def world(seed, time_share, routine_change=0.0, settings=SETTINGS):
+def world(seed, time_share, routine_change=0.0, peer_neutral=False, settings=SETTINGS):
     """All requests of one population. Conditions with the same seed share people and normal behaviour."""
     days, parts, people = settings["days"], [], []
     wanted = settings["transfer_anomaly_share"]
@@ -142,7 +146,7 @@ def world(seed, time_share, routine_change=0.0, settings=SETTINGS):
         # Expected labelled transfers per episode: .3 * 2.5 + .7. Episodes follow the activity of the customer.
         span = days - max(settings["anomalies_from_day"], c.joined)
         if bad.random() < wanted * c.rate * .55 * span / 1.45:
-            rows += anomaly_rows(bad, c, days, time_share, new_peer)
+            rows += anomaly_rows(bad, c, days, time_share, new_peer, peer_neutral)
         frame = pd.DataFrame(rows, columns=["day", "request_type", "amount", "peer", "target", "scenario", "unusual_time"])
         frame = frame[frame.day < days].reset_index(drop=True)
         n = len(frame)
@@ -152,7 +156,7 @@ def world(seed, time_share, routine_change=0.0, settings=SETTINGS):
         parts.append(frame.assign(customer=i))
         people.append({"customer": i, "clock": c.clock, "joined_day": c.joined, "accounts": c.accounts,
                        "routine_changed": c.move > 0})
-    out = pd.concat(parts, ignore_index=True)
+    out = pd.concat([p for p in parts if len(p)], ignore_index=True)
     out["created_at"] = (START + pd.to_timedelta(out.day, unit="D")).dt.floor("ms")
     out["processed_at"] = (out.created_at + pd.to_timedelta(out.delay, unit="s")).dt.floor("ms")
     out["amount"] = out.amount.round().clip(100, 50_000_000).astype("int64")
