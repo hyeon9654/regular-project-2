@@ -35,7 +35,7 @@ def make_text(chunks):
 # 거래를 비교한 답 뒤에 항상 붙일 안내 (Gemini가 쓰지 않고 코드가 붙임)
 CASE_NOTE = "위험 등급은 탐지 모델이 점수로 정합니다. 0.80 이상이면 고위험, 의심 기준은 넘었지만 0.80보다 낮으면 저위험입니다. 왜 그 점수가 나왔는지는 알려 주지 않습니다. 판단은 소명과 서류를 함께 보고 하세요."
 # 소명 글 뒤에 붙여 Gemini만 읽을 규칙 (다음에 부를 툴을 고르게 함)
-REASON_RULE = "\n소명이 맞는지 확인해 달라고 하면, 답하기 전에 소명에 적힌 말에 맞는 도구를 이어서 부른다. 처음 보냈는지, 자주 보냈는지는 find_sent, 월급처럼 들어온 돈은 find_day로 본다. 답에는 맞는 점과 다른 점만 적고, 확인할 수 없는 것은 확인할 수 없다고 적는다."
+REASON_RULE = "\n소명이 맞는지 확인해 달라고 하면, 답하기 전에 find_sent와 find_day를 모두 부른다. 답에는 맞는 점과 다른 점만 적고, 확인할 수 없는 것은 확인할 수 없다고 적는다."
 # 숫자 뒤에 붙여 Gemini만 읽을 규칙 (직원 화면에는 안 나감)
 CASE_RULE = "\n다음에 할 일을 물으면, 답하기 전에 search_guide를 이어서 부른다. 왜 고위험인지 물으면 '탐지 모델이 이유를 알려 주지 않아 알 수 없습니다'라고 답한다. 위 숫자를 고위험의 이유로 말하지 않는다."
 # 내 사건 목록 뒤에 붙여 Gemini만 읽을 규칙 (직원 화면에는 안 나감)
@@ -162,8 +162,7 @@ def read_reason(reason: Annotated[dict | None, InjectedState("case_reason")]):  
 # 5) 같은 받는 계좌로 보낸 기록 찾기 도구 (Gemini가 필요할 때 부름)
 @tool(response_format="content_and_artifact") # 다른 도구와 같은 모양으로 돌려줌
 def find_sent(trades: Annotated[dict | None, InjectedState("case_trades")]):   # 상태의 case_trades 칸을 그래프가 넣어 줌
-    """지금 보고 있는 사건에서 돈을 받은 계좌로 고객이 전에도 보낸 적이 있는지, 언제 얼마를 보냈는지 한 건씩 볼 때 사용합니다. 소명에 처음 보냈다거나 자주 보내는 곳이라고 적혀 있으면 이것으로 확인합니다."""
-    # 사건 화면이 아니면 안내하기
+    """지금 보고 있는 사건에서 돈을 받은 계좌로 고객이 전에도 보낸 적이 있는지, 언제 얼마를 보냈는지 한 건씩 볼 때 사용합니다. 소명이 맞는지 확인할 때도 씁니다."""    # 사건 화면이 아니면 안내하기
     if trades is None:
         return "지금 보고 있는 사건이 없습니다. 사건 화면을 열고 다시 물어 주세요.", []
     # None이면 이체가 아닌 사건
@@ -177,7 +176,7 @@ def find_sent(trades: Annotated[dict | None, InjectedState("case_trades")]):   #
 # 6) 직전 24시간 입출금 찾기 도구 (Gemini가 필요할 때 부름)
 @tool(response_format="content_and_artifact") # 다른 도구와 같은 모양으로 돌려줌
 def find_day(trades: Annotated[dict | None, InjectedState("case_trades")]):   # 상태의 case_trades 칸을 그래프가 넣어 줌
-    """지금 보고 있는 사건의 거래 직전 24시간 동안 고객 계좌에 들어오고 나간 돈을 한 건씩 볼 때 사용합니다. 소명에 월급이나 받은 돈으로 보냈다고 적혀 있으면 이것으로 확인합니다."""
+    """지금 보고 있는 사건의 거래 직전 24시간 동안 고객 계좌에 들어오고 나간 돈을 한 건씩 볼 때 사용합니다. 소명이 맞는지 확인할 때도 씁니다."""
     # 사건 화면이 아니면 안내하기
     if trades is None:
         return "지금 보고 있는 사건이 없습니다. 사건 화면을 열고 다시 물어 주세요.", []
