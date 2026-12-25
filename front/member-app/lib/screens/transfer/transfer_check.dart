@@ -40,28 +40,74 @@ class _TransferCheckScreenState extends State<TransferCheckScreen> {
 
   String error = "";
   bool confirming = false;
-  bool sending = false;       @override
+  bool checkingRisk = false;
+  bool sending = false;
+  TransferAttempt? draft;
+  bool get isConfirmationVisible => mounted && sameSession &&
+      ModalRoute.of(context)?.isCurrent == true;
+
+  @override
   void initState() {
     super.initState(); boundEpoch = Session.authEpoch;
     Session.authenticationChanges.addListener(authenticationChanged);
   }
 
-  // 보내는 중이면 다시 누를 수 없게
-
-  // 이체하기 : 계좌 비밀번호 ( M33-1 ) 를 넣고 맞으면 send
+  // 실거래는 사전 검사를 확인한 뒤에만 계좌 비밀번호 화면을 연다.
   Future<void> onSend() async {
     if (sending || confirming || !sameSession || !canSend) return;
-    setState(() { confirming = true; });
-    try { await Go.to(context, PasswordCheckScreen(title: "이체", account: widget.from, onDone: send, exampleMode: example)); }
-    finally { if (mounted) setState(() { confirming = false; }); }
+    setState(() {
+      confirming = true;
+      checkingRisk = !example;
+      error = "";
+    });
+    try {
+      if (!example) {
+        final current = await api.prepare(
+            accountId: widget.from.id, requestType: '이체',
+            amount: widget.amount.toString(), toAccountNo: widget.to.no,
+            preview: true, draftRequestNo: draft?.requestNo);
+        if (!isConfirmationVisible) return;
+        draft = current;
+        if (current.attempted && !current.accountAuthenticationFailed) {
+          await send(null, prepared: current);
+          return;
+        }
+        for (var poll = 0; ; poll++) {
+          if (!isConfirmationVisible) return;
+          try {
+            await api.preflight(current);
+            break;
+          } on ApiError catch (e) {
+            if (e.code != 'FDS_PENDING' || e.statusCode != 503 || poll >= 19) rethrow;
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+        }
+      }
+      if (!mounted || !isConfirmationVisible) return;
+      setState(() { checkingRisk = false; });
+      await Go.to(context, Builder(builder: (passwordContext) {
+        final route = ModalRoute.of(passwordContext);
+        return PasswordCheckScreen(
+            title: "이체", account: widget.from, exampleMode: example,
+            onDone: (password) => send(password, prepared: draft, passwordRoute: route));
+      }));
+    } on ApiError catch (e) {
+      if (isConfirmationVisible) setState(() { error = e.message; });
+    } finally {
+      if (mounted) setState(() {
+        checkingRisk = false;
+        confirming = false;
+      });
+    }
   }
 
   // 이체 요청 보내기
-  Future<void> send(String accountPassword) async {
+  Future<void> send(String? accountPassword,
+      {TransferAttempt? prepared, ModalRoute<dynamic>? passwordRoute}) async {
     if (sending || !sameSession || !canSend) return;
     setState( () { sending = true; } );
     try {
-      final Deal deal = await api.send( account: widget.from, type: "이체", accountPassword: accountPassword, amount: widget.amount, to: widget.to );
+      final Deal deal = await api.send( account: widget.from, type: "이체", accountPassword: accountPassword, amount: widget.amount, to: widget.to, draft: prepared );
       if( !mounted || !sameSession ){ return; }
       if (deal.status == '완료' && queries.useServer) await queries.readBalance(widget.from);
       if (!mounted || !sameSession) return;
@@ -71,6 +117,13 @@ class _TransferCheckScreenState extends State<TransferCheckScreen> {
       else { Go.only( context, PendingScreen( deal: deal, api: api ) ); }
     } on ApiError catch (e) {
       if (mounted && sameSession) setState(() { error = e.message; });
+      if (prepared != null &&
+          const ['FDS_PENDING', 'FDS_UNAVAILABLE', 'FDS_HELD'].contains(e.code)) {
+        if (mounted && passwordRoute?.isCurrent == true) {
+          Navigator.of(context).pop();
+        }
+        return;
+      }
       rethrow;
     } finally {
       if (mounted) setState(() { sending = false; });
@@ -91,6 +144,7 @@ class _TransferCheckScreenState extends State<TransferCheckScreen> {
       body: AppBody(
         children: [
           if (error.isNotEmpty) errorText(error),
+          if (checkingRisk) const Text('이체 사전 검사를 확인 중입니다'),
           question( "${widget.to.name}님에게\n${won( widget.amount )}을 보낼까요?", digit: true ),
           InfoList( [
             InfoRow( "받는 분", widget.to.name ),
