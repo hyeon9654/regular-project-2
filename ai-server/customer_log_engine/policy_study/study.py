@@ -27,7 +27,7 @@ REPEATS = 1000
 
 
 class Data:
-    def __init__(self, name, frame, policy):
+    def __init__(self, name, frame, policy, repeats=REPEATS):
         self.name, self.frame, self.policy = name, frame, policy
         self.y = frame.y.to_numpy(int)
         self.has_v2 = frame.v2.notna().all()
@@ -36,7 +36,7 @@ class Data:
         self.hit["TX10"] = (frame.amount >= ABSOLUTE).to_numpy()
         _, self.account = np.unique(frame.account, return_inverse=True)
         n = self.account.max() + 1
-        self.weights = np.random.default_rng(20261225).multinomial(n, np.full(n, 1 / n), REPEATS)
+        self.weights = np.random.default_rng(20261225).multinomial(n, np.full(n, 1 / n), repeats)
 
     def any(self, rules):
         return np.logical_or.reduce([self.hit[r] for r in rules]) if rules else np.zeros(len(self.y), bool)
