@@ -144,3 +144,19 @@ export const askRule = async ( question , kind , caseNo ) => {
     const response = await client.post( "/api/staff/rules/ask" , { question , kind , caseNo } );
     return response.data;
 }
+
+// 저장된 대화 불러오기 ( 대화방은 직원마다 , 사건마다 따로 )
+//   caseNo : 지금 보는 사건 번호 ( null 이면 axios 가 주소에서 빼고 보낸다 → 사건 없는 방 )
+//   성공 : { talks : [ { role : "user" | "assistant" , text , laws } , ... ] } ( 오래된 것부터 , 없으면 빈 목록 )
+export const readTalks = async ( caseNo ) => {
+    if( !SERVER_LOGIN ){ return { talks : [ ] }; }
+    const response = await client.get( "/api/staff/rules/talks" , { params : { caseNo } } );
+    return response.data;
+}
+
+// 저장된 대화 지우기 ( 이 대화방만 , 되돌릴 수 없다 )
+export const deleteTalks = async ( caseNo ) => {
+    if( !SERVER_LOGIN ){ return { talks : [ ] }; }
+    const response = await client.delete( "/api/staff/rules/talks" , { params : { caseNo } } );
+    return response.data;
+}
