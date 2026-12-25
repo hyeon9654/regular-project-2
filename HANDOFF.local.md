@@ -1,6 +1,6 @@
 # 세션 인수인계
 
-마지막 갱신: 2026-12-24 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
+마지막 갱신: 2026-12-25 · 브랜치 `주석암` · 이 파일은 `주석암`에 커밋한다 (main 머지 때는 뺀다)
 
 다음 세션의 Claude는 이 파일과 `CLAUDE.local.md`를 먼저 읽고, "지금 하던 것"의 첫 `[ ]`부터 이어서 알려 준다. 도우미의 틀린 답은 **지침만 바꿔서 고치려고 하지 않는다**(코드로 먼저, 아래 ②의 "정함").
 자세한 옛 기록은 `git log`와 이 파일의 지난 커밋(`git log -p HANDOFF.local.md`)에 있다.
@@ -40,15 +40,21 @@
   - **T2 거래 찾기** (툴 하나를 둘로 나눔: `find_sent` 같은 받는 계좌로 보낸 기록, `find_day` 직전 24시간 입출금)
     - [x] 서버1 `CaseTradeService`(6개월 5건 / 24시간 10건, 계좌번호·메모는 안 꺼냄, 샘플 사건 7개로 확인) · [x] 일감 `caseTrades` · [x] 서버3 툴 2개, 소명을 읽고 이어 부르기 6/6(`REASON_RULE`은 `read_reason`이 돌려주는 글 뒤에) · [x] 찾은 목록은 코드가 답 뒤에 붙이기 · [x] 답이 빈 글이면 한 번 더 묻기 · [x] 사건 값(숫자·소명·거래)을 딕셔너리 하나로 묶기(값이 늘 때마다 함수를 다 고치지 않게) · [ ] 전체 채점(57개 97번, '다른 표현'이 틀리면 부탁하는 규칙 대신 코드가 자료를 같이 가져오게 바꾸기) · [ ] 직원 웹에서 확인
   - **대화 기록 (12-24 정함: DB1에 저장, 수업 `python_study/day25_RAG/Service.py` 6번 코드 위주)**
-    - [x] M1 직원 웹 말풍선(`RuleHelper.jsx`·`staff.css`, 사건마다 방 따로, Enter 보내기, [새 대화]. 가짜 응답 서버로 확인, 진짜 서버로는 아직) · [ ] M2 T2 전체 채점(기억 없는 `agent_graph`로. 무료 한도가 오후 5시쯤 찬 뒤) · [x] M3 `rule/chat.py`: `PostgresSaver`+`memory.setup()`, DB1 `chat` 스키마에 표 4개(`deploy/rule-account.sql`에 권한. 다른 PC·RDS는 이 파일을 관리자로 다시 실행하고 `pip install -r rule/requirements.txt`. 팀 시트에 표 4개 알리기는 아직) · [x] M4 `chat_agent_graph`, `get_recent`(앞 질문 2개와 답만, 툴 자료는 뺌), 이번 질문의 툴만 답에 붙이기, `rag_pointer`(세 버튼 모두 화면에 보인 답과 `laws`까지 저장). 가짜 Gemini로만 시험함 · [ ] M5 `history_pointer`·`delete_pointer` · [ ] M6 서버1: `thread_id` 만들어 보내기, 대화 조회·삭제 주소 · [ ] M7 웹에서 불러오기·[새 대화]로 삭제, 안내 글 고치기 · [ ] M8 이어지는 질문 채점
+    - [x] M1 직원 웹 말풍선(`RuleHelper.jsx`·`staff.css`, 사건마다 방 따로, Enter 보내기, [새 대화]. 가짜 응답 서버로 확인, 진짜 서버로는 아직) · [ ] M2 T2 전체 채점(기억 없는 `agent_graph`로. 무료 한도가 오후 5시쯤 찬 뒤) · [x] M3 `rule/chat.py`: `PostgresSaver`+`memory.setup()`, DB1 `chat` 스키마에 표 4개(`deploy/rule-account.sql`에 권한. 다른 PC·RDS는 이 파일을 관리자로 다시 실행하고 `pip install -r rule/requirements.txt`. 팀 시트에 표 4개 알리기는 아직) · [x] M4 `chat_agent_graph`, `get_recent`(앞 질문 2개와 답만, 툴 자료는 뺌), 이번 질문의 툴만 답에 붙이기, `rag_pointer`(세 버튼 모두 화면에 보인 답과 `laws`까지 저장). 가짜 Gemini로만 시험함 · [x] M5 `history_pointer`·`delete_pointer`(12-25, 가짜 Gemini로 확인, DB1로도 됨. [자동] 답이 실패하면 답 없는 질문이 기록에 남음) · M6 서버1: [x] M6-1 `makeRoom`(12-25) · [x] M6-2a `RuleJob`에 `room` 넣어 보내기(12-25, `RuleAskServiceTest` 6개 통과) · [x] M6-2b 질문 속 긴 번호 `TextHider`로 가리기(12-25, `RuleAskServiceTest` 6개와 임시 확인 4개 통과) · [x] M6-2c 서버3이 `rag_pointer`로 답하기(12-25, `test_rule_worker` 5개 통과, 가짜 Gemini로 DB1 저장·다시 읽기·지우기 확인) · M6-3 대화 조회·삭제 주소: [x] a 서버3 `do_job`(`work`가 READ·DELETE면 불러오기·지우기, 12-25, `test_rule_worker` 8개 통과) · [x] b-1 보낼 DTO `TalkWork`·`TalkJob`(12-25) · [x] b-2 받을 DTO `Talk`·`TalkList`(12-25) · [x] c-1 `waitAnswer`·`deleteJob`이 다른 일감도 받게 하기(12-25) · [x] c-2 넣기·기다리기·지우기를 `sendJob`으로 묶기(12-25, `RuleAskServiceTest` 6개 통과) · [x] d-1 `CaseCheckService.isMine`(12-25)(담당이 바뀐 사건의 옛 대화는 안 보여 줌, 추천대로 잡아 둠) · [x] d-2 서비스 `readTalks`·`deleteTalks`(12-25, 임시 확인 4개 통과) · [x] e-1 불러오기 주소 `GET /api/staff/rules/talks`(12-25) · [x] e-2 지우기 주소 `DELETE`(12-25, 서버1 테스트 실패 0) · [x] f 웹이 세 버튼 모두 사건 번호를 보냄(12-25) · [x] M7 웹에서 불러오기·[새 대화]로 삭제, 안내 글 고치기(12-25, 가짜 응답 서버로 화면 확인) · [ ] M7-2 서버1·서버3·진짜 Gemini를 모두 켜고 확인(사건 표가 있는 DB가 필요. 이 PC `fink_service`는 12-23에 바뀐 `init2.sql` 전의 옛 버전이라 빈 DB에 새로 넣기) · [ ] M8 이어지는 질문 채점
     - 수업 코드에서 바꿀 곳: `thread_id`는 서버1이 직원 번호+사건 번호로 만듦(웹이 보내면 남의 대화를 볼 수 있음) · 쓴 툴은 마지막 질문 뒤 메시지에서만 모으기(앞 질문의 거래 비교가 또 붙지 않게) · Gemini에는 최근 질문 3개만 · [법률]·[은행 업무] 답과 코드가 붙인 목록도 기록에 남기기 · 질문 속 긴 번호는 `TextHider`로 가리기 · 남은 결정: 언제 지울지
+  - **모아서 한 번에 할 테스트 (12-25 정함: 기능마다 따로 켜지 않고 한 번에)**
+    - 준비: [x] 이 PC `fink_service2`에 `init2.sql` 넣기(빈 DB는 만듦. `fink_ledger_app` 비밀번호가 안 맞아 `SET`에 `postgres` 계정으로) · [ ] 서버1을 `fink_service2`로 켜기, 서버3 일꾼·직원 웹 켜기
+    - [ ] M7-2 대화 이어 묻기·새로고침·[새 대화] · [ ] T1·T2를 직원 웹에서 · [ ] M2 T2 전체 채점 · [ ] M8 이어지는 질문 채점(채점은 오후 5시쯤 한도가 찬 뒤) · [ ] `pytest`·`fakeredis` 설치하고 `test_fds_detection`·`test_job_worker`
   - **T3 `request_reason`** (소명 요청, 실행)
     - [ ] `RuleAskResponse`에 `action` · [ ] 서버3 툴 · [ ] 웹 확인 창(Claude가 씀). 직원이 [실행]을 눌러야 이미 있는 `POST /api/staff/reviews/{no}/request`를 부름. 이유: 소명 글에 "요청 보내라"가 있어도 저절로 실행되지 않게
-  - **T4 `find_cases`** (오늘 할 일 찾기, 마지막)
-    - [ ] 급한 내 사건 몇 건의 번호·단계·기한·금액 · [ ] 서버3 툴
+  - **T4 `find_cases`** (급한 내 사건 찾기, 지금 하는 것)
+    - 12-25 정함: T3보다 먼저 만들고, 켜서 하는 테스트는 그 뒤에. 보여 줄 것은 5건
+    - 순서: ① 내가 처리할 사건(`소명도착`, 기한 없는 `탐지`, 보고서가 반려된 `동결유지`), 고위험·오래된 것부터 ② 고객 소명을 기다리는 사건, 기한이 가까운 것부터. `동결`은 이번에 뺌
+    - 사건 번호는 Gemini에 안 보냄: 툴 글에는 빼고 목록은 코드가 답 뒤에 붙임. 저장된 앞 답을 다시 보낼 때도 목록을 잘라야 함
+    - [x] T4-1 `MyCase` · [x] T4-2 `MyCaseService`(SQL은 DB에서 아직 안 돌려 봄) · [x] T4-3 `ask`에서 찾아 `RuleJob`에 넣기(`RuleAskServiceTest` 8개 통과) · [x] T4-4 서버3 일꾼과 `AskState` · [ ] T4-5 `find_cases` 툴 · [ ] T4-6 답 뒤에 목록 붙이고 `get_recent`에서 자르기 · [ ] T4-7 웹 안내 글
   - 마무리: [ ] 법령·가이드북 툴을 둘 다 쓰면 답을 따로 받아 코드가 이어 붙이기(`find_answer` 다시 쓰기, 아직 시험 안 함) · [ ] 지침 줄이고 다시 채점 · [ ] 가이드북 제37조 ②를 새 단계에 맞게 고치기(기한초과·검토중·반려 단계를 새로 안 씀, 기한이 지나면 `탐지`에서 바로 `동결`) → `save_doc` 다시 · [ ] `recursion_limit` 늘리기 · [x] `test_rule_worker` 고치기(4개 통과) · [ ] 가이드북 제41조 판정 기준 · [ ] 툴을 맞게 고르는지 채점하고 `docs/agent-eval.md`에 기록
   - 이번에 뺌: 서류 비교 읽기·다시 요청(`findPapers`, Redis에 분석 결과가 0개라 시험 못 함. 소연 님께 돌리는 법을 들은 뒤) · 툴로 안 만드는 것: 상신·결재·동결·해제
-  - 날짜: 12-23~24 T1과 ① 채점 · 12-25 T2 · 12-26 T3와 배포 여부 · 12-27 T4와 마무리. 모자라면 T4부터 뺌
+  - 날짜: 12-23~24 T1과 ① 채점 · 12-25 T2 · T4를 먼저 하고 한 번에 테스트, T3를 할지는 그 뒤에 정함 · 12-27 마무리
   - 연습 사건(이 PC): `MK-20261223-0558C`(회원 3009, 60만 원, 소명도착). 소명은 "처음 한 번만 보냄", 낸 확인증은 150만 원·12-12라 거래와 다름
   - 먼저 만든 부품(12-23): [x] `RuleAskServiceTest` 고치기 · [x] `TextHider`(숫자 10개 이상 가림, 띄어 쓴 번호·10자리 안 되는 번호·이름은 못 가림) · [x] `CaseReason` · [x] `PaperCheck`·`CasePapers`(`state` DONE·WAIT·FAIL·NONE) · [x] `ExplanationReader.findLast`
   - 시험 사건: `init2.sql`에는 보고서 칸이 열리는 사건이 없음(소명이 있는 사건은 모두 끝났거나 상신, 읽기 툴 시험은 이걸로 됨). C 시험은 `탐지`·`기한초과`인 내 사건. 서류까지 보려면 서버1을 `local` 프로필로 켜고 `POST /api/staff/incidents/mock-detections` `{requestNo, riskLevel:"고위험"}` → 그 회원이 앱에서 소명 내기 → 담당하기. 올린 파일은 Google Vision으로 나갈 수 있으니 시험용만
@@ -97,6 +103,7 @@
   - 조심: 가이드북을 넣은 뒤 `make_questions.read_chunks`는 표 전체를 읽으므로 법 질문을 다시 만들기 전에 법령만 읽게 고치기 · 엉뚱한 질문 200개(S11-2-4d)는 대부분 가이드북에 답이 생기니 만들기 전에 채점 방법부터 다시 정하기 · [ ] S11-2-3 처음 숫자 기록 → 틀린 원인 찾기·고치기(`MIN_SCORE`, 조항 이름 두 번 붙는 것 등) → 다시 재서 전후 비교
 
 **Redis 스트림 통일 남은 것**
+- **12-25 `main`(f4706af)을 `주석암`에 합침**: 이체(`이체`만)는 Redis 큐 대신 서버2로 mTLS로 바로 보냄(hyeon9654 님). 두 서버 모두 `fink.ledger.transfer-mtls.enabled=true`와 인증서가 있어야 하고, 꺼져 있으면 이체가 `CORE_NOT_CONNECTED`로 막힘. 아래 R11과 `server.ssl.*` 지우기는 이것에 맞게 다시 정하기. 합친 뒤 시험: 서버1 276개 중 275 통과·1 건너뜀, 서버2 44개 중 27 통과·17 건너뜀(시험용 PostgreSQL 설정 없음), 서버3은 `pytest`·`fakeredis`가 없어 `test_fds_detection`·`test_job_worker`를 못 돌림
 - [ ] R11 끊김 시험(두 서버 새 코드로 켜기, 서버2 `fink.ledger.write.enabled=true`): 정상 이체 200·ledger +2줄 → 잔액 부족 409·그대로 → 서버2 끄고 이체 `RESULT_UNCONFIRMED` → 켜고 같은 requestNo → 완료·ledger +2줄만
 - [ ] 이 PC `application.properties` 정리: 서버2는 `server.ssl.*`·`spring.ssl.bundle.pem.server2.*` **지워야 켜짐**(인증서 없으면 실패), 서버1의 `internal.url` 등은 남아도 무해
 - 남은 결정: 계좌 비밀번호가 Redis에 평문(배포 Redis TLS, D4) · `internal-server/src/test/ledger-local/`(hyeon9654 님 Python 회귀 시험)은 HTTP 기준이라 안 돌아감 → 지울지 큐로 고칠지 팀과
