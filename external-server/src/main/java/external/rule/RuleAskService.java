@@ -32,14 +32,14 @@ public class RuleAskService {
 
 
     // 결과 칸을 0.5초마다 보다가 답을 돌려줌 (서버3 실패, 50초 넘김, 서버 꺼짐이면 null)
-    private RuleAskResponse waitAnswer(String id) {
+    private <T> T waitAnswer(String id, Class<T> type) {             // type = 결과를 담을 클래스, T = 그 클래스 모양으로 돌려줌
         long deadline = System.currentTimeMillis() + WAIT_MILLIS;    // 이 시각까지만 기다림
         try {
             while (System.currentTimeMillis() < deadline) {          // 기다릴 시간이 남아 있으면 계속
                 Map<String, String> job = jobs.read(KIND, id);       // 일감 칸 전체 읽기 (status, result 등)
                 String status = job.get("status");                   // 지금 상태
                 if ("SUCCEEDED".equals(status)) {                    // 서버3이 끝냈으면
-                    return jsonMapper.readValue(job.get("result"), RuleAskResponse.class);   // 결과 JSON을 답 DTO로 바꿔 돌려줌
+                    return jsonMapper.readValue(job.get("result"), type);    // 결과 JSON을 받은 클래스 모양으로 바꿔 돌려줌
                 }
                 if ("FAILED".equals(status)) {                       // 서버3이 실패로 남겼으면 (일꾼이 죽어 30초 잡아 두기가 3번 끝남 등)
                     return null;                                     // 답 없음
@@ -63,13 +63,31 @@ public class RuleAskService {
     }
 
     // 다 쓴 일감을 Redis에서 지움 (아직 안 꺼낸 일감이면 대기 줄에서도 뺌, 실패해도 로그만 남김)
-    private void deleteJob(String id, RuleJob job) {
+    private void deleteJob(String id, Object job) {                  // Object = 어떤 일감이든 받음 (RuleJob, TalkJob)
         try {
             marketRedis.finish(KIND, id, jsonMapper.writeValueAsString(job));   // 넣을 때와 같은 JSON 글자를 줘야 지워짐
         } catch (RuntimeException e) {                                              // Redis가 끊겼으면
             log.warn("규정 일감 지우기 실패 {}", e.getClass().getSimpleName());        // 오류 종류만 남김 (질문 글은 로그에 안 남김)
         }
     }
+
+    // 일감을 서버3에 보내고 결과 받기 (못 받으면 null)
+    private <T> T sendJob(Object job, Class<T> type) {
+        String id = UUID.randomUUID().toString();                       // 일감마다 새 번호
+        T answer = null;                                                // 받은 결과 (못 받으면 null 그대로)
+        try {
+            if (jobs.submit(KIND, id, job) == 1) {                      // 일감 넣기 (1 = 새로 넣음)
+                setTimeOver(id);                                        // 10분 만료 걸기
+                answer = waitAnswer(id, type);                          // 결과 기다리기
+            }
+        } catch (RuntimeException e) {                                  // Redis 끊김, 결과 JSON 모양이 틀림
+            log.warn("규정 도우미 실패 {}", e.getClass().getSimpleName()); // 오류 종류만 남김 (질문 글은 안 남김)
+        } finally {                                                     // 결과를 받았든 못 받았든 꼭 실행
+            deleteJob(id, job);                                         // 다 쓴 일감 지우기
+        }
+        return answer;                                                  // 결과 돌려주기
+    }
+
 
     // 대화방 번호 만들기 (직원마다, 사건마다 방이 따로)
     private String makeRoom(long employeeId, String caseNo) {
@@ -96,18 +114,7 @@ public class RuleAskService {
         String room = makeRoom(employeeId, request.caseNo());           // 이 직원, 이 사건의 대화방 번호
         String question = TextHider.hide(request.question(), null, null);   // 질문 속 긴 번호 가리기 (비교할 계좌번호는 없으니 null)
         RuleJob job = new RuleJob(question, request.kind(), caseFacts, caseReason, caseTrades, room); // 서버3에 보낼 일감
-        String id = UUID.randomUUID().toString();                       // 질문마다 새 일감 번호
-        RuleAskResponse answer = null;                                  // 받은 답 (못 받으면 null 그대로)
-        try {
-            if (jobs.submit(KIND, id, job) == 1) {                      // 일감 넣기 (1 = 새로 넣음)
-                setTimeOver(id);                                        // 10분 만료 걸기  ← 이 줄만 더하기
-                answer = waitAnswer(id);                                // 답 기다리기
-            }
-        } catch (RuntimeException e) {                                  // Redis 끊김, 결과 JSON 모양이 틀림
-            log.warn("규정 도우미 실패 {}", e.getClass().getSimpleName()); // 오류 종류만 남김 (질문 글은 안 남김)
-        } finally {                                                     // 답을 받았든 못 받았든 꼭 실행
-            deleteJob(id, job);                                         // 다 쓴 일감 지우기
-        }
+        RuleAskResponse answer = sendJob(job, RuleAskResponse.class);   // 일감을 보내고 답 받기
         if (answer == null || answer.answer() == null) {                // 답이 없거나 서버3이 실패로 답했으면
             throw new BusinessException(RuleErrorCode.RULE_NO_ANSWER);  // 502
         }
