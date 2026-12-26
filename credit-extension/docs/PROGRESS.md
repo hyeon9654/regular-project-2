@@ -1,5 +1,13 @@
 # 여신 확장 진행 기록
 
+## PHASE 09-1 집중 검증 완료
+
+hyunmin/ad08f31. 사용자 계약 원금500000/가용0/독립 예금500000을 읽기 전용 확인. 별도 세션/API18081에서 신청·심사·약정·OTP·활성화·인출·일반상환·이자/거래·AI 조회61검사 통과, 원금300000/가용200000/예금300000 확인. 기존 로그인 파일/계약·연결 원장 fingerprint 동일, 기존5개 서비스 유지 및 자체 임시 API만 종료. 결과 .local/phase091-results.json, 기존 전체 회귀/빌드/브라우저 클릭은 반복하지 않음. 변경 파일: database/phase091_check.py, docs/PHASE091_VERIFICATION.md, docs/PROGRESS.md. 발견 위험: 새로고침 시 요청 키 유실, 로그아웃/새 거래에서 남은 lastPath/lastBody로 새 키가 생성될 수 있음(코드 확인, 실제 중복 거래 재현/수정 없음). 통합 필수 조건과 PHASE09-2 준비자료는 PHASE091_VERIFICATION.md 참고. 재개 시 기존 데이터를 삭제하거나 setup --new-session으로 기본 계정을 바꾸지 말 것. 다음 명령은 문서에 기록했으나 이유 없이 재실행하지 않는다. PHASE09-1 범위 종료, PHASE09-2 미착수. Git 작업 없음.
+
+## PHASE 09-1 진행 체크포인트
+
+hyunmin/ad08f31, 시작 작업 트리 clean. 전용15432/18080/18000/14000/15173 모두 실행 중이므로 종료하지 않는다. 현재 테스트 세션은 유지하며 기존 계약/원장을 읽기 전용으로 확인한다. 별도 DPAPI 세션과 임시 API18081에서 핵심 흐름만 검증한다. 신규 도구 database/phase091_check.py, 결과 .local/phase091-results.json. 기존 회귀 테스트는 반복하지 않는다. 다음 명령: database 작업 경로에서 `.venv\Scripts\python.exe -B phase091_check.py`. 원 세션의 demo-credentials.dpapi를 교체하거나 기존 서비스를 종료하지 않는다. 아직 검증 완료로 기록하지 않는다.
+
 ## PHASE 08 재개 결과
 
 기준선 hyunmin/37bd2cc와 기존15개 미커밋을 보존했다. 지정 Flutter SDK의 pub get/analyze/Web build와 React build 성공. 카드/실제 원금 차트/선택형 내역/연장 약정·OTP/종료 결과/같은 키 요청 확인, 직원 금리·지연 청구·작업 복구를 보완했다. analysis_demo.py --ui로 자체4서버 기동/종료를 확인했다. Chrome 직원 로그인·승인 UI와 고객 Flutter 렌더링, 브라우저 프록시 금융·분석·권한20검사 통과. 전체 고객 화면 클릭은 미검증이며 FRONTEND_RUN.md의 경계와 다음 수동 확인 사항을 따른다. 기존 팀 코드/백엔드/V001~V016 변경 없음. 신규 검증 데이터는 별도 UUID로 보존했다. 폰트 파일은 찾지 못해 대체 글꼴 사용. Redis/Python3.12/운영연동 미검증 상태는 유지하며 Git 작업과 PHASE09는 수행하지 않았다.
