@@ -2,6 +2,9 @@ package credit.config;
 
 import credit.contract.repository.ContractRepository;
 import credit.contract.service.ContractService;
+import credit.drawdown.repository.DrawdownRepository;
+import credit.drawdown.service.*;
+import credit.drawdown.domain.*;
 import java.time.Clock;
 import javax.sql.DataSource;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -15,9 +18,22 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ConditionalOnProperty(name = {"credit.infrastructure-enabled", "credit.database-enabled"}, havingValue = "true")
 public class ContractConfiguration {
     @Bean JdbcTemplate creditJdbc(DataSource source) { return new JdbcTemplate(source); }
-    @Bean DataSourceTransactionManager creditTransactions(DataSource source) { return new DataSourceTransactionManager(source); }
+    @Bean DataSourceTransactionManager creditTransactions(DataSource source) {
+        var manager=new DataSourceTransactionManager(source);
+        manager.setValidateExistingTransaction(true);
+        return manager;
+    }
     @Bean ContractRepository contracts(JdbcTemplate jdbc) { return new ContractRepository(jdbc); }
     @Bean ContractService contractService(ContractRepository repository, DataSourceTransactionManager manager, Clock clock) {
         return new ContractService(repository, new TransactionTemplate(manager), clock);
+    }
+    @Bean DrawdownRepository drawdowns(JdbcTemplate jdbc) { return new DrawdownRepository(jdbc); }
+    @Bean TrustedActorProvider trustedActorProvider() {
+        return ()->{throw new DrawdownViolation(DrawdownError.UNVERIFIED_EXECUTION_CONTEXT);};
+    }
+    @Bean EligibilityProvider eligibilityProvider() { return (member,contract)->null; }
+    @Bean DrawdownService drawdownService(ContractRepository contracts,DrawdownRepository operations,
+            TrustedActorProvider actors,EligibilityProvider eligibility,DataSourceTransactionManager manager,Clock clock) {
+        return new DrawdownService(contracts,operations,actors,eligibility,new TransactionTemplate(manager),clock);
     }
 }

@@ -11,6 +11,23 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    @ExceptionHandler(credit.drawdown.domain.DrawdownViolation.class)
+    ResponseEntity<ErrorResponse> drawdown(credit.drawdown.domain.DrawdownViolation error) {
+        LOG.info("credit_drawdown_response code={} requestId={}",error.code(),org.slf4j.MDC.get("requestId"));
+        int status = switch(error.error()) {
+            case INVALID_DRAWDOWN_AMOUNT, INVALID_IDEMPOTENCY_KEY -> 400;
+            case UNVERIFIED_EXECUTION_CONTEXT -> 401;
+            case CONTRACT_OWNER_MISMATCH -> 403;
+            case CONTRACT_NOT_FOUND -> 404;
+            case IDEMPOTENCY_CONFLICT -> 409;
+            case LEDGER_INTEGRITY_FAILURE, TRANSACTION_REQUIRED,
+                    TRANSACTION_TEMPORARILY_FAILED, TRANSACTION_OUTCOME_UNKNOWN -> 503;
+            default -> 422;
+        };
+        return ResponseEntity.status(status).body(new ErrorResponse(error.code(),error.getMessage()));
+    }
+
     @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
             MethodArgumentTypeMismatchException.class})
     ResponseEntity<ErrorResponse> invalid(Exception ignored) {

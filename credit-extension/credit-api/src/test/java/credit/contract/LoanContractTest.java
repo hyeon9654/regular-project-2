@@ -84,7 +84,7 @@ class LoanContractTest {
     }
     private EligibilityObservation clear(LoanContract c) {
         return new EligibilityObservation(c.memberId(),EligibilityObservation.State.CLEAR,EligibilityObservation.State.CLEAR,
-                EligibilityObservation.Verification.CURRENT_FOR_THIS_EVALUATION,NOW);
+                EligibilityObservation.Verification.CURRENT_FOR_THIS_EVALUATION,NOW,EligibilityObservation.State.CLEAR,EligibilityObservation.State.CLEAR);
     }
     @Test void activeAndRemainingLimitDoNotBypassUnknownRestrictions() {
         LoanContract c=active("0"); Clock clock=Clock.fixed(NOW,ZoneOffset.UTC);
@@ -92,10 +92,10 @@ class LoanContractTest {
         assertThat(DrawdownEligibility.assess(c,clear(c),clock)).isEqualTo(DrawdownEligibility.Decision.ELIGIBLE_PREREQUISITES);
         for (EligibilityObservation.State state : new EligibilityObservation.State[]{EligibilityObservation.State.RESTRICTED,EligibilityObservation.State.UNKNOWN}) {
             assertThat(DrawdownEligibility.assess(c,new EligibilityObservation(c.memberId(),state,EligibilityObservation.State.CLEAR,
-                    EligibilityObservation.Verification.CURRENT_FOR_THIS_EVALUATION,NOW),clock))
+                    EligibilityObservation.Verification.CURRENT_FOR_THIS_EVALUATION,NOW,EligibilityObservation.State.CLEAR,EligibilityObservation.State.CLEAR),clock))
                     .isEqualTo(DrawdownEligibility.Decision.RESTRICTION_OR_UNKNOWN);
             assertThat(DrawdownEligibility.assess(c,new EligibilityObservation(c.memberId(),EligibilityObservation.State.CLEAR,state,
-                    EligibilityObservation.Verification.CURRENT_FOR_THIS_EVALUATION,NOW),clock))
+                    EligibilityObservation.Verification.CURRENT_FOR_THIS_EVALUATION,NOW,EligibilityObservation.State.CLEAR,EligibilityObservation.State.CLEAR),clock))
                     .isEqualTo(DrawdownEligibility.Decision.RESTRICTION_OR_UNKNOWN);
         }
     }
@@ -103,18 +103,18 @@ class LoanContractTest {
         LoanContract c=active("0"); Clock clock=Clock.fixed(NOW,ZoneOffset.UTC);
         for (EligibilityObservation observation : new EligibilityObservation[]{
                 new EligibilityObservation(c.memberId(),EligibilityObservation.State.CLEAR,EligibilityObservation.State.CLEAR,
-                        EligibilityObservation.Verification.UNKNOWN,NOW.minusSeconds(1)),
+                        EligibilityObservation.Verification.UNKNOWN,NOW.minusSeconds(1),EligibilityObservation.State.CLEAR,EligibilityObservation.State.CLEAR),
                 new EligibilityObservation(UUID.randomUUID(),EligibilityObservation.State.CLEAR,EligibilityObservation.State.CLEAR,
-                        EligibilityObservation.Verification.CURRENT_FOR_THIS_EVALUATION,NOW),
+                        EligibilityObservation.Verification.CURRENT_FOR_THIS_EVALUATION,NOW,EligibilityObservation.State.CLEAR,EligibilityObservation.State.CLEAR),
                 new EligibilityObservation(c.memberId(),EligibilityObservation.State.CLEAR,EligibilityObservation.State.CLEAR,
-                        EligibilityObservation.Verification.CURRENT_FOR_THIS_EVALUATION,NOW.plusSeconds(1))})
+                        EligibilityObservation.Verification.CURRENT_FOR_THIS_EVALUATION,NOW.plusSeconds(1),EligibilityObservation.State.CLEAR,EligibilityObservation.State.CLEAR)})
             assertThat(DrawdownEligibility.assess(c,observation,clock)).isEqualTo(DrawdownEligibility.Decision.RESTRICTION_OR_UNKNOWN);
     }
     @Test void seoulMaturityBoundaryBlocksEvenWithClearEvidence() {
         LoanContract c=active("0");
         Clock before=Clock.fixed(Instant.parse("2025-02-27T14:59:59Z"),ZoneOffset.UTC);
         Clock at=Clock.fixed(Instant.parse("2025-02-27T15:00:00Z"),ZoneOffset.UTC);
-        assertThat(DrawdownEligibility.assess(c,clear(c),before)).isEqualTo(DrawdownEligibility.Decision.ELIGIBLE_PREREQUISITES);
+        assertThat(DrawdownEligibility.assess(c,new EligibilityObservation(c.memberId(),EligibilityObservation.State.CLEAR,EligibilityObservation.State.CLEAR,EligibilityObservation.Verification.CURRENT_FOR_THIS_EVALUATION,before.instant(),EligibilityObservation.State.CLEAR,EligibilityObservation.State.CLEAR),before)).isEqualTo(DrawdownEligibility.Decision.ELIGIBLE_PREREQUISITES);
         assertThat(DrawdownEligibility.assess(c,clear(c),at)).isEqualTo(DrawdownEligibility.Decision.OUTSIDE_TERM);
     }
 }
