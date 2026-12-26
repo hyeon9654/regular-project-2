@@ -1,5 +1,35 @@
 # 여신 확장 진행 기록
 
+## PHASE 09-4 결과 — 안전 경계 구현, 실제 금융 통합은 승인 대기
+
+hyunmin/fd03bff에서 기존09-3 미커밋17개 보존. 신규7개 추가해 전체 신규22·수정2·삭제0, 총24개. 이번 단계의 추가 수정은 credit 내부 BridgeConfiguration/IdentityAccess 및 문서뿐이다. 실제 주체 기반 소유권 조회·팀장 승인 경계, 계좌/FDS/SMS/자금 포트와 60초 관측 검사, V018 party/binding/멱등 자금요청·상태 보호 초안 작성. 미구성 실제 신청·승인·활성화·OTP·인출·상환은 차단한다. 기존 test_member의 is_test CHECK와 demo_principal/FIXTURE 의존을 확인했으므로 실제 회원을 테스트 예금/계약에 넣지 않았다.
+
+최종 관련 Java24건 통과(기존 인증13+신규11, 그중 MockMvc 필터 체인7요청), bootJar 성공. 별도 임시 PG 클러스터/랜덤포트/최소기반 fixture의 V018 경계16검사 통과, 자체 임시DB만 정리하고 클러스터 종료. 개발DB 읽기 전용 확인에서 V001~V017 성공17개 및 체크섬 일치, V018 없음. V001~V017 파일 보존. 기존 전체 금융 회귀/운영 로그인/mTLS 재검증은 반복하지 않았으며 신규 금융 종단간 성공으로 주장하지 않는다. 신규 어댑터의 실제 계좌/FDS/연락처/SMS·자금 전송·복구 Worker·대사는 미구현/미검증이다. 상태 테이블만으로 분산 원자성을 보장하지 않는다.
+
+초기 HBA 거부는 기존 설정 변경 없이 새 임시 클러스터로 전환해 해결했다. 임시검사 결과 `.local/phase094-isolated-results.json`, 테스트 클러스터/로그 `.local/phase094-cluster-*`는 Git 제외다. 기존 팀 코드 추가 수정·팀DB/Redis·AWS/SMS/실계좌 거래·Git 작업 없음. 전체 경로/내부 API/검증 한계/최소 승인안은 [PHASE094_INTEGRATION.md](PHASE094_INTEGRATION.md). 재개는 서버1 허용 목록 프록시·현재 제한 조회 및 공통party/FK 경계 승인 후이며 PHASE09-5 미착수. **bootJar에 포함된 V018 초안을 개발DB에 자동 적용하거나 pg_runtime.py migrate를 실행하지 않는다.**
+
+최종 파일 감사: 문서 목록과 실제24개 경로 일치·중복/누락0, UTF-8/물음표 손상/신규 공백 문제0, git diff --check 통과, 스테이징0. 기존 팀 tracked 파일 및 V001~V016 Git diff 없음. DB 실행 자료·DPAPI·빌드·캐시 제외 확인, 실제 비밀값 패턴 미발견. `.local/phase094-file-audit.json`에 값 노출 없이 결과 보존. 작업 단위와 남은 승인 경계가 기록되었으므로 전체 재조사 없이 재개한다.
+
+## PHASE 09-3 승인 후 최종 결과
+
+승인된 서버1 신규 Controller/Client/Test3파일 추가 및 기존 미커밋 보존, 전체 변경17개. 기존 SecurityConfig/설정/Gradle/팀 금융 코드 추가 수정 없음. 기존 인증 필터·서명fixture JWT·직원 쿠키/CSRF·현재 직급Mock 검증6건 + 기존 Security 회귀5건 통과, 서버1 bootJar 성공. 실제 격리 CA/mTLS6검사와 JavaClient·보안필터→mTLS→여신→전용 PG 매핑 JUnit1건도 통과. 실제 기존 계정 로그인/직원DB·일반 서버1 전체기동은 미검증이며 context기동/빌드와 구분한다.
+
+승인된 전용DB 표식 확인 후 V017 적용·재실행 검증 성공, V001~V017 성공 이력17개. PG 매핑/동시성2건 통과, 기존 계약/원장 행 수 보존. 격리 UUID/랜덤subject만 추가했고 삭제/초기화 없음. 초기 의존성캐시·격리 인증서strict오류는 해결했으며 인증서검증을 끄지 않았다. 자체 테스트18082만 종료, 운영 DB/Redis/AWS/SMS/실계좌·Git 변경 명령 없음. 금융 API는 여전히 local-demo 전용으로 실제 금융 기능 통합 완료가 아니다. 전체파일·한계·후속 party/FDS/OTP/계좌연결 조건은 FINK_AUTH_BRIDGE.md 최상단. 다음 재개는 사용자 검토이며 PHASE09-4 자동착수 없음. 이미 통과한 검증은 재사용한다.
+
+## PHASE 09-3 승인 후 구현 체크포인트
+
+승인된 서버1 CreditIdentityController/Client/IntegrationTest3파일만 추가. 기존 SecurityConfig/설정/Gradle/금융 경로는 미수정. optional client는 설정/TLS bundle을 요청 시에만 확인해 누락 환경의 기존 기동을 막지 않는다. 기존 서명fixtureJWT 보안 필터·쿠키/CSRF/현재 직급Mock 검증과 서버1 bootJar 성공. 전용 DB 표식/V001~V016 이력 확인 후 V017 적용 성공, 실제 매핑/동시성2건 통과. 기존 데이터 삭제/초기화 없음. 격리 CA/인증서로 직접 mTLS6검사 및 실제 서버1 HttpClient→credit→PG 매핑 성공. 초기 테스트 인증서 strict검증 실패는 CA keyUsage/AKI를 보완해 해결했고 검증을 끄지 않았다. 지금은 기존 보안필터→실제mTLS까지 연결한 최종 검사 보강 중. 원 인증/직원 직급은 실제 팀DB/로그인이 아닌 fixture임을 유지한다. 다음은 최종 검증·문서 정리, PHASE09-4 미착수. 실제 여신 금융 Controller는 여전히 local-demo 전용이다.
+
+## PHASE 09-3 독립 인증 경계 구현 완료 — 서버1 승인 대기
+
+선택 구조: 기존 서버1 인증/CSRF/현재 DB 직급 검증→직접 mTLS→여신 내부 identity endpoint. 사용자 확정: 팀장만 최종 승인. JWT secret/사용자 비밀번호 복제 및 별도 로그인/계정 생성 없음. fink-bridge 전용 안전 설정과 Basic/쿠키 거부, 최대30초 검증 context, 고객/직원 UUID 매핑 repository·소유권/승인 경계, V017 초안 작성. 기존 금융 Controller는 local-demo 전용 유지하므로 실제 통합 금융 API는 아직 미구현이다. 상세는 FINK_AUTH_BRIDGE.md.
+
+검증: 전체 Java 첫 실행79항목 중64통과/15skip(실제 인프라 환경 미제공), 최종 인증 관련13건 통과/skip0(앞 실행과 일부 중복), bootJar 성공. 실제 TLS handshake·기존 Fink JWT/쿠키/CSRF·직원 DB·실계약 유지·동시 매핑은 미검증. V017 미적용, 전용 PG 테스트2건은 준비만 했다. 기존 V001~V016 및 팀 코드·DB/Redis·AWS·SMS 변경/접속 없음. 다음은 FINK_AUTH_BRIDGE.md의 서버1 신규 Controller/Client/Test3파일 승인과 신규 DB V017 적용 승인이다. 승인 전 migrate 명령을 실행하지 않는다. 계정 매핑을 기존 테스트 회원/계약에 임의 연결하지 않는다. Git 작업 및 후속 UI/금융 통합 미착수. 이 체크포인트로 재개하고 같은 소스 분석/전체 테스트를 반복하지 않는다.
+
+## PHASE 09-3 인증 어댑터 체크포인트 — 통합 완료 아님
+
+hyunmin/fd03bff 시작 clean. 기존 서버1 JWT(role CUSTOMER/STAFF, sub 정수)/직원 accessToken 쿠키·CSRF·DB 직급 계약 확인. 팀장만 여신 최종 승인 사용자 확정. credit 내부 fink-bridge 전용 mTLS 주체 검증·최대30초 context·역할/소유권 경계·안정 UUID 매핑 어댑터와 V017 초안 작성. 기존 금융 Controller는 local-demo에 남겨 테스트 OTP/자격 실행을 운영에 열지 않는다. 기존 JWT 비밀키 복제/기존 계정 생성/팀 코드 변경 없음. V017 미적용이며 실제 기존 인증·DB 동시 매핑·계약 유지 통합은 미검증. Java 모의 인증 테스트/빌드 진행 중. 다음은 최종 결과 및 서버1 proxy/직급 확인 경로의 정확한 승인 요청 작성이며, 승인 전에 팀 코드/DB를 변경하지 않는다.
+
 ## PHASE 09-2C 완료 체크포인트
 
 hyunmin/e1540fb 기준 기존 홈 수정 보존. ccdcbc7의 canSubmit 서버판정 전환을 확인해 explanation_case_test만 최소 수정(소명6건 통과), 활성 플래그 전용 transfer_enabled_check.dart 추가4건 통과(MockClient). 전체 analyze 문제0, 전체 예시 회귀205통과/30skip/실패0, SERVER_TRANSFERS=true Release Web build 성공. false 빌드는 이전 결과 재사용. 상세skip목록/라우팅/명령은 PHASE092_ANALYSIS.md 최상단. 기존 서버 운영코드·DB/Redis·여신 엔진 변경 및 실제 거래/배포 없음. Redis 실행기 미확인으로 실제 격리 금융 거래는 미검증. 기존 도구는 --streams만 지원하며 새 임시DB/Redis·인증서·거래fixture 생성 승인이 선행돼야 한다. 변경4파일: 설명문서2개, 설명테스트, 활성플래그검사. 다음은 사용자에게 전용 Redis 실행환경과 신규 임시 DB 실행 승인을 확인하는 단계이며 PHASE09-3 자동착수/Git 작업 없음. 실행 로그 .local/phase092c-*.log를 재사용하고 전체 검증을 이유 없이 반복하지 않는다.
