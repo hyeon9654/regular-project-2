@@ -43,27 +43,39 @@ def main():
         env['CREDIT_ANALYSIS_REDIS_ENABLED']='true'
         subprocess.run([str(ROOT/'credit-ai/.venv/Scripts/python.exe'),'-B','-m','credit_ai.worker'],cwd=ROOT/'credit-ai',env=env,check=True);return
     if command!='run':raise RuntimeError('UNKNOWN_COMMAND')
+    if '--ui' in sys.argv:
+        if not (ROOT/'frontend/member-app/build/web/index.html').is_file() or not (ROOT/'frontend/staff-web/node_modules/vite/bin/vite.js').is_file():
+            raise RuntimeError('BUILD_UI_AND_INSTALL_STAFF_DEPENDENCIES_FIRST')
+        for port in [14000,15173]:
+            with socket.socket() as probe:probe.bind(('127.0.0.1',port))
     env.setdefault('CREDIT_FINANCE_SCHEDULER_ENABLED','false' if '--check' in sys.argv else 'true')
     start();values=load();observe(values);os.environ.update(env)
     children=[]
     try:
         children.append(launch_ai(env));children.append(launch(values))
+        if '--ui' in sys.argv:
+            ui_env={k:v for k,v in os.environ.items() if not k.startswith(('CREDIT_','SPRING_','AWS_','PGPASSWORD','DATABASE_URL'))}
+            for directory,args in [('member-app',['node','serve.mjs']),('staff-web',['node','node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','15173','--strictPort'])]:
+                with (LOCAL/('ui-'+directory+'.log')).open('ab') as log:
+                    children.append(subprocess.Popen(args,cwd=ROOT/'frontend'/directory,env=ui_env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,creationflags=NO_WINDOW))
         if '--redis' in sys.argv:
             with (LOCAL/'analysis-worker.log').open('ab') as log:
                 children.append(subprocess.Popen([str(ROOT/'credit-ai/.venv/Scripts/python.exe'),'-B','-m','credit_ai.worker'],cwd=ROOT/'credit-ai',env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,creationflags=NO_WINDOW))
         print('Credit API 127.0.0.1:18080 + credit AI 127.0.0.1:18000; transport='+env['CREDIT_ANALYSIS_TRANSPORT']+'; Ctrl+C stops owned children only')
         if '--check' in sys.argv:
             import urllib.request,time
-            for base in ['http://127.0.0.1:18080','http://127.0.0.1:18000']:
+            for base in ['http://127.0.0.1:18080','http://127.0.0.1:18000']+(['http://127.0.0.1:14000','http://127.0.0.1:15173'] if '--ui' in sys.argv else []):
                 for attempt in range(150):
                     if any(p.poll() is not None for p in children):raise RuntimeError('CHILD_STARTUP_FAILED')
                     try:
-                        with urllib.request.urlopen(base+'/health',timeout=1) as response:
+                        with urllib.request.urlopen(base+('/' if ':14000' in base or ':15173' in base else '/health'),timeout=1) as response:
                             if response.status==200:break
                     except Exception:time.sleep(.1)
                 else:raise RuntimeError('CHILD_STARTUP_TIMEOUT')
             with urllib.request.urlopen('http://127.0.0.1:18000/health/ready',timeout=5) as response:
                 if response.status!=200:raise RuntimeError('MODEL_NOT_READY')
+            if '--browser-check' in sys.argv:
+                subprocess.run(['node','browser-check.mjs'],cwd=ROOT/'frontend/staff-web',check=True,creationflags=NO_WINDOW)
             print('OWNED_SERVICES_CHECK_PASS; direct model ready; Redis not tested');return
         while all(p.poll() is None for p in children):
             import time
