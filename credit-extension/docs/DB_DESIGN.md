@@ -1,5 +1,39 @@
 # 신규 DB 설계 — C안 테스트 금융 원장
 
+## PHASE 04 실제 V006~V008
+
+이미 적용된 V001~V005는 변경하지 않았다. V006 신청/추천, V007 직원 결정, V008 동의/OTP/활성화를 순차 적용·검증했다. 신규 함수는 전용 DB/포트/역할/marker 보호, SECURITY DEFINER 고정 `search_path=pg_catalog,credit,pg_temp`, 스키마를 명시한 객체 참조와 PUBLIC 실행 권한 회수를 사용한다. 앱 계정의 신규 테이블 직접 쓰기는 회수했다. 기존 금융 보호·권한은 완화하지 않았다.
+
+```mermaid
+erDiagram
+ TEST_MEMBER ||--o| DEMO_PRINCIPAL : identity
+ TEST_MEMBER ||--o{ LOAN_APPLICATION : submits
+ LOAN_APPLICATION ||--o| APPLICATION_REVIEW : decision
+ LOAN_APPLICATION ||--o| APPLICATION_CONSENT : agrees
+ AGREEMENT_TERMS ||--o{ APPLICATION_CONSENT : version
+ APPLICATION_CONSENT ||--o{ AGREEMENT_OTP : authenticates
+ LOAN_APPLICATION ||--o| LOAN_CONTRACT : activates
+ LOAN_CONTRACT ||--|| CONTRACT_PAYOUT : test_account
+ LOAN_CONTRACT ||--o{ DRAWDOWN_OPERATION : financial_results
+```
+
+| 실제 테이블 | 핵심 제약·의미 |
+|---|---|
+| demo_principal | test_member PK/FK, CUSTOMER/STAFF, can_approve는 STAFF만 가능. 실제 직원 DB 아님 |
+| loan_application | UUID PK/member FK, 신청/추천/승인 한도 범위·10만원 단위, 금리 0~0.12, 납부일 1~28. SUBMITTED/APPROVED/AGREED 부분 unique로 회원당 열린 신청 1개. ACTIVE 계약도 submit 함수에서 차단 |
+| application_review | 신청 UNIQUE FK로 결정 1회, 직원 FK·결정·사유·결정 조건·시각. UPDATE/DELETE 거부 트리거 |
+| agreement_terms | 약관 버전 PK·교육용 본문·활성 여부. 현재 EDU-2026-01 |
+| application_consent | 신청 PK/FK, 회원·조건 버전·약관 FK·승인 한도/금리/납부일 snapshot. 이력 변경/삭제 거부 |
+| agreement_otp | challenge UUID PK, 신청/회원/약관 FK·조건 버전·목적, HMAC verifier, 발급/만료/검증/소비 시각, 실패 0~5. 앱은 verifier 열 SELECT도 불가 |
+
+신청의 자격 통과 결과는 검증된 SUBMITTED 상태와 eligibility_observed_at, 추천 근거로 보존한다. 거절된 제출은 신청을 남기지 않고 요청 ID 기반 안전 오류 로그를 사용한다. 네 개 제한 상태가 모두 확인·CLEAR인 경우만 제출되며 실제 FDS 심사 결과를 저장한 것이 아니다.
+
+주요 함수: submit_application → review_application → accept_terms → issue_agreement_otp / verify_agreement_otp → activate_application. 신청은 회원 행 잠금, 결정/동의/OTP는 신청 행 잠금, 활성화는 신청→OTP→회원→제한 관측 공유 잠금 순서다. 중복 신청 unique·ACTIVE 계약 unique가 최종 경합 방어다. 인출/상환 잠금 순서는 기존 그대로다. 교차 업무에 대해 완전한 분산 원자성을 주장하지 않는다.
+
+OTP 실패는 상태를 반환하여 transaction commit 후 Java에서 거절한다. SQL 비교는 고정 길이 64문자를 모두 비교한다. 활성화는 조건 버전·검증/소비·최신 challenge·만료·자격·ACTIVE 슬롯을 확인하고, 동일 성공 challenge 재전송은 기존 계약만 반환한다. 새 계약/현금 계좌/대출채권·예금부채 계정/payout/소비를 일괄 저장한다. repayment_clearance를 자동으로 NONE으로 채우지 않는다.
+
+단일 연결 fixture/장애 트리거는 rollback하고 실제 동시 신청·활성화는 새 UUID 자료를 commit해 보존한다. 이전 검증 자료는 삭제하지 않았다. 다음 설계 표의 후속 테이블 이름은 과거 후보이며 실제 명칭은 위 표와 마이그레이션을 따른다.
+
 ## PHASE 03-03 V005 확장
 
 기존 drawdown_operation을 거래 유형 DRAWDOWN/REPAYMENT로 확장하고 멱등 범위는 회원·유형·키를 유지한다. 동일 문자열 키는 서로 다른 업무에서 사용할 수 있고 동일 유형의 내용 변경은 충돌한다. 별도 멱등·현금 잔액 테이블은 만들지 않았다. 과거 명칭은 호환성을 위해 유지한다.

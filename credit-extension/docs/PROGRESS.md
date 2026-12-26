@@ -1,4 +1,48 @@
-# PHASE 03-03 — 원금 상환 및 금융 엔진 통합 검증 완료
+# PHASE 04 — 신청·심사·약정·로컬 REST 통합 완료
+
+## 기준선과 단계별 결과
+
+시작 시 hyunmin/bca4cace910f3f0a66ca867f076b4d5acf2c6d28, 작업 트리·스테이징은 비어 있었다. 최근 사용자 커밋은 PHASE 03-03 상환 엔진 단일 커밋으로 확인했다. 최신 추가 지시에 따라 별도 커밋 전 감사/복구 패치는 만들지 않았다. 기존 관리 파일은 107개이며 현재 커밋을 PHASE 04 기준선으로 사용했다. Git 네트워크·통합·브랜치·스테이징·커밋·푸시는 수행하지 않았다.
+
+| 하위 단계 | 결과·검증 |
+|---|---|
+| 04-01 | V006 신청/통과 자격 관측·추천·열린 신청 제한, 전용 PG 12건 통과 후 진행 |
+| 04-02 | V007 직원 승인/거절·권한·불변 결정 이력, 누적 PG 20건 통과 후 진행 |
+| 04-03 | V008 조건/약관 동의·OTP·자격 재확인·활성화, 누적 PG 24건 통과 후 진행 |
+| 04-04 | local-demo Basic/CSRF·고객/직원 REST, 기존 금융 엔진 호출. 로컬 보안 단위 3건 및 실제 HTTP 통과 |
+| 04-05 | 실제 PG 추가 경합/활성화 실패 롤백 포함 전체 172건, Java 68건·bootJar, HTTP 122개 검사 통과 |
+
+## 구현 흐름과 금융 의미
+
+CreditWorkflowController는 전송/검증만 맡는다. DemoActors가 SecurityContext 사용자명을 서버 UUID/권한으로 매핑하고 WorkflowService/WorkflowStore가 동일 JdbcTemplate/TransactionTemplate과 제한 DB 함수를 사용한다. 직원 승인만으로 활성화되지 않으며 application_review는 사유·결정 시각과 조건을 보존한다. 조건 버전/약관 버전/snapshot 동의 후에만 OTP 경로를 사용한다.
+
+AgreementService의 SecureRandom·HMAC-SHA256은 회원·신청·challenge·목적·조건·약관을 결합한다. LocalOtpOutbox는 기존 Python helper stdin으로만 코드를 전달하고 DPAPI 파일로 저장한다. 비밀번호/pepper는 별도 DPAPI 저장 후 child env로만 주입한다. HTTP/DB/일반 로그에는 OTP 원문이 없다. wrong code는 실패 횟수를 commit하고 오류를 반환한다. 활성화는 최신 자격·OTP를 잠금 아래 재검증하고 계약/현금 계좌/원장 계정/payout/소비를 같은 transaction에서 저장한다. 중간 실패면 전부 rollback한다.
+
+인출/상환 도메인·서비스·V004/V005 금융 함수는 수정하지 않았다. 기존 멱등 범위(회원·거래 유형·키), READ COMMITTED·잠금 순서·성공만 영구 저장·원금/원장/결과 불변성을 재사용했다. 상환 허용은 명시적 테스트 우선 채무 NONE/재원 CLEAR 확인이 있어야 하며 활성화 시 이를 자동 생성하지 않는다.
+
+## 최종 실제 결과와 증거
+
+- Java XML: 68 tests / 0 failures / 0 errors / 0 skipped. 기존 65건 전체 + WorkflowSecurityTest 3건. 기존 계약/인출/상환의 실제 PG 검사 포함. bootJar 성공.
+- PostgreSQL XML: 172 tests / 0 failures / 0 errors / 0 skipped. 기존 145 + test_workflow.py 27건. 실제 별도 연결의 신청/활성화 경합, 계약/계좌 생성 이후 테스트 전용 실패 트리거에 의한 전체 rollback 포함.
+- 실제 HTTP: 122개 검사 / 실패 0. 인증→신청→직원 승인→동의→OTP→활성화→300만 인출→100만 상환→200만 인출→400만 상환 후 원금/현금 0·명목 가용 한도 500만·ACTIVE, 균형 POSTED 4개/성공 결과 4개. 기존 성공 재전송 시 현재 제한을 재적용하지 않고 원래 결과를 반환했다.
+- 고객/직원 역할·타인 소유·위조 헤더·CSRF·OTP 실패 횟수 commit·조건 위변조·멱등 충돌·원금 전용 확인 없는 상환 거절·직원 거절도 확인했다.
+- V001~V005 파일 무변경, V006~V008 순차 적용 후 Flyway 재실행 성공, 001~008 성공 이력 각 1건. 기존 DB/Redis/팀 코드와 연결/변경하지 않았다.
+- 실제 health 200, readiness 503(database=UP, redis=NOT_CONFIGURED). Redis를 쓰지 않는 이번 테스트에서 공통 readiness의 요구를 바꾸지 않았다.
+- 초기 HTTP 실패는 신규 어댑터의 컬럼명·BCrypt 식별자를 교정하고, 클라이언트가 CSRF 쿠키/헤더를 명시 전송해 해결했다. 기존 마이그레이션/금융 보호를 수정해 우회하지 않았다.
+
+증거는 Git 제외 `.local/phase04-postgres-tests.xml`, `.local/phase04-http-results.json`, `.local/phase03-java-tests.log`(기존 실행 도구 이름 유지), `credit-api/build/test-results/test/TEST-*.xml`이다. 테스트 전용 단일 연결 자료/임시 DDL은 rollback했다. 실제 경합/HTTP의 새 UUID 자료는 보존하며 기존 자료는 삭제하지 않았다. HTTP 도구가 띄운 서버는 종료했다. 사용자 클립보드 복사 자체는 미실행이며 Talend UI 테스트는 사용자가 수행한다.
+
+## 파일·커밋 분리와 다음 단계
+
+PHASE 04 신규 17·수정 13·삭제 0, 전체 관리 후보 124개다. 정확한 파일별 상태 및 3개 권장 커밋 단위(신규 SQL/PG 검증 → Java/로컬 실행/HTTP → 문서)는 [FILES.md](FILES.md)에 있다. 로컬 인증·OTP·추천 설정은 교육용 검증용으로 문서화했으며 운영 상품/보안 정책을 확정한 것이 아니다.
+
+최종 변경 30개를 UTF-8 strict 재읽기·대체 문자/물음표 손상·문서 링크/앵커·신규 파일 공백·Python AST로 검사했고 오류는 없었다. git diff --check 통과, V001~V005/credit-extension 밖 tracked 변경 및 staging은 없다. 실제 DPAPI 보관 DB/데모 비밀번호·pepper를 메모리에서 커밋 후보와 대조해 일치 0건이다. 인증/OTP/로그/runtime/가상환경/build/cache가 기존 .gitignore에 제외되며 후보 파일의 예상치 못한 제외는 없다. .gitignore는 수정하지 않았다.
+
+사용자 직접 실행은 [TALEND_LOCAL_DEMO.md](TALEND_LOCAL_DEMO.md). 실제 JWT/직원 DB/고객 식별 연동, FDS 분산 원자성, 운영 SMS/OTP·Redis, 실소득/DSR, 금리 구성요소/6개월 변경, 이자 우선 충당·연체·만기 자동화는 미구현이다. 활성 계약 슬롯/약관·운영 인증 정책 등 후속 확정이 필요하다. PHASE 05·Python 분석·AI·Flutter·React는 착수하지 않았다. 직접 테스트 준비 상태에서 중단한다.
+
+---
+
+# PHASE 03-03 보존 기록
 
 ## 1. 기준선과 핵심 흐름
 

@@ -1,5 +1,18 @@
 # 테스트 계획과 실행 경계
 
+## PHASE 04 최종 검증
+
+- Java 68건(기존 65+신규 3), 실패·오류·skip 0, bootJar 성공. 기본 차단 회귀와 실제 PostgreSQL 계약/인출/상환 테스트 포함. 신규 테스트는 local-demo 루프백/프로파일/환경 방어, 인증 주체/역할 매핑, OTP HMAC 결합을 검사한다.
+- PostgreSQL 172건(기존 145+신규 27), 실패·오류·skip 0. tests/test_workflow.py에서 신청 범위·중복·제한, 직원 승인/거절/권한·이력 불변, 동의 위변조, OTP 5회 실패/재발급/만료/구 challenge/비밀 열 권한, 자격 재검증·일회 소비·활성화 replay를 확인한다.
+- 신청 중복·활성화 중복은 별도 연결/transaction으로 경합한다. 활성화 최종 상태 저장 직전 테스트 전용 트리거로 실패시키면 생성 계약/계좌 및 OTP 소비가 전부 rollback된다. 장애 주입은 tests에만 있으며 서버에 실패 유발 API는 없다.
+- 실제 HTTP http_demo_check.py: 122개 검사 통과. 세 계정 Basic/CSRF, 신청/직원 승인·거절/동의/OTP/활성화, 인출/상환/목록·명목 한도/성공 조회, 타인 접근·위조 헤더·권한·잘못된 입력·충돌·성공 replay와 원장 정합성 포함. 단위 테스트 122건이라는 의미는 아니며 요청/보안/DB 상태 assertion을 합친 수다. Health 200 및 Redis 미구성 readiness 503(database=UP)도 실제 HTTP로 확인했다.
+- 최종 통합 흐름: 500만 약정 → 300만 인출 → 100만 상환 → 200만 인출 → 400만 상환 → 원금/현금 0·가용 500만·ACTIVE, 균형 POSTED 분개와 SUCCEEDED 결과 각 4개.
+- 최초 HTTP 검사에서는 source/source_kind 컬럼명과 BCrypt 식별자 문제를 발견·수정했다. 이후 CSRF 클라이언트가 발급 쿠키/헤더 쌍을 요청마다 보내도록 수정하여 통과했다. 실패 실행을 성공 건수에 합치지 않는다. CSRF 보호를 해제하지 않았다.
+
+결과 XML/로그/HTTP JSON은 Git 제외 `.local/` 및 build/test-results에 둔다. SQL 단일 연결 fixture는 rollback, 실제 commit 경합/HTTP는 PHASE04_ UUID 자료를 보존한다. 기존 검증 데이터는 삭제하지 않는다. 클립보드 복사 CLI는 사용자 직접 실행용이며 이번 검증에서 사용자 클립보드를 덮어쓰지 않았다. Talend UI 자체는 사용자가 수행한다. Redis 미구성 readiness 503은 알려진 상태다.
+
+실행 명령과 직접 검증은 [TALEND_LOCAL_DEMO.md](TALEND_LOCAL_DEMO.md)를 따른다. 운영 JWT/FDS/SMS/Redis 및 PHASE 05는 이번 검증 대상이 아니다.
+
 PHASE 03-03 최종: PostgreSQL 145건(기존 121+신규 24), Java 전체는 실제 결과 XML을 PROGRESS.md에 기록한다. 부분·전액·1원·전액 후 ACTIVE/재인출·만기 후 상환, 원금/현금 초과, 자금 제한/우선 채무 미확인, 여섯 SQL 실패 지점 롤백/재처리, 동일 키/다른 키 동시 상환, 원금 및 현금 한도 초과 경합, 동일 계약 인출/상환 동시 실행을 실제 DB로 검증한다. Java에서는 금융 DML 후 롤백, 실제 commit 후 응답 유실 복구, 미구성 원금 전용 정책 거부를 검증한다. 500만원 계약의 300만 인출→100만 상환→200만 인출→400만 상환 후 원금/현금 0·한도 500만·ACTIVE를 확인한다. 단일 연결 자료/임시 DDL은 롤백하고 실제 경합 commit은 새 UUID로 보존한다.
 
 실제 결과는 [PROGRESS.md](PROGRESS.md)에 기록한다. 실제 기존 DB·Redis·금융 API·SMS는 어떤 테스트에서도 사용하지 않는다.

@@ -2,9 +2,10 @@
 
 독립 교육용 마이너스통장·여신 분석 프로젝트다. 기존 팀 프로젝트와 DB·Redis·실행 환경을 공유하지 않는다.
 
-- 현재 범위: PHASE 03-03 독립 테스트 원장의 인출·원금 상환·통합 검증까지 구현했다. 이자·자동 처리·실제 고객 공개 금융 API는 미구현이다.
-- 작업 브랜치: hyunmin/44c2f38. 기존 누적 커밋 9개는 사용자가 완료했고 이번 에이전트는 fetch·통합·add·commit·push를 하지 않는다.
-- 신규 PostgreSQL의 V001/V002/V003/V004와 제약을 검증했다. 일반 실행의 인증/제한 정보 제공자는 Fail-Closed다. Redis·Python 3.12는 미구성이고 실제 SMS는 발송하지 않았다.
+- 현재 범위: PHASE 04 신청·직원 심사·동의·로컬 OTP·활성화 및 인증 REST를 구현하고 기존 독립 인출/상환과 HTTP 통합했다. 실제 고객 운영 API·이자·자동 처리는 미구현이다.
+- 작업 기준선: hyunmin/bca4cac. PHASE 03-03 커밋은 사용자가 완료했고 이번 에이전트는 Git 네트워크·통합·스테이징·커밋·푸시를 수행하지 않는다.
+- 신규 PostgreSQL V001~V008과 기존 금융 보호를 검증했다. 일반 실행은 Fail-Closed, 명시적 local-demo만 루프백 인증 테스트를 허용한다. Redis·Python 3.12는 미구성이며 기존 database Python 도구만 재사용했다. 실제 SMS는 발송하지 않았다.
+- 직접 테스트: [Talend 로컬 실행 안내](docs/TALEND_LOCAL_DEMO.md). Java 68·PostgreSQL 172·HTTP 122개 검사 통과, bootJar 성공. readiness는 Redis 미구성으로 503이다.
 - 상세 결과: [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## 구조

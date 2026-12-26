@@ -1,4 +1,74 @@
-# API 명세 — 구현 상태 구분
+# API 명세 — PHASE 04 현재 구현
+
+현재 구현은 **local-demo 전용** `/api/credit` 경로다. 실제 Fink JWT·고객 DB·FDS·SMS와 연결되지 않는다. 일반 프로파일의 SecurityConfiguration은 기존 차단을 유지한다. 아래 현재 명세가 이후 보존된 PHASE 02~03 설계 기록보다 우선한다. 직접 실행은 [TALEND_LOCAL_DEMO.md](TALEND_LOCAL_DEMO.md)를 따른다.
+
+## 현재 인증·응답 계약
+
+- 루프백 127.0.0.1:18080, 명시적 local-demo/전용 DB/테스트 주체/환경 opt-in이 모두 필요하다. 다른 프로파일과 혼합하면 기동을 거부한다.
+- HTTP Basic의 서버 설정 계정으로만 인증한다. 고객 CREDIT_CUSTOMER, 직원 CREDIT_APPROVER다. Body의 회원·계좌·직원 권한이나 X-Role 같은 임의 헤더를 신뢰하지 않는다.
+- GET `/api/credit/auth`에서 계정별 CSRF 값을 받은 후 변경 요청마다 `Cookie: XSRF-TOKEN=값` 및 `X-XSRF-TOKEN: 값`을 함께 전송한다. CSRF는 활성 상태다. 쿠키가 재인증 응답에서 만료될 수 있으므로 Talend에서는 쌍을 명시한다.
+- 오류 `{code,message}`와 서버 생성 `X-Request-Id`를 유지한다. 성공 신청/계약 조회는 snake_case, 금융 결과 DTO는 camelCase다. 일반 응답 봉투를 새로 만들지 않았다.
+- JSON 금액은 정수 원화이며 BigDecimal로 처리한다. 금리는 소수 비율(0.05=5%)이다. 날짜는 YYYY-MM-DD, 시각은 UTC ISO-8601이며 업무일은 Asia/Seoul이다.
+- 인출·상환만 `Idempotency-Key`를 요구한다. 회원·거래 유형·키 범위다. 동일 성공 재요청은 소유 확인 후 원래 snapshot을 반환한다. 다른 내용은 409이며 실패/확정 롤백은 키를 점유하지 않는다. 금융 POST 성공 응답은 현재 200이다.
+
+## 현재 고객 API (CREDIT_CUSTOMER)
+
+| Method·경로 | 입력 / 실제 동작 |
+|---|---|
+| GET /api/credit/auth | 인증 사용자명·권한·CSRF header/token. 고객·직원 공통 |
+| GET /api/credit/terms | 현재 활성 교육용 약관 버전·본문 |
+| POST /api/credit/applications | requestedLimit, paymentDay → SUBMITTED 신청·자격 관측 시각·추천 조건·근거 |
+| GET /api/credit/applications | 본인 최신 신청 200건 이내 |
+| GET /api/credit/applications/{id} | 본인 신청 및 심사/약정 상태 |
+| GET /api/credit/applications/{id}/conditions | 승인 조건과 conditions_version; 미승인은 409 |
+| POST /api/credit/applications/{id}/consent | conditionsVersion, termsVersion, agree=true → 조건 snapshot 동의 |
+| POST /api/credit/applications/{id}/otp | 빈 Body 가능 → challenge_id, expires_at만 반환. 코드/해시 미노출 |
+| POST /api/credit/applications/{id}/otp/verify | challengeId, code → VERIFIED. 실패 횟수는 commit 후 오류 응답 |
+| POST /api/credit/applications/{id}/activate | challengeId, conditionsVersion → OTP 소비·계약/계좌 생성·ACTIVATED; 자격 재검증 |
+| GET /api/credit/contracts | 본인 계약과 available_limit |
+| GET /api/credit/contracts/{id} | 소유 확인·계약 상세·원금·명목 가용 한도 |
+| GET /api/credit/contracts/{id}/available-limit | 같은 소유 확인 및 상세 조회. 명목 한도는 인출 자격 승인이 아님 |
+| POST /api/credit/contracts/{id}/drawdowns | amount + Idempotency-Key → 기존 DrawdownService |
+| POST /api/credit/contracts/{id}/repayments | amount + Idempotency-Key → 기존 RepaymentService. 별도 명시적 테스트 우선 채무/재원 확인 필수 |
+| GET /api/credit/operations/{id} | 본인 SUCCEEDED 거래 결과만 조회; 타인/미존재는 404 |
+
+금융 결과 필드는 operationId, journalId, contractId, payoutAccountId, amount, principalAfter, availableAfter, depositBalanceAfter, contractVersion, executedAt이다. 계약 원금 0원만으로 종료하지 않는다. 지급/재원 계좌는 서버 내부 연결로 결정한다.
+
+## 현재 직원 API (CREDIT_APPROVER)
+
+| Method·경로 | 입력 / 실제 동작 |
+|---|---|
+| GET /api/credit/staff/applications | 최근 신청 200건 이내 |
+| GET /api/credit/staff/applications/{id} | 신청·자격 관측·추천·결정 상세 |
+| GET /api/credit/staff/applications/{id}/reviews | 불변 심사 이력 |
+| POST /api/credit/staff/applications/{id}/decision | approve, approvedLimit, annualRate, reason → 승인/거절; 직원 DB 역할·can_approve도 확인 |
+
+승인 금액은 테스트 범위에서 신청액 이하·50만~3000만·10만원 단위, 금리는 0~0.12다. 결정은 SUBMITTED에서 한 번만 가능하며 사유가 필수다. 승인 결과는 조건 버전을 생성하지만 계약을 활성화하지 않는다. 추천은 교육용 설정이며 직원 최종 결정과 다르다.
+
+## 현재 오류·검증
+
+| 상황 | HTTP / code |
+|---|---|
+| 미인증 보호 GET / 잘못된 Basic | 401 UNAUTHORIZED |
+| 고객의 직원 경로 / 타인 계약 / CSRF 누락 | 403 FORBIDDEN 또는 금융 소유 오류 CONTRACT_OWNER_MISMATCH |
+| Bean Validation·잘못된 JSON·UUID·헤더 누락·신청 DB CHECK | 400 INVALID_INPUT |
+| 잘못된 인출/상환 금액·키 | 400 INVALID_DRAWDOWN_AMOUNT / INVALID_REPAYMENT_AMOUNT / INVALID_IDEMPOTENCY_KEY |
+| 본인 조회 대상 없음 | 404 APPLICATION_NOT_FOUND / CONTRACT_NOT_FOUND. 현재 거래 조회 미존재도 store의 APPLICATION_NOT_FOUND 사용 |
+| 중복 신청·활성 계약·중복 결정·미승인 조건 조회 | 409 OPEN_APPLICATION_EXISTS / ACTIVE_CONTRACT_EXISTS / APPLICATION_STATE_CONFLICT |
+| 성공 멱등키 내용 충돌 | 409 IDEMPOTENCY_CONFLICT |
+| 제한·미확인·60초 이상 | 422 ELIGIBILITY_RESTRICTED / ELIGIBILITY_UNKNOWN / ELIGIBILITY_EXPIRED |
+| 동의 조건 불일치 / OTP 필요·만료·실패·잠금·재발급 제한 | 422 TERMS_CHANGED / OTP_REQUIRED / OTP_EXPIRED / OTP_INVALID / OTP_LOCKED / OTP_RESEND_LIMIT |
+| 원금 전용 확인 없음·우선 채무·금융 한도/원금/현금 부족 | 422 REPAYMENT_CLEARANCE_REQUIRED / PRIORITY_DEBT_PRESENT / INSUFFICIENT_CREDIT_LIMIT / EXCEEDS_PRINCIPAL / INSUFFICIENT_CASH |
+| DB/거래 처리 불확실·정합성 오류 | 503 WORKFLOW_TEMPORARILY_FAILED 또는 기존 금융 오류 코드. 금융 요청은 같은 키로 결과 확인 |
+| OTP 로컬 전달 실패 | 503 OTP_DELIVERY_FAILED, 발급 transaction 롤백 |
+
+POST는 인증 진입점보다 CSRF 필터가 먼저 403을 반환할 수 있다. 이를 401과 혼동하지 않는다. 실제 HTTP 검증은 [PROGRESS.md](PROGRESS.md)에 기록한다. 기본 `/health/ready`는 Redis 미구성으로 503임을 유지한다.
+
+현재 미구현: 운영 JWT/FDS/SMS/Redis, 일반 상환 충당, 이자·연체·만기 자동 처리, 해지·연장, AI·화면. 아래 `/api/customer/credit`, `/api/staff/credit` 경로는 과거 후보이며 현재 URL이 아니다.
+
+---
+
+# PHASE 02~03 보존 기록 (현재 API 명세 아님)
 
 PHASE 03-03 내부 RepaymentRequest는 계약 ID·정수 금액·키만 받으며 주체/재원 계좌는 신뢰 제공자/서버 연결에서 얻는다. RepaymentResult는 기존 거래 결과와 같은 불변 snapshot이며 legacy payoutAccountId 필드는 이 업무에서 재원 계좌를 뜻한다. 새 공개 HTTP 경로는 없다. 공유 안전 오류 체계를 재사용해 INVALID_REPAYMENT_AMOUNT는 400, EXCEEDS_PRINCIPAL/INSUFFICIENT_CASH/REPAYMENT_CLEARANCE_REQUIRED/PRIORITY_DEBT_PRESENT는 422다. 원래 성공 재조회는 새로운 자금 차감이나 현재 정책 재승인이 아니다.
 

@@ -1,5 +1,64 @@
 # 파일 관리와 최초 커밋 이력
 
+## PHASE 04 현재 변경 목록 및 권장 커밋
+
+기준선 hyunmin/bca4cac, PHASE 03-03은 사용자 커밋 완료 상태다. 현재 신규 17·수정 13·삭제 0, 변경 30개/전체 관리 후보 124개다. 아래 목록은 저장소 루트 기준 정확한 경로다. 스테이징·커밋은 하지 않았다. 과거 단계 숫자는 당시 기록이다.
+
+1. `feat(credit): 신청·직원 심사·약정 OTP 데이터 경로 추가` — DB 함수/제약과 실제 PG 검증의 완결 단위. 기존 API 차단은 유지되며 V001~V005는 불변이다.
+2. `feat(credit): 로컬 인증과 여신 REST 및 금융 엔진 통합` — 1번의 SQL에 의존한다. Java 서비스/테스트·전용 실행 도구·HTTP 검증을 함께 포함해야 DPAPI OTP 전달과 로컬 실행이 완결된다.
+3. `docs(credit): PHASE 04 검증 결과와 Talend 직접 테스트 안내` — 1·2번 구현/검증을 설명하는 문서 묶음이다. API 명세·테스트 정책·운영 한계를 함께 관리한다.
+
+<!-- PHASE04_FILES_BEGIN -->
+
+### Commit 1 (4 files)
+
+```text
+A credit-extension/database/migrations/V006__credit_applications.sql
+A credit-extension/database/migrations/V007__staff_review.sql
+A credit-extension/database/migrations/V008__agreement_otp_activation.sql
+A credit-extension/database/tests/test_workflow.py
+```
+
+### Commit 2 (15 files)
+
+```text
+M credit-extension/credit-api/src/main/java/credit/common/exception/GlobalExceptionHandler.java
+M credit-extension/credit-api/src/main/java/credit/config/ContractConfiguration.java
+A credit-extension/credit-api/src/main/java/credit/config/LocalDemoConfiguration.java
+M credit-extension/credit-api/src/main/java/credit/config/SecurityConfiguration.java
+A credit-extension/credit-api/src/main/java/credit/workflow/AgreementService.java
+A credit-extension/credit-api/src/main/java/credit/workflow/CreditWorkflowController.java
+A credit-extension/credit-api/src/main/java/credit/workflow/DemoActors.java
+A credit-extension/credit-api/src/main/java/credit/workflow/LocalOtpOutbox.java
+A credit-extension/credit-api/src/main/java/credit/workflow/SmsSender.java
+A credit-extension/credit-api/src/main/java/credit/workflow/WorkflowFailure.java
+A credit-extension/credit-api/src/main/java/credit/workflow/WorkflowService.java
+A credit-extension/credit-api/src/main/java/credit/workflow/WorkflowStore.java
+A credit-extension/credit-api/src/test/java/credit/workflow/WorkflowSecurityTest.java
+A credit-extension/database/demo.py
+A credit-extension/database/http_demo_check.py
+```
+
+### Commit 3 (11 files)
+
+```text
+M credit-extension/AGENTS.md
+M credit-extension/README.md
+M credit-extension/docs/API_SPEC.md
+M credit-extension/docs/ARCHITECTURE.md
+M credit-extension/docs/DB_DESIGN.md
+M credit-extension/docs/ENVIRONMENT.md
+M credit-extension/docs/FILES.md
+M credit-extension/docs/PRODUCT_POLICY.md
+M credit-extension/docs/PROGRESS.md
+A credit-extension/docs/TALEND_LOCAL_DEMO.md
+M credit-extension/docs/TEST_SCENARIOS.md
+```
+
+<!-- PHASE04_FILES_END -->
+
+## PHASE 03 이하 파일 이력
+
 PHASE 03-03 기준 기존 98개에 아래 9개를 추가해 총 107개다. 신규 9·수정 14·삭제 0이며 정확한 수정 목록은 PROGRESS.md 상단에 있다. 이전 단계의 파일 수는 당시 이력이다.
 
 ## PHASE 03-03 신규 파일

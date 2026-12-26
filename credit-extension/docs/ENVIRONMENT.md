@@ -1,5 +1,13 @@
 # PHASE 02 독립 실행 환경 — 집 PC
 
+## PHASE 04 로컬 HTTP 테스트 추가
+
+사용자 커밋 bca4cac을 기준으로 기존 Java 17·Spring Boot 4.2.0·Gradle 8.14.3·PostgreSQL 18.1 및 database 전용 Python 도구를 재사용했다. 추가 설치/의존성 변경은 없다. 신규 V006~V008만 기존 전용 DB 127.0.0.1:15432/fink_credit_dev에 적용했다. 기존 V001~V005는 불변이다.
+
+실제 실행 절차는 [TALEND_LOCAL_DEMO.md](TALEND_LOCAL_DEMO.md)다. demo.py는 사용자별 DPAPI 인증 파일을 생성하고 비밀번호를 child env로만 Java에 전달한다. local-demo + CREDIT_LOCAL_DEMO_ENABLED=true + 단일 프로파일 + 루프백 + 전용 DB + Redis 비활성 검사를 모두 통과해야 한다. 다른 프로파일과 혼합하거나 외부 바인딩이면 거부한다. 실제 Fink 인증·FDS·SMS는 연결하지 않는다.
+
+기본 API 18080은 CREDIT_API_PORT로 변경 가능하며 포트 사용 중이면 실행을 거부한다. health는 200, readiness는 database=UP/redis=NOT_CONFIGURED인 기존 정책상 503이다. 이번 작업의 HTTP 테스트가 직접 띄운 서버는 종료했고 PostgreSQL과 새 UUID 검증 자료는 보존했다. 수동 데모는 새 session으로 분리해 실행할 수 있다. .local 인증/OTP/이전 session/로그와 runtime 데이터는 모두 Git 제외다.
+
 기준일은 2026-12-26이다. 기존 PHASE 02 환경 기록을 유지하며 PHASE 03-01은 승인된 신규 DB만 사용한다. 기존 DB·Redis에는 접속하지 않았다. 현재 작업 브랜치는 hyunmin이고 Git 네트워크·통합 작업은 하지 않는다.
 
 ## 실행 환경 요약

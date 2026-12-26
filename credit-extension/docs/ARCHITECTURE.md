@@ -1,5 +1,21 @@
 # 독립 여신 시스템 아키텍처
 
+## PHASE 04 현재 구현
+
+기준선은 hyunmin/bca4cace910f3f0a66ca867f076b4d5acf2c6d28이다. PHASE 03-03은 사용자 커밋 완료 상태여서 미커밋 복구 패치와 별도 감사는 생략했다. 이후 단락의 PHASE 02~03 범위 설명은 과거 기록이다.
+
+`CreditWorkflowController`는 local-demo에서만 등록된다. `LocalDemoConfiguration`이 명시적 opt-in·단일 local-demo 프로파일·127.0.0.1 바인딩·전용 DB·Redis 비사용을 강제한다. 신뢰 주체는 Basic 인증 SecurityContext를 DemoActors의 서버 UUID에 연결해 얻으며 직원/고객 권한과 DB의 demo_principal 역할을 이중 확인한다. 실제 Fink JWT를 자동 신뢰하지 않는다. 기본 프로파일은 기존 금융 경로 차단을 유지한다. CSRF 쿠키·헤더 검증도 유지한다.
+
+Controller → WorkflowService/AgreementService → WorkflowStore(JdbcTemplate) → V006~V008 제한 함수로 신청/추천·직원 결정·조건 동의·OTP·활성화를 처리한다. 현재 교육용 추천만 cap/rate 설정을 사용한다. 직원 결정은 불변 이력, 동의는 조건/약관 버전 snapshot이다. 실제 소득·신용·DSR 분석은 없다. 활성화가 새 계약·독립 CASH 계좌·원금/예금부채 계정을 같은 transaction에서 만들며 실제 자금 이동은 없다.
+
+OTP는 SecureRandom 6자리, HMAC-SHA256(서버 pepper + 목적/회원/신청/challenge/조건/약관/코드 결합), DB 실패 횟수·만료·일회 소비를 사용한다. Java는 비밀값을 argv/log/HTTP에 넣지 않고 기존 Python 도구의 stdin에만 전달한다. LocalOtpOutbox → demo.py deliver가 Windows 사용자 DPAPI 파일로 암호화한다. 이 구현은 SMS나 운영 Redis OTP가 아니다. 실패 카운터는 commit한 뒤 오류 응답하고, 활성화 실패 시 OTP 소비와 새 객체 전체를 rollback한다.
+
+신청/활성화 자격은 기존 테스트 관측에서 네 상태 확인·60초 미만을 재검증한다. 관측 갱신 CLI는 명시적 TEST_FIXTURE 시각만 갱신하며 제한을 해제하지 않는다. 외부 FDS와 분산 동시성이 해결된 것은 아니다. 인출·상환은 V004/V005와 기존 서비스를 그대로 사용한다. 상환은 별도 원금 전용 확인 fixture가 없으면 거부한다. 정상금리·이자 계산·운영 채무 확인은 이번 구현에 포함하지 않는다.
+
+직접 실행은 [TALEND_LOCAL_DEMO.md](TALEND_LOCAL_DEMO.md)를 따른다. 기본 공통 readiness는 Redis 미구성 때문에 503이며 전용 DB는 UP이다. Redis를 연결해 이를 우회하지 않는다.
+
+## PHASE 03 이하 과거 기록
+
 PHASE 03-03: RepaymentService는 신뢰 주체→유형별 멱등 확보→계약 잠금/소유 확인→원래 성공 복구 또는 명시적 원금 전용 정책→DB 상환 실행 순서다. 같은 DataSource/READ COMMITTED·기존 예외 분류·계좌 연결·원장 정합성을 재사용한다. 잠금 순서는 멱등→계약→확인 자료/지급 연결→현금 계좌→원장 계정 정렬→새 분개로 인출과 호환된다. FDS/연체 정상 관측을 상환의 필수 조건으로 사용하지 않으며 동결 계좌 및 사용이 확인되지 않은 재원은 거부한다. 일반 실행은 인증 및 원금 전용 정책 미구성으로 Fail-Closed다. 공개 상환 API는 없다.
 
 - 기준일: 2026-12-26 (Asia/Seoul)
