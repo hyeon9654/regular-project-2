@@ -10,7 +10,7 @@ class HealthTest(unittest.TestCase):
         with TestClient(app) as client:
             response = client.get("/health")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["model"], "NOT_IMPLEMENTED")
+        self.assertEqual(response.json()["model"], "DISABLED")
         self.assertEqual(response.json()["workers"], "DISABLED")
 
     def test_no_prediction_endpoint_exists(self):
