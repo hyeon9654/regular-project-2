@@ -84,7 +84,7 @@ public final class DrawdownService {
         }
     }
 
-    private static DrawdownError classify(RuntimeException error) {
+    public static DrawdownError classify(RuntimeException error) {
         for(Throwable t=error;t!=null;t=t.getCause()) {
             if(t instanceof SQLException sql) {
                 String message=sql.getMessage()==null ? "" : sql.getMessage();

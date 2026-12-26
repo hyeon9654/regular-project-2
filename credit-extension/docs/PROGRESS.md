@@ -1,3 +1,69 @@
+# PHASE 03-03 — 원금 상환 및 금융 엔진 통합 검증 완료
+
+## 1. 기준선과 핵심 흐름
+
+hyunmin/44c2f38, 사용자 누적 9개 커밋·기존 관리 파일 98개·깨끗한 트리에서 시작했다. 조사 범위는 기존 V004와 계약/거래 코드·테스트에 한정했다. Git 네트워크·브랜치 생성·스테이징·커밋·푸시는 없다.
+
+RepaymentRequest는 계약 ID·양의 정수 금액·키를 받고 신뢰 주체는 기존 TrustedActorProvider에서 얻는다. RepaymentService는 멱등 확보→계약 잠금/소유 확인→성공 재조회 또는 명시적 원금 전용 정책→DB 상환 실행 순서다. RepaymentRepository는 기존 JDBC/거래 결과 형식을 재사용하며 공개 API는 없다. 기존 안전 오류·추적 로그·SQL 오류 분류를 공유했다.
+
+## 2. V005와 자금 보호
+
+V001~V004는 수정하지 않았다. V005는 기존 drawdown_operation의 유형을 DRAWDOWN/REPAYMENT로 확장한다. 별도 멱등·잔액 테이블 없이 기존 원장/지급 연결·현재 xid8·역할·지연 정합성·불변 결과 보호를 재사용했다. 인출 함수 본문은 재작성하지 않았다.
+
+상환은 차변 고객 예금부채·대변 대출채권이며 원금 감소만큼 한도를 복원한다. 계좌/계정 잠금 뒤 확정 현금 잔액·원금을 확인하여 초과 상환을 거부하고 원금/현금을 음수로 만들지 않는다. 전액 상환도 ACTIVE를 종료하지 않으며 만기일이 지난 ACTIVE 계약도 상환 가능하다. FDS·연체 자체는 상환 차단 사유가 아니고 ACTIVE 현금 계좌와 명시적으로 확인된 재원만 차감한다.
+
+repayment_clearance는 계약별 우선 채무 UNKNOWN/NONE/DUE와 자금 UNKNOWN/CLEAR/RESTRICTED의 TEST_FIXTURE 경계다. 앱 쓰기 권한은 없고 일반 Java 정책도 false다. 이자 원장이 없음을 NONE으로 추정하지 않는다. PHASE 05의 연체이자→미납 정상 이자→원금 충당과 원금 전용 재동의 정책을 연결할 자리이며 운영용 확인 구현은 아니다.
+
+V005 사전 실행에서 CASE 괄호 문법을 수정했다. 이전 jar가 남아 적용 시도가 실패했으며 최신 jar 재생성 후 적용·재실행에 성공했다. 실제 성공 이력은 001~005 각 1건이고 적용 완료 파일을 사후 수정하지 않았다.
+
+## 3. 트랜잭션·동시성·멱등성
+
+동일 DataSource/READ COMMITTED와 V004 잠금 순서(멱등→계약→확인/연결→현금 계좌→계정 정렬→새 분개)를 유지한다. 정상 경로에서만 원금·POSTED 분개·성공 결과가 함께 저장되며 중간 오류면 키 확보까지 롤백한다. 성공만 영구 저장하고 실패 자동 재시도는 없다.
+
+키 범위는 회원·거래 유형·키다. 인출과 상환은 같은 문자열 키를 독립적으로 사용하며 동일 유형의 다른 금액/계약은 충돌한다. 기존 성공 조회는 소유 확인 후 원래 결과를 반환한다. 응답 유실/commit 불확실은 같은 키로 복구해 이중 차감하지 않는다.
+
+## 4. 실제 검증
+
+- Java 65건 통과: 기존 60건 + 원화 입력 1건 + 실제 앱 계정 상환/정책/롤백/commit 응답 유실 4건. 실패·오류·skip 0, bootJar 성공.
+- PostgreSQL 145건 통과: 기존 121건 + 상환/통합 24건. 실패·오류·skip 0.
+- 500만원 한도에서 300만 인출→100만 상환→200만 인출→400만 상환 결과 원금/현금 0·가용 한도 500만·ACTIVE. 모든 확정 분개/성공 결과 정합성 검사 통과.
+- 1원·부분·전액·전액 후 재인출·만기 후 상환, FDS/연체 제한 중 명시적 정상 재원 상환, 동결/미확인/우선 채무 거부를 확인했다.
+- 별도 연결의 동일 키·다른 키·원금 초과·현금 초과 동시 상환, 동일 계약 인출/상환 동시 실행을 검증했다.
+- SQL 6지점 실패 롤백/동일 키 재처리와 Java 금융 DML 후 예외·실제 commit 뒤 응답 유실 복구를 확인했다. 실패 주입과 양성 정책은 테스트에만 존재한다.
+- V004 원금/단독 기장/권한/결과 불변성 회귀를 그대로 실행했다. 기존 9개 테이블의 시작 PK별 값은 변경/유실 0건이다. 실제 commit이 필요한 새 UUID 증거는 보존하고 단일 연결 fixture·임시 DDL은 롤백했다.
+
+## 5. 파일 및 보호 범위
+
+신규 9개는 [FILES.md](FILES.md)에 있다. 수정 14개·삭제 0개, 총 관리 파일 107개다. 수정 경로는 credit-extension 기준이다.
+
+```text
+AGENTS.md
+README.md
+credit-api/src/main/java/credit/common/exception/GlobalExceptionHandler.java
+credit-api/src/main/java/credit/config/ContractConfiguration.java
+credit-api/src/main/java/credit/drawdown/domain/DrawdownError.java
+credit-api/src/main/java/credit/drawdown/service/DrawdownService.java
+credit-api/src/test/java/credit/drawdown/DrawdownPostgresTest.java
+docs/API_SPEC.md
+docs/ARCHITECTURE.md
+docs/DB_DESIGN.md
+docs/FILES.md
+docs/PRODUCT_POLICY.md
+docs/PROGRESS.md
+docs/TEST_SCENARIOS.md
+```
+
+기존 팀 파일·DB1/DB2/DB3·Redis·AWS·FDS/AI Worker·인증 설정·SOLAPI는 접속/수정하지 않았다. 비밀/암호문을 출력하지 않았고 Python/Redis/Docker/WSL 설치도 없다.
+
+## 6. 남은 사항과 PHASE 04
+
+현재는 독립 테스트 원장의 원금 전용 상환이다. 실제 이자/연체 채무 확인·우선 충당·외부 동결 재원 검증·실고객 인증/약정/공개 API는 없다. 일반 실행은 Fail-Closed이며 이자 미구현을 운영상 무채무로 주장하지 않는다. 실무 확인은 실제 재원 제한과 상환 허용 범위, 이자 충당/원금 전용 동의, 외부 제한과 독립 DB의 분산 동시성에 필요하다.
+
+금융 엔진 통합 기반은 준비됐고 사용자 승인 후 PHASE 04로 진행할 수 있다. 다음 단계는 자동 착수하지 않는다.
+
+<details>
+<summary>이전 PHASE 03-02와 이전 단계 기록</summary>
+
 # PHASE 03-02 — 테스트 원장 대출 인출 엔진 구현·검증 결과
 
 독립 테스트 계좌만 지급한다. 실제 Fink 고객/계좌·인증·FDS·SMS·Redis·AWS 연결과 공개 인출 API는 없다. 원금 상환·이자·연체/만기 자동 처리·AI·화면은 다음 승인 단계다.
@@ -485,6 +551,8 @@ credit-ai/.venv는 Python 3.15.0에서 독립 생성했다. FastAPI 0.168.5·Uvi
 ### 16. PHASE 03 착수 조건
 
 남은 금융 해석·재시도/반올림·날짜 규칙, 승인 후 신규 PostgreSQL 제약 검증, 독립 Redis 실행 방식, 고객·직원 인증과 기존 FDS 상태 조회 경계를 확정한다. 그 후 명시적으로 금융 업무 구현 승인을 받아 신청·심사·계약·원장부터 단계적으로 개발한다. 현재 결과는 실제 마이너스통장 서비스 완성이나 운영 배포가 아니다.
+
+</details>
 
 </details>
 

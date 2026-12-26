@@ -1,5 +1,13 @@
 # 신규 DB 설계 — C안 테스트 금융 원장
 
+## PHASE 03-03 V005 확장
+
+기존 drawdown_operation을 거래 유형 DRAWDOWN/REPAYMENT로 확장하고 멱등 범위는 회원·유형·키를 유지한다. 동일 문자열 키는 서로 다른 업무에서 사용할 수 있고 동일 유형의 내용 변경은 충돌한다. 별도 멱등·현금 잔액 테이블은 만들지 않았다. 과거 명칭은 호환성을 위해 유지한다.
+
+reserve_repayment/execute_repayment는 기존 역할·search_path·현재 xid8·계약/원장 연결 보호를 재사용한다. 차변 예금부채·대변 대출채권이며 원금 감소·한도 복원·성공 결과를 같은 트랜잭션으로 처리한다. 계좌/계정 잠금 후 확정 예금 잔액과 원금을 다시 확인한다. 앱의 직접 변경 차단, POSTED 및 성공 불변성, 지연 정합성 검사는 유지한다. 기존 인출 함수는 재작성하지 않았다.
+
+repayment_clearance는 명시적 원금 전용 확인 경계다. 계약 PK/FK, priority_debt_state UNKNOWN/NONE/DUE, funding_state UNKNOWN/CLEAR/RESTRICTED, TEST_FIXTURE 출처만 있다. 앱은 SELECT만 허용하며 확인 자료가 없으면 거부한다. 이는 실제 이자 원장이나 감사 테이블이 아니며 이자 미구현을 NONE으로 대체하지 않는다. PHASE 05에서 실제 충당 엔진으로 연결해야 한다.
+
 상태: PHASE 03-02에서 V004 인출 엔진을 승인된 신규 전용 DB에 적용·검증했다. V001/V002/V003과 기존 검증 레코드는 보존했다. demo_minimal.sql은 미실행이며 기존 DB1·DB2·DB3에는 접근하지 않는다.
 
 신규 인스턴스 127.0.0.1:15432, DB `fink_credit_dev`, 업무 Schema `credit`, 보호 Schema `credit_guard`를 구성했다. 기존 DB 안에 Schema만 추가한 구성이 아니다. PostgreSQL 18.1 실행 파일을 사용하고 새 데이터 디렉터리는 database/runtime/pg18로 분리했다.

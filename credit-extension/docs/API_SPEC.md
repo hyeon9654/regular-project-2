@@ -1,5 +1,7 @@
 # API 명세 — 구현 상태 구분
 
+PHASE 03-03 내부 RepaymentRequest는 계약 ID·정수 금액·키만 받으며 주체/재원 계좌는 신뢰 제공자/서버 연결에서 얻는다. RepaymentResult는 기존 거래 결과와 같은 불변 snapshot이며 legacy payoutAccountId 필드는 이 업무에서 재원 계좌를 뜻한다. 새 공개 HTTP 경로는 없다. 공유 안전 오류 체계를 재사용해 INVALID_REPAYMENT_AMOUNT는 400, EXCEEDS_PRINCIPAL/INSUFFICIENT_CASH/REPAYMENT_CLEARANCE_REQUIRED/PRIORITY_DEBT_PRESENT는 422다. 원래 성공 재조회는 새로운 자금 차감이나 현재 정책 재승인이 아니다.
+
 기본 루프백 주소는 credit-api 18080, credit-ai 18000이다. 금융 HTTP API는 모두 향후 설계안이며 금융 Controller·외부 연동은 없다. 내부 ContractService와 PHASE 03-02 DrawdownService만 있으며 실제 고객용 공개 인출 경로는 추가하지 않았다.
 
 ## PHASE 02 구현 API

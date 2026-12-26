@@ -1,5 +1,19 @@
 # 파일 관리와 최초 커밋 이력
 
+PHASE 03-03 기준 기존 98개에 아래 9개를 추가해 총 107개다. 신규 9·수정 14·삭제 0이며 정확한 수정 목록은 PROGRESS.md 상단에 있다. 이전 단계의 파일 수는 당시 이력이다.
+
+## PHASE 03-03 신규 파일
+
+- `credit-api/src/main/java/credit/repayment/domain/RepaymentRequest.java`
+- `credit-api/src/main/java/credit/repayment/domain/RepaymentResult.java`
+- `credit-api/src/main/java/credit/repayment/repository/RepaymentRepository.java`
+- `credit-api/src/main/java/credit/repayment/service/PrincipalRepaymentPolicy.java`
+- `credit-api/src/main/java/credit/repayment/service/RepaymentService.java`
+- `credit-api/src/test/java/credit/drawdown/RepaymentPostgresTest.java`
+- `credit-api/src/test/java/credit/drawdown/RepaymentRequestTest.java`
+- `database/migrations/V005__principal_repayment_engine.sql`
+- `database/tests/test_repayment.py`
+
 최초 커밋 68개와 PHASE 03-01 신규 16개는 사용자 커밋 완료 상태다. PHASE 03-02 신규 14개를 더해 현재 관리 대상은 98개다. 인출 엔진·V004·실제 검증을 완료했고 공개 금융 API는 없다. 가상환경·캐시·DB 실행 데이터·DPAPI 암호문·로그는 Git에서 제외한다. 파일 이동·삭제는 없다.
 
 ## PHASE 01 문서 이관

@@ -1,6 +1,11 @@
 package credit.drawdown.domain;
 
 public enum DrawdownError {
+    INVALID_REPAYMENT_AMOUNT("상환 금액을 확인하세요."),
+    EXCEEDS_PRINCIPAL("상환액이 사용 원금을 초과합니다."),
+    INSUFFICIENT_CASH("상환 재원 잔액이 부족합니다."),
+    REPAYMENT_CLEARANCE_REQUIRED("원금 전용 상환 및 재원 확인이 필요합니다."),
+    PRIORITY_DEBT_PRESENT("우선 충당 채무가 있어 일반 상환 동의가 필요합니다."),
     CONTRACT_NOT_FOUND("계약을 찾을 수 없습니다."),
     CONTRACT_OWNER_MISMATCH("계약 소유 관계를 확인할 수 없습니다."),
     CONTRACT_NOT_ACTIVE("사용 가능한 계약 상태가 아닙니다."),

@@ -16,7 +16,7 @@ public class GlobalExceptionHandler {
     ResponseEntity<ErrorResponse> drawdown(credit.drawdown.domain.DrawdownViolation error) {
         LOG.info("credit_drawdown_response code={} requestId={}",error.code(),org.slf4j.MDC.get("requestId"));
         int status = switch(error.error()) {
-            case INVALID_DRAWDOWN_AMOUNT, INVALID_IDEMPOTENCY_KEY -> 400;
+            case INVALID_DRAWDOWN_AMOUNT, INVALID_REPAYMENT_AMOUNT, INVALID_IDEMPOTENCY_KEY -> 400;
             case UNVERIFIED_EXECUTION_CONTEXT -> 401;
             case CONTRACT_OWNER_MISMATCH -> 403;
             case CONTRACT_NOT_FOUND -> 404;

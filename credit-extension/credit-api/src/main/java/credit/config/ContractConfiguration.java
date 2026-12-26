@@ -17,6 +17,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = {"credit.infrastructure-enabled", "credit.database-enabled"}, havingValue = "true")
 public class ContractConfiguration {
+    @Bean credit.repayment.repository.RepaymentRepository repayments(JdbcTemplate jdbc) {
+        return new credit.repayment.repository.RepaymentRepository(jdbc);
+    }
+    @Bean credit.repayment.service.PrincipalRepaymentPolicy principalRepaymentPolicy() { return contract->false; }
+    @Bean credit.repayment.service.RepaymentService repaymentService(ContractRepository contracts,
+            credit.repayment.repository.RepaymentRepository operations,TrustedActorProvider actors,
+            credit.repayment.service.PrincipalRepaymentPolicy policy,DataSourceTransactionManager manager) {
+        return new credit.repayment.service.RepaymentService(contracts,operations,actors,policy,new TransactionTemplate(manager));
+    }
     @Bean JdbcTemplate creditJdbc(DataSource source) { return new JdbcTemplate(source); }
     @Bean DataSourceTransactionManager creditTransactions(DataSource source) {
         var manager=new DataSourceTransactionManager(source);

@@ -172,7 +172,7 @@ class DrawdownPostgresTest {
                 Object result=invoke(m,raw,a);
                 if(m.getName().equals("commit") && fault==Fault.AFTER_COMMIT && fired.compareAndSet(false,true))
                     throw new SQLException("TEST_ONLY_RESPONSE_LOST","08006");
-                if(m.getName().equals("prepareStatement") && a!=null && a[0] instanceof String text && text.contains("credit.execute_drawdown")) {
+                if(m.getName().equals("prepareStatement") && a!=null && a[0] instanceof String text && (text.contains("credit.execute_drawdown") || text.contains("credit.execute_repayment"))) {
                     PreparedStatement statement=(PreparedStatement)result;
                     return Proxy.newProxyInstance(PreparedStatement.class.getClassLoader(),new Class<?>[]{PreparedStatement.class},(q,method,args)->{
                         Object value=invoke(method,statement,args);
