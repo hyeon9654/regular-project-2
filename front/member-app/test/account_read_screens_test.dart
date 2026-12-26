@@ -1,3 +1,5 @@
+import "package:fink_app/api/account_api.dart";
+import "package:http/http.dart" as http;
 import "dart:async";
 import "package:fink_app/common/parts.dart";
 import "package:fink_app/common/ui.dart";
@@ -28,16 +30,16 @@ void main() {
   setUp(() { Session.clear(); Sample.reset(); });
 
   testWidgets("M19 empty accounts differs from server outage", (tester) async {
-    await showScreen(tester, HomeScreen(api: mockApi((_) => jsonResponse([]))));
+    await showScreen(tester, HomeScreen(api: homeApi((_) => jsonResponse([]))));
     expect(find.text("계좌가 없습니다"), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
-    await showScreen(tester, HomeScreen(api: mockApi((_) => jsonResponse({"code": "LEDGER_DOWN", "message": "fixture server down"}, 503))));
+    await showScreen(tester, HomeScreen(api: homeApi((_) => jsonResponse({"code": "LEDGER_DOWN", "message": "fixture server down"}, 503))));
     expect(find.text("계좌가 없습니다"), findsNothing);
     expect(word("fixture server down"), findsOneWidget);
   });
 
   testWidgets("M19 shows zero for a DB1 copy and a new DB2 account", (tester) async {
-    final api = mockApi((r) {
+    final api = homeApi((r) {
       if (r.url.path == "/api/customer/accounts") return jsonResponse([
         {"accountId": 123, "accountNo": "110-123"}, {"accountId": 124, "accountNo": "110-124"},
       ]);
@@ -56,7 +58,7 @@ void main() {
   testWidgets("M20 refresh loads both balance and recent history for selected ID", (tester) async {
     var balances = 0;
     var histories = 0;
-    final api = mockApi((r) {
+    final api = homeApi((r) {
       expect(r.url.path, contains("/accounts/124/"));
       if (r.url.path.endsWith("balance/copy")) return jsonResponse(copyJson(account: 124, balance: ++balances * 10));
       histories++;
@@ -76,7 +78,7 @@ void main() {
   for (final oldError in [false, true]) {
     testWidgets("M21 filter race ignores stale ${oldError ? 'error' : 'success'}", (tester) async {
       final slow = Completer<dynamic>();
-      final api = mockApi((r) async {
+      final api = homeApi((r) async {
         if (r.url.path.endsWith("balance/copy")) return jsonResponse(copyJson());
         final type = r.url.queryParameters["type"];
         if (type == "입금") return await slow.future;
@@ -102,7 +104,7 @@ void main() {
     final slow = Completer<dynamic>();
     var oldPageRequests = 0;
     var firstPageProbe = true;
-    final api = mockApi((r) async {
+    final api = homeApi((r) async {
       if (r.url.path.endsWith("balance/copy")) return jsonResponse(copyJson());
       final page = r.url.queryParameters["page"];
       final type = r.url.queryParameters["type"];
@@ -129,7 +131,7 @@ void main() {
 
   testWidgets("M21 more appends next page once", (tester) async {
     final pages = <String>[];
-    final api = mockApi((r) {
+    final api = homeApi((r) {
       if (r.url.path.endsWith("balance/copy")) return jsonResponse(copyJson());
       final page = r.url.queryParameters["page"]!;
       pages.add(page);
@@ -146,7 +148,7 @@ void main() {
 
   testWidgets("M22 incoming transaction without request number fetches entry API", (tester) async {
     final account = remoteAccount();
-    final api = mockApi((r) {
+    final api = homeApi((r) {
       if (r.url.path.endsWith("/history")) return jsonResponse([historyJson(request: null)]);
       expect(r.url.path, endsWith("/entries/TX-original"));
       return jsonResponse({...historyJson(request: null), "name": "actual detail"});
@@ -161,7 +163,7 @@ void main() {
 
   for (final status in ["처리중", "거절"]) {
     testWidgets("M22 $status remains a request, unknown balance and reason", (tester) async {
-      final api = mockApi((_) => jsonResponse([historyJson(status: status, tx: null, after: null)]));
+      final api = homeApi((_) => jsonResponse([historyJson(status: status, tx: null, after: null)]));
       final row = (await api.readDeals(remoteAccount(), "전체", 0, 5)).single;
       await showScreen(tester, DealDetailScreen(deal: row, api: api));
       expect(find.text("거래번호"), findsNothing);
@@ -193,3 +195,5 @@ void main() {
     });
   }
 }
+
+AccountApi homeApi(FutureOr<http.Response> Function(http.Request) handler) => mockApi((r) => r.url.path == "/api/customer/me" ? jsonResponse({"name":"Fixture member"}) : handler(r));
