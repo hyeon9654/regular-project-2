@@ -1,8 +1,11 @@
 package external.workstation;
 
+import external.auth.DemoAccount;
 import external.common.audit.Audit;
 import external.common.audit.AuditTarget;
 import external.common.exception.BusinessException;
+import external.employee.EmployeeEntity;
+import external.employee.EmployeeRepository;
 import external.employee.RoleEntity;
 import external.employee.RoleRepository;
 import external.workstation.dto.PcMakeResponse;
@@ -25,6 +28,8 @@ public class PcService {
     private final PcCertMaker pcCertMaker;                       // 열쇠·인증서·pfx 만들기
     private final PcCertReader pcCertReader;                     // 인증서 해시 만들기
     private final WorkstationSaver workstationSaver;             // PC 등록하기
+    private final EmployeeRepository employeeRepository;         // 사번 찾기
+    private final DemoAccount demoAccount;                       // 체험 계정인지 묻기
 
     // PC 전체 목록 보기
     public List<PcResponse> findAll(Long employeeId) {
@@ -40,8 +45,9 @@ public class PcService {
     @Audit("PC 해지")                                             // 성공·실패를 감사로그에 자동으로 남김
     @Transactional
     public void stop(Long employeeId, @AuditTarget("PC") String name) {   // @AuditTarget: 이 이름이 대상이라고 감사로그에 표시
-        // 1. 팀장이 아니면 거절
+        // 1. 팀장이 아니거나 체험 계정이면 거절
         checkLeader(employeeId);
+        checkNotDemo(employeeId);
 
         // 2. 이름으로 PC 찾기, 없으면 거절
         WorkstationEntity pc = workstationRepository.findByDeviceName(name)
@@ -59,8 +65,9 @@ public class PcService {
     // 새 PC 등록하고 인증서 파일 만들기
     @Audit("PC 등록")
     public PcMakeResponse makePc(Long employeeId, @AuditTarget("PC") String name) {
-        // 1. 팀장이 아니면 거절
+        // 1. 팀장이 아니거나 체험 계정이면 거절
         checkLeader(employeeId);
+        checkNotDemo(employeeId);
 
         // 2. 새 PC의 열쇠와 인증서 만들기
         PcKit kit = pcCertMaker.make(name);
@@ -92,6 +99,16 @@ public class PcService {
                 .orElse(false);                                  // 직급이 없으면 팀장 아님
         if (!leader) {
             throw new BusinessException(WorkstationErrorCode.LEADER_ONLY);   // 403
+        }
+    }
+
+    // 체험 계정이면 거절 (PC 목록은 볼 수 있지만 등록·해지는 못 함)
+    private void checkNotDemo(Long employeeId) {
+        String employeeNo = employeeRepository.findById(employeeId)
+                .map(EmployeeEntity::getEmployeeNo)              // 직원이 있으면 사번 꺼내기
+                .orElse(null);                                   // 없으면 null
+        if (demoAccount.isListed(employeeNo)) {
+            throw new BusinessException(WorkstationErrorCode.DEMO_BLOCKED);  // 403
         }
     }
 
