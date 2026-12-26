@@ -1,14 +1,15 @@
 import { useEffect , useState } from "react";
-import { findPc , findPcs , read , stopPc } from "../../api/staffApi";
-import { errorText , EXAMPLE , EXAMPLE_TEXT , SERVER_LOGIN } from "../../api/client";
+import { findPc , findPcs , fromServer , read , stopPc } from "../../api/staffApi";
+import { errorText , EXAMPLE_TEXT , SERVER_LOGIN } from "../../api/client";
 import Tag from "../../components/Tag";
 import PcMake from "../../components/staff/PcMake";
 import { toFullStamp } from "../../utils/time";
 
-// S12 등록 PC · 접속 기록 ( 팀장 ) , PC 목록 · 해지는 서버1 , 접속 기록 · 감사 로그는 아직 예시
+// S12 등록 PC · 접속 기록 ( 팀장 ) , PC 목록 · 해지는 서버1 , 접속 기록 · 감사 로그도 서버 스위치를 켜면 서버1 GET /api/staff/security
 // 새 PC 등록은 PcMake ( 서버1 이 만든 인증서 파일을 받아 새 PC 에 설치한다 )
 export default function PcAndAccess( ){
 
+    const example = !fromServer( "security" );         // 접속 기록 · 감사 로그가 예시 값인지
     const [ data , setData ] = useState( null );
     const [ pcs , setPcs ] = useState( [ ] );              // PC 목록
     const [ myPc , setMyPc ] = useState( null );           // 지금 쓰는 PC 이름
@@ -19,8 +20,13 @@ export default function PcAndAccess( ){
 
     useEffect( ( ) => {
         const 조회 = async ( ) => {
-            const response = await read( "security" );
-            setData( response );
+            try {
+                setData( await read( "security" ) );
+            } catch( err ){
+                // 접속 기록을 못 받아도 PC 목록은 보여 준다
+                setData( { accessDate : "-" , access : [ ] , audits : [ ] } );
+                setError( errorText( err ) );
+            }
             try {
                 setPcs( await findPcs( ) );
                 setMyPc( ( await findPc( ) ).name );
@@ -100,24 +106,25 @@ export default function PcAndAccess( ){
                 </section>
                 <div className="stack w3">
                     <section className="box">
-                        <div className="box-head"><h2>접속 기록</h2><span className="num">{data.accessDate}{ EXAMPLE ? " · 예시 값" : "" }</span></div>
+                        <div className="box-head"><h2>접속 기록</h2><span className="num">{data.accessDate}{ example ? " · 예시 값" : "" }</span></div>
                         <table className="table">
                             <thead><tr><th>일시</th><th>직원</th><th>PC</th><th>구분</th></tr></thead>
                             <tbody>
-                                { data.access.map( ( row ) => {
-                                    return <tr key={row.time}><td className="num">{row.time}</td><td>{row.who}</td><td className="num">{row.pc}</td><td><Tag>{row.type}</Tag></td></tr>;
+                                { data.access.map( ( row , i ) => {
+                                    return <tr key={ i + row.time }><td className="num">{row.time}</td><td>{row.who}</td><td className="num">{row.pc}</td><td><Tag>{row.type}</Tag></td></tr>;
                                 } ) }
+                                { data.access.length === 0 ? <tr><td colSpan="4" className="gray">이 날 직원 접속 기록이 없습니다.</td></tr> : null }
                             </tbody>
                         </table>
                     </section>
                     <section className="box">
-                        <div className="box-head"><h2>감사 로그</h2><span>누가 · 언제 · 무엇을{ EXAMPLE ? " · 예시 값" : "" }</span></div>
+                        <div className="box-head"><h2>감사 로그</h2><span>누가 · 언제 · 무엇을{ example ? " · 예시 값" : "" }</span></div>
                         <table className="table">
                             <thead><tr><th>일시</th><th>누가</th><th>한 일</th><th>대상</th><th>결과</th></tr></thead>
                             <tbody>
-                                { data.audits.map( ( row ) => {
+                                { data.audits.map( ( row , i ) => {
                                     return (
-                                        <tr key={row.time + row.action}>
+                                        <tr key={ i + row.time + row.action }>
                                             <td className="num">{row.time}</td><td>{row.who}</td><td>{row.action}</td><td className="num">{row.target}</td>
                                             <td className="num">{ row.error ? <span className="red">실패 · {row.error}</span> : "성공" }</td>
                                         </tr>

@@ -42,9 +42,17 @@ class Session {
 
   static const String deviceKey = "deviceUuid";     // 휴대폰 저장소에서 기기 번호를 찾는 이름
   static const String joinedKey = "joined";         // 휴대폰 저장소에서 가입 표시를 찾는 이름
+  // 확인용 마스터 앱을 빌드할 때만 넣는 기기 번호 ( --dart-define=DEVICE_UUID=... , 보통 앱은 빈칸 ) : 값은 저장소에 적지 않는다
+  static const String masterDevice = String.fromEnvironment( "DEVICE_UUID" );
 
   // 기기 번호와 가입 표시 불러오기 : 앱을 켤 때 한 번 부른다. 처음 켰으면 기기 번호를 새로 만들어 저장한다 ( 앱을 지우면 같이 지워진다 )
   static Future<void> loadDevice() async {
+    // 마스터 앱이면 이미 등록된 기기 번호를 쓰고 바로 간편비밀번호 로그인부터 ( 휴대폰에 저장된 기기 번호는 건드리지 않는다 )
+    if( masterDevice.isNotEmpty ){
+      deviceUuid = masterDevice;
+      joined = true;
+      return;
+    }
     final SharedPreferences store = await SharedPreferences.getInstance();      // 📦 shared_preferences 제공 : 휴대폰에 작은 값 저장
     String? saved = store.getString( deviceKey );
     if( saved == null || saved.isEmpty ){

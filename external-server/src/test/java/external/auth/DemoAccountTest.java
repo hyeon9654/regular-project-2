@@ -61,4 +61,23 @@ class DemoAccountTest {
         DemoAccount blank = new DemoAccount("DEMO001", "   ");
         assertThat(blank.isDemo("DEMO001")).isFalse();
     }
+
+    @Test
+    void 사번을_쉼표로_적으면_모두_체험_계정이다() {
+        DemoAccount demo = new DemoAccount("DEMO001 , DEMO002,", future());
+        assertThat(demo.isDemo("DEMO001")).isTrue();
+        assertThat(demo.isDemo("DEMO002")).isTrue();
+        assertThat(demo.isDemo("DEMO001 , DEMO002,")).isFalse();
+        assertThat(demo.isDemo("")).isFalse();
+        assertThat(demo.isDemo("E1001")).isFalse();
+    }
+
+    @Test
+    void 끝나는_시각이_지나도_설정에_적힌_사번인지는_알_수_있다() {
+        DemoAccount demo = new DemoAccount("DEMO001,DEMO002", past());
+        assertThat(demo.isDemo("DEMO002")).isFalse();
+        assertThat(demo.isListed("DEMO002")).isTrue();
+        assertThat(demo.isListed("E1001")).isFalse();
+        assertThat(demo.isListed(null)).isFalse();
+    }
 }

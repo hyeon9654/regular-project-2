@@ -1,31 +1,39 @@
+import os
+from base64 import b64encode
 from io import BytesIO
 from pathlib import Path
 
+import httpx
 import pypdfium2 as pdfium
-from google.cloud import vision
 
 
 # 1. Google Vision OCR 공통 처리
 def read_text(content: bytes) -> str:
+    api_key = os.getenv("GOOGLE_VISION_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("GOOGLE_VISION_API_KEY is not configured.")
 
-    # Google Vision 클라이언트 생성
-    client = vision.ImageAnnotatorClient()
+    try:
+        response = httpx.post(
+            "https://vision.googleapis.com/v1/images:annotate",
+            headers={"X-Goog-Api-Key": api_key},
+            json={
+                "requests": [{
+                    "image": {"content": b64encode(content).decode("ascii")},
+                    "features": [{"type": "DOCUMENT_TEXT_DETECTION"}],
+                }],
+            },
+            timeout=30,
+        )
+        response.raise_for_status()
+        results = response.json().get("responses")
+    except (httpx.HTTPError, ValueError) as exc:
+        raise RuntimeError("OCR failed.") from exc
 
-    # 요청 이미지 생성
-    image = vision.Image(content=content)
+    if not results or results[0].get("error"):
+        raise RuntimeError("OCR failed.")
 
-    # 문서 OCR 실행
-    response = client.document_text_detection(
-        image=image,
-        timeout=30,
-    )
-
-    # OCR 오류 확인
-    if response.error.message:
-        raise RuntimeError("OCR 처리에 실패했습니다.")
-
-    # 추출된 전체 텍스트 반환
-    return response.full_text_annotation.text
+    return results[0].get("fullTextAnnotation", {}).get("text", "")
 
 
 # 2. 이미지 파일 OCR

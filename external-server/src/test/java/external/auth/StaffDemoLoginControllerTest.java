@@ -7,6 +7,7 @@ import external.employee.RoleEntity;
 import external.employee.RoleRepository;
 import external.security.TokenService;
 import external.sms.SmsSender;
+import external.staff.StaffAccessLog;
 import external.workstation.PcCert;
 import external.workstation.PcCertReader;
 import external.workstation.WorkstationService;
@@ -72,7 +73,7 @@ class StaffDemoLoginControllerTest {
                 LocalDateTime.now().plusDays(1).withNano(0).toString());
 
         StaffAuthController controller = new StaffAuthController(staffAuthService, pcCertReader,
-                demoAccount, demoLoginService);
+                demoAccount, demoLoginService, mock(StaffAccessLog.class));
         ReflectionTestUtils.setField(controller, "accessTokenTime", Duration.ofMinutes(15));
         ReflectionTestUtils.setField(controller, "cookieSecure", false);
 

@@ -2,6 +2,7 @@ import "../data/models.dart";
 import "../data/sample.dart";
 import "../data/session.dart";
 import "client.dart";
+import "member_api.dart";
 
 // 로그인과 회원가입
 class AuthApi {
@@ -22,8 +23,21 @@ class AuthApi {
     Session.accessToken = token;
     // 서버에서 등록 기기와 PIN을 모두 확인한 뒤에만 다음 시작 화면을 바꾼다.
     if( !Session.joined ){ await Session.setJoined( true ); }
-    // 로그인 답에는 이름이 없다. 홈이 아직 예시 값이라 예시 이름을 쓰고 , 가입 바로 뒤면 가입할 때 적은 이름을 쓴다
-    if( Session.memberName.isEmpty && isExample ){ Session.memberName = Sample.memberName; }
+    // 로그인 답에는 이름이 없다. 가입 바로 뒤면 가입할 때 적은 이름을 쓰고 , 아니면 예시 이름이나 서버의 내 정보 이름을 쓴다
+    if( Session.memberName.isEmpty ){
+      if( isExample ){ Session.memberName = Sample.memberName; }
+      else { await readName(); }
+    }
+  }
+
+  // 1-1. 홈 인사에 쓸 이름 불러오기 ( 이름을 못 받아도 로그인은 된 것이라 넘어간다 , 홈은 이름 없이 인사한다 )
+  Future<void> readName() async {
+    try {
+      final MyInfo info = await memberApi.readMyInfo().timeout( const Duration( seconds: 3 ) );
+      Session.memberName = info.name;
+    } catch( e ) {
+      Session.memberName = "";
+    }
   }
 
   // 2. 가입 인증번호 받기 ( M7 , M8 다시 받기 ) : POST /api/auth/customer/signup/otp
