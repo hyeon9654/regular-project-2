@@ -1,0 +1,105 @@
+# PHASE 09-2 기존 입출금·이체 읽기 전용 분석
+
+## 체크포인트와 결론
+
+hyunmin/4c48978f91a3ef3d997bffcd1339161a658504ef, 시작 작업 트리 clean. 사용자에 따르면 문제 대상은 팀원이 배포한 https://3.36.149.255/login 이며 과거 로컬 오류와 현재 배포 장애가 같은 원인인지는 미확인이다. 이번에 배포 주소 호출·거래 재현·DB/Redis 접속·코드 수정·프로세스 종료·fetch·빌드·테스트를 하지 않았다.
+
+현재 배포 장애의 단일 원인은 확정할 수 없다. 최근 HTTP 상태/업무 코드/request-id/서버 로그·배포 버전이 없기 때문이다. 다만 아래 코드상 발생 조건과 로컬 실행 장애 요인은 확인했다. 미확인이라는 이유로 분석을 생략한 것은 아니며 이후에는 해당 증거만 추가 대조하면 된다.
+
+## 1. Git과 실행 환경 — 확인됨
+
+- HEAD와 로컬 origin/hyunmin은 4c48978, 로컬 origin/main은 b8bf407. origin/main...HEAD 이력은 main 쪽44/HEAD 쪽22다. fetch하지 않았으므로 원격 최신 상태를 뜻하지 않는다.
+- 두 ref 간 external/transfer, internal/ledger, front/member-app, ai-server/start.py, job_worker.py의 파일 내용 차이는 없다(git diff --quiet 종료0). 전체 팀 경로 차이는 rule 챗봇/직원 RuleHelper 등으로 제한된다. 이력 차이를 거래 코드 차이로 해석하지 않는다.
+- 최근 관련 통합 cf66d5b(이체 FDS 사전 검사 및 거래 검증), 8db3cca(이체 오류수정) 등이 현재 로컬 코드에 포함된다. 배포 산출물에 포함됐는지는 별도 확인 필요.
+- 리스닝: 기존 PostgreSQL5432/PID7360, 독립 PG15432/PID24440, credit-api18080/PID5024, credit-ai18000/PID25636, 고객14000/PID20764, 직원15173/PID3404. 기존 서버 기본8080/8081, AI8000, Redis6379에는 리스너가 확인되지 않았다. 다른 포트/원격 Redis/컨테이너·배포 상태는 이 결과만으로 단정하지 않는다.
+- 다른 Java 두 프로세스는 VSCode Java 확장 경로다. 실행 중 credit Python 경로도 확인했다. 기존 서버 코드가 실행 중이라는 증거는 없다. 현재 집 PC와 배포 런타임 버전 비교는 불가능하다.
+- 전용 credit 포트와 기존 기본 포트의 직접 충돌은 없다. 동일 PC의 CPU/메모리 공유는 있지만 장애를 일으켰다는 증거는 없다. 기본 PostgreSQL5432의 DB 이름/데이터는 조회하지 않았다.
+- 로컬 front03*.log는 과거 컴파일/테스트 기록이다. 현재 배포 장애의 거래 로그로 사용할 수 없다.
+
+## 2. 실제 금융 경로
+
+공통 진입: TransferController /api/customer/transfers (JWT의 회원 및 ROLE_CUSTOMER 검증, :127 이후) → TransferService.validateCreate(:39) → 선택적 TransferExecution. 실행 Bean이 없으면 TRANSFER_STORE_NOT_READY 또는 CORE_NOT_CONNECTED로 거부한다. Flutter 실행 모드는 api/client.dart:15~26의 IS_EXAMPLE/SERVER_READS/SERVER_TRANSFERS/API_URL로 구분된다. 배포 웹의 빌드 당시 값은 미확인이다.
+
+| 업무 | 서버1 처리 | 서버2 실행/결과 |
+|---|---|---|
+| 계좌·잔액·수취인 조회 | LedgerClient.accounts/recipient/balance | Redis LedgerQueue의 FIND_* → QueueWorker/각 Handler |
+| 입금 | DB1 요청 예약 → 비밀번호/전송권한 → 암호화 SEND_MONEY | Redis → LedgerService.create → 소유권·계좌 비밀번호·입금 승인 대조 → DB2 원장/요청 링크 |
+| 출금 | DB1 요청 예약 → 비밀번호/전송권한 → 암호화 SEND_MONEY | Redis → 출금 계좌 잠금·소유권·비밀번호·제한·잔액 검증 → DB2 원장/링크 |
+| 이체 | preflight 예약·FDS → 전송권한 → LedgerTransferHttpClient.post | mTLS HTTPS /internal/ledger/transfers → LedgerService.create → 양 계좌 원장/링크 원자적 반영 |
+| 세 거래의 완료 확인 | TransferExecution.submit → LedgerClient.readPosting → TransferJournal.complete | 실행 경로와 별개로 Redis FIND_POSTING으로 확정 원장을 조회한 후 DB1 사본/요청 완료 반영 |
+
+LedgerClient:164~194는 이체만 HTTP로 분기한다. 따라서 이체 HTTPS가 성공해도 Redis 결과 조회 장애로 RESULT_UNCONFIRMED가 될 수 있다. 이를 원장 실패나 새 거래 허용으로 처리하면 안 된다.
+
+DB2 LedgerService.create(:59)는 SERIALIZABLE/REQUIRES_NEW. 기존 requestNo 링크가 있으면 동일 내용·소유권을 확인해 기존 결과를 반환한다. 신규 요청은 계좌 인증 이후 원장/요청 링크를 같은 트랜잭션으로 기록하고 이체는 출금/입금 원장을 함께 처리한다. 계좌 인증의 실패 카운터는 별도 Redis 상태이므로 DB2 롤백만으로 잠금이 해제된다고 볼 수 없다.
+
+DB1 TransferJournal reserve(:44)/claimDispatch(:112)/complete(:171)와 DB2는 분산 단일 트랜잭션이 아니다. DB2 성공 후 DB1 반영 실패는 TransferExecution:50~58에서 RESULT_UNCONFIRMED와 requestId/sqlState 로그로 남긴다. 기존 requestNo로 복구해야 한다. LedgerCopySync:31은 활성 시 서울 자정 배치이며 현재 로컬 properties에는 copy-sync.enabled=false다. 거래별 complete와 배치 사본 동기화는 다른 경로다. 실제 DB1·DB2 불일치를 조회한 것은 아니다.
+
+## 3. 오류별 정확한 발생 조건과 판정
+
+### DEPOSIT_NOT_APPROVED (서버2 403 → 서버1 동일 업무 오류)
+
+LedgerService.verifyDeposit:253~265에서 LedgerDepositVerifier가 승인 채널을 반환하지 않으면 발생한다. JdbcEducationalDepositVerifier:12~36은 educational.enabled=true일 때 등록되며 32자리 소문자 hex 참조, 회원·계좌·금액, expires_at을 educational_deposit_approval의 해시와 대조한다. 공급자 자체가 없으면 LEDGER_NOT_READY로 구분된다. 승인 참조를 아무 문자열로 입력해도 입금할 수 있는 구조가 아니다. Flutter deposit_check.dart:47~72는 승인 참조를 입력/전달하지만 승인 발급 원본을 만드는 것은 아니다. 입력 길이 허용만으로 서버2 승인을 충족하지 않는다.
+
+확인 필요: 당시 승인 공급자/승인 발급 절차, 참조 형식·일치 여부·만료·요청 재사용. 실제 참조·개인정보는 공유하지 않는다. 임의 INSERT로 승인을 만들거나 검증을 끄는 것은 수정안이 아니다.
+
+### ACCOUNT_PASSWORD_LOCKED (423)
+
+LedgerAccountAuthentication:50~52 기본 활성false/최대실패5회/잠금30분. verify:75~99의 Redis Lua BEGIN/FINISH가 잠금 상태2를 반환하면 발생한다. 비밀번호 대조는 DB2의 소유 계좌 BCrypt hash에 대해 수행된다. 실제 카운터·TTL·배포 설정을 읽지 않았으므로 잘못된 비밀번호/누적 호출/키 충돌 중 어느 것이 당시 원인인지 미확인이다. 반복 재현 자체가 잠금을 연장·유발할 수 있으므로 무작위 비밀번호 요청을 하지 않는다. 키 삭제/잠금해제 우회도 하지 않는다.
+
+### UNRESOLVED_TRANSACTION
+
+Flutter transfer_api.dart:41 및 transfer_recovery.dart:119~171에서 계좌의 기존 미확정 요청 또는 다른 draft가 있을 때 발생하는 클라이언트 오류다. HTTP 서버 오류라고 단정하지 않는다. RESULT_UNCONFIRMED(서버 원장 결과 불명확)와 구분하고 원 requestNo의 GET 결과·attempted/dispatch_stage를 연결해야 한다. 앱 저장값을 지워 없애면 이전 성공 거래의 재실행 위험이 있다.
+
+### FDS_PENDING (503)
+
+FdsClient:23~81: 300초 고정 시간창으로 jobId를 만들고 신규/QUEUED/RUNNING은 PENDING이다. 특히 demo-policy.enabled=false(기본)면 incidentService=null이므로 SUCCEEDED+정상 결과라도 :81에서 PENDING을 반환한다. 이것은 코드로 확인된 Fail-Closed 조건이며 운영에서 demo 플래그를 켜라는 권고가 아니다. 승인/소명 연결 경계가 준비됐는지 확인해야 한다. 실제 배포 값과 작업 결과가 없으므로 현재 배포 장애 원인으로 확정하지 않는다.
+
+TransferExecution.preflight:34는 승인 만료까지15초 초과가 남아야 하고 Flutter transfer_check.dart:75~83은 PENDING일 때 최대20회 사전검사를 시도한다. 5분 창 끝/worker 지연/작업 상태에 따라 계속 보류될 수 있다. worker 미실행은 후보지만 아직 배포 Redis/worker heartbeat 증거가 없다.
+
+## 4. Redis·mTLS 구성 계약
+
+- LedgerQueue:24~27: stream:ledger / reply:<queueId> / result:<queueId>, 기본 대기5초. QueueWorker:35~40: group ledger-workers, 결과7일 보존. :64~91은 오래된 pending claim과 XREADGROUP, 결과/응답 저장 뒤 ACK·삭제 경로가 있다. Redis 큐ID와 업무 requestNo를 혼동하지 않는다.
+- AI job queue는 위 원장 queue와 다른 경계다. job_worker.py는 ai:worker:heartbeat, lease30초/최대3회 및 fds 처리 경로를 사용한다. 로컬 start.py는 현재 API 라우터/uvicorn 진입이며 worker 자동기동을 완료했다고 가정하지 않는다. 과거 팀원 예정사항을 현재 코드와 혼동하지 않는다.
+- TransferWriteConfiguration:79~102: write.enabled=true만으로 충분하지 않고 prerequisites-verified, AiJobs 활성, Redis TLS/peer FULL 검증, DB1 컬럼·권한·유일키를 검사한다. 초기 설정만 켜고 보안 검사를 우회하면 안 된다.
+- LedgerTransferHttpClient:28~43: internal.url은 HTTPS, internal SSL bundle, connect2초/request5초, redirect 금지. 서버2 SecurityConfig:22~58: 전용 경로 + secure request + 검증된 클라이언트 인증서 CN external-server, 서버 TLS client-auth need. 서버 인증서 SAN/호스트·만료·CA·클라이언트 keypair 모두 맞아야 한다.
+- 현재 로컬 properties 기본8080/8081, Redis6379, DB ddl-auto=none. 일부 인증/접속 비밀값이 있는 로컬 설정은 내용 출력하지 않았다. 실제 배포의 환경변수/외부 설정 우선순위와 같다고 볼 수 없다.
+
+## 5. 기존 데이터를 변경하지 않는 로컬 준비
+
+중요: ddl-auto=none만으로 전체 앱 기동이 읽기 전용이 되지 않는다. ChannelDefaults.run:29~59 → ChannelService.saveDefaults:122는 시작 시 기본 채널 INSERT를 시도한다. MarketRequestWorker도 설정 시 공유 큐를 소비하고 MarketScheduler/소명 작업이 실행된다. 따라서 현재 DB/Redis 주소를 둔 채 bootRun을 실행하는 명령은 이번 분석에서 제공·실행하지 않는다. read-only 계정만으로 정상 쓰기 검증이 되는 것도 아니다.
+
+필요 조건: 승인된 별도 로컬 DB1/DB2 사본/fixture(실제 개인정보 제외), 쓰기/소비 가능한 별도 Redis와 TLS·CA, 서버2 인증서(SAN에 로컬 접속 호스트 포함)/서버1 client CN, JWT 테스트 계정, 신규 쓰기/계좌인증/승인 공급자 및 모델/Worker 설정. 기존 저장소의 내부 테스트 진입점은 일반 배포 JAR와 다르다. internal-server/src/test/ledger-local/run.py는 임시 클러스터/DB 생성과 DDL·금융 거래·트리거 시험을 하므로 읽기 전용 분석 명령이 아니며 이번에 실행하지 않았다. 새 환경 준비·실행은 별도 승인 후 결정한다.
+
+Windows CMD에서 지금 가능한 비밀값 없는 확인:
+
+```cmd
+cd /d C:\Users\pjoo6\regular-project-2
+git status --short
+git rev-parse HEAD
+git rev-parse origin/main
+git rev-list --left-right --count origin/main...HEAD
+git diff --name-only origin/main HEAD -- external-server internal-server ai-server front
+netstat -ano | findstr LISTENING
+java -version
+if exist C:\fink-certs\ca.crt (echo CA_FILE_PRESENT) else (echo CA_FILE_MISSING)
+```
+
+netstat 결과를 공유할 때 관련 포트만 전달한다. set/env 전체 출력·application.properties 전체 공유·브라우저 Authorization/Cookie 복사·인증서 private key 출력은 하지 않는다. 서버 기동 전에는 외부 설정 파일을 저장소 밖/이미 제외된 로컬 경로에 준비하고 대상 DB/Redis/시작 작업의 격리를 검토받아야 한다.
+
+## 6. 조건부 최소 수정 계획 — 아직 승인/구현하지 않음
+
+| 확인된 장애 조건 | 최소 대상/방법 | DB 스키마 | 검증 |
+|---|---|---|---|
+| 배포 환경에서 flag/worker/연결 누락 | 우선 배포 설정·worker 가동 계약만 수정 검토. 소스 변경 불필요할 수도 있음 | 보통 불필요, 현 상태 확인 필요 | 마스킹 설정/같은 jobId 상태/heartbeat/사전검사 |
+| 승인 발급 경로 없이 입금 UI만 활성 | deposit_amount.dart/deposit_check.dart, LedgerDepositVerifier 구현·발급 경계 연결 또는 준비 전 안내. 검증 제거 금지 | 기존 승인 테이블 충족 시 불필요; 새 공급자 계약은 별도 설계 | 유효/만료/타회원/금액 불일치/중복 승인 |
+| 계좌 비밀번호 입력/재시도 중복으로 잠금 | Flutter 비밀번호 화면·transfer_recovery.dart 및 LedgerAccountAuthentication 관련 범위만 증거 후 변경 | 일반적으로 불필요 | 실패 횟수/동시 요청/잠금 TTL/정상 비밀번호 |
+| PENDING 승인 정책 미구성/시간창 경계 | FdsClient, TransferExecution, transfer_check.dart. 실제 IncidentService 정책 계약 후 검토; demo 플래그를 운영 해법으로 삼지 않음 | 필요한 기존 incident/job 계약 확인 후 판정 | pending→normal/held, 만료15초/창 전환, worker 지연 |
+| DB2 성공 후 결과 조회/DB1 사본 실패 | LedgerClient/TransferExecution/TransferJournal/복구 UI의 해당 단계만 | 기존 링크/unique 계약 충족 시 보통 불필요 | 응답 유실/DB1 커밋 실패/동일키 복구·중복 방지 |
+
+설정 누락이면 팀원 거래 소스 수정 없이 해결될 수 있다. 코드 수정은 각 소유 팀원에게 해당 경계·정책·검증 결과를 공유하고 승인 후 진행한다. 대략 설정/로그 대조30~60분, 격리 환경 준비 반나절 이상, 한정 코드 수정·관련 검증 반나절~1일 수준의 계획 범위이며 인증서/배포 권한/실제 증거에 따라 달라진다. 원인 확정 전 작업 시간 보장은 불가능하다.
+
+## 7. 다음에 필요한 증거와 중단 지점
+
+사용자가 추가 확보할 최소 자료: (1) 배포 빌드 SHA/배포시각 또는 실행 JAR 식별 해시, (2) 실패 동작과 최근 시각/시간대·HTTP 상태·업무 코드·X-Request-Id, (3) 같은 request-id의 서버1 로그와 서버2 원장 수신/응답 여부, (4) 팀원이 확인한 write/store/account-auth/transfer-mtls/demo-policy 활성 여부(비밀값 제외), (5) 관련 jobId의 상태·완료 시각·worker heartbeat 및 원장 queue pending/응답 존재 여부. 실제 요청 JSON의 비밀번호/계좌번호/개인정보/토큰을 보내지 않는다. Redis 큐 payload나 DB 전체 dump는 필요 없다.
+
+기존 DB/Redis 조회가 필요하면 팀원·사용자가 승인한 읽기 전용 범위와 접속 환경을 먼저 확정한다. 운영에서 신규 POST 거래로 재현하지 말고 기존 실패 요청의 관측 증거를 우선한다. 이번 단계는 원인 후보·확인 조건·수정 계획까지 종료하며 실제 수정과 최종 여신 통합은 미착수다. 새 증거가 오면 위 표의 해당 단계만 추가 분석하고 전체 저장소를 재조사하지 않는다.

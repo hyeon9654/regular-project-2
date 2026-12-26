@@ -1,5 +1,9 @@
 # 여신 확장 진행 기록
 
+## PHASE 09-2 읽기 전용 분석 체크포인트
+
+hyunmin/4c48978, 시작 clean. 기존 서비스 기본8080/8081/8000/6379 리스너 없음, PG5432와 독립5포트는 유지. origin/main(b8bf407) 대비 이력44/22이나 거래/원장/Flutter/AI start·worker 파일 내용 동일. 배포 SHA/최근 request-id·로그는 없어 운영 장애 원인은 미확정. 입출금 Redis, 이체 mTLS, 공통 Redis 원장확인→DB1사본 경로 및 4개 오류 발생 조건 분석 완료. FDS demo-policy=false일 때 SUCCEEDED도 PENDING 조건, 입금 승인 정확 대조, Redis 계좌 잠금, Flutter 기존 미확정 차단을 코드로 확인. ChannelDefaults 기동 INSERT와 공유 Worker 소비 위험으로 기존 DB 설정 그대로 로컬 기동하지 않았다. 분석/최소 수정안/안전 CMD/필요 증거는 docs/PHASE092_ANALYSIS.md. 기존 코드·DB/Redis·운영환경 접속/변경·거래 재현·서비스 종료·Git 변경 명령 없음. 변경 파일은 문서2개뿐. 다음 작업: 배포 SHA와 마스킹된 오류 코드/request-id·동일 요청 서버1/2 로그 확보 후 해당 경계만 대조. 원인 확정·수정 승인 전에는 bootRun/잠금해제/원장상태 변경을 실행하지 않는다. PHASE09-2 수정 및 최종 통합 미착수.
+
 ## PHASE 09-1 집중 검증 완료
 
 hyunmin/ad08f31. 사용자 계약 원금500000/가용0/독립 예금500000을 읽기 전용 확인. 별도 세션/API18081에서 신청·심사·약정·OTP·활성화·인출·일반상환·이자/거래·AI 조회61검사 통과, 원금300000/가용200000/예금300000 확인. 기존 로그인 파일/계약·연결 원장 fingerprint 동일, 기존5개 서비스 유지 및 자체 임시 API만 종료. 결과 .local/phase091-results.json, 기존 전체 회귀/빌드/브라우저 클릭은 반복하지 않음. 변경 파일: database/phase091_check.py, docs/PHASE091_VERIFICATION.md, docs/PROGRESS.md. 발견 위험: 새로고침 시 요청 키 유실, 로그아웃/새 거래에서 남은 lastPath/lastBody로 새 키가 생성될 수 있음(코드 확인, 실제 중복 거래 재현/수정 없음). 통합 필수 조건과 PHASE09-2 준비자료는 PHASE091_VERIFICATION.md 참고. 재개 시 기존 데이터를 삭제하거나 setup --new-session으로 기본 계정을 바꾸지 말 것. 다음 명령은 문서에 기록했으나 이유 없이 재실행하지 않는다. PHASE09-1 범위 종료, PHASE09-2 미착수. Git 작업 없음.
