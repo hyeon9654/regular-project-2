@@ -13,6 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 
 @Configuration(proxyBeanMethods = false)
+@org.springframework.context.annotation.Profile("!local-demo")
 public class SecurityConfiguration {
     @Bean UserDetailsService noDevelopmentUsers() { return new InMemoryUserDetailsManager(); }
 

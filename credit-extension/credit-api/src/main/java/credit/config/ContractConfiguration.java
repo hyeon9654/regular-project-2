@@ -20,7 +20,8 @@ public class ContractConfiguration {
     @Bean credit.repayment.repository.RepaymentRepository repayments(JdbcTemplate jdbc) {
         return new credit.repayment.repository.RepaymentRepository(jdbc);
     }
-    @Bean credit.repayment.service.PrincipalRepaymentPolicy principalRepaymentPolicy() { return contract->false; }
+    @Bean @org.springframework.context.annotation.Profile("!local-demo")
+    credit.repayment.service.PrincipalRepaymentPolicy principalRepaymentPolicy() { return contract->false; }
     @Bean credit.repayment.service.RepaymentService repaymentService(ContractRepository contracts,
             credit.repayment.repository.RepaymentRepository operations,TrustedActorProvider actors,
             credit.repayment.service.PrincipalRepaymentPolicy policy,DataSourceTransactionManager manager) {
@@ -37,10 +38,12 @@ public class ContractConfiguration {
         return new ContractService(repository, new TransactionTemplate(manager), clock);
     }
     @Bean DrawdownRepository drawdowns(JdbcTemplate jdbc) { return new DrawdownRepository(jdbc); }
-    @Bean TrustedActorProvider trustedActorProvider() {
+    @Bean @org.springframework.context.annotation.Profile("!local-demo")
+    TrustedActorProvider trustedActorProvider() {
         return ()->{throw new DrawdownViolation(DrawdownError.UNVERIFIED_EXECUTION_CONTEXT);};
     }
-    @Bean EligibilityProvider eligibilityProvider() { return (member,contract)->null; }
+    @Bean @org.springframework.context.annotation.Profile("!local-demo")
+    EligibilityProvider eligibilityProvider() { return (member,contract)->null; }
     @Bean DrawdownService drawdownService(ContractRepository contracts,DrawdownRepository operations,
             TrustedActorProvider actors,EligibilityProvider eligibility,DataSourceTransactionManager manager,Clock clock) {
         return new DrawdownService(contracts,operations,actors,eligibility,new TransactionTemplate(manager),clock);

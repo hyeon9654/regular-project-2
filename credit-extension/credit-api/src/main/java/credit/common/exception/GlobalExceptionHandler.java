@@ -11,6 +11,11 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(credit.workflow.WorkflowFailure.class)
+    ResponseEntity<ErrorResponse> workflow(credit.workflow.WorkflowFailure error) {
+        LOG.info("credit_workflow_response code={} requestId={}",error.code(),org.slf4j.MDC.get("requestId"));
+        return ResponseEntity.status(error.status()).body(new ErrorResponse(error.code(),error.getMessage()));
+    }
     private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
     @ExceptionHandler(credit.drawdown.domain.DrawdownViolation.class)
     ResponseEntity<ErrorResponse> drawdown(credit.drawdown.domain.DrawdownViolation error) {
@@ -29,6 +34,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
+            org.springframework.web.bind.MissingRequestHeaderException.class,
             MethodArgumentTypeMismatchException.class})
     ResponseEntity<ErrorResponse> invalid(Exception ignored) {
         return ResponseEntity.badRequest().body(new ErrorResponse("INVALID_INPUT", "요청 값을 확인하세요."));
