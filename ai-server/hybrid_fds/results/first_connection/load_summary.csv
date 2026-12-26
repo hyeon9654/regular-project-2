@@ -1,0 +1,12 @@
+﻿measure,parallel,shadow,n,mean,p50,p95,max
+transfer_reply_ms,1,off,600,25.08,26.53,39.43,54.83
+ms_per_request_until_v2_done,1,off,3,38.42,38.5,,38.6
+transfer_reply_ms,1,on,600,24.2,24.95,39.67,53.7
+ms_per_request_until_v2_done,1,on,3,39.38,36.85,,46.55
+transfer_reply_ms,8,off,600,24.6,22.82,42.85,65.93
+ms_per_request_until_v2_done,8,off,3,36.65,36.75,,39.5
+transfer_reply_ms,8,on,600,25.51,23.89,44.69,61.54
+ms_per_request_until_v2_done,8,on,3,36.05,36.25,,39.85
+history_query_ms_small,,on,449,3.76,2,9,123
+history_query_ms_large,,on,209,20.46,15,52,79
+engine_check_ms,,on,658,15.54,6.97,48.37,114.25

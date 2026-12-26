@@ -1,0 +1,31 @@
+{
+  "stage": "research",
+  "status": "frozen before DEV-411 and NOVEL-613",
+  "min_causes": 2,
+  "review_rules": [
+    "TX05"
+  ],
+  "adopted_candidates": [],
+  "usual_amount_won": [
+    48000,
+    143000
+  ],
+  "causes": {
+    "TX01": "amount",
+    "TX07": "amount",
+    "TX09": "amount",
+    "TX10": "amount",
+    "CD01": "amount",
+    "CD02": "amount",
+    "CD05": "amount",
+    "TX05": "time",
+    "CD04": "time",
+    "TX06": "peer",
+    "TX02": "velocity",
+    "TX03": "velocity",
+    "TX04": "velocity",
+    "TX08": "velocity",
+    "CD03": "velocity",
+    "CD06": "flow"
+  }
+}

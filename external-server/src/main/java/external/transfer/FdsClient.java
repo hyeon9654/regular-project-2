@@ -6,6 +6,7 @@ import external.incident.IncidentService;
 import external.transfer.dto.TransferCreateRequest;
 import external.transfer.fds.FdsPredictionResult;
 import external.transfer.fds.FdsTransactions;
+import external.transfer.fds.ShadowJobs;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -25,6 +26,7 @@ class FdsClient implements TransferRiskCheck {
     private final JsonMapper json;
     private final FdsTransactions transactions;
     private final Optional<IncidentService> incidents;
+    private final Optional<ShadowJobs> shadow;
 
     @Value("${fink.fds.demo-policy.enabled:false}")
     private boolean demoPolicyEnabled;
@@ -66,7 +68,11 @@ class FdsClient implements TransferRiskCheck {
         Map<String, String> job = jobs.read("fds", id);
         if (job.isEmpty()) {
             long submitted = jobs.submit("fds", id, transactions.load(requestNo, accountId));
-            if (submitted > 0) return TransferErrorCode.FDS_PENDING;
+            if (submitted > 0) {
+                // Record-only. It waits for the V2 result elsewhere and checks detected transfers only.
+                shadow.ifPresent(check -> check.offer(id, requestNo, accountId));
+                return TransferErrorCode.FDS_PENDING;
+            }
             if (submitted < 0) return TransferErrorCode.FDS_UNAVAILABLE;
             job = jobs.read("fds", id);
         }

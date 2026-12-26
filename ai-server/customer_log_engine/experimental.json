@@ -1,0 +1,153 @@
+{
+  "stage": "experimental",
+  "policy": {
+    "history_days": 90,
+    "profile_days": 30,
+    "recent_days": 7,
+    "min_history": 10,
+    "max_snapshot_age_s": 120,
+    "max_events": 50000
+  },
+  "rules": {
+    "AUTH01": {
+      "enabled": true,
+      "level": "MEDIUM",
+      "params": {
+        "window_s": 1800,
+        "min_count": 3
+      }
+    },
+    "AUTH02": {
+      "enabled": true,
+      "level": "MEDIUM",
+      "params": {
+        "min_count": 3
+      }
+    },
+    "AUTH03": {
+      "enabled": true,
+      "level": "INFO",
+      "params": {}
+    },
+    "AUTH04": {
+      "enabled": true,
+      "level": "INFO",
+      "params": {}
+    },
+    "SES01": {
+      "enabled": true,
+      "level": "LOW",
+      "params": {
+        "max_age_s": 60
+      }
+    },
+    "SES02": {
+      "enabled": true,
+      "level": "HIGH",
+      "params": {}
+    },
+    "SES03": {
+      "enabled": true,
+      "level": "INFO",
+      "params": {}
+    },
+    "DEV01": {
+      "enabled": true,
+      "level": "LOW",
+      "params": {
+        "max_age_s": 86400
+      }
+    },
+    "DEV02": {
+      "enabled": true,
+      "level": "INFO",
+      "params": {}
+    },
+    "DEV03": {
+      "enabled": true,
+      "level": "INFO",
+      "params": {}
+    },
+    "NET01": {
+      "enabled": true,
+      "level": "MEDIUM",
+      "params": {
+        "window_s": 600,
+        "min_changes": 2
+      }
+    },
+    "TX01": {
+      "enabled": true,
+      "level": "MEDIUM",
+      "params": {
+        "min_count": 5,
+        "ratio": 4,
+        "mad_multiple": 6
+      }
+    },
+    "TX02": {
+      "enabled": true,
+      "level": "MEDIUM",
+      "params": {
+        "window_s": 3600,
+        "min_count": 5,
+        "ratio": 5
+      }
+    },
+    "TX03": {
+      "enabled": true,
+      "level": "MEDIUM",
+      "params": {
+        "window_s": 300,
+        "min_count": 4
+      }
+    },
+    "TX04": {
+      "enabled": true,
+      "level": "MEDIUM",
+      "params": {
+        "window_s": 600,
+        "min_count": 3
+      }
+    },
+    "TX05": {
+      "enabled": true,
+      "level": "LOW",
+      "params": {
+        "max_share": 0.05
+      }
+    },
+    "TX06": {
+      "enabled": true,
+      "level": "LOW",
+      "params": {
+        "min_peers": 1
+      }
+    },
+    "TX07": {
+      "enabled": true,
+      "level": "MEDIUM",
+      "params": {
+        "min_count": 4,
+        "ratio": 3
+      }
+    },
+    "TX08": {
+      "enabled": true,
+      "level": "HIGH",
+      "params": {
+        "window_s": 600,
+        "min_peers": 4
+      }
+    },
+    "TX09": {
+      "enabled": true,
+      "level": "MEDIUM",
+      "params": {
+        "min_recent": 4,
+        "min_older": 8,
+        "ratio": 3
+      }
+    }
+  }
+}
