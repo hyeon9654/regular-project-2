@@ -44,6 +44,8 @@ class OfflineApplicationTest {
         assertThat(context.getBeansOfType(DataSource.class)).isEmpty();
         assertThat(context.getBeansOfType(RedisConnectionFactory.class)).isEmpty();
         assertThat(context.getBeansOfType(Flyway.class)).isEmpty();
+        assertThat(context.getBeansOfType(credit.contract.repository.ContractRepository.class)).isEmpty();
+        assertThat(context.getBeansOfType(credit.contract.service.ContractService.class)).isEmpty();
     }
     @Test void unimplementedFinancialApisAreDenied() throws Exception {
         mvc.perform(get("/api/customer/credit/contracts")).andExpect(status().isUnauthorized())

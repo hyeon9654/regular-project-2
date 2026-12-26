@@ -62,7 +62,8 @@ def test_server_identity_and_flyway_history(db):
     assert row == ("fink_credit_dev", "fink_credit_app", "127.0.0.1", 15432)
     with connection("credit_owner") as admin:
         rows = admin.execute("SELECT version,success FROM credit.flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank").fetchall()
-    assert rows == [("001", True), ("002", True)]
+    versions = [p.name.split("__", 1)[0][1:] for p in sorted((ROOT / "database/migrations").glob("V*__*.sql"))]
+    assert rows == [(version, True) for version in versions]
 
 
 def test_member_pk_unique_not_null_check(db):
