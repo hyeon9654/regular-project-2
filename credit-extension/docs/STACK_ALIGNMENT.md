@@ -40,7 +40,7 @@ API requirements와 향후 ML requirements-ml.in을 분리했다. CPython 3.12·
 ## 서비스 규격
 
 - 기존 external/internal처럼 역할별 최상위 패키지를 사용하여 신규는 credit로 변경했다. Gradle group도 기존 com.bank에 맞췄다.
-- Controller·Service·Repository·dto 영역을 업무별로 구성하는 기존 패턴을 따른다. 현재 금융 Service/Repository/DTO는 미구현이며 Health·설정·공통 오류만 있다.
+- Controller·Service·Repository·dto 영역을 업무별로 구성하는 기존 패턴을 따른다. PHASE 03-01에서 credit.contract 아래 domain·repository·service를 추가했다. 금융 HTTP Controller·요청 DTO는 미구현이다.
 - 오류 JSON은 기존 ErrorResponse와 같은 `{code,message}`로 맞췄다. 추가 추적 ID는 본문을 확장하지 않고 X-Request-Id 헤더와 구조화 로그에 둔다.
 - 입력 400 INVALID_INPUT, 미인증 401 UNAUTHORIZED, 권한 거부 403 FORBIDDEN, 경로 404 NOT_FOUND, 내부 500 INTERNAL_ERROR 방향을 맞췄다. 현재 금융 경로는 인증 미구현 상태로 거부한다.
 - 향후 경로는 `/api/customer/credit/**`, `/api/staff/credit/**`로 정리한다. 기존 회원 sub는 양수 고객 ID, role은 CUSTOMER/STAFF, 직원 직급·승인 권한은 별도 검증한다.
@@ -52,7 +52,7 @@ API requirements와 향후 ML requirements-ml.in을 분리했다. CPython 3.12·
 
 신규 서비스는 기존 금융 플랫폼의 추가 서비스다. 최종 고객 진입은 기존 Flutter 앱, 직원 진입은 기존 React 웹을 목표로 한다. frontend의 별도 디렉터리는 초기 독립 시연 수단이며 필수 별도 앱 배포 구조가 아니다.
 
-실제 메뉴·라우팅·JWT 신뢰/키 공급·직원 권한·게이트웨이 변경은 별도 승인이다. 승인 전 기존 앱·인증 설정·DB·Redis를 변경하지 않는다. 실행 프로세스·Python 가상환경·DB·Redis·원장·AI 모델·Worker·환경변수는 독립 유지한다. 신규 Git 브랜치는 PHASE 02에서 원격 차이 때문에 조건부 생성이 보류됐고 PHASE 02-FIX에서 지정 HEAD 분기가 별도 승인됐다. 실제 결과는 [PROGRESS.md](PROGRESS.md)를 따른다.
+실제 메뉴·라우팅·JWT 신뢰/키 공급·직원 권한·게이트웨이 변경은 별도 승인이다. 승인 전 기존 앱·인증 설정·DB·Redis를 변경하지 않는다. 실행 프로세스·Python 가상환경·DB·Redis·원장·AI 모델·Worker·환경변수는 독립 유지한다. PHASE 03-01은 사용자가 이전·커밋을 완료한 hyunmin에서 진행하며 신규 브랜치를 만들지 않는다. 과거 분기 이력은 [PROGRESS.md](PROGRESS.md)에 보존한다.
 
 ## Java 산출물 의존성 비교 근거
 

@@ -1,6 +1,6 @@
 # API 명세 — 구현 상태 구분
 
-기본 루프백 주소는 credit-api 18080, credit-ai 18000이다. 포트는 전용 환경변수로 변경한다. 금융 API는 모두 PHASE 03 이후 설계안이며 현재 Controller·Service·외부 연동이 없다.
+기본 루프백 주소는 credit-api 18080, credit-ai 18000이다. 포트는 전용 환경변수로 변경한다. 금융 HTTP API는 모두 향후 설계안이며 금융 Controller·외부 연동은 없다. PHASE 03-01에서 내부 ContractService·ContractRepository와 도메인만 추가했다.
 
 ## PHASE 02 구현 API
 
@@ -74,3 +74,11 @@ purpose=PRINCIPAL_REPAYMENT는 고객 의도이며 충당 우선순위를 우회
 ## 내부 처리 경계
 
 자동 납부를 무인증 공개 API로 만들지 않는다. 신규 DB의 작업·멱등성·트랜잭션을 사용한다. 이자용 추가 차입은 별도 공개 우회 API가 아니라 같은 자격 검증을 거치는 납부 내부 처리다. Shadow 결과로 차단하지 않으며, 실제 기존 동결·미해결 상태 연결도 별도 승인 없이는 수행하지 않는다.
+
+## PHASE 03-01 내부 서비스 — HTTP API 아님
+
+- ContractService.get: 전용 DB의 계약 조회. 외부 요청의 소유권·인증을 대신 검증하는 공개 경로가 아니다.
+- assessDrawdown: 계약 상태·서울 날짜·잔여 한도에 더해 제한 정보가 필요하다. 실제 FDS·연체 어댑터가 없으므로 서비스는 UNKNOWN으로 거부하며 인출을 실행하지 않는다.
+- changeStatus: 계약 행 잠금·버전·구조적 전이를 확인하지만 승인/OTP·최종 채무 정산이 없어 CONTRACT_LIFECYCLE_WORKFLOW_NOT_IMPLEMENTED로 거부한다. 활성화·해지 우회 경로를 제공하지 않는다.
+- Repository.saveTransition은 내부 트랜잭션이 있을 때만 구조적 상태를 저장하는 기반이다. 성공 경로는 격리된 테스트에서만 실행했다. ContractViolation의 코드는 내부 오류 코드이며 아직 금융 HTTP 상태에 매핑하지 않았다.
+- 공개 API·SecurityConfiguration·오류 JSON {code,message}는 변경하지 않았다. 조회·저장 기반 구현을 실제 고객 계약 생성·승인·인출 API 완료로 취급하지 않는다.

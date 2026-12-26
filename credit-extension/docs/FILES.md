@@ -1,6 +1,6 @@
-# 신규 커밋 후보 파일 목록
+# 파일 관리와 최초 커밋 이력
 
-전체 커밋 후보는 credit-extension 내부의 아래 68개 파일이다. 가상환경·캐시·DB 실행 데이터·DPAPI 암호문·로그는 후보에 포함하지 않는다. 이번 문서 복구에서 파일을 이동하거나 삭제하지 않았다.
+최초 커밋 68개는 사용자 완료 상태이며 아래 목록을 이력으로 보존한다. PHASE 03-01은 신규 16개를 추가해 총 관리 파일 84개다. 이번 변경은 이 디렉터리 안으로 제한하고 가상환경·캐시·DB 실행 데이터·DPAPI 암호문·로그는 Git에서 제외한다. 파일 이동·삭제는 없다.
 
 ## PHASE 01 문서 이관
 
@@ -10,9 +10,9 @@
 
 Java 패키지를 dev/fink/credit에서 credit로 통일하고 오류 클래스를 credit/common/exception에 정리했다. 이는 미추적 신규 파일 안의 변경이며 기존 팀 tracked 파일은 수정하지 않았다. 독립 실행 대상 보호, 실제 PostgreSQL 검증 도구, CP312 의존성 조사 파일, Redis Compose 초안을 포함한다. CP312 실행·Redis 기동·금융 업무는 미완료다.
 
-## 전체 후보 — credit-extension 상대 경로
+## 최초 커밋 68개 — 완료된 이력, credit-extension 상대 경로
 
-아래 세 단위는 정확히 68개를 중복 없이 분할한 권장 순서다. 스테이징·커밋은 사용자가 직접 진행한다. 파일 경로는 모두 credit-extension 기준이다.
+아래 세 단위는 68개를 중복 없이 분할해 사용자가 완료한 최초 커밋 순서다. 현재 재스테이징 지시가 아니다. 작업 브랜치는 hyunmin이고 이 작업에서는 add·commit·push를 하지 않는다. 파일 경로는 모두 credit-extension 기준이다.
 
 ### 커밋 1 — 독립 API와 적용 마이그레이션
 
@@ -103,4 +103,25 @@ Java 패키지를 dev/fink/credit에서 credit로 통일하고 오류 클래스�
 - `frontend/member-app/README.md`
 - `frontend/staff-web/README.md`
 
-세 커밋의 합집합은 아래 Git 검사의 후보 68개와 같고 교집합은 없다. 이 문서와 PROGRESS.md의 참조는 세 번째 커밋에서 완성된다. 최초 두 커밋의 실행·테스트는 문서 파일에 의존하지 않는다.
+세 최초 커밋의 합집합은 68개이고 교집합은 없다. PHASE 03-01의 변경 내역은 아래 신규 목록 및 PROGRESS.md를 따른다.
+
+## PHASE 03-01 신규 파일 16개
+
+- `credit-api/src/main/java/credit/config/ContractConfiguration.java`
+- `credit-api/src/main/java/credit/contract/domain/ContractStatus.java`
+- `credit-api/src/main/java/credit/contract/domain/ContractViolation.java`
+- `credit-api/src/main/java/credit/contract/domain/DrawdownEligibility.java`
+- `credit-api/src/main/java/credit/contract/domain/EligibilityObservation.java`
+- `credit-api/src/main/java/credit/contract/domain/LoanContract.java`
+- `credit-api/src/main/java/credit/contract/domain/Won.java`
+- `credit-api/src/main/java/credit/contract/repository/ContractRepository.java`
+- `credit-api/src/main/java/credit/contract/service/ContractService.java`
+- `credit-api/src/test/java/credit/contract/ContractFixtures.java`
+- `credit-api/src/test/java/credit/contract/ContractRepositoryPostgresTest.java`
+- `credit-api/src/test/java/credit/contract/ContractRepositorySafetyTest.java`
+- `credit-api/src/test/java/credit/contract/LoanContractTest.java`
+- `database/migrations/V003__loan_contract_foundation.sql`
+- `database/run_contract_java_tests.py`
+- `database/tests/test_contracts.py`
+
+변경한 기존 신규 여신 파일의 정확한 목록은 PROGRESS.md의 PHASE 03-01 결과를 참조한다. 기존 팀 파일·루트 .gitignore·V001/V002·프론트엔드 코드는 수정하지 않았다.

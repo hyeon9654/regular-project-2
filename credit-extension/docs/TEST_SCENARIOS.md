@@ -60,4 +60,22 @@ PostgreSQL 고유 제약·트리거는 H2로 대체 검증했다고 주장하지
 
 Java 17 빌드·단위/컨텍스트 테스트 25건, 신규 PostgreSQL 18.1 제약·권한·동시성 테스트 33건, 임시 Python 3.15 API 테스트 2건이 통과했다. Python 3.12 실행과 Redis 실연결은 미검증이다. PHASE 02-FIX는 문서만 보완하므로 빌드·DB 테스트·HTTP Health를 반복하지 않는다.
 
+## PHASE 03-01 추가 검증
+
+| 영역 | 실제 검증 |
+|---|---|
+| Java 도메인 | 최소/최대·단위·분수 원화·음수/초과 원금·가용 한도·금리·납부일·날짜·상태 전이·미확인 제한·서울 만기 경계 |
+| Java 저장 안전성 | 트랜잭션 없는 행 잠금/저장 요청을 JDBC 접근 전 차단. 기본 컨텍스트에 Repository/Service도 없음 |
+| Java 실제 PostgreSQL | JDBC hydration·구조적 전이 저장·version 충돌·서비스 workflow 우회 거부·전체 fixture rollback 4건 |
+| PostgreSQL 신규 44건 | 한도·원금·금리·납부일·NOT NULL·PK/FK/UNIQUE·윤일/월말·상태 전이·불변조건·원장 잔액 대조·기장 차단·권한·롤백·동시 ACTIVE 생성·동시 CAS |
+| 기존 PostgreSQL 33건 | 기존 원장 제약·확정 불변성·양방향 잠금 경합·REPEATABLE READ·잘못된 Java Flyway 대상 차단 회귀 |
+| Flyway | V003 최초 성공, 재실행 시 이력 001/002/003 유지 |
+| 기존 데이터 | 시작 시 원장 계정 18·journal 9·line 20의 PK별 값 해시가 종료 후에도 동일 |
+
+기존 test_server_identity_and_flyway_history는 새 버전 추가에 맞춰 현재 migration 파일 목록과 성공 이력을 대조하도록 바꿨다. V001/V002 테스트를 삭제하거나 실패를 무시하지 않았다. 수집 경로 오류 1회를 수정해 database 작업 경로에서 실행했고 PostgreSQL은 총 77건 통과했다.
+
+DB 테스트 fixture는 UUID로 분리한다. Java 4건과 Python 대부분은 롤백한다. 동시성 테스트가 실제 commit한 새 합성 자료 및 기존 회귀 테스트의 새 원장 증거는 보존하고 기존 자료를 정리 명목으로 삭제하지 않는다. SQL 전이 저장은 테스트에서만 실행하며 실제 신청·심사·약정·해지·인출 테스트 완료를 의미하지 않는다.
+
+최종 실행은 Java 46건(기존 25 + 신규 단위/저장 안전성 17 + 실제 DB 4)과 PostgreSQL 77건 모두 실패/오류/skip 0이다. 최신 bootJar 생성도 성공했다. Python AI API 테스트·Redis·외부 HTTP smoke는 이번 변경 대상이 아니어서 반복하지 않았다.
+
 추가 금융 검증은 청구 구간 [P,D)의 P 포함·D 제외, D일 발생분의 다음 청구 배정, 00:05 발생 완료 후 00:10 확정 제안, 09:00 부분 납부, 미납 익일 연체, 스케줄러 누락 복구, 원금 전용/일반 상환 동의, 수동 상환·자동 납부 경합을 다룬다. [청구·스케줄러 상세 설계](BILLING_AND_SCHEDULING.md)의 확정 정책과 제안 경계를 구분하고 PHASE 03 승인 후 검증한다.

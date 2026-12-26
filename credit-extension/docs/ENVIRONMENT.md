@@ -1,6 +1,6 @@
 # PHASE 02 독립 실행 환경 — 집 PC
 
-기준일은 2026-12-26이다. 아래는 이전 승인 작업의 실행 기록이며 현재 재실행 지시가 아니다. PHASE 02-FIX는 문서 보완·브랜치 생성·읽기 전용 검증만 수행한다. 기존 DB·Redis에는 접속하지 않았다.
+기준일은 2026-12-26이다. 기존 PHASE 02 환경 기록을 유지하며 PHASE 03-01은 승인된 신규 DB만 사용한다. 기존 DB·Redis에는 접속하지 않았다. 현재 작업 브랜치는 hyunmin이고 Git 네트워크·통합 작업은 하지 않는다.
 
 ## 실행 환경 요약
 
@@ -66,7 +66,22 @@ CREDIT_INFRASTRUCTURE_ENABLED와 CREDIT_DB_ENABLED/CREDIT_REDIS_ENABLED를 분�
 
 이전 승인된 fetch 후 HEAD는 `8c016904193c24f5a251c19250dc49e3361d2ad7`, origin/main은 `b8bf4077c09c41aedf5212e05d77232d4234aa6e`였다. tree 차이는 27개 경로, credit-extension 충돌은 0개였으므로 당시 동일 tree 조건부 브랜치 생성은 보류했다.
 
-PHASE 02-FIX에서 사용자가 원격 차이와 별개로 지정 HEAD에서 feature/credit-line 생성을 승인했다. 실제 생성·포인터 보존 결과는 [PROGRESS.md](PROGRESS.md)를 따른다. origin/main 병합·rebase·커밋·푸시는 수행하지 않는다. 신규 후보 전체 목록은 [FILES.md](FILES.md)에서 관리한다.
+PHASE 02-FIX의 feature/credit-line 생성은 과거 기록이다. 사용자가 첫 커밋을 hyunmin에 Fast-forward 이전하고 해당 브랜치를 삭제한 뒤 최초 커밋 3개·푸시를 완료했다고 알렸다. PHASE 03-01 시작 시 hyunmin/c63c2ad723cd636fc94890eb0f5f369fc3006a8f·깨끗한 트리를 확인했다. 로컬 origin/main 기준 이력 차이는 Behind 44/Ahead 3이다. 이번에는 fetch·통합·add·commit·push를 하지 않는다. 파일 목록은 [FILES.md](FILES.md)를 따른다.
+
+## PHASE 03-01 실행·검증 기록
+
+- 기존 신규 클러스터가 이미 기동 중이었다. 전용 도구로 127.0.0.1:15432/fink_credit_dev, 전용 데이터 경로, PostgreSQL 18.1을 확인했다. 기존 서비스는 조작하지 않았다.
+- pg_runtime.connection은 접속 후 DB·역할·서버 주소·포트·marker를 확인하고 불일치 시 연결을 닫는다. 정상 업무 연결은 검증 후 rollback하여 테스트의 격리수준 설정에 영향을 주지 않는다. 최초 provisioning의 marker 생성 전 관리자 bootstrap 경로는 별도로 남겼고 이번에는 실행하지 않았다.
+- 새 bootJar로 V003을 적용하고 재실행했다. 성공 이력은 001/002/003 각 1건이다. V001/V002 파일 해시는 작업 시작과 같다.
+- 이 PC의 PowerShell 실행 정책이 Build.ps1을 막아 정책을 변경하지 않고 Java 17을 지정해 신규 gradlew.bat를 직접 사용했다. 최종 검증 도구도 전용 Wrapper·오프라인 캐시만 사용했다.
+- 아래 명령은 database 작업 경로 기준이다. Java 실DB 테스트 도구는 비밀을 하위 프로세스 환경변수로만 전달하고 로그를 제거/가림 처리한다. 기본 Gradle 테스트는 실DB 테스트 4건을 건너뛰며 DB 연결하지 않는다.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest tests --junitxml=../.local/phase03-postgres-tests.xml -q
+.\.venv\Scripts\python.exe -B run_contract_java_tests.py
+```
+
+Python 테스트는 DB 검증 도구이며 AI/ML 구현·설치가 아니다. Java 실DB 테스트 4건은 전체 fixture를 롤백한다. Python 동시성 증거로 테스트 회원 2개·계약 2개(ACTIVE/CLOSED 각 1개)를 새 UUID로 보존한다. 기존 원장 회귀 테스트도 새 원장 증거를 추가로 보존한다. 기존 PK별 레코드는 해시 비교로 모두 보존됐고 임의 삭제하지 않았다.
 
 ## Python 3.12 전환 대기
 

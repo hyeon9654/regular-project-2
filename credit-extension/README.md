@@ -2,9 +2,9 @@
 
 독립 교육용 마이너스통장·여신 분석 프로젝트다. 기존 팀 프로젝트와 DB·Redis·실행 환경을 공유하지 않는다.
 
-- 현재 범위: PHASE 01 설계 보완, PHASE 02 독립 골격·신규 PostgreSQL 검증, PHASE 02-FIX 문서 복구.
-- 금융 업무 구현: PHASE 03 이후 별도 승인.
-- 신규 PostgreSQL은 별도 승인 후 생성하여 V001/V002와 제약을 검증했다. Redis·Python 3.12는 미구성이고 실제 SMS는 발송하지 않았다.
+- 현재 범위: PHASE 03-01 계약 도메인·금융 불변식·JDBC 저장 기반. 실제 인출·상환·이자·자동 처리와 공개 금융 API는 미구현이다.
+- 작업 브랜치: hyunmin. 최초 커밋 3개와 원격 푸시는 사용자 완료 보고이며 이번 에이전트는 fetch·통합·add·commit·push를 하지 않는다.
+- 신규 PostgreSQL은 별도 승인 후 V001/V002/V003과 제약을 검증했다. Redis·Python 3.12는 미구성이고 실제 SMS는 발송하지 않았다.
 - 상세 결과: [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## 구조
@@ -13,7 +13,7 @@
 credit-api/           Java 17 / Spring Boot 4.2.0 / Gradle 8.14.3
 credit-ai/            독립 Python venv / FastAPI / Health only
 database/
-  migrations/        신규 전용 DB에 적용·검증된 V001, V002
+  migrations/        신규 전용 DB에 적용·검증된 V001, V002, V003
   provisioning/      신규 클러스터 전용 수동 SQL 참고안
   fixtures/          승인 후 별도 적용할 가상 데이터
 frontend/member-app/ 향후 Flutter
@@ -45,9 +45,9 @@ Python은 credit-ai에서 `.venv/Scripts/python.exe -m credit_ai`로 실행한�
 
 ## DB 실행·브랜치 승인
 
-[ENVIRONMENT.md](docs/ENVIRONMENT.md)에 대상·포트·역할·실행 기록을 정리했다. 신규 PostgreSQL 구축 승인은 이미 집행됐고 PHASE 02-FIX에서는 DB 작업을 하지 않는다. Docker는 미설치이며 무단 설치하지 않는다.
+[ENVIRONMENT.md](docs/ENVIRONMENT.md)에 대상·포트·역할·실행 기록을 정리했다. PHASE 03-01은 승인된 127.0.0.1:15432/fink_credit_dev만 사용한다. Docker·Python·Redis는 설치하지 않는다.
 
-fetch와 브랜치 승인·검증 기록은 [PROGRESS.md](docs/PROGRESS.md)를 따른다. PHASE 02-FIX에서 지정 HEAD 기준 `feature/credit-line` 생성만 승인됐다. 기존 시스템 변경·커밋·푸시는 승인되지 않았다.
+현재 Git 운영은 hyunmin 기준이다. 과거 feature/credit-line 생성은 역사 기록이며 현재 브랜치를 만들거나 전환하지 않는다. 기존 시스템 변경·커밋·푸시는 승인되지 않았다.
 
 
-기존 Fink와의 기술 스택 비교는 [STACK_ALIGNMENT.md](docs/STACK_ALIGNMENT.md)에 있다. 시스템 기본 Java를 바꾸지 않고 Build.ps1이 Java 17을 선택한다. Python 3.12가 없어 API .venv 3.15를 보존했으며 3.12 실행 검증은 미완료다. PostgreSQL은 database/pg_runtime.py로 신규 대상만 보호하며 구성·검증했다. 금융 업무 구현은 아직 없다.
+기존 Fink와의 기술 스택 비교는 [STACK_ALIGNMENT.md](docs/STACK_ALIGNMENT.md)에 있다. 시스템 기본 Java를 바꾸지 않고 신규 빌드에 Java 17을 선택한다. Python 3.12가 없어 API .venv 3.15를 보존했으며 3.12 실행 검증은 미완료다. PostgreSQL은 database/pg_runtime.py로 신규 대상·역할·marker를 보호한다. 계약과 원금 잔액의 기반만 구현했고 실제 거래 엔진은 없다.

@@ -1,7 +1,7 @@
 # 독립 여신 시스템 아키텍처
 
 - 기준일: 2026-12-26 (Asia/Seoul)
-- 상태: PHASE 01 목표 설계와 PHASE 02 독립 골격 검증 기록. 금융 업무·배포는 미구현
+- 상태: PHASE 03-01 계약 도메인 기반 구현. 거래 엔진·배포는 미구현
 - 관련 문서: [PRODUCT_POLICY.md](PRODUCT_POLICY.md), [ML_DESIGN.md](ML_DESIGN.md)
 
 ## 근거 구분
@@ -172,7 +172,7 @@ Java 호환 처리에는 소명요청·검토중·기한초과·반려 등의 �
 
 ## 승인 경계
 
-PHASE 01 당시 산출물은 신규 Markdown뿐이었다. PHASE 02 승인으로 독립 골격·신규 PostgreSQL 구축·검증을 수행했다. PHASE 02-FIX는 문서 복구와 지정 HEAD 기준 신규 브랜치 생성만 수행하며 DB·Redis에 접속하지 않는다. 기존 파일·AWS·팀원 작업을 변경하지 않고 금융 업무·인증 연계·실제 발송·배포는 각각 후속 승인이 필요하다.
+PHASE 01은 문서, PHASE 02는 독립 골격·신규 PostgreSQL 검증, PHASE 02-FIX는 문서 복구까지 수행했다. 현재 PHASE 03-01은 hyunmin에서 계약 도메인과 신규 DB V003만 확장한다. 기존 파일·AWS·팀원 작업을 변경하지 않으며 실제 거래 엔진·인증 연계·발송·배포는 각각 후속 승인이 필요하다.
 
 
 ## PHASE 02 초기 골격
@@ -187,3 +187,25 @@ PHASE 01 당시 산출물은 신규 Markdown뿐이었다. PHASE 02 승인으로 
 Java 17·Boot 4.2.0·Gradle 8.14.3, credit 최상위 패키지, Fink의 code/message 오류 규격과 고객·직원 URL 설계로 통일했다. PostgreSQL 18.1은 별도 데이터 디렉터리·15432·전용 DB로 생성하고 V001/V002를 검증했다. Redis와 Python 3.12 전환은 미완료다. [STACK_ALIGNMENT.md](STACK_ALIGNMENT.md)와 [ENVIRONMENT.md](ENVIRONMENT.md)에 근거와 한계를 기록한다.
 
 최종 서비스는 기존 Fink Flutter 고객 앱과 React 직원 웹에서 신규 여신 기능을 사용하는 구조를 목표로 한다. 신규 frontend 디렉터리는 초기 독립 검증을 위한 준비 공간이며 필수 분리 앱·웹을 뜻하지 않는다. 기존 회원 ID·JWT·직원 권한과 호환되도록 설계하되 실제 메뉴·라우팅·인증 연동은 별도 승인 후 진행한다.
+
+## PHASE 03-01 계약 기반의 데이터 흐름
+
+```mermaid
+flowchart LR
+    T[격리된 테스트 fixture] --> D[(신규 DB V003)]
+    C[ContractConfiguration · DB 명시 활성화] --> R[ContractRepository · 명시적 JDBC]
+    R --> D
+    R --> L[LoanContract 불변 snapshot]
+    S[ContractService · 내부 전용] --> R
+    S --> G[활성화·해지 workflow 미구현 거부]
+    S --> U[FDS·연체 미확인 시 인출 사전조건 거부]
+    L --> V[가용 한도 = 약정 - 원금]
+```
+
+기본 비활성 설정에서는 Repository·Service·연결 객체를 생성하지 않는다. 명시적으로 신규 DB를 활성화한 경우에만 JDBC/트랜잭션 관리자를 구성한다. HTTP 금융 Controller·계약 생성 서비스·기존 Fink 어댑터는 없다.
+
+계약 행에 한도·사용 원금·version을 함께 두어 원금<=한도를 CHECK로 보장하고 가용 한도 중복 저장을 피한다. V001/V002 원장을 새로 만들지 않고 전용 원금 자산 계정을 FK로 연결한다. V003의 지연 잔액 대조와 임시 기장 차단은 [DB 설계](DB_DESIGN.md)를 따른다.
+
+상태 전이 저장은 트랜잭션·행 잠금·낙관적 version 검사가 필요하다. 실제 심사·OTP·최종 이자 정산이 없으므로 Service의 정상 활성화·해지는 차단하고 저장 성공은 테스트에서만 검증했다. 금융 작업 멱등성·자동 만기·연체 처리까지 구현한 것은 아니다.
+
+추가 인출 사전 조건은 계약 ACTIVE, 시작일 이후·서울 날짜 만기일 이전, 양수 잔여 한도, 해당 고객의 현재 검증된 FDS/연체 제한 정보를 요구한다. 현재 서비스는 마지막 정보를 취득하지 않으므로 fail closed다. freshness 확인의 TTL·기존 상태와 인출 사이 원자성은 후속 통합 설계이며 임의로 확정하지 않는다. Shadow/AI 점수를 제한 근거로 사용하지 않는다.

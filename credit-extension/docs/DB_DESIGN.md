@@ -1,6 +1,6 @@
 # 신규 DB 설계 — C안 테스트 금융 원장
 
-상태: 전체 업무는 설계이며 V001/V002만 신규 전용 DB에 승인 후 적용·검증했다. fixture는 미실행이다. PHASE 02-FIX에서는 DB 접속·스키마 변경을 하지 않으며 기존 DB1·DB2·DB3에는 접근하지 않는다.
+상태: PHASE 03-01에서 V003 계약 기반을 승인된 신규 전용 DB에 적용·검증했다. V001/V002와 기존 검증 레코드는 보존했다. demo_minimal.sql은 미실행이며 기존 DB1·DB2·DB3에는 접근하지 않는다.
 
 신규 인스턴스 127.0.0.1:15432, DB `fink_credit_dev`, 업무 Schema `credit`, 보호 Schema `credit_guard`를 구성했다. 기존 DB 안에 Schema만 추가한 구성이 아니다. PostgreSQL 18.1 실행 파일을 사용하고 새 데이터 디렉터리는 database/runtime/pg18로 분리했다.
 
@@ -41,7 +41,7 @@ erDiagram
 
 ## 테이블별 설계
 
-아래 이름은 credit Schema 기준이다. V001·V002 외에는 향후 설계 대상이며 SQL을 생성하지 않았다. UUID는 애플리케이션에서 부여하고 금융 ID에 실제 회원번호·전화번호를 인코딩하지 않는다.
+아래 이름은 credit Schema 기준이다. V001/V002 및 아래 V003 loan_contract 외에는 향후 설계 대상이다. UUID는 애플리케이션에서 부여하고 금융 ID에 실제 회원번호·전화번호를 인코딩하지 않는다.
 
 | 단계·테이블 | PK / FK / 필수 값 | UNIQUE·CHECK·인덱스와 불변식 |
 |---|---|---|
@@ -55,9 +55,9 @@ erDiagram
 | 후속 loan_application | application_id PK, member·policy FK | 요청액 500000~30000000, MOD(amount,100000)=0; 회원·상태·신청시각 인덱스 |
 | 후속 underwriting_decision | decision_id PK, application FK | 직원·결정·추천 버전 필수; 승인 금리 <=0.12; 승인액·근거·결정 순서 이력 |
 | 후속 agreement_consent·otp_receipt | consent_id·receipt_id PK, application·consent FK | 동의 버전·조건 지문·인증 목적·확정시각; 인증 소비 식별자 UNIQUE; OTP 원문 저장 금지 |
-| 후속 loan_contract | contract_id PK, application UNIQUE FK, member·policy FK | 한도 범위, 납부일 1~28, 금리 <=0.12, 만기>개설; 회원당 ACTIVE 1개 부분 UNIQUE 제약 제안 |
+| V003 loan_contract | contract_id UUID PK, test_member FK, 전용 principal_ledger_account_id UNIQUE FK, 금액·상태·날짜·시각·version NOT NULL | 한도 50만~3000만·10만 단위, 원금 0~한도·원 단위, 정상금리 0~0.12·최대 소수 12자리, 납부일 1~28, 1년 만기, 회원당 ACTIVE 1개 부분 UNIQUE. application/policy FK는 해당 테이블이 없어 아직 없음 |
 | 후속 member_credit_slot | member_id PK FK, contract_id UNIQUE FK | 동시 활성화 잠금 대상. 만기 미상환 계약까지 슬롯 유지할지는 추가 확정 |
-| 후속 loan_position | contract_id PK FK, 사용 원금·예약액·version NOT NULL | 원금·예약액>=0, 원금+예약액<=약정 한도는 계약 행 잠금과 동일 트랜잭션으로 검사. 단일 행 CHECK로 다른 테이블 한도 참조 불가 |
+| 후속 loan_position | 현재 사용 원금·version은 V003 계약 행에 통합 | 한도·원금을 같은 행 CHECK로 보장하고 가용 한도는 저장하지 않음. 예약·원금 위치 분리는 거래 엔진 도입 때 검토 |
 | 후속 rate_history | rate_history_id PK, contract FK | UNIQUE(contract_id,effective_from), 구성 금리·최종 금리·효력·기록 시각; 겹치는 적용 구간 금지 |
 | 후속 principal_snapshot | PK(contract_id,business_date,revision) | 마감 원금·원장 마지막 순번 필수; 원금>=0; 정정은 새 revision으로 기록 |
 | 후속 interest_accrual | accrual_id PK, contract·rate·snapshot FK | UNIQUE(contract_id,business_date,interest_kind,revision), NUMERIC(30,12), 365/366 CHECK; 동일 원금·기간 정상/연체 중복 금지 |
@@ -109,9 +109,30 @@ FK의 계약·회원·계좌 소유 일치 여부는 필요한 복합 UNIQUE/FK(
 3. 애플리케이션의 마이그레이션 승인을 명시하고, 정확한 DB URL·migrator 역할·marker를 검증한다.
 4. V001은 테스트 회원·고객 계좌·장부 계정을, V002는 journal·line·관련 제약을 생성한다.
 5. fixture는 별도 승인 후 수동 실행하며 Flyway나 jar에 포함하지 않는다.
-6. 후속 V003 상품/신청/심사, V004 약정/계약/원금/금리, V005 이자/청구/납부, V006 연체/만기/연장, V007 멱등성/작업/AI를 단계별 계획으로 둔다. 아직 해당 SQL 없음.
+6. V003은 실제 계약 도메인 기반으로 먼저 적용했다. 과거 V003 상품/신청 순서안은 재번호가 필요하며 이후 버전은 현재 이력 뒤에서 새로 정한다. 이미 적용된 파일을 고치거나 예상 번호의 미구현 기능을 완료로 기록하지 않는다.
 
 cleanDisabled=true, baselineOnMigrate=false, createSchemas=false로 제한한다. JPA ddl-auto=none, SQL init=never이며 현재 JPA Entity·자동 ORM도 없다. V001/V002의 실제 PostgreSQL 제약·권한·동시성 테스트 33건과 Flyway 적용·재실행을 검증했다. 후속 업무 테이블·서비스는 미구현이다. 이미 적용된 V001/V002는 수정하지 않고 향후 변경은 승인된 새 마이그레이션으로만 진행한다.
+
+## V003 계약·원장 정합성
+
+```mermaid
+erDiagram
+    TEST_MEMBER ||--o{ LOAN_CONTRACT : test_borrower
+    LEDGER_ACCOUNT ||--o| LOAN_CONTRACT : dedicated_principal_asset
+    LEDGER_ACCOUNT ||--o{ JOURNAL_LINE : records
+    JOURNAL ||--|{ JOURNAL_LINE : contains
+```
+
+- loan_contract는 테스트 회원만 참조한다. 실제 Fink 회원 FK·조회·자금 연동이 없고 공개 계약 생성 API도 없다.
+- agreed_limit·used_principal은 NUMERIC 및 정수 CHECK다. NUMERIC(p,0)의 자동 반올림으로 잘못된 소수 원화가 저장되는 것을 피한다. NaN·분수·음수·초과 원금도 실제 DB에서 거부했다.
+- available_limit 컬럼은 없다. Java와 SELECT에서 약정 한도 - 원금으로 계산한다. 실제 인출 허가는 별도다.
+- AGREEMENT_PENDING→ACTIVE→CLOSED는 구조적 전이 그래프다. 역전·건너뛰기·삭제·약정조건 직접 변경은 거부한다. CLOSED 및 대기 상태는 원금 0이어야 한다. SQL 그래프는 심사·OTP·미납 이자 정산 승인을 뜻하지 않고 Service는 해당 워크플로가 없어 모두 거부한다.
+- 만기일이 지나도 자동 상태 전환하지 않는다. 현재 ACTIVE 행은 자동 삭제·종료·슬롯 해제되지 않으며 만기 미상환 계약의 별도 상태/슬롯 정책은 후속 확정 대상이다.
+- version은 UPDATE 때 정확히 1 증가해야 하며 변경 시각이 이전 값보다 빠를 수 없다. ID·회원·원금 계정·약정조건·생성 시각은 불변이다. 계약 행 잠금과 version 조건을 함께 사용한다.
+- 전용 원금 계정은 고객 현금 계정과 구분한 ASSET/DEBIT/KRW 계정이며 계약 간 공유할 수 없다. 확정 분개의 차변-대변 합계와 used_principal을 지연 제약으로 대조한다.
+- 이번 단계는 원금 변경 엔진이 없으므로 계약 원금 직접 변경과 연결 원금 계정에 대한 새 분개·확정을 차단한다. 가입 전 합성 원장과 계약을 함께 구성하는 것은 테스트 fixture에서만 검증했다. 이후 실제 거래 엔진은 새 마이그레이션에서 이 임시 차단을 대체하고 단일 트랜잭션 정합성·잠금·멱등성을 확장해야 한다.
+- 원금 계정 메타데이터 변경도 막는다. 계약 바인딩과 원장 쓰기는 계정 행에 실제 no-op UPDATE를 수행해 READ COMMITTED 직렬화와 REPEATABLE READ의 오래된 스냅샷 충돌 감지를 준비한다. 기존 원장 순서인 journal→계정 잠금을 유지한다. 새 바인딩 경합의 모든 격리수준을 테스트했다고 주장하지 않는다.
+- app은 SELECT/INSERT/UPDATE만 갖고 DDL·TRIGGER·TRUNCATE·DELETE는 없다. migrator와 분리하며 V001/V002·기존 기록은 수정하지 않았다.
 
 
 ## 실제 제약·동시성 검증

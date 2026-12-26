@@ -1,3 +1,146 @@
+# PHASE 03-01 — 여신 계약 및 원장 도메인 기반 결과
+
+이 문서 상단이 현재 결과이고 하단 접힌 내용은 이전 단계 기록이다. 실제 인출·상환·이자·연체·만기 자동 처리, 신청·심사·OTP·기존 인증/자금 연동은 구현하지 않았다. 정책은 교육용이며 실제 금융기관 약관이나 법적 기준이라고 주장하지 않는다.
+
+## 1. 작업 전 Git 상태
+
+- 브랜치 hyunmin, HEAD `c63c2ad723cd636fc94890eb0f5f369fc3006a8f`, 작업 트리·staged diff 없음.
+- 최근 사용자 커밋: `19dd226` 독립 API·마이그레이션, `de0c12f` 독립 AI·검증 도구, `c63c2ad` 정책·환경 문서.
+- 사용자가 feature/credit-line 첫 커밋을 Fast-forward 이전하고 브랜치를 삭제한 뒤 세 커밋·푸시를 직접 완료했다고 보고했다. 이번 작업은 hyunmin에서 계속하며 Git 네트워크·통합·스테이징·커밋·푸시를 수행하지 않는다.
+
+## 2. 로컬 main 대비 차이와 영향
+
+로컬 origin/main은 `b8bf4077c09c41aedf5212e05d77232d4234aa6e`다. 커밋 그래프는 Behind 44/Ahead 3이고 이는 파일 47개 차이라는 의미가 아니다. 로컬 tree 직접 비교에서 credit-extension 밖 차이는 27개 경로로 법규 도우미·채팅, Python rule 모듈·의존성, 직원 화면, 관련 SQL/문서가 중심이다. 신규 여신 68개는 별도 추가 파일로 구분했다.
+
+SecurityConfig·incident·transfer·internal ledger·두 서버 build.gradle의 비교는 차이 없음(exit 0)이었다. CaseCheckService의 권한 검사 isMine 추출과 RuleController의 대화 조회/삭제 추가는 읽기만 했으며 기존 동결·소명 상태를 새로 정의하거나 여신에 연결하지 않았다. origin/main의 운영 최신 상태나 팀원 Shadow 통합 완료를 이번 조사로 보장하지 않는다. fetch·checkout·merge·rebase·pull을 하지 않았다.
+
+## 3. 정책·설계 대조와 추가 확정
+
+사용자가 추가 질문에 세 기준을 모두 승인했다: 약정 한도도 100,000원 단위, 정상 연이율 0~12%, 기본 만기 start.plusYears(1)과 윤일의 다음 해 2월 28일 처리. PRODUCT_POLICY.md에 반영했고 나머지 P/D/S/T 정책을 변경하지 않았다.
+
+기존 DB_DESIGN의 V003 상품/신청 순서안과 달리 이번 승인 범위에 따라 V003 계약 기반을 먼저 만들었다. 별도 loan_position 대신 한도·원금을 한 행에 두어 교차 테이블 한도 CHECK 문제를 피했다. 예약 엔진은 없고 가용 한도는 약정-원금 파생 값이다. 실제 심사/OTP/청구/이자 정산을 구조적 상태 전이와 혼동하지 않는다.
+
+## 4. 도메인 클래스와 역할
+
+| 클래스 | 필요한 이유·역할 |
+|---|---|
+| LoanContract | 불변 계약 snapshot. 식별자·원금 계정·한도·원금·상태·날짜·금리·납부일·시각·version을 검증하고 availableLimit를 계산 |
+| Won | BigDecimal 원화 정수화. 소수 금액을 임의 반올림하지 않고 거부 |
+| ContractStatus | AGREEMENT_PENDING/ACTIVE/CLOSED. 연체·FDS를 혼합하지 않는 구조적 전이 그래프 |
+| ContractViolation | SQL/비밀을 담지 않는 내부 오류 코드 |
+| EligibilityObservation | 고객·FDS/연체·관측/확인 상태의 분리된 입력. 실제 기존 시스템 어댑터는 없음 |
+| DrawdownEligibility | ACTIVE·계약 날짜·잔여 한도·현재 검증된 제한 정보의 사전 조건 평가. 실행/예약/자금 이동 아님 |
+| ContractConfiguration | 신규 DB 명시 활성화일 때만 JdbcTemplate·트랜잭션 관리자·Repository/Service 생성 |
+
+금액·금리는 BigDecimal이며 double/float를 사용하지 않는다. 원화는 scale 0 무손실, 금리는 최대 12자리 무손실 표현을 사용한다. 소수 일별 이자 계산·HALF_EVEN·청구 절사 엔진은 아직 없다. 업무 날짜는 주입 Clock과 Asia/Seoul로 평가한다.
+
+## 5. 상태와 금융 불변식
+
+한도 500,000~30,000,000원·100,000원 단위, 0<=원금<=한도, 금리 0~0.12, 납부일 1~28, 1년 기본 만기를 Java와 DB가 검증한다. 가용 한도는 중복 저장하지 않으며 원금 1원 snapshot도 표현해 최소 약정 한도를 최소 인출액으로 해석하지 않았다.
+
+구조적 전이는 AGREEMENT_PENDING→ACTIVE→CLOSED뿐이다. CLOSED/대기 상태의 원금은 0이어야 한다. 원금 0 자체는 ACTIVE를 종료하지 않는다. 만기 도래로 상태·슬롯을 자동 해제하지 않는다. 최종 미납 이자 정산·해지 동의가 없어 Service는 실제 활성화/해지를 거부한다.
+
+제한 어댑터 미구현 상태에서는 Service.assessDrawdown이 UNKNOWN으로 거부한다. 도메인의 ELIGIBLE_PREREQUISITES는 현재 신뢰할 수 있는 관측을 명시적으로 준 테스트에서만 나온 사전 조건 결과이며 인출 승인·분산 원자성 보장이 아니다. freshness TTL은 미확정이며 임의로 만들지 않았다.
+
+## 6. 신규 테이블·제약·원장 연결
+
+V003의 credit.loan_contract 1개를 추가했다. test_member FK, 전용 원금 ledger_account UNIQUE FK, 필수 값·금액·날짜 CHECK, 회원당 ACTIVE 1개 부분 UNIQUE, 회원/만기 인덱스가 있다. 기존 ledger/journal/line 테이블을 중복 생성하지 않았다.
+
+전용 원금 자산 계정의 확정 분개 잔액과 used_principal을 지연 제약으로 대조한다. 현재 실제 원금 거래 엔진이 없으므로 원금 직접 변경·연결 계정의 추가 기장/확정·계정 정의 변조를 차단한다. 계정 바인딩과 원장 쓰기에 같은 계정 행의 실제 no-op UPDATE를 사용한다. 다음 거래 단계는 새 마이그레이션에서 이 임시 차단을 대체하면서 한 트랜잭션 원금/분개 정합성·순서·멱등성을 완성해야 한다.
+
+version은 정확히 1씩 증가하고 시각 역전·키/약정조건 변경·계약 삭제는 거부한다. app의 DDL·TRIGGER·TRUNCATE·DELETE 권한을 주지 않았고 migrator와 분리했다. SQL 상태 전이 그래프만으로 신청·심사·OTP·정산 승인이 검증되는 것은 아니다.
+
+## 7. 마이그레이션과 접속 보호
+
+신규 클러스터는 이미 실행 중이었고 전용 도구로 127.0.0.1:15432, fink_credit_dev, 전용 데이터 경로, PostgreSQL 18.1을 확인했다. 적용 전 이력은 V001/V002였고 신규 계약 테이블은 없었다.
+
+Flyway V003 최초 적용 및 재실행 성공, 이력 001/002/003 각 1건이다. V001/V002 소스는 수정하지 않았으며 최종 bootJar에도 V003을 포함했다. clean·baseline·JPA DDL·자동 Schema 생성은 여전히 비활성이다.
+
+pg_runtime.connection은 서버 주소·포트·DB·역할·marker를 확인하고 실패 시 닫는다. DB 신원 확인 후 rollback해 테스트의 SET TRANSACTION을 방해하지 않는다. marker 생성 전 전용 bootstrap은 별도로 보존하고 이번에는 실행하지 않았다. 비밀번호는 DPAPI·메모리·하위 환경변수에만 두며 암호문/원문을 출력하지 않았다.
+
+## 8. Repository와 Service
+
+ContractRepository.findById/findForUpdate는 명시적 JDBC로 snapshot을 읽는다. findForUpdate/saveTransition은 실제 트랜잭션이 없으면 JDBC 접근 전에 거부한다. saveTransition은 구조적 전이 검증 후 contract_id·기존 status·version 조건으로 UPDATE하고 저장 행 수가 1이 아니면 VERSION_CONFLICT다. 생성·인출·원금 변경 메서드는 없다.
+
+ContractService.get은 조회, assessDrawdown은 미확인 상태의 차단, changeStatus는 행 잠금·버전·전이 검증 뒤 미구현 승인/정산 workflow 거부다. 상태 저장의 성공 경로는 테스트 fixture에서만 호출했다. 인증·소유권 검증이 없는 조회를 공개 HTTP API로 노출하지 않았다. 오류 본문 {code,message}와 기존 보안 경로는 유지했다.
+
+## 9. Java 단위·빌드 검증
+
+- Java 17·Spring Boot 4.2.0·Gradle 8.14.3 유지, 새 프레임워크·의존성 추가 없음.
+- 초기 외부 연결 없는 빌드·테스트 성공. 이후 안전성 검사 추가 후 최종 전체 검증에서 46건 통과·실패/오류/skip 0.
+- 구성: 기존 25건 + 도메인 16건 + Repository 무트랜잭션 보호 1건 + 실제 DB 4건.
+- Java 17 class major 61과 bootJar의 최신 V001/V002/V003 리소스를 확인했다.
+- Build.ps1은 이 PC 실행 정책으로 막혔다. OS 정책을 바꾸지 않고 설치된 JDK17과 전용 gradlew.bat를 직접 사용했다.
+
+## 10. 실제 PostgreSQL 검증
+
+총 77건 통과: 신규 계약 44건 + 기존 원장 회귀 33건, 실패/오류/skip 0. 최소/최대·금액 단위·분수/NaN·음수/초과 원금·금리·납부일·NOT NULL·PK/FK/UNIQUE·윤일/월말·상태/버전·기장 차단·정합성·권한·롤백을 실제로 검증했다.
+
+동시 ACTIVE 생성에서 다른 트랜잭션의 잠금 대기를 확인했고 한 건만 성공/다른 한 건 23505였다. 동시 상태 CAS는 한 건만 갱신/나머지 0행이었다. 모든 원장 바인딩 경합·격리수준을 검증했다고 확대하지 않는다.
+
+최초 루트 경로 실행은 pg_runtime import 경로 오류로 수집 단계에서 실패했다. database 작업 경로에서 재실행하여 77건 통과한 결과를 기록했다. SQL 실패를 성공으로 간주하거나 실패 검사를 삭제하지 않았다.
+
+그 최초 실패 실행이 루트 .pytest_cache를 생성한 것도 최종 검사에서 발견했다. 생성 시각·두 실패 테스트 경로·표준 pytest 파일 목록을 확인하고 정확한 절대 경로와 링크 여부를 검증한 뒤 이번 작업이 만든 캐시만 제거했다. 기존 프로젝트 파일·기존 캐시를 삭제하지 않았고 최종 변경은 credit-extension 안으로 제한했다.
+
+## 11. 회귀와 데이터 격리
+
+기존 Java 25건·PostgreSQL 33건을 보존·실행했다. PostgreSQL 이력 테스트의 V001/V002 하드코딩만 현재 migration 파일 목록과 일치 검사하도록 갱신했다. 기본 컨텍스트의 DB/Redis/Flyway 외에 ContractRepository/Service도 생성되지 않음을 확인했다. Java 실제 DB 테스트 4건은 읽기/전이/버전/Service 차단 후 전체 fixture를 롤백했다.
+
+기존 ledger_account 18·journal 9·journal_line 20의 PK별 값 해시는 모두 보존됐다. 종료 시 새 증거를 포함한 전체 건수는 test_member 2, customer_account 0, ledger_account 39, journal 18, journal_line 40, loan_contract ACTIVE/CLOSED 각 1이다. 신규 회원 이름 PHASE03_TEST 접두사와 UUID로 구분한다. 기존 레코드를 삭제하거나 같은 ID로 덮어쓰지 않았다. 동시성 테스트의 새 commit 증거는 정리하지 않고 보존한다.
+
+## 12. 기존 시스템 영향
+
+변경은 credit-extension에 한정한다. 기존 팀 Java/Python/Flutter/React·DB1/DB2/DB3·기존 Redis·AI/FDS/Worker·AWS·금융 API·SOLAPI·루트 .gitignore를 변경/호출하지 않았다. 새 설치·실제 문자·기존 인증 연결도 없다.
+
+## 13. 파일 변경
+
+신규 16개와 관리 파일 총 84개의 목록은 [FILES.md](FILES.md)에 있다. 삭제·이동은 없다. 수정한 기존 신규 여신 파일은 다음 14개다.
+
+```text
+AGENTS.md
+README.md
+credit-api/src/test/java/credit/OfflineApplicationTest.java
+database/pg_runtime.py
+database/tests/test_postgres.py
+docs/API_SPEC.md
+docs/ARCHITECTURE.md
+docs/DB_DESIGN.md
+docs/ENVIRONMENT.md
+docs/FILES.md
+docs/PRODUCT_POLICY.md
+docs/PROGRESS.md
+docs/STACK_ALIGNMENT.md
+docs/TEST_SCENARIOS.md
+```
+
+DB 실행 데이터·DPAPI·JUnit XML·로그·가상환경·캐시·jar 산출물은 Git 제외 대상이다. add·commit·push를 수행하지 않았다.
+
+최종 파일 검사는 관리 파일 84개·신규 16개·수정 14개·삭제 0개, UTF-8 텍스트 83개, Markdown 링크 55개·앵커 2개, FILES 목록 중복/누락 0개다. 정책 ID P14/D20/O16/S20/T16은 보존됐다. tracked/cached diff --check와 신규 파일별 no-index 공백 검사가 통과했고 외부 팀 파일·staged 변경은 없다.
+
+제외 규칙 35개 사례가 통과했고 관리 파일 84개는 모두 추적 가능하다. 실제 비밀번호 3개를 메모리에서 후보와 비교한 결과 일치 0개이며 비밀 패턴도 미검출이다. 두 .gitignore는 변경하지 않았다. V001/V002 작업 전후 해시가 같고 적용된 V003 소스와 jar 리소스 SHA256은 058cad35b3347b9509a86e4ce7d486220a15235822ee8e4c1d64fad68ce471eb로 일치한다.
+
+## 14. 미구현과 남은 문제
+
+실제 인출/상환 API·원금 기장 엔진·이자/연체/자동 납부·만기 자동 처리·신청/심사/약정 OTP·Redis·Python 금융 분석/AI·Flutter/React·기존 인증/회원/자금 연동은 미구현이다. 금리 변경 이력·6개월 재산정도 향후 구현이며 현재 계약 조건은 직접 변경할 수 없다.
+
+미납 이자 정산·해지 승인, 만기 미상환 활성 슬롯, 최초/최종 청구·장애 책임·경합 시각, 기존 동결 상태와 독립 거래 사이 원자성, 실제 제한 정보 freshness 규격이 남았다. Python 3.12·독립 Redis 미완료도 그대로다.
+
+## 15. 이해해야 할 핵심 흐름
+
+1. 테스트 fixture만 신규 테스트 회원·원금 계정·계약을 구성한다. 실제 고객 계약을 만들지 않는다.
+2. 명시적으로 켠 전용 DB에서 Repository가 계약을 읽으면 LoanContract가 금융 불변식을 재검증한다.
+3. availableLimit는 한도-원금이며 실제 인출 권한이 아니다. 서비스는 제한 정보를 모르면 거부한다.
+4. 상태 저장 기반은 트랜잭션→행 잠금→버전/구조적 전이→조건부 UPDATE다. 현재 서비스는 승인/정산이 없어 UPDATE 전 거부한다.
+5. DB는 동시 활성 계약·금액·버전·원장 잔액을 최종 검사한다. 실제 거래 엔진이 없는 동안 연결 계정의 기장을 막아 임의 잔액 변경을 방지한다.
+6. 성공/거부·동시성·롤백·기존 데이터 보존을 단위 테스트와 실제 PostgreSQL로 각각 검증한다.
+
+## 16. PHASE 03-02 조건
+
+계약 기반 결과는 검토 가능한 상태다. 다음 단계는 사용자 승인 후 단일 DB 트랜잭션의 테스트 원장 인출/상환·원금 동기화·멱등성·잠금 순서부터 확장할 수 있다. V003 임시 기장 차단을 새 마이그레이션으로 대체하고 회귀 검증이 필요하다. 실제 고객 활성화·원금 전용/일반 상환 충당·기존 자금/FDS 연동은 필요한 정책·인증/조회 경계를 먼저 확정해야 한다. 이 보고가 다음 단계 착수 승인 자체는 아니다.
+
+<details>
+<summary>이전 PHASE 02·PHASE 02-FIX 기록 — 당시 상태</summary>
+
 # PHASE 02 결과 및 PHASE 02-FIX 문서 복구 기록
 
 기준일은 2026-12-26, 집 PC 기준이다. 아래 결과는 이전 실행 기록과 이번 문서 검증을 구분한다. 금융 업무는 미구현이며 기존 Fink 인프라·API·SMS를 실행하지 않았다.
@@ -232,5 +375,7 @@ credit-ai/.venv는 Python 3.15.0에서 독립 생성했다. FastAPI 0.168.5·Uvi
 ### 16. PHASE 03 착수 조건
 
 남은 금융 해석·재시도/반올림·날짜 규칙, 승인 후 신규 PostgreSQL 제약 검증, 독립 Redis 실행 방식, 고객·직원 인증과 기존 FDS 상태 조회 경계를 확정한다. 그 후 명시적으로 금융 업무 구현 승인을 받아 신청·심사·계약·원장부터 단계적으로 개발한다. 현재 결과는 실제 마이너스통장 서비스 완성이나 운영 배포가 아니다.
+
+</details>
 
 </details>
