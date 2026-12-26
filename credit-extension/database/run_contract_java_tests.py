@@ -12,6 +12,7 @@ def main():
     env = dict(os.environ, JAVA_HOME="C:/Program Files/Eclipse Adoptium/jdk-17.0.20.101-hotspot",
                CREDIT_PG_TESTS="true", CREDIT_DB_URL="jdbc:postgresql://127.0.0.1:15432/fink_credit_dev",
                CREDIT_DB_PASSWORD=values["fink_credit_app"], CREDIT_INFRASTRUCTURE_ENABLED="false",
+               CREDIT_TEST_OWNER_PASSWORD=values["credit_owner"],
                CREDIT_DB_ENABLED="false", CREDIT_REDIS_ENABLED="false", CREDIT_MIGRATIONS_ENABLED="false")
     result = subprocess.run([str(ROOT / "credit-api/gradlew.bat"), "--gradle-user-home", str(ROOT / ".cache/gradle"),
                              "--project-dir", str(ROOT / "credit-api"), "--no-daemon", "--offline", "test", "bootJar", "--rerun-tasks"],

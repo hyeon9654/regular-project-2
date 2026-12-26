@@ -179,8 +179,16 @@ def start() -> None:
     paths_safe()
     if (DATA / "postmaster.pid").exists():
         own_running_cluster()
-        print("Dedicated credit cluster already has its own PID file")
-        return
+        status_result = subprocess.run([str(PG_BIN / "pg_ctl.exe"), "-D", str(DATA), "status"],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                       creationflags=NO_WINDOW, timeout=5)
+        if status_result.returncode == 0:
+            print("Dedicated credit cluster is already running")
+            return
+        if status_result.returncode != 3:
+            raise RuntimeError("Credit cluster status is inconclusive; refusing startup")
+        # A previous stop/crash can leave a PID file. PostgreSQL, not this helper,
+        # checks and removes stale files during its normal startup procedure.
     run_pg([str(PG_BIN / "pg_ctl.exe"), "-D", str(DATA), "-l", str(LOCAL / "postgres-server.log"),
             "-o", "-h 127.0.0.1 -p 15432", "-w", "-t", "30", "start"])
     own_running_cluster()
