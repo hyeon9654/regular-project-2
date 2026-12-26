@@ -67,6 +67,8 @@ public class LocalDemoConfiguration {
             if(count==null || count!=1) throw new IllegalArgumentException("Demo fixture identity mismatch");
             users.createUser(User.withUsername(name).password("{bcrypt}"+encoder.encode(password)).authorities(staff?"CREDIT_APPROVER":"CREDIT_CUSTOMER").build());
         }
+        String worker=env.getProperty("CREDIT_ANALYSIS_WORKER_PASSWORD","");
+        if(worker.length()>=32)users.createUser(User.withUsername("analysis-worker").password("{bcrypt}"+encoder.encode(worker)).authorities("CREDIT_ANALYSIS_WORKER").build());
         return users;
     }
     @Bean TrustedActorProvider localActor(DemoActors actors) { return ()->actors.require("CREDIT_CUSTOMER"); }
@@ -83,6 +85,7 @@ public class LocalDemoConfiguration {
             +"AND priority_debt_state='NONE' AND funding_state='CLEAR' AND source_kind='TEST_FIXTURE')",Boolean.class,contract));
     }
     @Bean WorkflowStore workflowStore(JdbcTemplate jdbc) { return new WorkflowStore(jdbc); }
+    @Bean AnalysisService analysisService(WorkflowStore s,WorkflowService w,JsonMapper json,java.time.Clock clock) { return new AnalysisService(s,w,json,clock,env); }
     @Bean FinanceService financeService(WorkflowService w,WorkflowStore s,credit.interest.DailyInterestService daily,java.time.Clock clock,AgreementService agreements,SmsSender sender) { return new FinanceService(w,s,daily,clock,agreements,sender); }
     @Bean WorkflowService workflow(WorkflowStore store,DataSourceTransactionManager manager) {
         return new WorkflowService(store,new TransactionTemplate(manager),
@@ -106,6 +109,7 @@ public class LocalDemoConfiguration {
             .csrf(c->c.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse()).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .authorizeHttpRequests(a->a.requestMatchers("/health","/health/ready").permitAll()
                 .requestMatchers("/api/credit/auth").authenticated()
+                .requestMatchers("/api/credit/analysis-worker/**").hasAuthority("CREDIT_ANALYSIS_WORKER")
                 .requestMatchers("/api/credit/staff/**").hasAuthority("CREDIT_APPROVER")
                 .requestMatchers("/api/credit/**").hasAuthority("CREDIT_CUSTOMER").anyRequest().denyAll())
             .exceptionHandling(e->e.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden));
