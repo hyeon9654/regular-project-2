@@ -1,6 +1,7 @@
 import "deal_list.dart";
 import "../../api/account_api.dart";
 import "../../api/client.dart";
+import "../../api/member_api.dart";
 import "../../common/buttons.dart";
 import "../../common/colors.dart";
 import "../../common/font.dart";
@@ -37,20 +38,40 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    Session.authenticationChanges.addListener(authChanged);
     load();
+  }
+
+  void authChanged() {
+    generation++;
+    if (!mounted) return;
+    setState(() { accounts = []; deals = []; error = ''; loading = false; });
+    if (Session.accessToken.isNotEmpty) load();
+  }
+
+  @override
+  void dispose() {
+    Session.authenticationChanges.removeListener(authChanged);
+    generation++;
+    super.dispose();
   }
 
   // 2. 통장과 최근 거래 불러오기
   Future<void> load() async {
     final ticket = ++generation;
-    setState(() { loading = true; error = ""; });
+    final epoch = Session.authEpoch;
+    bool current() => mounted && ticket == generation && epoch == Session.authEpoch;
+    setState(() { loading = true; error = ""; accounts = []; deals = []; });
     try {
+      if (api.useServer) await MemberApi(connection: api.connection).readMyInfo();
+      if (!current()) return;
       final List<Account> list = await api.readAccounts();
+      if (!current()) return;
       await api.readBalances(list);
-      if (!mounted || ticket != generation) return;
+      if (!current()) return;
       setState(() { accounts = list; deals = []; });
       final List<Deal> recent = list.isEmpty ? [ ] : await api.readDeals( list[0], "전체", 0, 4 );
-      if( !mounted || ticket != generation ){ return; }
+      if (!current()) return;
       setState( () {
         accounts = list;
         deals = recent;
@@ -58,7 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
         loading = false;
       } );
     } on ApiError catch( e ) {
-      if( !mounted || ticket != generation ){ return; }
+      if (!current()) return;
       setState( () { error = e.message; loading = false; } );
     }
   }
@@ -85,6 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if( error.isNotEmpty ) errorText( error ),
           if( error.isNotEmpty ) TextTap("다시 조회", onTap: load),
           if (!loading && error.isEmpty && accounts.isEmpty) const Text("계좌가 없습니다"),
+          if (!loading && error.isEmpty && accounts.isEmpty) const Text("계좌 개설을 눌러 통장을 만들어 주세요"),
           // 1. 첫 통장은 큰 카드
           if( accounts.isNotEmpty )
             Tap(

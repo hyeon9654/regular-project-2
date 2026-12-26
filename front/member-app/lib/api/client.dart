@@ -6,15 +6,16 @@ import "package:http/http.dart" as http;
 import "package:http_parser/http_parser.dart";
 import "../data/session.dart";
 
-// 예시 값으로 화면만 보는 상태 ( 서버1 에 API 가 생긴 묶음부터 false 로 바꾼다 )
-//   isExample   : 홈 , 거래 내역 , 입출금 , 이체 , 동결 , 소명 ( 내 계좌 목록 API 가 아직 없다 )
-//   joinExample : 회원가입 , 로그인 , 계좌 개설 ( 서버1 API 와 연결함 )
+// 실서비스 기본값은 기존 API 조회다. 예시 데이터는 명시적 개발·테스트 빌드에서만 선택한다.
+//   isExample   : 홈 , 거래 내역 , 입출금 , 이체 , 동결 , 소명
+//   joinExample : 회원가입 , 로그인 , 계좌 개설의 테스트 전용 전환 (기본 false)
 //   true  : 서버에 요청하지 않고 data/sample.dart 의 예시 값을 쓴다
 //   false : 서버1 API 를 부른다 (--dart-define=IS_EXAMPLE=false)
 //   joinExample 는 화면 시험 ( flutter test ) 이 서버 없이 돌도록 true 로 바꿀 수 있게 const 가 아니다
-const bool isExample = bool.fromEnvironment("IS_EXAMPLE", defaultValue: true);
+// Release builds never display fixtures. Debug/profile fixtures require explicit opt-in.
+const bool isExample = !kReleaseMode && bool.fromEnvironment("IS_EXAMPLE", defaultValue: false);
 // 계좌·원장 조회와 금융 요청 전송은 따로 선택한다.
-const bool serverReads = bool.fromEnvironment("SERVER_READS", defaultValue: !isExample);
+const bool serverReads = !isExample || bool.fromEnvironment("SERVER_READS", defaultValue: false);
 const bool serverTransfers = !isExample && serverReads &&
     bool.fromEnvironment("SERVER_TRANSFERS");
 bool joinExample = false;
