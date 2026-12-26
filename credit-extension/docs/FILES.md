@@ -1,0 +1,357 @@
+# 파일 관리와 최초 커밋 이력
+
+## PHASE 06·07 최종 변경 및 권장 커밋
+
+기준선 hyunmin/f4d456d. 신규16·수정8·삭제0, 총24개다. 최초 미커밋12개를 포함한다. 아래 세 커밋은 순서대로 적용하며 실제 스테이징·커밋·푸시는 수행하지 않았다. 모델·합성 원본·평가 산출물은 .local/credit-risk에 생성하므로 포함하지 않는다. 학습 코드와 명세로 재생성한다.
+
+1. `feat(credit-ai): 금융 특징·합성 위험 모델과 보호된 분석 API 구현` — Python 13개. 기존 금융 DB에 접속하지 않는 독립 학습·서빙·Worker 코드이며 직접 FastAPI 경로로 검증했다.
+2. `feat(credit): 읽기 전용 금융 분석과 결과 저장·서비스 연동 추가` — DB/Java/실행 검증 7개. 첫 커밋의 FastAPI 계약에 의존한다. 실행 전에 V016을 승인된 신규 DB에 적용해야 하며 금융 원장 변경 경로는 추가하지 않는다.
+3. `docs(credit): 분석 모델 평가와 실행·API 검증 결과 정리` — 문서4개. 위 두 커밋의 실제 구현과 환경 제약을 설명한다.
+
+<!-- PHASE067_FILES_BEGIN -->
+### Commit 1 (13 files)
+
+```text
+A credit-extension/credit-ai/credit_ai/features.py
+A credit-extension/credit-ai/credit_ai/inference.py
+A credit-extension/credit-ai/credit_ai/train.py
+A credit-extension/credit-ai/credit_ai/verify_model.py
+A credit-extension/credit-ai/credit_ai/worker.py
+A credit-extension/credit-ai/requirements-analysis-api.txt
+A credit-extension/credit-ai/requirements-ml.txt
+A credit-extension/credit-ai/tests/test_explanation.py
+A credit-extension/credit-ai/tests/test_features.py
+A credit-extension/credit-ai/tests/test_worker.py
+M credit-extension/credit-ai/credit_ai/__main__.py
+M credit-extension/credit-ai/credit_ai/app.py
+M credit-extension/credit-ai/tests/test_health.py
+```
+
+### Commit 2 (7 files)
+
+```text
+A credit-extension/credit-api/src/main/java/credit/workflow/AnalysisController.java
+A credit-extension/credit-api/src/main/java/credit/workflow/AnalysisService.java
+A credit-extension/database/analysis_demo.py
+A credit-extension/database/analysis_http_check.py
+A credit-extension/database/migrations/V016__read_only_analysis_snapshots.sql
+A credit-extension/database/tests/test_analysis.py
+M credit-extension/credit-api/src/main/java/credit/config/LocalDemoConfiguration.java
+```
+
+### Commit 3 (4 files)
+
+```text
+M credit-extension/docs/API_SPEC.md
+M credit-extension/docs/FILES.md
+M credit-extension/docs/ML_DESIGN.md
+M credit-extension/docs/PROGRESS.md
+```
+<!-- PHASE067_FILES_END -->
+
+검증: Python8건·Java70건·PostgreSQL194건·기존 금융 HTTP179개·분석 HTTP58개 및 bootJar 성공. Redis 실연동과 Python3.12 실행은 미검증이다. 금융 및 기존 팀 코드 변경은 없다. 이하 파일 분류는 이미 커밋된 과거 단계 또는 진행 중 이력이다.
+
+## PHASE 06·07 부분 구현 (최종 커밋 준비 아님)
+
+신규 6·수정 6·삭제0. 신규는 credit-ai/credit_ai/{features,inference,train}.py, credit-ai/{requirements-analysis-api,requirements-ml}.txt, credit-ai/tests/test_features.py다. 수정은 credit-ai/credit_ai/app.py, credit-ai/tests/test_health.py, docs/{PROGRESS,ML_DESIGN,API_SPEC,FILES}.md다. 모델·평가는 .local/credit-risk에 있어 Git에서 제외된다. 금융 엔진과 마이그레이션은 변경하지 않았다. 전체 연동/회귀 후 정확한 최종 커밋 분류를 확정한다.
+
+## PHASE 05 최종 변경 및 권장 커밋
+
+기준선 hyunmin/9db16af. 신규 18·수정 16·삭제 0, 변경 34개이며 정확한 경로/상태는 아래와 같다. 에이전트는 스테이징/커밋/푸시를 수행하지 않았다. 적용된 V001~V015는 불변이다.
+
+1. `feat(credit): 이자 청구·충당·연장 및 작업 복구 DB 보호 추가` — 신규 마이그레이션 7개와 실제 PostgreSQL 테스트 4개, 총 11개. 단계별 적용/데이터 보호의 완결 단위다.
+2. `feat(credit): 금융 생애주기와 자동 처리 REST 통합` — Java/실행/HTTP 17개. 1번 SQL에 의존하며 기존 금융 엔진을 확장한다. 로컬 프로파일/인증/OTP 전달/스케줄러 기동을 함께 관리한다.
+3. `docs(credit): PHASE 05 정책·검증·직접 테스트 안내 갱신` — 문서 6개. 1·2번 구현과 결과를 설명한다.
+
+<!-- PHASE05_FILES_BEGIN -->
+### Commit 1 (11 files)
+
+```text
+A credit-extension/database/migrations/V009__daily_interest_and_rate_history.sql
+A credit-extension/database/migrations/V010__interest_invoices.sql
+A credit-extension/database/migrations/V011__interest_payments_and_allocation.sql
+A credit-extension/database/migrations/V012__lifecycle_and_finance_guards.sql
+A credit-extension/database/migrations/V013__finance_jobs_and_final_guards.sql
+A credit-extension/database/migrations/V014__recovery_and_review_boundaries.sql
+A credit-extension/database/migrations/V015__bind_extension_approved_conditions.sql
+A credit-extension/database/tests/test_billing.py
+A credit-extension/database/tests/test_finance_lifecycle.py
+A credit-extension/database/tests/test_finance_payment.py
+A credit-extension/database/tests/test_interest.py
+```
+
+### Commit 2 (17 files)
+
+```text
+M credit-extension/credit-api/src/main/java/credit/config/ContractConfiguration.java
+A credit-extension/credit-api/src/main/java/credit/config/FinanceJobConfiguration.java
+M credit-extension/credit-api/src/main/java/credit/config/LocalDemoConfiguration.java
+M credit-extension/credit-api/src/main/java/credit/drawdown/domain/DrawdownError.java
+M credit-extension/credit-api/src/main/java/credit/drawdown/service/DrawdownService.java
+A credit-extension/credit-api/src/main/java/credit/interest/DailyInterestService.java
+A credit-extension/credit-api/src/main/java/credit/interest/InterestCalculation.java
+M credit-extension/credit-api/src/main/java/credit/workflow/AgreementService.java
+M credit-extension/credit-api/src/main/java/credit/workflow/CreditWorkflowController.java
+A credit-extension/credit-api/src/main/java/credit/workflow/FinanceController.java
+A credit-extension/credit-api/src/main/java/credit/workflow/FinanceJobs.java
+A credit-extension/credit-api/src/main/java/credit/workflow/FinanceService.java
+M credit-extension/credit-api/src/main/java/credit/workflow/WorkflowService.java
+M credit-extension/credit-api/src/main/java/credit/workflow/WorkflowStore.java
+A credit-extension/credit-api/src/test/java/credit/interest/InterestCalculationTest.java
+M credit-extension/database/demo.py
+M credit-extension/database/http_demo_check.py
+```
+
+### Commit 3 (6 files)
+
+```text
+M credit-extension/docs/API_SPEC.md
+M credit-extension/docs/BILLING_AND_SCHEDULING.md
+M credit-extension/docs/FILES.md
+M credit-extension/docs/PRODUCT_POLICY.md
+M credit-extension/docs/PROGRESS.md
+M credit-extension/docs/TALEND_LOCAL_DEMO.md
+```
+<!-- PHASE05_FILES_END -->
+
+아래 기록은 이전 중단 지점과 사용자 커밋 완료 단계의 이력이다.
+
+## PHASE 05 진행 중 — 아직 전체 커밋 준비 완료 아님
+
+기준선 hyunmin/9db16af. 아래 신규 7·수정 6·삭제 0개는 부분 구현이며 PHASE 05 최종 커밋 분류가 아니다. V009/V010은 이미 적용되어 이후 수정하지 않는다. 전체 금융 통합·회귀 완료 후 최종 커밋 단위를 확정한다. 현재 임시 분류는 DB/PG 검증 → Java 일별 이자 → 정책/진행 기록 순서다.
+
+```text
+A credit-extension/database/migrations/V009__daily_interest_and_rate_history.sql
+A credit-extension/database/migrations/V010__interest_invoices.sql
+A credit-extension/database/tests/test_interest.py
+A credit-extension/database/tests/test_billing.py
+A credit-extension/credit-api/src/main/java/credit/interest/InterestCalculation.java
+A credit-extension/credit-api/src/main/java/credit/interest/DailyInterestService.java
+A credit-extension/credit-api/src/test/java/credit/interest/InterestCalculationTest.java
+M credit-extension/credit-api/src/main/java/credit/config/ContractConfiguration.java
+M credit-extension/docs/PROGRESS.md
+M credit-extension/docs/API_SPEC.md
+M credit-extension/docs/PRODUCT_POLICY.md
+M credit-extension/docs/BILLING_AND_SCHEDULING.md
+M credit-extension/docs/FILES.md
+```
+
+다음 PHASE 04 목록은 이전 사용자 커밋 완료 이력이다.
+
+## PHASE 04 현재 변경 목록 및 권장 커밋
+
+기준선 hyunmin/bca4cac, PHASE 03-03은 사용자 커밋 완료 상태다. 현재 신규 17·수정 13·삭제 0, 변경 30개/전체 관리 후보 124개다. 아래 목록은 저장소 루트 기준 정확한 경로다. 스테이징·커밋은 하지 않았다. 과거 단계 숫자는 당시 기록이다.
+
+1. `feat(credit): 신청·직원 심사·약정 OTP 데이터 경로 추가` — DB 함수/제약과 실제 PG 검증의 완결 단위. 기존 API 차단은 유지되며 V001~V005는 불변이다.
+2. `feat(credit): 로컬 인증과 여신 REST 및 금융 엔진 통합` — 1번의 SQL에 의존한다. Java 서비스/테스트·전용 실행 도구·HTTP 검증을 함께 포함해야 DPAPI OTP 전달과 로컬 실행이 완결된다.
+3. `docs(credit): PHASE 04 검증 결과와 Talend 직접 테스트 안내` — 1·2번 구현/검증을 설명하는 문서 묶음이다. API 명세·테스트 정책·운영 한계를 함께 관리한다.
+
+<!-- PHASE04_FILES_BEGIN -->
+
+### Commit 1 (4 files)
+
+```text
+A credit-extension/database/migrations/V006__credit_applications.sql
+A credit-extension/database/migrations/V007__staff_review.sql
+A credit-extension/database/migrations/V008__agreement_otp_activation.sql
+A credit-extension/database/tests/test_workflow.py
+```
+
+### Commit 2 (15 files)
+
+```text
+M credit-extension/credit-api/src/main/java/credit/common/exception/GlobalExceptionHandler.java
+M credit-extension/credit-api/src/main/java/credit/config/ContractConfiguration.java
+A credit-extension/credit-api/src/main/java/credit/config/LocalDemoConfiguration.java
+M credit-extension/credit-api/src/main/java/credit/config/SecurityConfiguration.java
+A credit-extension/credit-api/src/main/java/credit/workflow/AgreementService.java
+A credit-extension/credit-api/src/main/java/credit/workflow/CreditWorkflowController.java
+A credit-extension/credit-api/src/main/java/credit/workflow/DemoActors.java
+A credit-extension/credit-api/src/main/java/credit/workflow/LocalOtpOutbox.java
+A credit-extension/credit-api/src/main/java/credit/workflow/SmsSender.java
+A credit-extension/credit-api/src/main/java/credit/workflow/WorkflowFailure.java
+A credit-extension/credit-api/src/main/java/credit/workflow/WorkflowService.java
+A credit-extension/credit-api/src/main/java/credit/workflow/WorkflowStore.java
+A credit-extension/credit-api/src/test/java/credit/workflow/WorkflowSecurityTest.java
+A credit-extension/database/demo.py
+A credit-extension/database/http_demo_check.py
+```
+
+### Commit 3 (11 files)
+
+```text
+M credit-extension/AGENTS.md
+M credit-extension/README.md
+M credit-extension/docs/API_SPEC.md
+M credit-extension/docs/ARCHITECTURE.md
+M credit-extension/docs/DB_DESIGN.md
+M credit-extension/docs/ENVIRONMENT.md
+M credit-extension/docs/FILES.md
+M credit-extension/docs/PRODUCT_POLICY.md
+M credit-extension/docs/PROGRESS.md
+A credit-extension/docs/TALEND_LOCAL_DEMO.md
+M credit-extension/docs/TEST_SCENARIOS.md
+```
+
+<!-- PHASE04_FILES_END -->
+
+## PHASE 03 이하 파일 이력
+
+PHASE 03-03 기준 기존 98개에 아래 9개를 추가해 총 107개다. 신규 9·수정 14·삭제 0이며 정확한 수정 목록은 PROGRESS.md 상단에 있다. 이전 단계의 파일 수는 당시 이력이다.
+
+## PHASE 03-03 신규 파일
+
+- `credit-api/src/main/java/credit/repayment/domain/RepaymentRequest.java`
+- `credit-api/src/main/java/credit/repayment/domain/RepaymentResult.java`
+- `credit-api/src/main/java/credit/repayment/repository/RepaymentRepository.java`
+- `credit-api/src/main/java/credit/repayment/service/PrincipalRepaymentPolicy.java`
+- `credit-api/src/main/java/credit/repayment/service/RepaymentService.java`
+- `credit-api/src/test/java/credit/drawdown/RepaymentPostgresTest.java`
+- `credit-api/src/test/java/credit/drawdown/RepaymentRequestTest.java`
+- `database/migrations/V005__principal_repayment_engine.sql`
+- `database/tests/test_repayment.py`
+
+최초 커밋 68개와 PHASE 03-01 신규 16개는 사용자 커밋 완료 상태다. PHASE 03-02 신규 14개를 더해 현재 관리 대상은 98개다. 인출 엔진·V004·실제 검증을 완료했고 공개 금융 API는 없다. 가상환경·캐시·DB 실행 데이터·DPAPI 암호문·로그는 Git에서 제외한다. 파일 이동·삭제는 없다.
+
+## PHASE 01 문서 이관
+
+기존 docs/credit/phase01의 신규 문서 4개만 현재 docs로 이관했다. 당시 README.md는 PHASE01_OVERVIEW.md로 이름을 바꿨다. 이동 전후 해시 일치 기록은 [PROGRESS.md](PROGRESS.md)에 있으며 기존 팀 문서는 이동하지 않았다.
+
+## 구현 단계의 구조 변경
+
+Java 패키지를 dev/fink/credit에서 credit로 통일하고 오류 클래스를 credit/common/exception에 정리했다. 이는 미추적 신규 파일 안의 변경이며 기존 팀 tracked 파일은 수정하지 않았다. 독립 실행 대상 보호, 실제 PostgreSQL 검증 도구, CP312 의존성 조사 파일, Redis Compose 초안을 포함한다. CP312 실행·Redis 기동·금융 업무는 미완료다.
+
+## 최초 커밋 68개 — 완료된 이력, credit-extension 상대 경로
+
+아래 세 단위는 68개를 중복 없이 분할해 사용자가 완료한 최초 커밋 순서다. 현재 재스테이징 지시가 아니다. 작업 브랜치는 hyunmin이고 이 작업에서는 add·commit·push를 하지 않는다. 파일 경로는 모두 credit-extension 기준이다.
+
+### 커밋 1 — 독립 API와 적용 마이그레이션
+
+메시지: `feat(credit-api): 독립 API 골격과 원장 마이그레이션 구성` — 31개.
+
+자체 빌드·외부 연결 없는 Java 테스트가 가능한 단위다. build.gradle이 ../database/migrations를 jar 리소스로 포함하므로 V001/V002를 API와 함께 둔다. 기본 연결은 비활성이며 이 커밋만으로 DB 생성이나 마이그레이션을 실행하지 않는다. .gitignore·환경 예시·작업 규칙을 먼저 포함해 로컬 산출물을 보호한다.
+
+- `.env.example`
+- `.gitignore`
+- `AGENTS.md`
+- `credit-api/build.gradle`
+- `credit-api/gradle.properties`
+- `credit-api/gradle/wrapper/gradle-wrapper.jar`
+- `credit-api/gradle/wrapper/gradle-wrapper.properties`
+- `credit-api/gradlew`
+- `credit-api/gradlew.bat`
+- `credit-api/settings.gradle`
+- `credit-api/src/main/java/credit/CreditApplication.java`
+- `credit-api/src/main/java/credit/common/exception/ErrorResponse.java`
+- `credit-api/src/main/java/credit/common/exception/GlobalExceptionHandler.java`
+- `credit-api/src/main/java/credit/common/log/RequestLogFilter.java`
+- `credit-api/src/main/java/credit/config/BusinessTimeConfiguration.java`
+- `credit-api/src/main/java/credit/config/CreditProperties.java`
+- `credit-api/src/main/java/credit/config/InfrastructureConfiguration.java`
+- `credit-api/src/main/java/credit/config/InfrastructureSafety.java`
+- `credit-api/src/main/java/credit/config/MigrationConfiguration.java`
+- `credit-api/src/main/java/credit/config/MigrationSafety.java`
+- `credit-api/src/main/java/credit/config/SecurityConfiguration.java`
+- `credit-api/src/main/java/credit/web/HealthController.java`
+- `credit-api/src/main/resources/application.yml`
+- `credit-api/src/test/java/credit/ApiExceptionHandlerTest.java`
+- `credit-api/src/test/java/credit/InfrastructureSafetyTest.java`
+- `credit-api/src/test/java/credit/MigrationSafetyTest.java`
+- `credit-api/src/test/java/credit/OfflineApplicationTest.java`
+- `credit-api/src/test/resources/application-test.yml`
+- `database/migrations/V001__test_members_and_accounts.sql`
+- `database/migrations/V002__balanced_journal.sql`
+- `scripts/Build.ps1`
+
+### 커밋 2 — AI 골격과 실제 환경 검증 도구
+
+메시지: `feat(credit): 독립 AI 골격과 환경 검증 도구 추가` — 22개.
+
+커밋 1에 의존한다. DB Health·잘못된 Flyway 대상 테스트는 1의 jar를 사용하고 smoke_health.py는 Java와 AI 양쪽 진입점을 사용한다. API·개발·ML·CP312 후보 의존성, DB 도구·권한/경합 테스트, Redis Compose 초안을 함께 둬 참조 누락을 막는다. DB 테스트는 신규 전용 클러스터가 준비된 경우에만 별도 승인 범위에서 실행한다. Python 3.12·Redis 검증 완료를 의미하지 않는다.
+
+- `credit-ai/credit_ai/__init__.py`
+- `credit-ai/credit_ai/__main__.py`
+- `credit-ai/credit_ai/app.py`
+- `credit-ai/requirements-dev.txt`
+- `credit-ai/requirements-lock.txt`
+- `credit-ai/requirements-ml.in`
+- `credit-ai/requirements-py312-api.txt`
+- `credit-ai/requirements-py312-check.in`
+- `credit-ai/requirements-py312-constraints.txt`
+- `credit-ai/requirements-py312-ml.txt`
+- `credit-ai/requirements.txt`
+- `credit-ai/tests/test_health.py`
+- `database/check_http.py`
+- `database/fixtures/demo_minimal.sql`
+- `database/pg_runtime.py`
+- `database/provisioning/provision.sql`
+- `database/redis/compose.yaml`
+- `database/redis/redis.conf.example`
+- `database/requirements-tools-lock.txt`
+- `database/requirements-tools.txt`
+- `database/tests/test_postgres.py`
+- `scripts/smoke_health.py`
+
+### 커밋 3 — 설계·정책·검증 문서
+
+메시지: `docs(credit): 여신 정책과 환경·검증 기록 정리` — 15개.
+
+커밋 1·2의 구현과 검증 기록에 의존한다. 실행 기능은 추가하지 않으며 루트 안내·문서 전체·향후 화면 안내를 함께 포함해 내부 문서 링크를 완결한다. 역사 기록과 현재 결과, 확정 정책과 설계안을 구분한다.
+
+- `README.md`
+- `docs/API_SPEC.md`
+- `docs/ARCHITECTURE.md`
+- `docs/BILLING_AND_SCHEDULING.md`
+- `docs/DB_DESIGN.md`
+- `docs/ENVIRONMENT.md`
+- `docs/FILES.md`
+- `docs/ML_DESIGN.md`
+- `docs/PHASE01_OVERVIEW.md`
+- `docs/PRODUCT_POLICY.md`
+- `docs/PROGRESS.md`
+- `docs/STACK_ALIGNMENT.md`
+- `docs/TEST_SCENARIOS.md`
+- `frontend/member-app/README.md`
+- `frontend/staff-web/README.md`
+
+세 최초 커밋의 합집합은 68개이고 교집합은 없다. PHASE 03-01의 변경 내역은 아래 신규 목록 및 PROGRESS.md를 따른다.
+
+## PHASE 03-01 신규 파일 16개
+
+- `credit-api/src/main/java/credit/config/ContractConfiguration.java`
+- `credit-api/src/main/java/credit/contract/domain/ContractStatus.java`
+- `credit-api/src/main/java/credit/contract/domain/ContractViolation.java`
+- `credit-api/src/main/java/credit/contract/domain/DrawdownEligibility.java`
+- `credit-api/src/main/java/credit/contract/domain/EligibilityObservation.java`
+- `credit-api/src/main/java/credit/contract/domain/LoanContract.java`
+- `credit-api/src/main/java/credit/contract/domain/Won.java`
+- `credit-api/src/main/java/credit/contract/repository/ContractRepository.java`
+- `credit-api/src/main/java/credit/contract/service/ContractService.java`
+- `credit-api/src/test/java/credit/contract/ContractFixtures.java`
+- `credit-api/src/test/java/credit/contract/ContractRepositoryPostgresTest.java`
+- `credit-api/src/test/java/credit/contract/ContractRepositorySafetyTest.java`
+- `credit-api/src/test/java/credit/contract/LoanContractTest.java`
+- `database/migrations/V003__loan_contract_foundation.sql`
+- `database/run_contract_java_tests.py`
+- `database/tests/test_contracts.py`
+
+변경한 기존 신규 여신 파일의 정확한 목록은 PROGRESS.md의 PHASE 03-01 결과를 참조한다. 기존 팀 파일·루트 .gitignore·V001/V002·프론트엔드 코드는 수정하지 않았다.
+
+## PHASE 03-02 신규 파일 14개
+
+- `credit-api/src/main/java/credit/drawdown/domain/DrawdownError.java`
+- `credit-api/src/main/java/credit/drawdown/domain/DrawdownRequest.java`
+- `credit-api/src/main/java/credit/drawdown/domain/DrawdownResult.java`
+- `credit-api/src/main/java/credit/drawdown/domain/DrawdownViolation.java`
+- `credit-api/src/main/java/credit/drawdown/repository/DrawdownRepository.java`
+- `credit-api/src/main/java/credit/drawdown/service/DrawdownService.java`
+- `credit-api/src/main/java/credit/drawdown/service/EligibilityProvider.java`
+- `credit-api/src/main/java/credit/drawdown/service/TrustedActorProvider.java`
+- `credit-api/src/test/java/credit/drawdown/DrawdownRequestTest.java`
+- `credit-api/src/test/java/credit/drawdown/DrawdownErrorResponseTest.java`
+- `credit-api/src/test/java/credit/drawdown/DrawdownPostgresTest.java`
+- `credit-api/src/test/java/credit/drawdown/EligibilityTimeTest.java`
+- `database/migrations/V004__atomic_drawdown_engine.sql`
+- `database/tests/test_drawdown.py`
+
+수정된 기존 신규 여신 파일 18개는 PROGRESS.md 상단에 기록한다. 앱의 진입 함수 권한과 일반 Fail-Closed 제공자는 V004/설정에 있으며, 정상 관측·신뢰 주체·장애 주입의 양성 구현은 테스트에만 있다. 이 목록은 신규 파일의 추적 가능성을 관리할 뿐 git add·commit·push를 수행한 결과가 아니다.

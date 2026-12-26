@@ -1,0 +1,3 @@
+# Separate infrastructure-test environment; never part of credit-ai runtime.
+psycopg[binary]>=3.2,<4
+pytest>=8,<10

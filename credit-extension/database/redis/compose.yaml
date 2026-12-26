@@ -1,0 +1,40 @@
+# DRAFT ONLY. Docker/WSL installation and first run require separate approval.
+name: fink-credit-redis
+services:
+  redis:
+    image: ${CREDIT_REDIS_IMAGE:?Choose an approved server version; existing Redis major is unverified}
+    ports:
+      - "127.0.0.1:${CREDIT_REDIS_PORT:-16380}:6379"
+    secrets:
+      - credit_redis_password
+    volumes:
+      - credit_redis_data:/data
+    tmpfs:
+      - /run/credit:size=1m,mode=0700
+    networks:
+      - credit_internal
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        umask 077
+        password="$$(cat /run/secrets/credit_redis_password)"
+        printf '%s' "$$password" | grep -Eq '^[A-Za-z0-9_-]{32,}$$'
+        printf 'user default on >%s ~credit:* +@all\n' "$$password" > /run/credit/users.acl
+        unset password
+        exec redis-server --bind 0.0.0.0 --port 6379 --protected-mode yes --appendonly yes --appendfsync always --maxmemory 128mb --maxmemory-policy noeviction --aclfile /run/credit/users.acl
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(cat /run/secrets/credit_redis_password) redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: "no"
+    mem_limit: 256m
+secrets:
+  credit_redis_password:
+    file: ${CREDIT_REDIS_PASSWORD_FILE:?Supply an approved external secret file; never commit it}
+volumes:
+  credit_redis_data:
+networks:
+  credit_internal:
+    internal: true
