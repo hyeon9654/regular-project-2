@@ -44,9 +44,12 @@ public final class AgreementService {
         return workflow.transaction(()->workflow.store.one("SELECT * FROM credit.activate_application(?::uuid,?::uuid,?::uuid,?::uuid)",actor,app,challenge,conditions));
     }
     String verifier(UUID actor,UUID app,UUID challenge,Map<String,Object> consent,String code) {
+        return verifierForPurpose("CREDIT_AGREEMENT",actor,app,challenge,consent,code);
+    }
+    String verifierForPurpose(String purpose,UUID actor,UUID app,UUID challenge,Map<String,Object> consent,String code) {
         try {
             Mac mac=Mac.getInstance("HmacSHA256"); mac.init(new SecretKeySpec(pepper,"HmacSHA256"));
-            String bound="CREDIT_AGREEMENT|"+actor+"|"+app+"|"+challenge+"|"+consent.get("conditions_version")+"|"+consent.get("terms_version")+"|"+code;
+            String bound=purpose+"|"+actor+"|"+app+"|"+challenge+"|"+consent.get("conditions_version")+"|"+consent.get("terms_version")+"|"+code;
             return HexFormat.of().formatHex(mac.doFinal(bound.getBytes(StandardCharsets.UTF_8)));
         } catch(java.security.GeneralSecurityException e) { throw new IllegalStateException("OTP cryptography unavailable"); }
     }

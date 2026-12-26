@@ -1,5 +1,63 @@
 # API 명세 — PHASE 04 현재 구현
 
+## PHASE 05 현재 확장 (local-demo 전용)
+
+현재 기준은 V009~V015 금융 엔진이다. 아래 PHASE 04 표는 유지되는 경로의 이력이며 다음 변경이 우선한다. 운영 JWT/FDS/SMS/Redis 연동은 여전히 없고 일반 프로파일은 거부한다. 같은 Basic·고객/직원 분리·CSRF 쌍·{code,message}·X-Request-Id를 사용한다.
+
+- 기존 `GET /contracts/{id}`와 `/available-limit`는 실제 청구 채무·금리·연체 이력을 포함한다. `maturity_date`·`annual_rate`는 원 계약값, `effective_maturity`·`current_rate`는 연장/변경을 반영한 값이다. 한도는 명목 값이다.
+- 기존 `POST /contracts/{id}/repayments`는 실제 독립 이자 채무를 검사하는 PRINCIPAL 경로다. `demo.py clear-priority`는 필요 없고 승인 근거로 사용하지 않는다. 우선 채무가 있으면 422 PRIORITY_DEBT_PRESENT로 거절하고 GENERAL 재동의를 요구한다. 원래 성공 키 재조회 및 과거 PHASE 04 성공 키도 복구한다.
+- 새 `POST /contracts/{id}/payments`: `{amount: 정수, mode: GENERAL 또는 PRINCIPAL}`와 Idempotency-Key. 정상/연체 이자 충당·원금 충당·남은 원금/한도/현금이 snapshot으로 반환된다. 새 응답은 finance_payment의 snake_case이며 기존 repayments는 principalAfter/availableAfter/depositBalanceAfter/operationId 별칭도 유지한다. GET /operations/{id}는 두 종류 성공 결과를 소유 확인 후 조회한다.
+- `POST /contracts/{id}/payment-preview`는 같은 Body로 우선 충당 예상값과 binding=false를 반환한다. 실제 잠금 후 조건이 달라질 수 있다.
+- 조회/요청 직전 누락 마감·청구를 복구할 수 있으나 조회는 현금을 차감하지 않는다. 불완전 복구는 RECOVERY_REQUIRED/BILLING_BLOCKED로 제한한다. 목록/특징은 최대 200/400건의 경계이며 무제한 추출 API가 아니다.
+- 분개/충당/원금 변경은 한 transaction이며 업무 거절/롤백은 금융 키를 점유하지 않는다. AUTO는 계약·실행일 키로 하루 한 번(09:00 이후) 처리하며 재고갈/무채무의 NO_FUNDS는 금융 차감 실패가 아니라 0원 실행 결과다. 다음 날 새 업무로 재확인한다.
+- 지연 청구는 LATE_BILLING_REVIEW로 자동 징수/연체 판정을 보류하고 추가 인출도 검토 전 제한한다. 직원 검토 후 revisedDue는 미래 날짜다. 새 에러 CLOSING/DELINQUENT/BILLING_REVIEW_REQUIRED/BILLING_BLOCKED/CLOSURE_OBLIGATIONS/EXTENSION_NOT_ELIGIBLE는 422이며 SQL 상세는 반환하지 않는다.
+
+다음 표의 경로 앞에는 모두 `/api/credit`가 붙는다. 고객 경로는 CREDIT_CUSTOMER, `/staff`는 CREDIT_APPROVER이며 금리/결정/검토 함수는 DB 직원 권한도 확인한다.
+
+<!-- PHASE05_ROUTES_BEGIN -->
+| Method | URL |
+|---|---|
+| GET | /api/credit/contracts/{id}/finance |
+| GET | /api/credit/contracts/{id}/rates |
+| GET | /api/credit/contracts/{id}/invoices |
+| GET | /api/credit/contracts/{id}/payments |
+| GET | /api/credit/contracts/{id}/daily-interest |
+| GET | /api/credit/contracts/{id}/features |
+| GET | /api/credit/contracts/{id}/transactions |
+| GET | /api/credit/contracts/{id}/interest-estimate |
+| POST | /api/credit/contracts/{id}/interest-credit-consent |
+| POST | /api/credit/contracts/{id}/payments |
+| POST | /api/credit/contracts/{id}/payment-preview |
+| POST | /api/credit/contracts/{id}/extensions |
+| GET | /api/credit/contracts/{id}/extensions |
+| POST | /api/credit/extensions/{id}/consent |
+| POST | /api/credit/extensions/{id}/otp |
+| POST | /api/credit/extensions/{id}/otp/verify |
+| POST | /api/credit/extensions/{id}/activate |
+| POST | /api/credit/contracts/{id}/closure |
+| GET | /api/credit/contracts/{id}/closure |
+| GET | /api/credit/staff/contracts |
+| GET | /api/credit/staff/contracts/{id}/invoices |
+| GET | /api/credit/staff/contracts/{id}/payments |
+| GET | /api/credit/staff/contracts/{id}/rates |
+| GET | /api/credit/staff/contracts/{id}/finance |
+| GET | /api/credit/staff/extensions |
+| POST | /api/credit/staff/extensions/{id}/decision |
+| POST | /api/credit/staff/contracts/{id}/rates |
+| POST | /api/credit/staff/invoices/{id}/review |
+| GET | /api/credit/staff/finance/jobs |
+| POST | /api/credit/staff/finance/jobs/run |
+| POST | /api/credit/staff/contracts/{id}/jobs/requeue |
+| GET | /api/credit/staff/finance/notifications |
+| POST | /api/credit/staff/contracts/{id}/auto-payment |
+<!-- PHASE05_ROUTES_END -->
+
+연장 순서는 신청→직원 결정→**결정 응답의 새 conditions_version** 확인→agree=true 동의→OTP 발급/검증→activate다. OTP 목적은 CREDIT_EXTENSION이며 원 계약 OTP를 재사용할 수 없다. 계약 만기일 전까지 재자격 검증 후 1년 연장하고 원 만기를 덮어쓰지 않는다. 만기 경과 후 연장은 자동 허용하지 않는다.
+
+종료 요청은 원금이 0이어야 하고 추가 인출을 즉시 제한한다. 요청일 마감 원금으로 이자를 확정한 다음 날 이후 최종 청구/채무 정산을 끝내면 CLOSED다. 당일 요청에 즉시 CLOSED를 약속하지 않는다. 폐기한 최종 원 미만 잔여는 종료 이력에 보존한다.
+
+직접 테스트 상세와 JSON은 [TALEND_LOCAL_DEMO.md](TALEND_LOCAL_DEMO.md)의 PHASE 05 절을 따른다.
+
 현재 구현은 **local-demo 전용** `/api/credit` 경로다. 실제 Fink JWT·고객 DB·FDS·SMS와 연결되지 않는다. 일반 프로파일의 SecurityConfiguration은 기존 차단을 유지한다. 아래 현재 명세가 이후 보존된 PHASE 02~03 설계 기록보다 우선한다. 직접 실행은 [TALEND_LOCAL_DEMO.md](TALEND_LOCAL_DEMO.md)를 따른다.
 
 ## 현재 인증·응답 계약

@@ -17,6 +17,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = {"credit.infrastructure-enabled", "credit.database-enabled"}, havingValue = "true")
 public class ContractConfiguration {
+    @Bean credit.interest.DailyInterestService dailyInterestService(JdbcTemplate jdbc,DataSourceTransactionManager manager,Clock clock) {
+        return new credit.interest.DailyInterestService(jdbc,new TransactionTemplate(manager),clock);
+    }
     @Bean credit.repayment.repository.RepaymentRepository repayments(JdbcTemplate jdbc) {
         return new credit.repayment.repository.RepaymentRepository(jdbc);
     }
@@ -46,6 +49,7 @@ public class ContractConfiguration {
     EligibilityProvider eligibilityProvider() { return (member,contract)->null; }
     @Bean DrawdownService drawdownService(ContractRepository contracts,DrawdownRepository operations,
             TrustedActorProvider actors,EligibilityProvider eligibility,DataSourceTransactionManager manager,Clock clock) {
-        return new DrawdownService(contracts,operations,actors,eligibility,new TransactionTemplate(manager),clock);
+        return new DrawdownService(contracts,operations,actors,eligibility,new TransactionTemplate(manager),clock)
+            .withMaturity(c->new JdbcTemplate(manager.getDataSource()).queryForObject("SELECT credit.effective_maturity(?::uuid)",java.sql.Date.class,c.contractId()).toLocalDate());
     }
 }

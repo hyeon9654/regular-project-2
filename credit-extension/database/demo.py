@@ -141,6 +141,7 @@ def launch(values):
 
 
 def run():
+    os.environ.setdefault('CREDIT_FINANCE_SCHEDULER_ENABLED','true')
     values=load(); observe(values); process=launch(values)
     print('Local credit demo starting on 127.0.0.1:'+os.environ.get('CREDIT_API_PORT','18080')+'; Ctrl+C stops only this server')
     try:

@@ -25,6 +25,8 @@ public final class DrawdownService {
     private final EligibilityProvider eligibility;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private java.util.function.Function<LoanContract,java.time.LocalDate> maturity=LoanContract::maturityDate;
+    public DrawdownService withMaturity(java.util.function.Function<LoanContract,java.time.LocalDate> resolver) { this.maturity=resolver;return this; }
 
     public DrawdownService(ContractRepository contracts,DrawdownRepository operations,TrustedActorProvider actors,
             EligibilityProvider eligibility,TransactionTemplate transactions,Clock clock) {
@@ -53,7 +55,7 @@ public final class DrawdownService {
                 var observation=eligibility.observe(actor,contract.contractId());
                 var now=clock.instant(); // after contract lock, not request arrival time
                 var at=java.time.LocalDate.ofInstant(now,java.time.ZoneId.of("Asia/Seoul"));
-                if(at.isBefore(contract.startDate()) || !at.isBefore(contract.maturityDate()))
+                if(at.isBefore(contract.startDate()) || !at.isBefore(maturity.apply(contract)))
                     throw new DrawdownViolation(DrawdownError.OUTSIDE_CONTRACT_TERM);
                 var assessment=observation==null ? EligibilityObservation.Assessment.UNKNOWN : observation.assessFor(actor,now);
                 if(assessment==EligibilityObservation.Assessment.UNKNOWN) throw new DrawdownViolation(DrawdownError.ELIGIBILITY_UNKNOWN);

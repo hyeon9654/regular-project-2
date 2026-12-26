@@ -1,6 +1,10 @@
 package credit.drawdown.domain;
 
 public enum DrawdownError {
+    CLOSING("계약 종료 정산 중에는 인출할 수 없습니다."),
+    DELINQUENT("미납 채무로 추가 인출이 제한됩니다."),
+    BILLING_BLOCKED("누락된 이자와 청구 처리가 필요합니다."),
+    BILLING_REVIEW_REQUIRED("지연 청구의 직원 검토가 필요합니다."),
     INVALID_REPAYMENT_AMOUNT("상환 금액을 확인하세요."),
     EXCEEDS_PRINCIPAL("상환액이 사용 원금을 초과합니다."),
     INSUFFICIENT_CASH("상환 재원 잔액이 부족합니다."),

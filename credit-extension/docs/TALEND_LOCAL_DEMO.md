@@ -1,5 +1,67 @@
 # Talend API Tester — PHASE 04 로컬 직접 테스트
 
+## PHASE 05 현재 직접 테스트 (아래 PHASE 04 안내보다 우선)
+
+기존 CMD 기동·고객/직원 Basic·계정별 CSRF 쿠키/헤더·DPAPI OTP 확인 절차는 유지한다. `demo.py run`은 Spring 스케줄러를 켜며 127.0.0.1:18080만 바인딩한다. 기존 DB/Redis/SMS는 사용하지 않는다. 테스트를 다시 시작하려면 서버 종료 후 `setup --new-session`으로 새 UUID를 사용하고 기존 자료는 지우지 않는다.
+
+**clear-priority 명령은 더 이상 공개 상환의 승인 근거가 아니다.** 최초 계약 당일에는 실제 청구 데이터가 없음을 확인하고 원금 전용 상환이 가능하다. 청구 채무가 생기면 PRINCIPAL 요청은 거절되며 다음 일반 상환 동의를 사용한다. 기존 300만 인출→100만 상환→200만 인출→400만 상환 흐름/키는 그대로 실행할 수 있다.
+
+모든 URL 앞은 `http://127.0.0.1:18080/api/credit`이며 아래 UUID 문구를 실제 값으로 바꾼다. 변경 요청에는 기존 Basic·CSRF 쌍·JSON Content-Type을 넣고, 금융 지급에는 Idempotency-Key를 추가한다.
+
+1. 고객 `GET /contracts/CONTRACT_UUID/finance`, `/rates`, `/daily-interest`, `/invoices`, `/payments`, `/transactions`, `/features`, `/interest-estimate`로 상태를 확인한다. 예상 이자는 현재 원금 기준 **일별 추정액**이며 확정 청구액이 아니다. 실제 청구는 다음 날 마감 및 지정 기일에 생성되며 테스트용 미래 날짜 조작 API는 없다.
+2. 고객 `POST /contracts/CONTRACT_UUID/interest-credit-consent`: 아래 Body로 이자 납부용 한도 사용을 별도로 동의한다. enabled=false로 철회할 수도 있다. 기본값은 동의 없음이다.
+
+```json
+{"agree":true,"policyVersion":"INTEREST_CREDIT_V1","enabled":true}
+```
+
+3. 고객 `POST /contracts/CONTRACT_UUID/payment-preview`로 다음 충당을 예상하고, 동의하면 같은 Body로 `/payments`에 새 Idempotency-Key를 넣어 요청한다. amount는 실제 총 채무/사용 가능한 현금 이하로 정한다. GENERAL은 연체이자→정상 이자→원금, PRINCIPAL은 우선 채무가 있으면 422다. preview는 예약/확정 결과가 아니다.
+
+```json
+{"amount":1000,"mode":"GENERAL"}
+```
+
+4. 직원 `POST /staff/finance/jobs/run`은 현재 예정 시각까지 도래한 작업만 실제 실행한다. `GET /staff/finance/jobs`, `/staff/finance/notifications`로 SUCCEEDED/FAILED/BLOCKED·시도 수·실패 코드를 확인한다. AUTO는 09:00 이후이며 현금 부족은 가능한 범위 납부/미납이고 기술 실패와 다르다. 실제 FDS 연동이 없으므로 신청/차입/자금 사용 확인 전 `demo.py observe`로 명시적 fixture를 갱신해야 한다. 상태를 정상으로 자동 변경하지 않는다.
+5. 직원 `POST /staff/contracts/CONTRACT_UUID/auto-payment`는 당일 같은 키의 AUTO를 사용하므로 중복 차감하지 않는다. 익일 미납 재시도는 새 실행일 키를 사용한다. 보호된 `.../jobs/requeue` Body는 `{"businessDate":"YYYY-MM-DD","jobType":"AUTO"}`이며 직원 검토 후 명시적으로만 사용한다.
+6. 직원은 `/staff/contracts`, `/staff/contracts/CONTRACT_UUID/finance`, `/invoices`, `/payments`, `/rates`에서 고객 금융 현황을 확인한다. 지연 청구 검토는 `POST /staff/invoices/INVOICE_UUID/review`이며 미래 revisedDue와 사유가 필수다.
+
+```json
+{"revisedDue":"미래_YYYY-MM-DD","reason":"지연 확정 청구 검토 및 고객 안내"}
+```
+
+7. 직원 금리 입력 `POST /staff/contracts/CONTRACT_UUID/rates`. effectiveDate는 계약일 기준 6개월 경계 또는 승인된 지연 재산정의 오늘 이후 날짜이며 이미 확정된 과거 이자는 바뀌지 않는다. 예시 날짜는 실제 계약에 맞게 치환한다.
+
+```json
+{"effectiveDate":"YYYY-MM-DD","baseRate":0.03,"spreadRate":0.03,"preferenceRate":0.01,"reason":"교육용 기준금리 재산정"}
+```
+
+8. 고객 `POST /contracts/CONTRACT_UUID/extensions` → 직원 `POST /staff/extensions/EXTENSION_UUID/decision`에 아래 조건 → 고객 `GET /contracts/CONTRACT_UUID/extensions`로 **승인 뒤 새 conditions_version** 확인 → 고객 `/extensions/EXTENSION_UUID/consent`, `/otp`, `/otp/verify`, `/activate` 순서다. 만기일 전만 가능하며 원래 OTP를 사용하지 않는다.
+
+```json
+{"approve":true,"annualRate":0.06,"reason":"교육용 연장 재심사"}
+```
+
+```json
+{"agree":true,"conditionsVersion":"승인_조건_UUID"}
+```
+
+OTP 발급 응답의 challenge_id는 기존 `demo.py otp CHALLENGE_UUID`로 클립보드에만 복사한다. verify Body는 `{ "challengeId":"새_UUID", "code":"6자리" }`, activate Body는 `{ "challengeId":"새_UUID", "conditionsVersion":"승인_조건_UUID" }`다. 새 effective_maturity를 확인한다. 원 maturity_date는 감사 이력으로 보존된다.
+9. 원금 0에서 고객 `POST /contracts/CONTRACT_UUID/closure`는 종료 정산 요청이다. 당일에는 REQUESTED이며 추가 인출이 422 CLOSING이다. 요청일 마감·다음 날 최종 청구·채무 정산 후 스케줄러가 CLOSED로 확정한다. 남은 이자는 GENERAL로 납부한다. `/closure` GET에서 결과와 discarded_fraction을 확인한다.
+
+pgAdmin은 기존 승인된 전용 연결만 사용하고 다음 조회로 금융 관계를 확인한다. 기존 자료 초기화/삭제는 필요 없다.
+
+```sql
+SELECT * FROM credit.invoice_balance WHERE contract_id='CONTRACT_UUID'::uuid ORDER BY due_date;
+SELECT payment_id,kind,status,normal_paid,overdue_paid,principal_paid,borrowed,principal_after,available_after,cash_after,journal_id,borrow_operation,principal_operation
+FROM credit.finance_payment WHERE contract_id='CONTRACT_UUID'::uuid ORDER BY executed_at;
+SELECT * FROM credit.delinquency_episode WHERE contract_id='CONTRACT_UUID'::uuid;
+SELECT * FROM credit.contract_extension WHERE contract_id='CONTRACT_UUID'::uuid;
+SELECT * FROM credit.contract_closure WHERE contract_id='CONTRACT_UUID'::uuid;
+SELECT * FROM credit.finance_job WHERE contract_id='CONTRACT_UUID'::uuid ORDER BY business_date,job_type;
+```
+
+기존 Health 200/Readiness 503(Redis 미구성)는 유지된다. 아래 PHASE 04의 이자 엔진 미구현·상환 전 clear-priority 필수 설명은 과거 기록이며 현재 절이 우선한다. 실제 사용자 Talend UI 테스트/클립보드 조작은 사용자가 수행한다.
+
 교육용 독립 원장만 사용한다. 실제 Fink 인증·FDS·계좌·SMS와 연결되지 않는다. 서버는 `local-demo` 프로파일과 `127.0.0.1`에서만 허용된다. 일반 프로파일은 금융 API를 제공하지 않는다. 이자 엔진이 없으므로 운영용 원금 상환을 제공하지 않는다.
 
 ## 1. Windows CMD에서 실행

@@ -1,5 +1,88 @@
 # 파일 관리와 최초 커밋 이력
 
+## PHASE 05 최종 변경 및 권장 커밋
+
+기준선 hyunmin/9db16af. 신규 18·수정 16·삭제 0, 변경 34개이며 정확한 경로/상태는 아래와 같다. 에이전트는 스테이징/커밋/푸시를 수행하지 않았다. 적용된 V001~V015는 불변이다.
+
+1. `feat(credit): 이자 청구·충당·연장 및 작업 복구 DB 보호 추가` — 신규 마이그레이션 7개와 실제 PostgreSQL 테스트 4개, 총 11개. 단계별 적용/데이터 보호의 완결 단위다.
+2. `feat(credit): 금융 생애주기와 자동 처리 REST 통합` — Java/실행/HTTP 17개. 1번 SQL에 의존하며 기존 금융 엔진을 확장한다. 로컬 프로파일/인증/OTP 전달/스케줄러 기동을 함께 관리한다.
+3. `docs(credit): PHASE 05 정책·검증·직접 테스트 안내 갱신` — 문서 6개. 1·2번 구현과 결과를 설명한다.
+
+<!-- PHASE05_FILES_BEGIN -->
+### Commit 1 (11 files)
+
+```text
+A credit-extension/database/migrations/V009__daily_interest_and_rate_history.sql
+A credit-extension/database/migrations/V010__interest_invoices.sql
+A credit-extension/database/migrations/V011__interest_payments_and_allocation.sql
+A credit-extension/database/migrations/V012__lifecycle_and_finance_guards.sql
+A credit-extension/database/migrations/V013__finance_jobs_and_final_guards.sql
+A credit-extension/database/migrations/V014__recovery_and_review_boundaries.sql
+A credit-extension/database/migrations/V015__bind_extension_approved_conditions.sql
+A credit-extension/database/tests/test_billing.py
+A credit-extension/database/tests/test_finance_lifecycle.py
+A credit-extension/database/tests/test_finance_payment.py
+A credit-extension/database/tests/test_interest.py
+```
+
+### Commit 2 (17 files)
+
+```text
+M credit-extension/credit-api/src/main/java/credit/config/ContractConfiguration.java
+A credit-extension/credit-api/src/main/java/credit/config/FinanceJobConfiguration.java
+M credit-extension/credit-api/src/main/java/credit/config/LocalDemoConfiguration.java
+M credit-extension/credit-api/src/main/java/credit/drawdown/domain/DrawdownError.java
+M credit-extension/credit-api/src/main/java/credit/drawdown/service/DrawdownService.java
+A credit-extension/credit-api/src/main/java/credit/interest/DailyInterestService.java
+A credit-extension/credit-api/src/main/java/credit/interest/InterestCalculation.java
+M credit-extension/credit-api/src/main/java/credit/workflow/AgreementService.java
+M credit-extension/credit-api/src/main/java/credit/workflow/CreditWorkflowController.java
+A credit-extension/credit-api/src/main/java/credit/workflow/FinanceController.java
+A credit-extension/credit-api/src/main/java/credit/workflow/FinanceJobs.java
+A credit-extension/credit-api/src/main/java/credit/workflow/FinanceService.java
+M credit-extension/credit-api/src/main/java/credit/workflow/WorkflowService.java
+M credit-extension/credit-api/src/main/java/credit/workflow/WorkflowStore.java
+A credit-extension/credit-api/src/test/java/credit/interest/InterestCalculationTest.java
+M credit-extension/database/demo.py
+M credit-extension/database/http_demo_check.py
+```
+
+### Commit 3 (6 files)
+
+```text
+M credit-extension/docs/API_SPEC.md
+M credit-extension/docs/BILLING_AND_SCHEDULING.md
+M credit-extension/docs/FILES.md
+M credit-extension/docs/PRODUCT_POLICY.md
+M credit-extension/docs/PROGRESS.md
+M credit-extension/docs/TALEND_LOCAL_DEMO.md
+```
+<!-- PHASE05_FILES_END -->
+
+아래 기록은 이전 중단 지점과 사용자 커밋 완료 단계의 이력이다.
+
+## PHASE 05 진행 중 — 아직 전체 커밋 준비 완료 아님
+
+기준선 hyunmin/9db16af. 아래 신규 7·수정 6·삭제 0개는 부분 구현이며 PHASE 05 최종 커밋 분류가 아니다. V009/V010은 이미 적용되어 이후 수정하지 않는다. 전체 금융 통합·회귀 완료 후 최종 커밋 단위를 확정한다. 현재 임시 분류는 DB/PG 검증 → Java 일별 이자 → 정책/진행 기록 순서다.
+
+```text
+A credit-extension/database/migrations/V009__daily_interest_and_rate_history.sql
+A credit-extension/database/migrations/V010__interest_invoices.sql
+A credit-extension/database/tests/test_interest.py
+A credit-extension/database/tests/test_billing.py
+A credit-extension/credit-api/src/main/java/credit/interest/InterestCalculation.java
+A credit-extension/credit-api/src/main/java/credit/interest/DailyInterestService.java
+A credit-extension/credit-api/src/test/java/credit/interest/InterestCalculationTest.java
+M credit-extension/credit-api/src/main/java/credit/config/ContractConfiguration.java
+M credit-extension/docs/PROGRESS.md
+M credit-extension/docs/API_SPEC.md
+M credit-extension/docs/PRODUCT_POLICY.md
+M credit-extension/docs/BILLING_AND_SCHEDULING.md
+M credit-extension/docs/FILES.md
+```
+
+다음 PHASE 04 목록은 이전 사용자 커밋 완료 이력이다.
+
 ## PHASE 04 현재 변경 목록 및 권장 커밋
 
 기준선 hyunmin/bca4cac, PHASE 03-03은 사용자 커밋 완료 상태다. 현재 신규 17·수정 13·삭제 0, 변경 30개/전체 관리 후보 124개다. 아래 목록은 저장소 루트 기준 정확한 경로다. 스테이징·커밋은 하지 않았다. 과거 단계 숫자는 당시 기록이다.

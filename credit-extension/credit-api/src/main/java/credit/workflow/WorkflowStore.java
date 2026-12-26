@@ -16,6 +16,7 @@ public final class WorkflowStore {
                 if(value instanceof Timestamp t) value=t.toInstant().toString();
                 else if(value instanceof java.sql.Date d) value=d.toLocalDate().toString();
                 else if(value instanceof UUID u) value=u.toString();
+                else if(value!=null && value.getClass().getName().equals("org.postgresql.util.PGobject")) value=value.toString();
                 row.put(rs.getMetaData().getColumnLabel(i),value);
             }
             return row;

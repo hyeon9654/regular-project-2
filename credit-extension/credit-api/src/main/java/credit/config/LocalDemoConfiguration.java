@@ -83,6 +83,7 @@ public class LocalDemoConfiguration {
             +"AND priority_debt_state='NONE' AND funding_state='CLEAR' AND source_kind='TEST_FIXTURE')",Boolean.class,contract));
     }
     @Bean WorkflowStore workflowStore(JdbcTemplate jdbc) { return new WorkflowStore(jdbc); }
+    @Bean FinanceService financeService(WorkflowService w,WorkflowStore s,credit.interest.DailyInterestService daily,java.time.Clock clock,AgreementService agreements,SmsSender sender) { return new FinanceService(w,s,daily,clock,agreements,sender); }
     @Bean WorkflowService workflow(WorkflowStore store,DataSourceTransactionManager manager) {
         return new WorkflowService(store,new TransactionTemplate(manager),
             new BigDecimal(env.getProperty("CREDIT_DEMO_RECOMMENDATION_CAP","5000000")),

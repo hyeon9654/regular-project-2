@@ -40,7 +40,9 @@ public final class WorkflowService {
     static WorkflowFailure classify(DataAccessException e) {
         var allowed=Set.of("FORBIDDEN","APPLICATION_NOT_FOUND","APPLICATION_STATE_CONFLICT","INVALID_INPUT","ACTIVE_CONTRACT_EXISTS",
             "OPEN_APPLICATION_EXISTS","ELIGIBILITY_UNKNOWN","ELIGIBILITY_RESTRICTED","ELIGIBILITY_EXPIRED",
-            "TERMS_CHANGED","OTP_REQUIRED","OTP_EXPIRED","OTP_LOCKED","OTP_INVALID","OTP_RESEND_LIMIT","OTP_DELIVERY_FAILED");
+            "TERMS_CHANGED","OTP_REQUIRED","OTP_EXPIRED","OTP_LOCKED","OTP_INVALID","OTP_RESEND_LIMIT","OTP_DELIVERY_FAILED",
+            "BILLING_BLOCKED","DELINQUENT","CLOSING","CLOSURE_OBLIGATIONS","EXTENSION_NOT_ELIGIBLE","EXTENSION_STATE_CONFLICT","RATE_DATE_REJECTED",
+            "IDEMPOTENCY_CONFLICT","EXCEEDS_TOTAL_DEBT","INSUFFICIENT_CASH","PRIORITY_DEBT_PRESENT","REPAYMENT_CLEARANCE_REQUIRED","INVALID_PAYOUT_ACCOUNT","CONTRACT_NOT_ACTIVE","CONTRACT_OWNER_MISMATCH");
         for(Throwable c=e;c!=null;c=c.getCause()) if(c instanceof java.sql.SQLException sql) {
             String first=Objects.toString(sql.getMessage(),"").split("[\\r\\n]",2)[0].replace("ERROR: ","");
             if(first.startsWith("CREDIT_") && allowed.contains(first.substring(7))) {
