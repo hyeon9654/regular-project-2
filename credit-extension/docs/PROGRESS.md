@@ -1,5 +1,9 @@
 # 여신 확장 진행 기록
 
+## PHASE 09-2C 완료 체크포인트
+
+hyunmin/e1540fb 기준 기존 홈 수정 보존. ccdcbc7의 canSubmit 서버판정 전환을 확인해 explanation_case_test만 최소 수정(소명6건 통과), 활성 플래그 전용 transfer_enabled_check.dart 추가4건 통과(MockClient). 전체 analyze 문제0, 전체 예시 회귀205통과/30skip/실패0, SERVER_TRANSFERS=true Release Web build 성공. false 빌드는 이전 결과 재사용. 상세skip목록/라우팅/명령은 PHASE092_ANALYSIS.md 최상단. 기존 서버 운영코드·DB/Redis·여신 엔진 변경 및 실제 거래/배포 없음. Redis 실행기 미확인으로 실제 격리 금융 거래는 미검증. 기존 도구는 --streams만 지원하며 새 임시DB/Redis·인증서·거래fixture 생성 승인이 선행돼야 한다. 변경4파일: 설명문서2개, 설명테스트, 활성플래그검사. 다음은 사용자에게 전용 Redis 실행환경과 신규 임시 DB 실행 승인을 확인하는 단계이며 PHASE09-3 자동착수/Git 작업 없음. 실행 로그 .local/phase092c-*.log를 재사용하고 전체 검증을 이유 없이 반복하지 않는다.
+
 ## PHASE 09-2 승인된 홈 수정 완료 체크포인트
 
 승인4파일 client/auth_api/member_api/home 및 관련 account_read_screens_test, 신규 home_service_test만 수정. 기본 실제조회·Release 샘플 차단, 기존 회원 API 이름 동기화, 로그인 부분실패/계정 변경 지연 응답 차단, 홈 목록 초기화·무계좌 안내 반영. 신규 실모드13건 통과, 전체 명시적 예시 회귀199통과/30skip/기존 소명 테스트 파일1개 컴파일 실패. 전체 analyze도 해당 기존 undefined_getter3개로 실패, analyze lib 문제0, Release Web build 성공. 실패 파일 test/explanation_case_test.dart의 awaitingExplanation 계약은 HEAD에도 없는 속성이므로 임의 수정하지 않았다. 자세한 결과·실제 실행 CMD·배포 옵션은 PHASE092_ANALYSIS.md 최상단. 기존 분석 문서 미커밋 보존. 운영API/거래/DB/Redis/배포/여신 엔진 변경·Git 명령 없음. 다음은 사용자 검토 및 범위 밖 소명 테스트 수정 승인, 배포 설정/조회 검증이며 PHASE09-3은 시작하지 않는다. 기존 테스트 로그를 사용해 동일 검증을 이유 없이 반복하지 않는다.

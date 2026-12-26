@@ -1,5 +1,79 @@
 # PHASE 09-2 기존 입출금·이체 읽기 전용 분석
 
+## PHASE 09-2C — 소명 회귀 및 활성 거래 설정 검증
+
+기준선 hyunmin/e1540fb. 이전 홈 수정은 사용자 커밋 상태로 보존했고 운영 코드는 이번에 수정하지 않았다. 변경은 explanation_case_test.dart, 명시 실행 전용 transfer_enabled_check.dart와 분석/진행 문서다.
+
+### 소명 테스트 계약 정리
+
+git 이력 ccdcbc7에서 awaitingExplanation getter와 canSubmit의 클라이언트 단계 필터가 제거되고 서버의 canSubmit 판정을 그대로 사용하는 변경을 확인했다. 현재 ExplainWriteScreen도 canSubmit을 사용하며 서버 ExplanationService는 탐지/소명요청/재소명요청을 처리한다. 운영 기능 누락이 아니라 테스트가 이전 getter를 참조한 오류다.
+
+기존 3개 getter 검사를 실제 stage 보존 검사로 변경하고, 서버 canSubmit true/false를 검증하는 기존 조건은 유지했다. 탐지 단계에서 서버가 허용한 제출을 예전 단계 필터로 막지 않는 검사를 추가했다. 테스트를 삭제·skip하거나 운영 소명 정책을 바꾸지 않았다. 소명6건 통과.
+
+### 최종 실제 실행 결과
+
+- 전체 flutter analyze: 문제0건.
+- 전체 Flutter 회귀: 명시적 예시 모드에서205건 통과/30건 skip/실패0. 별도 활성 거래 설정 검사는 아래 명령으로 실행하는 구성 검사이며 이205건에 합산하지 않는다.
+- IS_EXAMPLE=false/SERVER_READS=true/SERVER_TRANSFERS=true에서 정식 TransferApi 생성자(MockClient HTTP만 대체)를 통한4건 통과. HTTPS만 활성, 비루프백 HTTP 거부, 입금 승인 참조/출금/이체 실제 계좌ID123 전달, 이체preflight, 같은 requestNo 결과 조회를 확인했다. 실제 계좌/승인/FDS/원장 검증이 아니다.
+- 동일true 조합 Release Web build 성공. 이전false 조합 Release 성공 결과는 PHASE09-2B에서 재사용했다. 이번 Web 산출물은 거래 플래그true이므로 배포 승인 전 올리지 않는다. 빌드 성공은 원장 실행 성공이 아니다.
+- 운영 DB/Redis/credit-extension DB·금융 데이터 변경, 외부 거래, AWS 배포, 기존 서비스 실행/종료, Git 변경 명령은 없다.
+
+### skip 30건의 사유
+
+| 범주 | 수 | 실행하지 않은 이유 |
+|---|---:|---|
+| account_reads_server | 1 | 격리 URL/JWT 미제공 |
+| account_reads_web | 2 | VM 회귀이며 Chrome 전용 숫자 정밀도 검사 |
+| deposit_screens_server | 9 | 격리 FINK_AUTH_URL 등 fixture 미제공 |
+| streams_server | 3 | 전용 Streams 실행기/URL 미제공 |
+| transfer_authentication_server | 7 | 격리 계좌 인증 서버 미제공 |
+| transfer_recovery_server | 1 | 격리 복구 URL/제어 fixture 미제공 |
+| transfer_screens_server | 6 | 격리 거래 화면 fixture 미제공 |
+| notification_list | 1 | 예시 모드에서 서버 소명 알림 검사 제외 |
+
+skip을 없애기 위해 테스트 조건을 제거하거나 임의 URL을 넣지 않았다. 특히 오래된 skip 문구만 보고 run.py --flutter-auth 등을 실행하면 안 된다. 현재 run.py main은 --streams만 허용하며 legacy 옵션은 parser.error로 거부한다.
+
+### 실제 거래 설정별 확인 경로
+
+실모드에서는 기존 AccountApi가 실제 계좌 ID를 읽는다. TransferApi(enableWrites:serverTransfers)와 HTTPS/루프백 제한을 모두 통과해야 POST 및 POST 복구가 가능하다. flag는 서버 권한을 부여하지 않는다.
+
+- 입금: 승인 참조와 계좌ID/금액/일회 비밀번호 전달 → 기존 서버2 승인 원본 대조 필요. 클라이언트 검사만으로 입금을 승인하지 않는다.
+- 출금: 동일 계좌ID/요청번호/비밀번호 전달 → 서버의 잔액/제한/비밀번호 검사 필요.
+- 이체: preflight FDS → 명시적 승인 유효성 → 서버1·서버2 mTLS 실행. 플래그가 FDS_PENDING을 무시하게 만들지 않는다.
+- 완료/미확정: 기존 GET 요청번호 조회와 동일 원본의 복구 사용. 원본/권한이 없으면 POST 복구를 차단한다. 계좌 잔액·내역 갱신은 기존 API이며 실제 금융 성공/일치 여부는 격리 통합 검증이 필요하다.
+
+### 명령 (Windows CMD, 이미 실행한 검증)
+
+```cmd
+cd /d C:\Users\pjoo6\regular-project-2\front\member-app
+C:\Users\pjoo6\develop\flutter\bin\flutter.bat test --no-pub test/explanation_case_test.dart
+C:\Users\pjoo6\develop\flutter\bin\flutter.bat analyze --no-pub
+C:\Users\pjoo6\develop\flutter\bin\flutter.bat test --no-pub --dart-define=IS_EXAMPLE=true
+C:\Users\pjoo6\develop\flutter\bin\flutter.bat test --no-pub test/transfer_enabled_check.dart --dart-define=IS_EXAMPLE=false --dart-define=SERVER_READS=true --dart-define=SERVER_TRANSFERS=true
+C:\Users\pjoo6\develop\flutter\bin\flutter.bat build web --release --no-pub --dart-define=IS_EXAMPLE=false --dart-define=SERVER_READS=true --dart-define=SERVER_TRANSFERS=true
+```
+
+transfer_enabled_check.dart는 실모드 설정 전용이므로 일반 *_test.dart 탐색에 포함하지 않고 명시한 명령으로 실행한다. 무조건적인 skip이 아니라 서로 다른 빌드 구성을 분리하기 위한 구성이다.
+
+### 별도 실제 거래 환경과 승인 필요 사항
+
+집 PC에서 redis-server/Docker 실행기를 확인하지 못했고 FINK_TEST_REDIS_SERVER의 유효한 실행 경로도 없다. WSL 실행 파일 존재만으로 사용 가능한 Linux/Redis가 있다고 가정하지 않는다. 설치/활성화·운영 주소 연결은 하지 않았다.
+
+현재 기존 도구 internal-server/src/test/ledger-local/run.py --streams는 별도 임시 폴더·무작위 루프백 포트의 PostgreSQL/Redis와 테스트 전용 Spring 진입점, 임시 CA/mTLS 인증서를 사용한다. 기존 DB 초기화 없이 사용할 수 있는 후보이나 새 클러스터/DB/테이블/계정/승인fixture를 생성하고 실제 테스트 거래를 발생시키므로 이번에는 실행하지 않았다. FDS는 Mock, 입금 승인은 고정fixture이며 운영 인증 완료로 해석할 수 없다. 생성 스크립트의 임시 비밀파일/프로세스 인수 취급도 실행 전 점검해야 한다.
+
+필요 준비: 별도 로컬 Redis 실행기(전역 설치 아닌 승인된 경로), 기존 PostgreSQL 바이너리·Java17·Gradle/테스트 classpath·Python psycopg/redis·인증서 생성 도구. 실제 실행 여부와 신규 임시 DB 생성/데이터 쓰기 범위는 승인받아야 한다. 그 뒤 사용할 후보 명령은 다음과 같고 이번 작업에서 실행된 명령이 아니다.
+
+```cmd
+cd /d C:\Users\pjoo6\regular-project-2
+set "FINK_TEST_REDIS_SERVER=승인된_전용_redis-server.exe_절대경로"
+set "FINK_STREAMS_FLUTTER=C:\Users\pjoo6\develop\flutter\bin\flutter.bat"
+credit-extension\database\.venv\Scripts\python.exe -B internal-server\src\test\ledger-local\run.py --streams --transfer-preflight
+```
+
+위 명령은 기존 도구의 계약상 후보이며 Python 의존성과 Redis 경로가 없으면 실패한다. 이 환경이 준비돼도 실제 운영 FDS·입금 승인·배포 인증서/권한·실제 회원 로그인은 별도 증거가 필요하다. 기존 기동 코드의 INSERT/Worker 부작용 때문에 운영 설정 그대로 bootRun하지 않는다.
+
+결론: PHASE09-2C의 테스트 계약/분석/빌드는 정리됐다. 실제 입출금·이체 성공은 아직 미검증이다. PHASE09-3은 환경/실행 승인 전 착수하지 않으며, 다음 재개는 위 신규 격리 환경 승인과 Redis 실행 방법 확정이다.
+
 ## 승인된 고객 홈 수정 결과 — PHASE 09-2 유지
 
 수정 범위는 승인된 Flutter 운영4파일(client/auth_api/member_api/home)과 직접 관련 테스트2파일이다. 이전 문서 미커밋 변경을 보존했다. 새 서버 API/DB/Redis/배포 변경 및 실제 금융 거래는 없다.
