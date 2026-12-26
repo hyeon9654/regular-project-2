@@ -1,5 +1,78 @@
 # 독립 여신 AI 설계 — 향후 30일 신규 연체
 
+## PHASE 06·07 실제 통합 (이하 과거 설계보다 우선)
+
+기존 평가·선택을 보존했다. 검증 PR-AUC가 높은 Logistic Regression을 선택했고 high threshold는 검증 F1 기준 .40, MEDIUM은 교육용 .20~.40, LOW는 .20 미만이다. 테스트에서 LightGBM이 더 좋았지만 선택을 바꾸지 않았다. 전체 지표는 아래 표와 Git 제외 .local/credit-risk/evaluation.json에 있다.
+
+<!-- PHASE067_METRICS_BEGIN -->
+| Split / Model | PR-AUC | ROC-AUC | Precision | Recall | F1 | Brier | Positive rate | Confusion [[TN,FP],[FN,TP]] |
+|---|---|---|---|---|---|---|---|---|
+| validation / logistic | 0.81038 | 0.91485 | 0.73333 | 0.80488 | 0.76744 | 0.10506 | 0.26710 | [[201, 24], [16, 66]] |
+| validation / lightgbm | 0.78274 | 0.93924 | 0.72973 | 0.98780 | 0.83938 | 0.07818 | 0.26710 | [[195, 30], [1, 81]] |
+| test / logistic | 0.77244 | 0.91313 | 0.75490 | 0.85556 | 0.80208 | 0.10335 | 0.28037 | [[206, 25], [13, 77]] |
+| test / lightgbm | 0.81480 | 0.94543 | 0.75000 | 1.00000 | 0.85714 | 0.07227 | 0.28037 | [[201, 30], [0, 90]] |
+<!-- PHASE067_METRICS_END -->
+
+독립 합성 고객 2,000명을 요청 생성했다(학습1200/검증400/테스트400). 각120일 현금 유입/지출 충격·한도 사용·상환·이자 미납을 시뮬레이션하고 cutoff 현재 연체265/93/79명을 제외하여935/307/321명이다. 2022/2024/2026 코호트와 고객ID를 분리해 관측90일과 미래30일의 경계를 지켰다. 정답은 미래 현금흐름에서 새로 생긴 연체 전이이며 특징 임계값으로 만들지 않는다. 이미 연체 중이면 미래 신규 연체 점수를 반환하지 않는다. 회복 후 미래 재연체는 새 전이로 포함한다.
+
+한계: 합성 청구는30일 주기의 단순화이며 실제 상품 엔진과 완전히 같지 않다. 만기까지 남은 기간 등의 학습 다양성도 제한된다. 실제 소득/외부 부채/DSR/신용/실고객 연체 확률을 검증하지 않았다. 새 대출 승인용 모델이 아니라 관측 이력이 있는 계약의 교육용 참고 모델이다. 모델 출력은 금융 원장/금리/한도/승인/FDS를 바꾸지 않는다.
+
+실제 금융 데이터는 V016.analysis_snapshot의 단일 SQL snapshot에서 cutoff 이전 확정 원장/거래/청구/납부/검토/연장만 읽는다. 부모 거래와 분개 행을 중복 집계하지 않고 성공 원금 거래의 실제 건수를 집계한다. 총 현금 유입/유출은 gross_cash_in/out, 학습과 같은 모델 cash_in/out은 알려진 대출 유입/원금·이자 납부를 제외한 미분류 흐름이다. 이를 실제 급여나 소비라고 해석하지 않는다. 상환 후1~7일 재인출은 실제 건수로 계산하며 동일 날짜의 순서를 추정하지 않는다.
+
+스키마/순서26개는 features.FEATURES가 단일 기준이다. 합성은 하루 해당 거래가 최대1건이므로 실제 다건 집계 보정에도 기존 학습 값은 동일하다. verify_model이 저장 모델·전처리로 원 테스트 지표를1e-10 이내 재현했다. 재학습하지 않았다. 추가 serving-evaluation.json은 관측60일 이상274명만의 성능이며 원321명 평가와 구분한다. 짧은 이력14.64%는 점수를 보류한다. 결측은0원과 구분해 학습 median으로만 대체하고 관측 기간/feature coverage를 표시한다.
+
+개인 설명은 `(고객 특징-학습 mean)/scale * 회귀계수`의 log-odds 기여도다. 회귀계수 자체가 아니며 부호별 증가/감소를 표시한다. 규칙 안내(summary.guidance)와 모델 기여(risk_factors)를 구분한다. SHAP/인과관계라고 표시하지 않는다. 일별·월별 원금/소진율/거래/이자와 총/미분류 현금 흐름을 report에 제공한다. 다음 예정일은 당시 계약 납부일 기준이며 미확정 차기 청구액은 null로 남기고 확정 미납 총액과 혼동하지 않는다.
+
+### 환경과 실행 (Windows CMD)
+
+실제 검증은 전용 Python3.15.0이다. FastAPI0.168.5/Uvicorn0.58.0/NumPy2.5.5/Pandas3.1.2/Scikit-learn1.10.0/LightGBM4.7.0/Redis client8.2.1을 실행했다. Python3.12 실행기는 없어 호환 실행을 완료로 표시하지 않는다. SHAP/딥러닝은 추가하지 않았다. 새 PC도 이미 준비된 호환 Python/Java/PostgreSQL 환경이 필요하며 다음 명령이 이를 시스템 전역에 설치하지 않는다.
+
+```cmd
+cd /d C:\Users\pjoo6\regular-project-2
+credit-extension\credit-ai\.venv\Scripts\python.exe -m pip install --cache-dir credit-extension\.cache\pip -r credit-extension\credit-ai\requirements-ml.txt
+credit-extension\database\.venv\Scripts\python.exe -B credit-extension\database\analysis_demo.py train
+```
+
+새 PC에 venv가 없다면 준비된 Python 실행기로 각각 venv를 만들고 database/requirements.txt 및 위 명세를 설치한다. 예: 설치돼 있는 경우 `py -3.15 -m venv credit-extension\credit-ai\.venv`. Python3.12는 현재 명세의 실제 호환성을 별도로 확인해야 한다. train은 기존 산출물을 .local의 별도 백업에 보존한 뒤 재생성한다. 현재 모델을 유지할 때는 학습 명령을 생략한다. 모델이 없거나 잘못됐으면 통합 실행 도구가 명확히 거부한다. 검증용 API만 배포할 경우 requirements-analysis-api.txt를 사용할 수 있다. pickle/joblib 모델을 로드하지 않는다.
+
+```cmd
+credit-extension\database\.venv\Scripts\python.exe -B credit-extension\database\pg_runtime.py start
+credit-extension\database\.venv\Scripts\python.exe -B credit-extension\database\pg_runtime.py migrate
+credit-extension\database\.venv\Scripts\python.exe -B credit-extension\database\demo.py setup --new-session
+credit-extension\database\.venv\Scripts\python.exe -B credit-extension\database\analysis_demo.py run
+```
+
+DB가 새 환경이면 기존 ENVIRONMENT.md의 전용 클러스터/계정/표식 구축 절차가 먼저 필요하며 위 start/migrate를 기존 팀 DB에 적용하지 않는다. jar를 다시 빌드할 경우 기존 Java17/Gradle Wrapper를 사용한다. 현재 jar는 검증 완료다. API18080/AI18000/DB15432/Redis16380 계획을 유지한다. 통합 도구는 다른 API/AI 포트를 거부한다. 비밀값은 DPAPI 파일과 child env로만 전달하며 명령행/로그에 표시하지 않는다. Python 모델 서버에는 DB 비밀번호를 전달하지 않는다. Ctrl+C는 이 도구의 자식 서버만 종료하며 PG와 자료는 남긴다.
+
+새 컴퓨터에서는 준비된 Java17 경로를 JAVA_HOME에 지정하고 실행 전에 jar를 빌드한다. Gradle은 아래 전용 캐시를 사용한다. PostgreSQL 실행 도구와 Java 실행 경로는 이 PC 설치 경로를 사용하므로 다른 컴퓨터에서는 해당 경로 존재 여부를 먼저 확인한다.
+
+```cmd
+credit-extension\credit-api\gradlew.bat --gradle-user-home credit-extension\.cache\gradle --project-dir credit-extension\credit-api --no-daemon bootJar
+curl.exe http://127.0.0.1:18080/health
+curl.exe http://127.0.0.1:18080/health/ready
+curl.exe http://127.0.0.1:18000/health
+curl.exe http://127.0.0.1:18000/health/ready
+```
+
+분석 요청은 API_SPEC.md의 실제 고객/직원 경로를 사용한다. 인증값은 기존 `demo.py credential customer` 또는 `demo.py credential staff`의 클립보드 전달만 사용하며 출력하지 않는다. 기존 TALEND_LOCAL_DEMO.md의 GET /api/credit/auth 및 Basic/CSRF 절차를 따른다. 새로 만든 계약은 관측 기간이 짧으므로 리포트는 제공하되 위험 점수는 INSUFFICIENT/null인 것이 정상이다. 테스트를 위해 실제 계약 생성일이나 원장을 임의로 과거로 바꾸지 않는다.
+
+```cmd
+credit-extension\database\.venv\Scripts\python.exe -B credit-extension\database\analysis_demo.py run --check
+credit-extension\database\.venv\Scripts\python.exe -B credit-extension\database\pg_runtime.py stop
+```
+
+check는 두 자체 서버의 기동/모델 Readiness/종료를 실제 검증하는 일회 실행이다. stop은 필요할 때 전용 PG만 종료한다. 기본 direct-local은 Redis가 없어도 동작한다. AI GET /health는 liveness, /health/ready는 모델이 준비된 DIRECT_ONLY의200이며 redis=NOT_CONFIGURED/worker=DISABLED를 명시한다. 기존 Java readiness는 Redis 미구성으로503이다. 모델 준비 실패는 AI503이다.
+
+### Redis Worker의 구현/검증 경계
+
+현재 Redis server/Docker/WSL 실행 환경은 없다. 설치하지 않았다. 실제 Redis Streams 연동을 통과했다고 보고하지 않는다. 독립16380 서버를 별도로 승인·구성한 경우에만 `analysis_demo.py run --redis`로3개 자체 프로세스를 시작한다. 사전 PING 실패면 실행하지 않는다. 개별 worker는 `analysis_demo.py worker`로 시작할 수 있지만 API/AI 및 전용 Redis가 먼저 있어야 한다. 검증된 Redis 시작 명령은 현 환경에 없으므로 임의 설치 명령을 실행하지 않는다.
+
+Stream credit:analysis:v1:jobs / Group credit-analysis-v1, payload는 job_id만 전송한다. PostgreSQL job이 원본이며 Worker는 전용 Basic 역할/CSRF로 frozen snapshot을 claim한다. 결과가 DB에 저장된 뒤 ACK, 실패는 안전한 코드로 기록하고 pending을 보존한다. XAUTOCLAIM65초/PG lease60초·최대3회로 복구하고 terminal failure는 PG 기록 확인 후 ACK한다. Redis 미전달 PENDING은 소유자 retry API로 재발행할 수 있다. Worker 단위 ACK/실패 검증과 실제 callback HTTP 검증은 했지만 실제 Redis 서버에서의 consumer 복구는 미검증이다. Redis 모드 readiness는 실제16380 PING 결과를 사용하며 외부 worker 생존은 모니터링하지 않는다.
+
+## 이하 과거 설계 및 중단 이력
+
+다음 내용은 통합 이전 설계·미확정 상태의 기록이다. 현재 구현 범위와 평가·실행 결과는 위 PHASE 06·07 실제 통합 절 및 PROGRESS.md 최상단을 따른다.
+
 - 기준일: 2026-12-26 (Asia/Seoul)
 - 상태: 예측 목표 확정 · 정답 세부 정의·데이터·평가 규격은 검토 대기
 - 관련 문서: [PRODUCT_POLICY.md](PRODUCT_POLICY.md), [ARCHITECTURE.md](ARCHITECTURE.md)

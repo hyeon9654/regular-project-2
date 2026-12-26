@@ -1,4 +1,37 @@
-# API 명세 — PHASE 04 현재 구현
+# API 명세 — 독립 여신 서비스
+
+## PHASE 06·07 현재 분석 API (이하 부분 구현 기록보다 우선)
+
+분석은 기존 local-demo Basic·CSRF·{code,message}·X-Request-Id를 유지한다. 모델 서비스는 내부 Bearer, Worker callback은 별도 CREDIT_ANALYSIS_WORKER 역할이다. 고객/직원은 worker 권한을 얻을 수 없고 worker는 금융 고객 경로에 접근할 수 없다. 요청에 고객ID/특징/위험 정상 플래그를 받지 않고 검증된 주체와 SQL snapshot을 사용한다. 금융 transaction과 분석 HTTP/작업 transaction은 분리한다.
+
+| 주체 | Method·URL (앞에 /api/credit) | 의미 |
+|---|---|---|
+| 고객 | POST /contracts/{id}/analyses | Body asOf + Idempotency-Key. 실제 source snapshot으로 생성/직접 처리 |
+| 고객 | GET /contracts/{id}/analyses | 최근100개 요청/결과 이력 |
+| 고객 | GET /analyses/{id} | 본인 작업 상태/결과 |
+| 고객 | POST /analyses/{id}/retry | frozen snapshot으로 최대3회 재시도/queue 재발행 |
+| 고객 | GET /contracts/{id}/analysis/latest | 생성 순 최신 요청과 cutoff 순 최신 성공을 별도 반환 |
+| 고객 | GET /contracts/{id}/report | 위 최신 정보의 리포트 경계 |
+| 직원 | POST /staff/contracts/{id}/analyses | 해당 고객 요청, asOf/Idempotency-Key 필요 |
+| 직원 | GET /staff/contracts/{id}/analyses | 해당 고객 이력/설명/데이터 충분성 |
+| 직원 | GET /staff/analyses?band=HIGH | 활성 계약의 최신 성공만 band로 필터. band 생략 시 최근200개 모든 작업 상태 |
+| 직원 | GET /staff/analysis/model | 교육용 모델 버전/전체 평가 지표 |
+| 내부 Worker | POST /analysis-worker/jobs/{id}/claim | 토큰·최소 금융 snapshot. 고객/직원은403 |
+| 내부 Worker | POST /analysis-worker/jobs/{id}/complete | leaseToken/result 또는 errorCode. 저장 후만ACK |
+
+요청 예: `POST http://127.0.0.1:18080/api/credit/contracts/CONTRACT_UUID/analyses`, Headers는 기존 고객 Basic 및 CSRF 쌍, `Idempotency-Key: analysis-demo-1`, Body `{"asOf":"YYYY-MM-DD"}`(계약 관측일~오늘). 직원은 직원 Basic/CSRF로 staff 경로를 사용한다. 미래 날짜400, 같은 키의 다른 계약/기준일409, 타인403이다. 같은 키·같은 기준일은 같은 frozen snapshot/작업을 반환한다. 현재 금융 데이터로 갱신하려면 새 키를 사용한다. 미래에 들어온 거래/검토/연장 정보를 기존 작업 retry에 섞지 않는다.
+
+작업 응답 필드: job_id, member_id, contract_id, as_of, cutoff, status(PENDING/RUNNING/SUCCEEDED/FAILED), attempts, model_version, band, error_code, created_at/completed_at, result. snapshot/lease_token은 고객·직원 응답에서 제외한다. direct-local도 요청이 접수되면200 작업 상태를 반환할 수 있으므로 **200만으로 분석 성공을 판단하지 말고 SUCCEEDED/result를 확인**한다. 모델 장애는 FAILED/result=null이며 금융 기능을 막지 않는다.
+
+result 필드: analysis_id(작업ID), contract_id, as_of, model_version, observed_days, score, band, scope, features, summary, report, created_at. report.daily에는 원금/한도/소진율·실제 거래 건수·현금/이자, report.monthly에는 원금 평균/말잔액·소진율 평균/최대·기간 합계가 있다. gross_cash_*는 총원장 흐름, cash_*는 알려진 대출/상환을 제외한 미분류 흐름이다. report.context에는 당시 알려진 예정 납부일/관측 cutoff·확정 미납 총액을 표시하며 차기 미확정 금액은 null이다. 현재 원금/소진율·기간 통계는 features에서도 조회한다.
+
+summary.guidance는 실제 관측 규칙 안내, risk_factors는 개인 표준화 특징×회귀계수의 signed log-odds 기여도다. direction으로 증가/감소를 구분하며 계수 자체/SHAP/인과라고 표시하지 않는다. summary.data_sufficiency/feature_coverage와 모델의 합성 전용 scope를 화면에서 함께 표시한다. 60일 미만은 INSUFFICIENT/score=null, 현재 연체는 CURRENT_OVERDUE/score=null이다. LOW/MEDIUM/HIGH는 교육용 구간이며 실고객 연체 확률이 아니다.
+
+latest/report 응답은 `{latest_request: 작업 또는 null, latest_success: 작업 또는 null}`이다. 과거 기준일의 백테스트를 나중에 요청해도 더 최신 금융 cutoff의 성공 결과를 덮어 표시하지 않는다. 새 요청 실패 시 이전 성공은 별도로 남아 있으므로 기준일·모델 버전·최신 요청 실패를 함께 표시해야 한다. 요청 이력/모델 참고정보를 Flutter·React 화면에 연결할 수 있지만 이번 단계에서 화면은 만들지 않았다.
+
+실행 및 모델 재현은 ML_DESIGN.md의 CMD 절을 따른다. FastAPI는127.0.0.1:18000의 /v1/model, /v1/analyze이며 최소32자 서비스 Bearer/명시적 로컬 direct 설정이 없으면 거부한다. Python에는 DB 계정이 없다. 실제 Redis는 미검증이며 default는 direct-local이다.
+
+FastAPI 분석 Body는 contract_id/as_of/maturity/current_overdue/최대90개 일별 records 및 선택 context다. 미래 행·중복일·금액/유형/범위 오류를 거부하며 일반 고객이 내부 모델 인증값을 갖도록 하지 않는다. 로컬 고객/직원 인증·CSRF·계약 생성 절차는 [TALEND_LOCAL_DEMO.md](TALEND_LOCAL_DEMO.md)를 재사용하고 두 서버 기동은 [ML_DESIGN.md](ML_DESIGN.md)의 analysis_demo.py run을 사용한다. 모델 파일은 별도 재생성해야 한다.
 
 ## PHASE 05 현재 확장 (local-demo 전용)
 

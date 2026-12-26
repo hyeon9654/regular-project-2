@@ -1,5 +1,60 @@
 # 파일 관리와 최초 커밋 이력
 
+## PHASE 06·07 최종 변경 및 권장 커밋
+
+기준선 hyunmin/f4d456d. 신규16·수정8·삭제0, 총24개다. 최초 미커밋12개를 포함한다. 아래 세 커밋은 순서대로 적용하며 실제 스테이징·커밋·푸시는 수행하지 않았다. 모델·합성 원본·평가 산출물은 .local/credit-risk에 생성하므로 포함하지 않는다. 학습 코드와 명세로 재생성한다.
+
+1. `feat(credit-ai): 금융 특징·합성 위험 모델과 보호된 분석 API 구현` — Python 13개. 기존 금융 DB에 접속하지 않는 독립 학습·서빙·Worker 코드이며 직접 FastAPI 경로로 검증했다.
+2. `feat(credit): 읽기 전용 금융 분석과 결과 저장·서비스 연동 추가` — DB/Java/실행 검증 7개. 첫 커밋의 FastAPI 계약에 의존한다. 실행 전에 V016을 승인된 신규 DB에 적용해야 하며 금융 원장 변경 경로는 추가하지 않는다.
+3. `docs(credit): 분석 모델 평가와 실행·API 검증 결과 정리` — 문서4개. 위 두 커밋의 실제 구현과 환경 제약을 설명한다.
+
+<!-- PHASE067_FILES_BEGIN -->
+### Commit 1 (13 files)
+
+```text
+A credit-extension/credit-ai/credit_ai/features.py
+A credit-extension/credit-ai/credit_ai/inference.py
+A credit-extension/credit-ai/credit_ai/train.py
+A credit-extension/credit-ai/credit_ai/verify_model.py
+A credit-extension/credit-ai/credit_ai/worker.py
+A credit-extension/credit-ai/requirements-analysis-api.txt
+A credit-extension/credit-ai/requirements-ml.txt
+A credit-extension/credit-ai/tests/test_explanation.py
+A credit-extension/credit-ai/tests/test_features.py
+A credit-extension/credit-ai/tests/test_worker.py
+M credit-extension/credit-ai/credit_ai/__main__.py
+M credit-extension/credit-ai/credit_ai/app.py
+M credit-extension/credit-ai/tests/test_health.py
+```
+
+### Commit 2 (7 files)
+
+```text
+A credit-extension/credit-api/src/main/java/credit/workflow/AnalysisController.java
+A credit-extension/credit-api/src/main/java/credit/workflow/AnalysisService.java
+A credit-extension/database/analysis_demo.py
+A credit-extension/database/analysis_http_check.py
+A credit-extension/database/migrations/V016__read_only_analysis_snapshots.sql
+A credit-extension/database/tests/test_analysis.py
+M credit-extension/credit-api/src/main/java/credit/config/LocalDemoConfiguration.java
+```
+
+### Commit 3 (4 files)
+
+```text
+M credit-extension/docs/API_SPEC.md
+M credit-extension/docs/FILES.md
+M credit-extension/docs/ML_DESIGN.md
+M credit-extension/docs/PROGRESS.md
+```
+<!-- PHASE067_FILES_END -->
+
+검증: Python8건·Java70건·PostgreSQL194건·기존 금융 HTTP179개·분석 HTTP58개 및 bootJar 성공. Redis 실연동과 Python3.12 실행은 미검증이다. 금융 및 기존 팀 코드 변경은 없다. 이하 파일 분류는 이미 커밋된 과거 단계 또는 진행 중 이력이다.
+
+## PHASE 06·07 부분 구현 (최종 커밋 준비 아님)
+
+신규 6·수정 6·삭제0. 신규는 credit-ai/credit_ai/{features,inference,train}.py, credit-ai/{requirements-analysis-api,requirements-ml}.txt, credit-ai/tests/test_features.py다. 수정은 credit-ai/credit_ai/app.py, credit-ai/tests/test_health.py, docs/{PROGRESS,ML_DESIGN,API_SPEC,FILES}.md다. 모델·평가는 .local/credit-risk에 있어 Git에서 제외된다. 금융 엔진과 마이그레이션은 변경하지 않았다. 전체 연동/회귀 후 정확한 최종 커밋 분류를 확정한다.
+
 ## PHASE 05 최종 변경 및 권장 커밋
 
 기준선 hyunmin/9db16af. 신규 18·수정 16·삭제 0, 변경 34개이며 정확한 경로/상태는 아래와 같다. 에이전트는 스테이징/커밋/푸시를 수행하지 않았다. 적용된 V001~V015는 불변이다.

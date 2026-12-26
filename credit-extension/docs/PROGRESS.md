@@ -1,4 +1,46 @@
-# PHASE 05 진행 기록
+# 여신 확장 진행 기록
+
+## PHASE 06·07 최종 결과 — 로컬 직접 연동 완료
+
+- 기준선 hyunmin/f4d456dfaa55447dc723c2ff2d9923b284ec5b4f. 기존 미커밋 12개를 보존했다. 최종 신규16·수정8·삭제0, 총24개이며 정확한 경로와 커밋 분류는 FILES.md의 최신 절을 따른다.
+- PHASE 06의 실제 금융 조회·특징·개인화 분석, PHASE 07의 합성 모델 재현·설명·FastAPI·Spring 결과 저장·고객/직원 REST를 구현하고 검증했다. Redis Worker는 구현했으나 실제 브로커가 없어 실연동은 미완료다. PHASE 08은 착수하지 않았다.
+- V016을 승인된 독립 DB에 적용했다. V001~V015는 보존했다. 분석 전용 함수/테이블만 추가하고 금융 데이터는 읽기 전용으로 활용한다. 작업 생성·claim·결과 저장과 외부 HTTP는 금융 트랜잭션에서 분리한다.
+- 최종 검증: Java70건, PostgreSQL194건(기존191+분석3), 기존 금융 HTTP179개, 분석 HTTP58개, Python8건 통과 및 bootJar 성공. 기존 테스트를 삭제하거나 완화하지 않았다. analysis_demo.py run --check의 실제 두 서비스 시작·모델 준비·자체 프로세스 종료도 확인했다.
+- 분석 HTTP에서 실제 원장 건수/금액·과거 cutoff·동일 요청·권한·worker callback·정보 부족·현재 연체·AI 장애 중 금융 인출·frozen snapshot 재시도를 확인했다. 신규 테스트 UUID 데이터를 보존하며 기존 검증 자료를 삭제하지 않았다. Redis ACK/재시도 단위 검증과 실제 worker HTTP callback은 실제 Redis 통합 검증을 대신하지 않는다.
+- 모델 재학습/재선택 없이 Logistic Regression 및 임계값0.40을 보존했다. 기존 지표와 서비스 대상 추가 평가는 ML_DESIGN.md에 구분했다. 모델/평가 원본·DPAPI·로그·실행 데이터는 Git 제외 경로에 있다.
+- 실제 환경 Python3.15.0; Python3.12 실행은 미검증이다. Redis는 미구성이며 기본 직접 연동의 Redis Readiness는 UP으로 위장하지 않는다. 운영 인증·FDS·SMS는 미연동이고 로컬 인증 범위를 넓히지 않았다. 다음 미확정 청구액은 임의 예측하지 않고 null로 제공한다.
+- 중단 지점: PHASE 06·07 로컬 직접 연동 완료. 실행과 재현은 ML_DESIGN.md, 요청 명세는 API_SPEC.md를 따른다. 다음 작업은 사용자 검토 후 PHASE 08 화면 연결이며 이번 작업에서는 시작하지 않는다. Git 스테이징·커밋·푸시 및 기존 팀 시스템 변경은 수행하지 않았다.
+
+이하 기록은 진행 중 체크포인트와 이전 단계의 이력이다. 최신 결과는 위 절이 우선한다.
+
+## PHASE 06·07 재개 후 최신 상태
+
+기준선 hyunmin/f4d456d 및 이전 미커밋 12개를 보존해 재개했다. V016을 전용 127.0.0.1:15432/fink_credit_dev 표식 확인 후 적용했다. V001~V015 및 금융 엔진은 변경하지 않았다. 모델 재학습/재선택도 하지 않았다.
+
+- 금융 snapshot은 계약 생성일~기준일 최대90일, 단일 SQL snapshot에서 occurred_at/posted_at/finalized_at/executed_at과 연장 applied_at·청구 검토 recorded_at을 cutoff로 제한한다. 과거 현재 원금/현재 연장 만기를 복사하지 않는다. 미래 확정 데이터는 제외한다.
+- 분석 Job의 frozen snapshot·요청 키·결과 저장·최대3회 claim/60초 lease를 V016으로 분리했다. Spring 네트워크 호출은 job transaction 완료 후이며 금융 transaction과 연결하지 않는다. Python은 DB 계정이 없다. worker 전용 Basic 역할·CSRF는 고객/직원 금융 경로 접근권이 없으며 일반 프로파일은 계속 거부한다.
+- 실제 source draw_count/repay_count를 집계한다. 알려진 대출 유입과 원금/이자 납부 유출을 모델 cash 특징에서 제외하고 gross_cash_in/out은 리포트에 별도 보존한다. 나머지를 소득/소비/검증된 외부 거래라고 해석하지 않는다. 상환 후1~7일 재인출은 실제 인출 건수다. 합성 데이터는 일별 거래가 최대1건이므로 이 보정으로 학습 특징 값은 바뀌지 않는다.
+- verify_model은 재학습 없이 원 테스트 데이터/저장 모델의 LR 지표를 오차1e-10 이내로 재현했다. 선택 Logistic과 threshold .40 유지. 서비스 대상(관측60일 이상) 추가 평가: 274명, PR-AUC .73673, ROC-AUC .89716, Precision .72727, Recall .83117, F1 .77576, Brier .11638, 혼동행렬 [[173,24],[13,64]], 점수 보류14.64%. 기존321명 평가와 구분하며 .local/credit-risk/serving-evaluation.json에 보존한다.
+- FastAPI 리포트는 일별/월별 원금·현금·거래/이자와 규칙 안내, 표준화된 개인 특징×계수의 log-odds 기여도를 구분한다. 기여도는 계수 자체/인과관계/SHAP이 아니다. 정보 부족/현재 연체는 점수를 생성하지 않는다.
+- 현재 실제 통합: DB→Spring→FastAPI→DB HTTP44개 검사 통과. 90일 계약의 10원+20원 실제 인출이 금액30/건수2/평균15로 전달, 전날 원금/건수0 확인. 신규1일 이력 점수 없음, 현재 연체 별도 처리, 같은 키/소유·직원/worker 권한, AI 종료 후 금융 인출 성공, AI 재시작 후 frozen snapshot 재시도(새 미납 정보를 과거 요청에 섞지 않음)를 확인했다. 자체 서버는 종료했다.
+- 신규 PG3건: 읽기 scope/금융 불변, 결과 binding/직접 DML 거부, 별도 연결 동일 요청/claim 경합 통과. Python8건(기여도·실제 건수·worker ACK 순서 unit 포함) 통과. Redis 실연동은 미검증이며 worker unit은 실제 Redis로 계산하지 않는다.
+- Redis server/Docker/WSL 설치는 하지 않았다. credit:analysis:v1:jobs/group 전용 Worker 코드·pending reclaim·3회 상한·저장 후 ACK를 구현했다. 실제 Redis 없이 direct-local을 사용한다. analysis_demo.py run은 DPAPI 서비스 비밀값을 child env로만 전달해 두 서버를 띄우고 자체 PID만 종료한다. --redis는 16380 사전 PING이 실패하면 실행을 거부한다. Redis 미구성인데 UP이라 표시하지 않는다.
+- 다음: 마지막 금융 Java/PG/HTTP 회귀·bootJar와 실행 도구 확인, 문서/파일별 커밋 분류 확정 후 종료. PHASE08은 시작하지 않는다. 아래 미완료 체크포인트는 이전 중단 이력이다.
+
+## PHASE 06·07 체크포인트 — 전체 미완료
+
+기준선 hyunmin/f4d456dfaa55447dc723c2ff2d9923b284ec5b4f, 시작 작업 트리는 깨끗했다. 신규 마이그레이션/금융 엔진 변경/Git 작업은 없다. 기존 팀 DB·Redis·AI·배포·외부 금융에는 접속하지 않았다.
+
+- 실제 환경: credit-ai/.venv Python3.15.0. Python3.12 실행기 없음. 해당 venv에만 NumPy2.5.5/Pandas3.1.2/Scikit-learn1.10.0/LightGBM4.7.0/Redis client8.2.1/Pytest9.2.0 바이너리 설치, pip check 성공. FastAPI0.168.5/Uvicorn0.58.0 유지. Python3.12 호환 실행은 미검증, SHAP 미설치.
+- Redis/Docker 실행기 및 사용 가능한 WSL 환경을 확인하지 못했다. 설치/활성화하지 않았다. Redis Worker는 아직 미구현·실행 미검증이다.
+- features.py: cutoff90일·중복일 거부·결측/0 구분·26개 특징과 관측 규칙 프로토타입. 실제 원장→Spring snapshot은 아직 없다. draw/repay 건수는 다음에 일별 실제 건수 필드를 연결해야 하며 현재 금액 양수일 기반 값을 실제 거래 건수로 표시하지 않는다.
+- train.py 실제 학습: seed610, 고객1200/400/400, 120일(관측최대90+미래30). 2022/2024/2026 시간 코호트·고객ID 분리, 현재 연체265/93/79 제외 후 학습935/검증307/테스트321. 미래 현금/미납 상태 전이로 정답 생성하며 단순 특징 임계값으로 정답을 만들지 않는다. 매30일 단순 이자 청구 시뮬레이션으로 실제 금융 엔진의 완전 복제가 아니다.
+- 검증 PR-AUC Logistic .81038 / LightGBM .78274 → Logistic 선택, 검증 F1 threshold .40. 테스트 PR-AUC .77244/.81480, ROC-AUC .91313/.94543, Brier .10335/.07227. 테스트에서는 LightGBM이 더 좋았지만 테스트로 선택을 바꾸지 않았다. 전체 지표/혼동행렬/비율은 .local/credit-risk/evaluation.json. Logistic/전처리는 JSON, LightGBM은 native txt, 모두 Git 제외 경로다. 불명확한 pickle/joblib 로드 없음.
+- inference.py/app.py: 명시적 CREDIT_AI_ENABLED=true·CREDIT_AI_LOCAL_DIRECT=true·32자 이상 서비스 token, /v1/model·/v1/analyze·/health/ready. 기본 거부, 미래 행422, 60일 미만/현재 연체는 점수 미생성. 개별 log-odds 기여도와 관측 규칙을 구분하며 SHAP/인과관계라고 표시하지 않는다. 특징 coverage로 불충분 상태를 구분한다.
+- 검증: Python4건·pip check 통과. 자체 Uvicorn127.0.0.1:18000 실제 HTTP 예측·현재 연체 abstention·미래 행 거부 확인 후 서버 종료. Starlette/httpx deprecation warning1건. Java/PG/HTTP 금융 전체 회귀·bootJar는 아직 미실행이다.
+- 다음: Spring의 실제 금융 as-of 읽기 전용 snapshot(현재값/미래 연장·금리·확정시각 누출 주의) → V016 독립 분석 작업/결과 저장·중복 방지 → Spring/FastAPI 서비스 인증·timeout → Redis Worker 코드/명시적 로컬 대체 → 실제 데이터 통합·금융 회귀·CMD 도구/문서. 현재는 전체 시연 준비 완료가 아니다. AI의 금융 원장/금리/승인/FDS 변경은 금지한다.
+
+재학습 CMD: credit-extension\credit-ai에서 `.venv\Scripts\python.exe -B -m credit_ai.train`. 모델·평가 산출물은 credit-extension/.local/credit-risk에 보존했다. 실행 비밀값을 문서나 명령행에 넣지 않는다. 이하 PHASE 05는 커밋 완료 이력이다.
 
 ## PHASE 05 최종 결과 — 로컬 독립 금융 백엔드
 
