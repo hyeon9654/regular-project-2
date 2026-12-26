@@ -8,6 +8,7 @@
 | `fink-stack.yaml` | VPC , EC2 3대 , RDS 2개 ( PostgreSQL 17 ) , ElastiCache ( TLS + 비밀번호 ) , EFS , S3 3개 , CloudFront . 모든 자원 태그 `Project=fink` |
 | `bootstrap/serverN.sh` | EC2 가 처음 켜질 때 S3 `kit/READY` 를 기다렸다가 설치하고 서버를 켠다 ( 진행은 S3 `state/logs/` ) |
 | `bootstrap/update-serverN.sh` | 배포 뒤 최신본으로 바꾸기 ( 서버에서 `sudo fink-update` ) |
+| `bootstrap/web-cert.sh` | 직원 주소 인증서를 Let's Encrypt 로 바꾸고 자동 갱신 켜기 ( 서버1 에서 root 로 한 번 , 처음 켜질 때는 자체 인증서라 서버1 을 새로 만들면 다시 실행 , `test` 를 붙이면 시험 발급만 ) |
 | `server1/` `server2/` | 배포용 설정 `serverN.properties` ( kit 에는 `application.properties` 이름으로 넣는다 , 값은 환경변수 , 비밀 값 없음 ) , 서버1 Nginx ( 도메인 없는 판 ) |
 | `server3/requirements-lock.txt` | 로컬에서 시험한 서버3 라이브러리 판 |
 | `make-secrets.py` | 비밀 값 파일과 스택 매개변수 4개 만들기 ( 값은 화면에 안 찍음 ) |
@@ -16,7 +17,7 @@
 
 ## 구조 ( 도메인 없이 )
 
-- 직원 : `https://서버1 탄력적 IP` → 서버1 Nginx 가 PC 인증서를 직접 확인 ( 자체 인증서 , 크롬 경고 한 번 )
+- 직원 : `https://서버1 탄력적 IP` → 서버1 Nginx 가 PC 인증서를 직접 확인 ( Let's Encrypt IP 인증서 , 크롬 경고 없음 )
 - 체험 ( 마스터 ) 계정 : `server1.env` 의 `DEMO_EMPLOYEE_NO` ( 사번 , 쉼표로 여러 개 ) · `DEMO_END_TIME` ( 예 : `2027-01-02T23:59` ) 을 적으면 문자 · PC 인증서 없이 로그인 , 하나라도 비면 꺼짐 . PC 등록 · 해지는 막혀 있다
 - 고객 앱 : CloudFront 기본 주소 → 서버1 80번 ( 비밀 머리글 `X-Fink-Origin` 이 맞을 때만 , 고객 API 두 갈래만 )
 - 서버2 : 프라이빗 서브넷 , 인터넷 없음 ( S3 게이트웨이로 패키지 · 묶음 , Session Manager 엔드포인트로 접속 )
