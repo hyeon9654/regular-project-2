@@ -1,6 +1,6 @@
 # API 명세 — 구현 상태 구분
 
-기본 루프백 주소는 credit-api 18080, credit-ai 18000이다. 포트는 전용 환경변수로 변경한다. 금융 HTTP API는 모두 향후 설계안이며 금융 Controller·외부 연동은 없다. PHASE 03-01에서 내부 ContractService·ContractRepository와 도메인만 추가했다.
+기본 루프백 주소는 credit-api 18080, credit-ai 18000이다. 금융 HTTP API는 모두 향후 설계안이며 금융 Controller·외부 연동은 없다. 내부 ContractService와 PHASE 03-02 DrawdownService만 있으며 실제 고객용 공개 인출 경로는 추가하지 않았다.
 
 ## PHASE 02 구현 API
 
@@ -82,3 +82,21 @@ purpose=PRINCIPAL_REPAYMENT는 고객 의도이며 충당 우선순위를 우회
 - changeStatus: 계약 행 잠금·버전·구조적 전이를 확인하지만 승인/OTP·최종 채무 정산이 없어 CONTRACT_LIFECYCLE_WORKFLOW_NOT_IMPLEMENTED로 거부한다. 활성화·해지 우회 경로를 제공하지 않는다.
 - Repository.saveTransition은 내부 트랜잭션이 있을 때만 구조적 상태를 저장하는 기반이다. 성공 경로는 격리된 테스트에서만 실행했다. ContractViolation의 코드는 내부 오류 코드이며 아직 금융 HTTP 상태에 매핑하지 않았다.
 - 공개 API·SecurityConfiguration·오류 JSON {code,message}는 변경하지 않았다. 조회·저장 기반 구현을 실제 고객 계약 생성·승인·인출 API 완료로 취급하지 않는다.
+
+## PHASE 03-02 내부 인출 계약 — 공개 HTTP 경로 없음
+
+DrawdownRequest는 contractId·양의 정수 원화 amount·idempotencyKey만 받는다. 회원·지급 계좌·FDS 플래그는 요청 입력이 아니다. 신뢰 주체 제공자와 계약 소유를 검사하고, 지급 계좌는 서버의 계약별 고정 연결로 결정한다. 일반 실행의 신뢰 주체·제한 제공자는 미구성이므로 성공시킬 수 없다.
+
+DrawdownResult는 원래 거래/분개/계약/지급 계좌 UUID, 금액, 당시 원금/가용 한도/지급 잔액/계약 버전/실행시각이다. 같은 성공 요청은 이 값을 복구하고 새 거래로 실행하지 않는다. 실패/불확실 시 새 키를 만들지 않고 같은 키로 결과를 확인해야 한다. 자동 재시도는 없다.
+
+공통 Advice는 DrawdownViolation을 안전한 {code,message}로 매핑한다. 이는 향후 노출에 대비한 오류 규격이며 현재 금융 URL은 여전히 SecurityConfiguration에서 거부한다.
+
+| 상태 | 내부 오류 코드 |
+|---|---|
+| 400 | INVALID_DRAWDOWN_AMOUNT, INVALID_IDEMPOTENCY_KEY |
+| 401/403/404 | UNVERIFIED_EXECUTION_CONTEXT / CONTRACT_OWNER_MISMATCH / CONTRACT_NOT_FOUND |
+| 409 | IDEMPOTENCY_CONFLICT |
+| 422 | CONTRACT_NOT_ACTIVE, OUTSIDE_CONTRACT_TERM, ELIGIBILITY_RESTRICTED/UNKNOWN/EXPIRED, INSUFFICIENT_CREDIT_LIMIT, INVALID_PAYOUT_ACCOUNT |
+| 503 | LEDGER_INTEGRITY_FAILURE, TRANSACTION_REQUIRED, TRANSACTION_TEMPORARILY_FAILED, TRANSACTION_OUTCOME_UNKNOWN |
+
+SQL 상세·원본 원인·비밀은 응답/구조화 로그에 포함하지 않는다. requestId는 기존 헤더·로그에만 있고 본문을 확장하지 않는다. 테스트용 가짜 오류 Controller는 src/test에만 있다.

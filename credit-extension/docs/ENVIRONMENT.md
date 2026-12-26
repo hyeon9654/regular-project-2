@@ -122,3 +122,11 @@ API requirements.txt, 개발 requirements-dev.txt, ML requirements-ml.in을 분�
 | 고객 앱 웹 시연 | 127.0.0.1:14000 | 향후 후보 |
 
 포트는 전용 환경변수로 변경할 수 있으며 보호 검증도 통과해야 한다. Docker 내부 6379와 기존 서비스의 호스트 6379·16379를 공유하지 않는다. Gradle 캐시는 .cache/gradle, pip 캐시는 .cache/pip, DB 데이터는 database/runtime, 로컬 비밀·로그·검증 산출물은 .local, 가상환경은 각 전용 .venv에 둔다. 모두 Git 제외 대상이며 기존 AI·DB·Redis·Gradle 설정을 변경하지 않았다.
+
+## PHASE 03-02 추가 실행 기록
+
+신규 DB는 중지·stale PID 상태였다. 전용 start 도구가 PID 파일뿐 아니라 pg_ctl 상태를 확인하도록 보완했고, 해당 클러스터만 기동했다. 실제 PG가 stale 파일을 검증·처리하며 도구가 임의로 PID를 삭제하지 않는다. DB/주소/포트/경로/marker를 확인한 뒤 V004를 격리 트랜잭션에서 사전 실행·롤백하고 실제 Flyway로 적용했다. 재실행해도 성공 이력은 001~004 네 건이다.
+
+검증 명령은 기존 database 작업 경로 기준이며 PostgreSQL 결과는 ../.local/phase03-02-postgres-tests.xml에 저장한다. Java 도구는 기존 46건과 신규 인출 테스트를 실행하고 bootJar를 만든다. 테스트 fixture 생성용 CREDIT_TEST_OWNER_PASSWORD는 DPAPI에서 읽어 Java 테스트 하위 환경변수에만 전달한다. 일반 API 설정에 추가하지 않으며 자격 3개를 제거한 로그만 남긴다. 비밀 파일·환경·JUnit·jar는 커밋하지 않는다.
+
+본 단계에서 Python·Redis·Docker·WSL 설치나 기존 서비스 설정 변경은 없다. 일반 Java 실행에 양성 주체/제한 제공자를 설치하지 않아 금융 인출은 Fail-Closed다. 실제 FDS·계좌 연동을 가동한 환경이라고 주장하지 않는다.

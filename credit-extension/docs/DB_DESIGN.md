@@ -1,6 +1,6 @@
 # 신규 DB 설계 — C안 테스트 금융 원장
 
-상태: PHASE 03-01에서 V003 계약 기반을 승인된 신규 전용 DB에 적용·검증했다. V001/V002와 기존 검증 레코드는 보존했다. demo_minimal.sql은 미실행이며 기존 DB1·DB2·DB3에는 접근하지 않는다.
+상태: PHASE 03-02에서 V004 인출 엔진을 승인된 신규 전용 DB에 적용·검증했다. V001/V002/V003과 기존 검증 레코드는 보존했다. demo_minimal.sql은 미실행이며 기존 DB1·DB2·DB3에는 접근하지 않는다.
 
 신규 인스턴스 127.0.0.1:15432, DB `fink_credit_dev`, 업무 Schema `credit`, 보호 Schema `credit_guard`를 구성했다. 기존 DB 안에 Schema만 추가한 구성이 아니다. PostgreSQL 18.1 실행 파일을 사용하고 새 데이터 디렉터리는 database/runtime/pg18로 분리했다.
 
@@ -113,7 +113,7 @@ FK의 계약·회원·계좌 소유 일치 여부는 필요한 복합 UNIQUE/FK(
 
 cleanDisabled=true, baselineOnMigrate=false, createSchemas=false로 제한한다. JPA ddl-auto=none, SQL init=never이며 현재 JPA Entity·자동 ORM도 없다. V001/V002의 실제 PostgreSQL 제약·권한·동시성 테스트 33건과 Flyway 적용·재실행을 검증했다. 후속 업무 테이블·서비스는 미구현이다. 이미 적용된 V001/V002는 수정하지 않고 향후 변경은 승인된 새 마이그레이션으로만 진행한다.
 
-## V003 계약·원장 정합성
+## V003 계약·원장 정합성 — 기반 설계, 임시 차단은 V004로 확장
 
 ```mermaid
 erDiagram
@@ -133,6 +133,26 @@ erDiagram
 - 이번 단계는 원금 변경 엔진이 없으므로 계약 원금 직접 변경과 연결 원금 계정에 대한 새 분개·확정을 차단한다. 가입 전 합성 원장과 계약을 함께 구성하는 것은 테스트 fixture에서만 검증했다. 이후 실제 거래 엔진은 새 마이그레이션에서 이 임시 차단을 대체하고 단일 트랜잭션 정합성·잠금·멱등성을 확장해야 한다.
 - 원금 계정 메타데이터 변경도 막는다. 계약 바인딩과 원장 쓰기는 계정 행에 실제 no-op UPDATE를 수행해 READ COMMITTED 직렬화와 REPEATABLE READ의 오래된 스냅샷 충돌 감지를 준비한다. 기존 원장 순서인 journal→계정 잠금을 유지한다. 새 바인딩 경합의 모든 격리수준을 테스트했다고 주장하지 않는다.
 - app은 SELECT/INSERT/UPDATE만 갖고 DDL·TRIGGER·TRUNCATE·DELETE는 없다. migrator와 분리하며 V001/V002·기존 기록은 수정하지 않았다.
+
+## V004 인출 구조와 보호
+
+| 객체 | 제약·역할 |
+|---|---|
+| contract_payout | 계약 PK/FK, 고객 현금 계좌 FK, 예금부채 계정 FK. 같은 고객·CASH/KRW·LIABILITY/CREDIT 연결만 허용. 앱은 SELECT만 가능하고 연결 변경/삭제 불가 |
+| drawdown_eligibility | 회원 PK/FK, FDS·동결·소명·연체 각각 CLEAR/RESTRICTED/UNKNOWN, 확인 여부·관측시각·TEST_FIXTURE 출처. 앱 SELECT만 허용. 일반 실행의 양성 제공자는 없음 |
+| drawdown_operation | 거래 UUID PK, 회원/계약 FK, UNIQUE(회원,DRAWDOWN,키), 원화 정수, 현재 xid8, 원금 전후/버전·잔여 한도·지급 잔액·시각·분개 FK. 성공 결과 불변 |
+| reserve_drawdown | 권한 제한 SECURITY DEFINER. 키 확보/행 잠금 후 정규화 요청 비교. 성공 재전송은 원래 결과를 반환할 준비만 하고 새 자격을 요구하지 않음 |
+| execute_drawdown | 현재 트랜잭션의 PENDING만 실행. 계약·관측·지급/원장 계정 잠금과 최신 검증, 분개/원금/성공 결과를 단일 트랜잭션에서 변경 |
+
+계약 FK를 INITIALLY DEFERRED로 두어 멱등 확보 시 계약 KEY SHARE를 먼저 잡고 나중에 FOR UPDATE로 승격하면서 생길 교착 경로를 피한다. PENDING/EXECUTING은 트랜잭션 내부 상태이며 지연 제약이 SUCCEEDED가 아닌 커밋을 거부한다. 업무 거절과 확정 롤백은 키까지 사라진다. 성공 레코드 삭제·수정은 테이블 소유자의 일반 DML도 거부한다.
+
+기존 journal/journal_line을 재사용한다. 은행 관점으로 차변 대출채권·대변 고객 예금부채, 정확히 두 행·각 금액 일치·POSTED·거래/계약/지급 연결을 검사한다. 지급 잔액은 확정 원장의 credit-debit 합계로 파생하고 별도 현금 잔액 테이블은 없다. 멱등 결과의 deposit_balance_after는 당시 결과 복원용 값이며 현재 잔액의 원천이 아니다.
+
+V003의 원금/계정 차단을 무조건 제거하지 않았다. 현재 역할=migrator, 현재 xid8·EXECUTING 요청·계약·원금 전후·버전·연결 분개가 맞는 함수 내부 DML만 허용한다. 일반 앱의 원금 UPDATE·연결 계정 단독 기장·결과 INSERT/UPDATE는 거부한다. GUC 플래그로 이 조건을 충족시킬 수 없다. V002의 균형·POSTED 불변성은 유지한다. V003의 원금 잔액 검사는 최신 계약 행을 확인하도록 새 버전에서 확장해 한 트랜잭션 내 여러 인출도 검증한다.
+
+SECURITY DEFINER 함수 소유자는 기존 migrator이며 안전한 search_path와 정적 SQL을 사용한다. PUBLIC 실행 권한을 회수하고 앱에는 진입 함수 2개의 EXECUTE와 새 테이블 SELECT만 부여한다. 내부 검사 함수는 앱이 직접 호출할 수 없다. DB 함수는 JWT 검증기가 아니며 앱 DB 역할은 신뢰된 서버 경계다. 실제 고객 인증/관측을 연결하기 전 공개 API로 노출할 수 없다.
+
+지연 검사는 결과 없는 인출 분개, 분개 없는 성공 결과, 불균형/잘못된 두 계정·금액, 원금 불일치와 미완료 요청의 커밋을 거부한다. 이전 일반 합성 분개는 기존 V001/V002 규칙을 유지하며 인출 경로의 보호를 전체 미래 금융 업무의 완성으로 확대하지 않는다.
 
 
 ## 실제 제약·동시성 검증

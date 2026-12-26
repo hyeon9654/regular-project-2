@@ -2,9 +2,9 @@
 
 독립 교육용 마이너스통장·여신 분석 프로젝트다. 기존 팀 프로젝트와 DB·Redis·실행 환경을 공유하지 않는다.
 
-- 현재 범위: PHASE 03-01 계약 도메인·금융 불변식·JDBC 저장 기반. 실제 인출·상환·이자·자동 처리와 공개 금융 API는 미구현이다.
-- 작업 브랜치: hyunmin. 최초 커밋 3개와 원격 푸시는 사용자 완료 보고이며 이번 에이전트는 fetch·통합·add·commit·push를 하지 않는다.
-- 신규 PostgreSQL은 별도 승인 후 V001/V002/V003과 제약을 검증했다. Redis·Python 3.12는 미구성이고 실제 SMS는 발송하지 않았다.
+- 현재 범위: PHASE 03-02 독립 테스트 원장의 인출 엔진·동시성·멱등성까지 구현했다. 상환·이자·자동 처리·실제 고객 공개 금융 API는 미구현이다.
+- 작업 브랜치: hyunmin/20939ae. 기존 누적 커밋 6개는 사용자가 완료했고 이번 에이전트는 fetch·통합·add·commit·push를 하지 않는다.
+- 신규 PostgreSQL의 V001/V002/V003/V004와 제약을 검증했다. 일반 실행의 인증/제한 정보 제공자는 Fail-Closed다. Redis·Python 3.12는 미구성이고 실제 SMS는 발송하지 않았다.
 - 상세 결과: [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## 구조
@@ -13,7 +13,7 @@
 credit-api/           Java 17 / Spring Boot 4.2.0 / Gradle 8.14.3
 credit-ai/            독립 Python venv / FastAPI / Health only
 database/
-  migrations/        신규 전용 DB에 적용·검증된 V001, V002, V003
+  migrations/        신규 전용 DB에 적용·검증된 V001~V004
   provisioning/      신규 클러스터 전용 수동 SQL 참고안
   fixtures/          승인 후 별도 적용할 가상 데이터
 frontend/member-app/ 향후 Flutter
@@ -45,9 +45,9 @@ Python은 credit-ai에서 `.venv/Scripts/python.exe -m credit_ai`로 실행한�
 
 ## DB 실행·브랜치 승인
 
-[ENVIRONMENT.md](docs/ENVIRONMENT.md)에 대상·포트·역할·실행 기록을 정리했다. PHASE 03-01은 승인된 127.0.0.1:15432/fink_credit_dev만 사용한다. Docker·Python·Redis는 설치하지 않는다.
+[ENVIRONMENT.md](docs/ENVIRONMENT.md)에 대상·포트·역할·실행 기록을 정리했다. 승인된 127.0.0.1:15432/fink_credit_dev만 사용한다. Docker·Python·Redis는 설치하지 않는다.
 
 현재 Git 운영은 hyunmin 기준이다. 과거 feature/credit-line 생성은 역사 기록이며 현재 브랜치를 만들거나 전환하지 않는다. 기존 시스템 변경·커밋·푸시는 승인되지 않았다.
 
 
-기존 Fink와의 기술 스택 비교는 [STACK_ALIGNMENT.md](docs/STACK_ALIGNMENT.md)에 있다. 시스템 기본 Java를 바꾸지 않고 신규 빌드에 Java 17을 선택한다. Python 3.12가 없어 API .venv 3.15를 보존했으며 3.12 실행 검증은 미완료다. PostgreSQL은 database/pg_runtime.py로 신규 대상·역할·marker를 보호한다. 계약과 원금 잔액의 기반만 구현했고 실제 거래 엔진은 없다.
+기존 Fink와의 기술 스택 비교는 [STACK_ALIGNMENT.md](docs/STACK_ALIGNMENT.md)에 있다. Java 17·Boot·Gradle 버전은 유지했고 의존성을 추가하지 않았다. PostgreSQL은 database/pg_runtime.py로 신규 대상·역할·marker를 보호한다. 인출 실행은 내부 전용이며 실제 Fink 고객/계좌 지급 경로가 아니다.

@@ -1,3 +1,113 @@
+# PHASE 03-02 — 테스트 원장 대출 인출 엔진 구현·검증 결과
+
+독립 테스트 계좌만 지급한다. 실제 Fink 고객/계좌·인증·FDS·SMS·Redis·AWS 연결과 공개 인출 API는 없다. 원금 상환·이자·연체/만기 자동 처리·AI·화면은 다음 승인 단계다.
+
+## 1. 기준선과 확정 정책
+
+- hyunmin, HEAD `20939aeafccba63cae9866e04c5ee882c3b8dc1f`, 누적 사용자 커밋 6개, 시작 관리 파일 84개, 작업 트리/스테이징 비어 있음.
+- Git fetch/pull/merge/rebase/브랜치 생성/add/commit/push는 수행하지 않았다. 변경은 credit-extension 안으로 제한했다.
+- 기존 조사·V001/V002/V003을 재사용했다. 전용 DB는 중지·stale PID 상태여서 start 도구가 실제 pg_ctl 상태를 확인하도록 보완 후 해당 클러스터만 기동했다.
+- 사용자 추가 승인: 서울 만기일 00:00 차단, 잠금 후 최신 시각 기준 관측 60초 미만, FDS·동결·미해결 소명·연체 모두 확인. 미래·미확인·정확히 60초 이상은 거부.
+- 성공만 영구 멱등 저장한다. 업무 거절/확정 롤백은 키를 점유하지 않고 무조건 자동 재시도하지 않는다. 성공 재전송은 소유 확인 후 원래 결과를 반환하고 현재 상태를 새 인출처럼 재적용하지 않는다.
+- 커밋 불확실/응답 유실은 실패로 확정하지 않고 같은 키로 확인한다. 실패는 requestId/구조화 로그로 추적하고 감사 테이블은 추가하지 않는다.
+- 60초는 실제 FDS와 신규 DB 사이 분산 동시성을 해결하지 않는다. 미상환 계약 슬롯은 새 활성화를 구현하지 않아 후속 과제로 유지한다.
+
+## 2. 핵심 클래스와 처리 흐름
+
+| 코드 | 역할 |
+|---|---|
+| DrawdownRequest | 계약 UUID·양의 정수 amount·키만 입력. 고객/지급 계좌/FDS 플래그를 받지 않음. Won 재사용, 1원 허용 |
+| DrawdownResult | 원래 거래/분개/지급·원금/한도/당시 지급 잔액/버전/시각을 재전송할 불변 결과 |
+| DrawdownError·DrawdownViolation | 안전한 업무/기술 오류. SQL·비밀·원인 텍스트를 외부에 노출하지 않음 |
+| TrustedActorProvider·EligibilityProvider | 신뢰 주체·네 제한의 입력 경계. 일반 구현은 주체 미구성/관측 UNKNOWN, 양성 구현은 테스트에만 존재 |
+| DrawdownService.drawdown | 추적 ID 확보→멱등 확보→계약 잠금/소유 확인→기존 성공 복구 또는 최신 조건 검증→DB 실행→commit |
+| DrawdownRepository | 같은 JDBC 트랜잭션에서 reserve/execute 함수 및 원금 잔액 조회. 트랜잭션 없으면 JDBC 접근 전 거부 |
+| ContractConfiguration | 기존 DataSource·트랜잭션 관리자 재사용, DB 명시 활성화 시에만 새 Bean 구성 |
+
+잠금 획득 후 Java Clock으로 서울 날짜·60초를 평가한다. Java는 기존 DrawdownEligibility/LoanContract를 재사용해 한도와 제한을 검사한다. DB는 계좌 잠금 대기까지 끝난 뒤 자체 최신 시각과 동일 규칙을 다시 확인한다. 지급 계좌는 계약별 서버 고정 연결에서 소유/CASH/KRW/예금부채 계정 여부를 검증한다.
+
+멱등 범위는 회원·DRAWDOWN·키이며 계약 UUID·정수 정규화 금액을 비교한다. 1.000과 1은 같은 요청이다. 성공 재전송은 권한을 확인하되 현재 제한·만기·잔여 한도를 다시 승인 조건으로 적용하지 않는다.
+
+## 3. V004와 보호 변경
+
+V001~V003은 수정하지 않고 V004__atomic_drawdown_engine.sql을 추가했다. 새 테이블은 contract_payout, drawdown_eligibility, drawdown_operation 세 개다. 기존 원장/계약 테이블을 중복 생성하지 않았고 현금 잔액 테이블도 만들지 않았다.
+
+V003의 일괄 차단을 단순 제거하지 않았다. 앱 직접 원금 UPDATE·원금 계정 단독 기장·관측/지급/성공 결과 변조는 계속 거부한다. 앱에는 새 테이블 SELECT와 권한 제한 진입 함수 2개 EXECUTE만 있다. SECURITY DEFINER 소유자는 기존 migrator이고 안전한 search_path·정적 SQL을 사용한다.
+
+현재 역할·현재 xid8·EXECUTING 요청·원금 전후/버전·대응 분개가 맞는 함수 내부 변경만 허용한다. 앱이 조작할 수 있는 GUC는 허용 근거가 아니다. 지연 제약은 결과 없는 인출 원장·원장 없는 성공·미완료 상태 commit·차대/계정/금액/원금 불일치를 거부한다. V002 POSTED 불변성을 유지하고 성공 결과도 불변이다.
+
+V004는 격리 트랜잭션에서 1원/복수 인출·재전송·지연 검사·직접 변경 거부를 사전 확인하고 DDL/자료를 롤백한 뒤 실제 Flyway로 적용했다. V004 포함 bootJar 재실행에서도 성공 이력 001~004 네 건이 유지됐다. 이후 V004도 수정하지 않았다.
+
+## 4. 트랜잭션·경합·멱등
+
+Spring TransactionTemplate의 READ COMMITTED 한 트랜잭션, 같은 DataSource 바인딩 연결을 사용한다. 실제 테스트에서 자격/계약 조회·두 DB 함수까지 연결 1개임을 확인했다. 기존 다른 격리수준을 조용히 수용하지 않는다.
+
+잠금 순서: 멱등 행→계약→관측/지급 연결→고객 계좌→원장 계정 UUID 정렬→요청의 새 분개. 멱등 테이블 계약 FK는 지연시켜 키 확보 중 FK KEY SHARE를 먼저 잡고 FOR UPDATE 승격에 경합하는 경로를 피했다. 잠금 대기는 5초로 제한하며 기술 실패를 성공으로 바꾸거나 자동 재시도하지 않는다. 향후 상환도 같은 순서가 필요하다.
+
+DB 실행 순서는 최신 자격/한도/기존 원장 검사→EXECUTING 준비→DRAFT 분개→차변 대출채권/대변 예금부채 두 행→POSTED→원금/버전 갱신→파생 예금 잔액·SUCCEEDED 결과→정합성→commit이다. 원금과 지급 잔액의 원천은 확정 원장이다. 성공 결과의 당시 잔액은 현재 잔액 저장소가 아니다.
+
+PENDING/EXECUTING은 트랜잭션 내부 상태이며 commit할 수 없다. 실패 시 금융 변경과 멱등 확보가 모두 롤백된다. commit 후 응답 유실은 outcome unknown/같은 키 재확인으로 처리한다. 성공 조회 때는 현재 자격과 무관하게 원래 결과를 반환한다. DB 함수의 역할은 정합성 경계이며 실제 JWT 인증이나 외부 FDS 원자성까지 보장하지 않는다.
+
+## 5. 실제 검증과 실패 기록
+
+| 검사 | 최종 결과 |
+|---|---|
+| Java 전체 | 60건, 실패/오류/skip 0. 기존 46 + 새 입력/시간/응답 7 + 실제 인출 7 |
+| 실제 PostgreSQL | 121건, 실패/오류/skip 0. 기존 77 + 신규 44 |
+| 정상 | 1원·추가·전액·원금/잔여 한도·예금 지급·차대 및 확정 원장 일치 |
+| 거부 | 잘못된 금액·한도·상태·시작/만기·각 제한/미확인·미래/60초·소유/계정 유형·기존 불일치 |
+| 멱등/경합 | 동일 키 동시 1건, 60만+60만 최대 1건, 30만+40만 2건, 서로 다른 계약 분리, 실패 후 같은 키 재처리 |
+| 시간/권한 | 계약 잠금 대기 후 Clock 61초 전진 시 만료, 계좌 잠금 뒤 확인, 다른 고객 접근 거부, 일반 제공자 미구성 거부 |
+| 장애 | SQL 6지점 임시 트리거 실패의 전체 롤백, JDBC 금융 DML 후 예외 롤백, 실제 commit 뒤 응답 유실 복구 |
+| 보호 | GUC 위조·직접 원금·단독 기장·관측/결과/지급 변조·앱 트리거/role 우회 거부, 확정 원장/결과 불변 |
+| 빌드 | Java 17·기존 Boot/Gradle·오프라인 캐시·bootJar 성공. 의존성/설치 추가 없음 |
+
+첫 PostgreSQL 실행은 119건 성공·1건 테스트 준비 실패였다. 유효 fixture의 지연 이벤트가 남은 상태에서 ALTER할 수 없어, 이벤트를 검사한 뒤 임시 불일치를 주입하도록 테스트만 수정했다. Java 첫 실행은 새 계좌번호가 기존 varchar(40)을 넘어 7건이 fixture 단계에서 실패했다. 하이픈 없는 UUID 계좌번호로 고친 뒤 최종 전체 통과했다. 적용된 V004를 고쳐 실패를 우회하지 않았다.
+
+장애 트리거는 테스트 트랜잭션의 pg_temp 함수와 임시 DDL로만 만들고 롤백한다. Java 장애 Proxy·양성 관측 제공자·가짜 오류 Controller도 src/test에만 있다. 마지막으로 불확실 결과 로그 표기를 unknown으로 명확히 하고 bootJar를 다시 생성했다. 금융 코드의 전체 60건 성공 결과는 위 XML에 보존하며 로그 표기만으로 전체 DB 테스트를 반복하지 않았다.
+
+## 6. 데이터·파일·기존 시스템 보호
+
+시작 데이터는 회원 2·현금 계좌 0·원장 계정 39·분개 18·분개 행 40·계약 2였다. 시작 PK별 값의 변경/유실은 모두 0건이다. 기존 DB1/DB2/DB3·Redis·FDS/AI/Worker·AWS·금융 API·SOLAPI에 접속하거나 수정하지 않았다.
+
+실제 commit 증거는 PHASE03_02 접두사·UUID로 격리해 보존했고 단일 연결 fixture는 롤백했다. 종료 건수: 회원 34, 고객 계좌 28, 원장 계정 137, 분개 62, 분개 행 132, 계약 34, 지급 연결/관측 각 28, 성공 거래 26. 거래 테이블에 남은 상태는 SUCCEEDED뿐이며 실패/미완료 자료를 영구 저장하지 않았다.
+
+신규 14개는 [FILES.md](FILES.md)에 있다. 수정 18개·삭제 0개이며 아래는 credit-extension 상대 경로다.
+
+```text
+AGENTS.md
+README.md
+credit-api/src/main/java/credit/common/exception/GlobalExceptionHandler.java
+credit-api/src/main/java/credit/common/log/RequestLogFilter.java
+credit-api/src/main/java/credit/config/ContractConfiguration.java
+credit-api/src/main/java/credit/contract/domain/EligibilityObservation.java
+credit-api/src/test/java/credit/OfflineApplicationTest.java
+credit-api/src/test/java/credit/contract/LoanContractTest.java
+database/pg_runtime.py
+database/run_contract_java_tests.py
+docs/API_SPEC.md
+docs/ARCHITECTURE.md
+docs/DB_DESIGN.md
+docs/ENVIRONMENT.md
+docs/FILES.md
+docs/PRODUCT_POLICY.md
+docs/PROGRESS.md
+docs/TEST_SCENARIOS.md
+```
+
+비밀은 DPAPI/메모리/테스트 하위 환경에만 두고 출력·커밋하지 않는다. DB 실행 데이터·JUnit XML·로그·캐시·가상환경·빌드 산출물은 제외한다. 실제 금융 API·SMS·설치·스테이징·커밋·푸시는 없다.
+
+최종 파일 검증: 관리 대상 98개(신규 14·수정 18·삭제 0), UTF-8 텍스트 97개, 로컬 링크 56·앵커 2 정상, FILES 목록 중복/누락 0. tracked/cached diff --check와 신규 14개별 공백 검사 통과. V001~V003 해시 보존, jar의 V001~V004 일치, 테스트 클래스/장애 Proxy/비밀의 jar 포함 없음. 두 .gitignore와 기존 팀 파일은 무변경이다. 실제 비밀번호 3개 메모리 비교·비밀 패턴 검출 0, Git 제외 35개 사례 통과, 관리 파일의 잘못된 제외 0. 루트 pytest 캐시는 없다.
+
+## 7. 남은 사항과 PHASE 03-03
+
+원금 상환·이자/연체 충당·일별 이자·자동 납부/만기·신청/심사/약정/OTP·실제 고객 API·Fink 계좌/인증/FDS 연결·Redis·AI·화면은 구현하지 않았다. 일반 실행은 여전히 Fail-Closed다. 외부 제한 관측 직후 변경되는 분산 경합은 해결하지 않았다.
+
+사용자 승인 후 상환 엔진을 설계·구현할 기반은 준비됐다. 새 마이그레이션으로 원금 감소와 일반 상환 충당·실제 출금 재원·중복 방지·동일 잠금 순서를 확장하고, 원금 전용 요청의 미납 충돌 정책과 연결해야 한다. 이번 보고가 다음 단계 승인은 아니며 자동 진행하지 않는다.
+
+<details>
+<summary>이전 PHASE 03-01 및 이전 단계 기록</summary>
+
 # PHASE 03-01 — 여신 계약 및 원장 도메인 기반 결과
 
 이 문서 상단이 현재 결과이고 하단 접힌 내용은 이전 단계 기록이다. 실제 인출·상환·이자·연체·만기 자동 처리, 신청·심사·OTP·기존 인증/자금 연동은 구현하지 않았다. 정책은 교육용이며 실제 금융기관 약관이나 법적 기준이라고 주장하지 않는다.
@@ -375,6 +485,8 @@ credit-ai/.venv는 Python 3.15.0에서 독립 생성했다. FastAPI 0.168.5·Uvi
 ### 16. PHASE 03 착수 조건
 
 남은 금융 해석·재시도/반올림·날짜 규칙, 승인 후 신규 PostgreSQL 제약 검증, 독립 Redis 실행 방식, 고객·직원 인증과 기존 FDS 상태 조회 경계를 확정한다. 그 후 명시적으로 금융 업무 구현 승인을 받아 신청·심사·계약·원장부터 단계적으로 개발한다. 현재 결과는 실제 마이너스통장 서비스 완성이나 운영 배포가 아니다.
+
+</details>
 
 </details>
 

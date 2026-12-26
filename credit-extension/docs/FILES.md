@@ -1,6 +1,6 @@
 # 파일 관리와 최초 커밋 이력
 
-최초 커밋 68개는 사용자 완료 상태이며 아래 목록을 이력으로 보존한다. PHASE 03-01은 신규 16개를 추가해 총 관리 파일 84개다. 이번 변경은 이 디렉터리 안으로 제한하고 가상환경·캐시·DB 실행 데이터·DPAPI 암호문·로그는 Git에서 제외한다. 파일 이동·삭제는 없다.
+최초 커밋 68개와 PHASE 03-01 신규 16개는 사용자 커밋 완료 상태다. PHASE 03-02 신규 14개를 더해 현재 관리 대상은 98개다. 인출 엔진·V004·실제 검증을 완료했고 공개 금융 API는 없다. 가상환경·캐시·DB 실행 데이터·DPAPI 암호문·로그는 Git에서 제외한다. 파일 이동·삭제는 없다.
 
 ## PHASE 01 문서 이관
 
@@ -125,3 +125,22 @@ Java 패키지를 dev/fink/credit에서 credit로 통일하고 오류 클래스�
 - `database/tests/test_contracts.py`
 
 변경한 기존 신규 여신 파일의 정확한 목록은 PROGRESS.md의 PHASE 03-01 결과를 참조한다. 기존 팀 파일·루트 .gitignore·V001/V002·프론트엔드 코드는 수정하지 않았다.
+
+## PHASE 03-02 신규 파일 14개
+
+- `credit-api/src/main/java/credit/drawdown/domain/DrawdownError.java`
+- `credit-api/src/main/java/credit/drawdown/domain/DrawdownRequest.java`
+- `credit-api/src/main/java/credit/drawdown/domain/DrawdownResult.java`
+- `credit-api/src/main/java/credit/drawdown/domain/DrawdownViolation.java`
+- `credit-api/src/main/java/credit/drawdown/repository/DrawdownRepository.java`
+- `credit-api/src/main/java/credit/drawdown/service/DrawdownService.java`
+- `credit-api/src/main/java/credit/drawdown/service/EligibilityProvider.java`
+- `credit-api/src/main/java/credit/drawdown/service/TrustedActorProvider.java`
+- `credit-api/src/test/java/credit/drawdown/DrawdownRequestTest.java`
+- `credit-api/src/test/java/credit/drawdown/DrawdownErrorResponseTest.java`
+- `credit-api/src/test/java/credit/drawdown/DrawdownPostgresTest.java`
+- `credit-api/src/test/java/credit/drawdown/EligibilityTimeTest.java`
+- `database/migrations/V004__atomic_drawdown_engine.sql`
+- `database/tests/test_drawdown.py`
+
+수정된 기존 신규 여신 파일 18개는 PROGRESS.md 상단에 기록한다. 앱의 진입 함수 권한과 일반 Fail-Closed 제공자는 V004/설정에 있으며, 정상 관측·신뢰 주체·장애 주입의 양성 구현은 테스트에만 있다. 이 목록은 신규 파일의 추적 가능성을 관리할 뿐 git add·commit·push를 수행한 결과가 아니다.
