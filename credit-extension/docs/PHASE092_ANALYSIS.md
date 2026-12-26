@@ -1,5 +1,85 @@
 # PHASE 09-2 기존 입출금·이체 읽기 전용 분석
 
+## 승인된 고객 홈 수정 결과 — PHASE 09-2 유지
+
+수정 범위는 승인된 Flutter 운영4파일(client/auth_api/member_api/home)과 직접 관련 테스트2파일이다. 이전 문서 미커밋 변경을 보존했다. 새 서버 API/DB/Redis/배포 변경 및 실제 금융 거래는 없다.
+
+- client.dart: 기본 IS_EXAMPLE=false, Release는 IS_EXAMPLE=true를 전달해도 예시 표시 불가. 실모드는 SERVER_READS=false를 전달해도 실제 조회를 선택한다. 명시적 비Release IS_EXAMPLE=true에서만 예시 조회 가능. SERVER_TRANSFERS는 기존 HTTPS/명시적 루프백·실모드·실조회 조건을 유지하고 기본false다. 가입/로그인 테스트 전환 joinExample은 기본false를 유지한다.
+- auth_api.dart: 로그인 시작 때 이전 세션 제거, 실제 JWT 획득 후 기존 /api/customer/me로 실제 이름 확인. 회원조회 실패 시 부분 로그인 세션을 제거하고 오류를 전달한다. 로그인 중 다른 인증으로 바뀌면 이전 응답이 새 토큰/이름을 덮지 않는다. 이름 조회 실패를 샘플 성공으로 처리하지 않는다.
+- member_api.dart: 동일 계정/인증 epoch에서만 응답을 이름 세션에 반영한다. 홈과 내정보 화면이 기존 같은 회원 API를 사용한다. 비정상/빈 이름 응답은 INVALID_RESPONSE다.
+- home.dart: 실제 회원/계좌/잔액/이력을 기존 API로 조회. 인증 변경 감지 시 기존 계좌/거래를 즉시 비우고 새 계정으로 다시 조회한다. 각 비동기 단계에 generation+authEpoch 검사로 이전 계정 응답을 폐기한다. 계좌 없음+개설 안내, 거래 없음, 조회 오류/재시도 및 기존 카드/이동 구조 유지. 잔액은 기존 사본 출처 표시/원장 fallback 정책을 임의 변경하지 않았다.
+- 실제 버튼 계좌 ID 전달은 기존 경로를 유지한다. 기존 account_read_screens_test의 선택 계좌 보존 검증을 포함해 회귀 검증했다. 미확정 거래 키 유실 문제나 여신 금융 엔진은 이번에 수정하지 않았다.
+
+### 실제 검증 결과
+
+- 신규 home_service_test: 기본 실서비스 모드13건 통과. 실로그인 이름/회원 실패/계정 전환·지연 응답, 신규 무계좌·계좌1개/여러개·실제 거래·빈 거래, 회원/계좌/잔액/이력 오류 시 샘플 금지 포함.
+- 기존+신규 Flutter 전체 회귀(명시적 IS_EXAMPLE=true): 199건 통과, 30건 skip, 1개 테스트 파일 로드 실패. skip은 격리 서버 환경 등이 제공되지 않은 테스트이며 통과로 계산하지 않는다.
+- 실패는 기존 test/explanation_case_test.dart:18,24,36이 존재하지 않는 ExplanationCase.awaitingExplanation을 참조하는 컴파일 오류. HEAD에도 동일 참조3개 및 실제 API 정의0개로 확인했다. 범위 밖 소명 운영 코드/테스트를 수정하거나 삭제/skip하여 통과시키지 않았다.
+- 전체 flutter analyze: 위 기존 소명 테스트 오류3개로 실패. flutter analyze lib: 문제0건. Release Web build는 성공. 따라서 전체 정적 분석/회귀를 모두 성공으로 기록하지 않는다.
+- 테스트 초기에 추가한 MockClient 비동기 형식/오류 UI 탐색 기대값 오류는 테스트 코드에서 수정했고 최종13건을 다시 확인했다. 앱의 오류 처리를 완화해 통과시키지 않았다.
+- 실제 운영 로그인/무계좌/다계좌의 배포 화면은 아직 미검증이다. MockClient/위젯으로 HTTP 계약과 상태 분리를 검증했으며 운영 거래를 실행하지 않았다. 세부 실행 로그는 Git 제외 credit-extension/.local/phase092-*.log.
+
+### 검증된 명령과 배포 설정 계약 (Windows CMD)
+
+아래는 이번 로컬에서 실행한 빌드이며 실제 배포 파이프라인 명령을 확인했다는 뜻은 아니다. 기존 배포 작업의 원 명령은 저장소에서 확보하지 못했다.
+
+```cmd
+cd /d C:\Users\pjoo6\regular-project-2\front\member-app
+C:\Users\pjoo6\develop\flutter\bin\flutter.bat test --no-pub test/home_service_test.dart
+C:\Users\pjoo6\develop\flutter\bin\flutter.bat test --no-pub --dart-define=IS_EXAMPLE=true
+C:\Users\pjoo6\develop\flutter\bin\flutter.bat analyze
+C:\Users\pjoo6\develop\flutter\bin\flutter.bat analyze --no-pub lib
+C:\Users\pjoo6\develop\flutter\bin\flutter.bat build web --release --dart-define=IS_EXAMPLE=false --dart-define=SERVER_READS=true --dart-define=SERVER_TRANSFERS=false
+```
+
+배포 웹의 API_URL 빈 값은 기존 같은 출처 /api 프록시를 사용한다. 다른 서버를 지정한다면 승인된 HTTPS API 주소로 API_URL을 명시하되 인증값은 dart-define에 넣지 않는다. 실제 거래 플래그는 검증/승인 전false 유지한다. 개발 예시 실행은 flutter run -d chrome --dart-define=IS_EXAMPLE=true --dart-define=SERVER_READS=false --dart-define=SERVER_TRANSFERS=false이며 Release 예시 배포는 허용하지 않는다.
+
+설정만으로 기존 실조회 분기를 선택할 수는 있었지만 기본 샘플 방지·실제 이름 재조회·계정 전환 응답 격리는 코드 수정이 필요했다. 이번 변경은 서버 권한/계좌 인증/FDS를 변경하지 않는다. 기존 이체 장애 해결 또는 백엔드 정상 판정은 아니다.
+
+남은 항목: 소명 테스트 계약 불일치 수정은 별도 승인 필요, 배포 빌드 설정/새 산출물 확인과 캐시 갱신 후 실제 조회 화면 확인, 거래 엔진은 이전 PHASE09-2의 로그/환경 증거 확보 후 별도 검증. PHASE09-3 미착수, Git 스테이징/커밋/푸시/병합 없음.
+
+## 추가 제보 분석 — 고객 홈 샘플 표시 (최신 체크포인트)
+
+이번 기준선 hyunmin/61ddecf, 시작 clean. 새 제보의 문자열/값과 홈·회원정보·계좌 API 경로만 읽었다. 기존 코드/DB/배포/거래는 변경·호출하지 않았다. 이전 거래 전체 분석과 테스트는 반복하지 않았다.
+
+### 확인된 직접 출처
+
+- front/member-app/lib/data/sample.dart:8 회원 이름, :14 첫 계좌번호, :21 원금 표시값1284500, :22 거래 목록, :28~32 ID1/ID2의 입출금 통장 두 개와 두 번째 잔액0, :36~43 beforeDeals의 고정 거래. 제보와 모두 일치한다. format.dart:5/:17의 숫자는 형식 설명 주석이며 표시 데이터의 원본이 아니다.
+- api/client.dart:15 IS_EXAMPLE 기본true, :17 SERVER_READS 기본!isExample, :18~19 SERVER_TRANSFERS는 !isExample && serverReads && 별도flag, :20 joinExample=false. 따라서 실로그인/내정보 + 샘플홈 조합이 가능하다.
+- api/account_api.dart:13 useServer=serverReads, :18 false면 Sample.accounts를 반환, :105~108 false면 Sample.deals를 반환한다. 홈 home.dart:44~60은 이 API를 호출하고 :76은 Session.memberName을 표시한다.
+- api/auth_api.dart:17~26 실제 로그인 JWT를 저장한 뒤 이름이 비었고 isExample이면 Sample.memberName을 넣는다. :47 가입 직후 이름은 form에서 넣지만 앱 재시작/로그아웃 후 이름을 실제 회원 API로 다시 채우지는 않는다. data/session.dart:39 초기 이름은 빈 값이고 :84~86 clear에서 토큰/이름을 비운다.
+- screens/me/my_info.dart:35는 memberApi.readMyInfo의 반환값을 별도 info에 저장해 표시한다. api/member_api.dart:35~38은 joinExample=false라 GET /api/customer/me를 사용한다. 읽은 실제 이름을 Session.memberName과 동기화하지 않는다. 따라서 내정보는 실제 회원인데 홈은 샘플 이름일 수 있다.
+
+실서버 조회 분기에서 API 실패 시 Sample로 바꾸는 fallback은 확인되지 않았다. 잔액은 사본404일 때 DB2 원장으로, 거래는 제한된404/원장조회 조건에서 실제 원장으로 이동한다(account_api.dart:40~95, :112~130). 이는 샘플 fallback과 다르다. HomeScreen은 오류와 재조회 및 빈 계좌/빈 거래 상태를 이미 가진다. 따라서 DB에 가짜 계좌가 생겼다는 증거가 아니라 화면이 샘플 분기를 사용하는 증상과 일치한다.
+
+### 기존 API와 버튼의 실제 연결
+
+1. GET /api/customer/me: external/member/MemberController.java:14, 기존 JWT 회원정보. 재사용 가능.
+2. GET /api/customer/accounts: external/account/AccountReadController.java:23. AccountApi.readAccounts가 이미 호출한다. 실응답 accountId/accountNo → Account(readOnly:true), 샘플은 ID1/ID2 → Account(readOnly:false).
+3. GET /api/customer/transfers/accounts/{id}/balance/copy 및 /balance: 기존 TransferController, AccountApi.readBalance가 출처/404 조건에 따라 사용한다. 기존 사본 정책과 원장 fallback을 무조건 변경하지 않는다.
+4. GET /api/customer/transfers/accounts/{id}/history 및 원장 /entries: 기존 TransferController, AccountApi.readDeals가 이미 사용한다. 새 최근거래 API는 불필요하다.
+5. home.dart:90~100은 accounts[0]을 입금/출금/이체 진입으로 전달한다. 따라서 샘플 모드면 ID1의 임시 Account가 전달되고 실조회 모드면 실제 응답 Account다. 계좌번호 문자열만 보고 실제 소유 계좌라고 판단해서는 안 된다.
+6. api/transfer_api.dart:28~56의 send는 writesAllowed일 때 전달 Account.id로 prepare/submit한다. writesAllowed=false이고 readOnly/serverReads/!isExample이면 READ_ONLY, 순수 예시 상태면 Sample.send로만 동작한다. transfer_recovery.dart:30~37은 flag 외에도 HTTPS/명시적 루프백 조건을 검사한다. 샘플홈 증상만으로 운영 금융 POST가 실행됐다고 볼 수 없다.
+
+### 소스·배포 및 이체 장애 구분
+
+로컬 HEAD와 저장된 origin/main의 front/member-app 전체 diff는0이다. Sample/Session/API/관련 화면도 동일하다. origin/main을 fetch하지 않았고 배포 SHA·Flutter 빌드 define·브라우저 캐시/서비스워커 버전은 미확인이다. 현재 배포가 이 소스를 기본 옵션으로 빌드했다면 제보를 설명하지만 배포 산출물의 실제 값을 확정한 것은 아니다.
+
+홈 샘플 표시는 높은 신뢰도의 원인 경로를 확보했다. 이체도 isExample=true에서는 serverTransfers가 항상false여서 실제 금융 전송이 비활성화될 수 있다. 그러나 실모드 전환 이후의 FDS/승인/비밀번호/Redis/mTLS/원장 오류는 별도다. 이름·샘플 표시 수정만으로 실제 이체가 해결됐거나 백엔드가 정상이라고 보고하지 않는다.
+
+### 최소 수정안 — 승인 대기
+
+- api/auth_api.dart와 api/member_api.dart: 실제 로그인 후 기존 readMyInfo로 이름을 설정하고 이전 계정 값은 폐기. 실패 시 샘플 이름 대신 오류/일반 인사, 서버 JWT·회원/만료 검증은 유지. 회원조회 실패를 로그인 성공/실패 어느 UX로 처리할지 일관되게 정한다.
+- api/client.dart 및 배포 빌드 설정: 실배포의 샘플 선택을 방지하고 샘플은 명시적 개발/테스트 옵션으로 제한. 우선 IS_EXAMPLE=false/SERVER_READS=true로 기존 조회를 연결하는 빌드 계약을 확인한다. SERVER_TRANSFERS를 무조건 켜지 않는다. 거래 환경 검증·별도 승인 후 활성화한다.
+- screens/home/home.dart: 기존 카드/레이아웃을 유지하면서 실제 회원명·보유계좌·빈 계좌의 개설 안내/빈 거래/오류를 표시하고 계정 전환 시 이전 데이터가 남지 않도록 한다. 실제 API 목록을 재사용하며 새 API는 만들지 않는다.
+- api/account_api.dart: 현재 기존 API 연결이 있으므로 우선 수정 불필요. 실환경에서 샘플 불가 guard가 필요할 때만 최소 보완. 내정보 화면도 실제 API를 이미 쓰므로 원칙적으로 수정 불필요하다.
+- 거래 진입부는 기존 실제 Account.id 전달을 유지한다. 입출금·이체 전체 재작성/가짜 ID를 실제 ID로 치환하는 임시 코드는 만들지 않는다.
+- 관련 기존 Flutter 테스트에 실제 로그인 이름·신규 무계좌·실계좌와 빈 거래·API 실패 시 샘플 금지·로그아웃/타계정·전송flag 비활성화를 추가/보완한다. 현행 실제 거래 회귀는 환경 준비 후 별도 수행한다.
+
+예상 범위는 Flutter 핵심3~4파일(auth_api/member_api/client/home), 필요한 기존 테스트와 실제 배포 빌드 설정이다. 기존 서버/DB 스키마 신규 구현은 이 화면 문제 해결에 필요하지 않다. 소스 보완 및 한정 테스트는 반나절 정도의 계획 범위이며 배포·실계좌 API 준비 여부에 따라 늘어날 수 있다.
+
+다음에 팀원이 제공할 자료: 배포 Flutter 빌드 명령의 비밀값 없는 IS_EXAMPLE/SERVER_READS/SERVER_TRANSFERS 값, 배포 SHA/빌드 시각, 신규 회원 홈 진입 시 Network의 /me·/accounts·잔액·history 호출 여부와 상태만(Authorization/Cookie/실제 개인정보 제외). API 호출이 없으면 샘플 분기 근거가 강해지고, 실API가 호출된다면 응답/캐시·구버전 산출물을 분리 조사한다. 사용자 승인 전에는 위 수정 및 배포를 진행하지 않는다.
+
 ## 체크포인트와 결론
 
 hyunmin/4c48978f91a3ef3d997bffcd1339161a658504ef, 시작 작업 트리 clean. 사용자에 따르면 문제 대상은 팀원이 배포한 https://3.36.149.255/login 이며 과거 로컬 오류와 현재 배포 장애가 같은 원인인지는 미확인이다. 이번에 배포 주소 호출·거래 재현·DB/Redis 접속·코드 수정·프로세스 종료·fetch·빌드·테스트를 하지 않았다.

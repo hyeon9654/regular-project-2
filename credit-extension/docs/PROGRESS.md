@@ -1,5 +1,9 @@
 # 여신 확장 진행 기록
 
+## PHASE 09-2 승인된 홈 수정 완료 체크포인트
+
+승인4파일 client/auth_api/member_api/home 및 관련 account_read_screens_test, 신규 home_service_test만 수정. 기본 실제조회·Release 샘플 차단, 기존 회원 API 이름 동기화, 로그인 부분실패/계정 변경 지연 응답 차단, 홈 목록 초기화·무계좌 안내 반영. 신규 실모드13건 통과, 전체 명시적 예시 회귀199통과/30skip/기존 소명 테스트 파일1개 컴파일 실패. 전체 analyze도 해당 기존 undefined_getter3개로 실패, analyze lib 문제0, Release Web build 성공. 실패 파일 test/explanation_case_test.dart의 awaitingExplanation 계약은 HEAD에도 없는 속성이므로 임의 수정하지 않았다. 자세한 결과·실제 실행 CMD·배포 옵션은 PHASE092_ANALYSIS.md 최상단. 기존 분석 문서 미커밋 보존. 운영API/거래/DB/Redis/배포/여신 엔진 변경·Git 명령 없음. 다음은 사용자 검토 및 범위 밖 소명 테스트 수정 승인, 배포 설정/조회 검증이며 PHASE09-3은 시작하지 않는다. 기존 테스트 로그를 사용해 동일 검증을 이유 없이 반복하지 않는다.
+
 ## PHASE 09-2 읽기 전용 분석 체크포인트
 
 hyunmin/4c48978, 시작 clean. 기존 서비스 기본8080/8081/8000/6379 리스너 없음, PG5432와 독립5포트는 유지. origin/main(b8bf407) 대비 이력44/22이나 거래/원장/Flutter/AI start·worker 파일 내용 동일. 배포 SHA/최근 request-id·로그는 없어 운영 장애 원인은 미확정. 입출금 Redis, 이체 mTLS, 공통 Redis 원장확인→DB1사본 경로 및 4개 오류 발생 조건 분석 완료. FDS demo-policy=false일 때 SUCCEEDED도 PENDING 조건, 입금 승인 정확 대조, Redis 계좌 잠금, Flutter 기존 미확정 차단을 코드로 확인. ChannelDefaults 기동 INSERT와 공유 Worker 소비 위험으로 기존 DB 설정 그대로 로컬 기동하지 않았다. 분석/최소 수정안/안전 CMD/필요 증거는 docs/PHASE092_ANALYSIS.md. 기존 코드·DB/Redis·운영환경 접속/변경·거래 재현·서비스 종료·Git 변경 명령 없음. 변경 파일은 문서2개뿐. 다음 작업: 배포 SHA와 마스킹된 오류 코드/request-id·동일 요청 서버1/2 로그 확보 후 해당 경계만 대조. 원인 확정·수정 승인 전에는 bootRun/잠금해제/원장상태 변경을 실행하지 않는다. PHASE09-2 수정 및 최종 통합 미착수.
