@@ -1,5 +1,13 @@
 # 여신 확장 진행 기록
 
+## PHASE 08 재개 결과
+
+기준선 hyunmin/37bd2cc와 기존15개 미커밋을 보존했다. 지정 Flutter SDK의 pub get/analyze/Web build와 React build 성공. 카드/실제 원금 차트/선택형 내역/연장 약정·OTP/종료 결과/같은 키 요청 확인, 직원 금리·지연 청구·작업 복구를 보완했다. analysis_demo.py --ui로 자체4서버 기동/종료를 확인했다. Chrome 직원 로그인·승인 UI와 고객 Flutter 렌더링, 브라우저 프록시 금융·분석·권한20검사 통과. 전체 고객 화면 클릭은 미검증이며 FRONTEND_RUN.md의 경계와 다음 수동 확인 사항을 따른다. 기존 팀 코드/백엔드/V001~V016 변경 없음. 신규 검증 데이터는 별도 UUID로 보존했다. 폰트 파일은 찾지 못해 대체 글꼴 사용. Redis/Python3.12/운영연동 미검증 상태는 유지하며 Git 작업과 PHASE09는 수행하지 않았다.
+
+## PHASE 08 체크포인트 — 부분 구현, 검증 미완료
+
+기준선 hyunmin/37bd2cc, 시작 작업 트리 clean. 고객 Flutter 소스와 독립 직원 React를 작성했다. React19.2.8/Vite8.3.0 의존성 설치 및 실제 build 성공, 고객 프록시 Node 구문 검사 통과. Flutter/Dart 실행기를 확인하지 못해 Flutter analyze/build 미실행이다. 실제 브라우저·전체 사용자 흐름은 미검증이며 PHASE 08 완료/PHASE 09 준비 상태가 아니다. 기존 백엔드/V001~V016/팀 코드는 수정하지 않았다. 상세 화면·연결 API·미완료 범위·CMD는 FRONTEND_RUN.md, 정확한 변경 목록은 FILES.md 최신 절에 기록한다. 다음 재개는 Flutter 실행 환경 확인 후 고객 상세 카드·차트·연장 약정 및 사용자 흐름 검증이다. Git 작업은 하지 않았다.
+
 ## PHASE 06·07 최종 결과 — 로컬 직접 연동 완료
 
 - 기준선 hyunmin/f4d456dfaa55447dc723c2ff2d9923b284ec5b4f. 기존 미커밋 12개를 보존했다. 최종 신규16·수정8·삭제0, 총24개이며 정확한 경로와 커밋 분류는 FILES.md의 최신 절을 따른다.

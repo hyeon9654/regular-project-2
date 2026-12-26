@@ -1,5 +1,88 @@
 # 파일 관리와 최초 커밋 이력
 
+## PHASE 08 재개 후 최종 변경
+
+hyunmin/37bd2cc 기준 신규15·수정5·삭제0, 총20개. 기존15개 미커밋을 포함한다. 1번 고객 UI→2번 직원/통합 실행→3번 문서 순서를 권장한다. Flutter analyze/Web build·React build·브라우저20검사와 자체 서비스 종료를 검증했다. 전체 고객 화면 클릭/장기 금융 시나리오는 직접 테스트 경계이며 FRONTEND_RUN.md에 명시한다. Git 스테이징·커밋·푸시는 하지 않았다.
+
+1. `feat(credit-ui): 고객 금융 카드·차트와 계약 관리 화면 구현`
+2. `feat(credit-ui): 직원 금융 관리와 통합 실행·브라우저 검증 추가`
+3. `docs(credit): 프론트엔드 실행·검증 결과와 직접 확인 범위 정리`
+
+<!-- PHASE08_FINAL_BEGIN -->
+### Commit 1 (7 files)
+
+```text
+credit-extension/frontend/member-app/README.md
+credit-extension/frontend/member-app/lib/finance_view.dart
+credit-extension/frontend/member-app/lib/main.dart
+credit-extension/frontend/member-app/pubspec.lock
+credit-extension/frontend/member-app/pubspec.yaml
+credit-extension/frontend/member-app/serve.mjs
+credit-extension/frontend/member-app/web/index.html
+```
+
+### Commit 2 (10 files)
+
+```text
+credit-extension/database/analysis_demo.py
+credit-extension/frontend/staff-web/README.md
+credit-extension/frontend/staff-web/browser-check.mjs
+credit-extension/frontend/staff-web/index.html
+credit-extension/frontend/staff-web/package-lock.json
+credit-extension/frontend/staff-web/package.json
+credit-extension/frontend/staff-web/src/main.jsx
+credit-extension/frontend/staff-web/src/management.jsx
+credit-extension/frontend/staff-web/src/style.css
+credit-extension/frontend/staff-web/vite.config.js
+```
+
+### Commit 3 (3 files)
+
+```text
+credit-extension/docs/FILES.md
+credit-extension/docs/FRONTEND_RUN.md
+credit-extension/docs/PROGRESS.md
+```
+<!-- PHASE08_FINAL_END -->
+
+아래 부분 구현 목록은 재개 이전 이력이다. 모델/비밀값/node_modules/dist/빌드/브라우저 캡처/캐시는 커밋 대상이 아니다.
+
+## PHASE 08 부분 구현 — 최종 커밋 준비 아님
+
+hyunmin/37bd2cc 기준. 신규11·수정4·삭제0, 총15개. Flutter analyze/build·실제 브라우저 흐름이 미검증이므로 최종 커밋은 보류를 권장한다. 현재 복구/검토를 위한 분류는 아래와 같으며 실제 Git 스테이징은 하지 않았다.
+
+고객 앱 5개 — `feat(credit-ui): 고객 여신 화면과 로컬 프록시 초안 추가`
+
+```text
+credit-extension/frontend/member-app/README.md
+credit-extension/frontend/member-app/pubspec.yaml
+credit-extension/frontend/member-app/lib/main.dart
+credit-extension/frontend/member-app/web/index.html
+credit-extension/frontend/member-app/serve.mjs
+```
+
+직원 웹 7개 — `feat(credit-ui): 독립 직원 심사·조회 화면 초안 추가`
+
+```text
+credit-extension/frontend/staff-web/README.md
+credit-extension/frontend/staff-web/package.json
+credit-extension/frontend/staff-web/package-lock.json
+credit-extension/frontend/staff-web/index.html
+credit-extension/frontend/staff-web/vite.config.js
+credit-extension/frontend/staff-web/src/main.jsx
+credit-extension/frontend/staff-web/src/style.css
+```
+
+문서 3개 — `docs(credit): 화면 구현 체크포인트와 미검증 범위 기록`
+
+```text
+credit-extension/docs/PROGRESS.md
+credit-extension/docs/FILES.md
+credit-extension/docs/FRONTEND_RUN.md
+```
+
+정확한 구현/미완료 범위는 FRONTEND_RUN.md에 있다. node_modules/dist/빌드/캐시/비밀값은 포함하지 않는다. 아래 PHASE 06·07 목록은 사용자 커밋 완료 이력이다.
+
 ## PHASE 06·07 최종 변경 및 권장 커밋
 
 기준선 hyunmin/f4d456d. 신규16·수정8·삭제0, 총24개다. 최초 미커밋12개를 포함한다. 아래 세 커밋은 순서대로 적용하며 실제 스테이징·커밋·푸시는 수행하지 않았다. 모델·합성 원본·평가 산출물은 .local/credit-risk에 생성하므로 포함하지 않는다. 학습 코드와 명세로 재생성한다.
