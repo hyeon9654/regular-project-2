@@ -84,9 +84,24 @@ def connection(role: str = "fink_credit_app", database: str = DB, *, autocommit:
         raise RuntimeError("Unapproved credit role")
     if database not in {DB, "postgres"} or (database == "postgres" and role != "credit_owner"):
         raise RuntimeError("Unapproved credit database")
-    return psycopg.connect(host="127.0.0.1", port=PORT, dbname=database, user=role,
-                          password=credentials()[role], connect_timeout=3,
-                          application_name="credit-extension-setup", autocommit=autocommit)
+    conn = psycopg.connect(host="127.0.0.1", port=PORT, dbname=database, user=role,
+                           password=credentials()[role], connect_timeout=3,
+                           application_name="credit-extension-setup", autocommit=autocommit)
+    try:
+        identity = conn.execute("SELECT current_database(),current_user,host(inet_server_addr()),inet_server_port()").fetchone()
+        if identity != (database, role, "127.0.0.1", PORT):
+            raise RuntimeError("Credit PostgreSQL connection identity mismatch")
+        if database == DB:
+            marker = conn.execute("SELECT project_code FROM credit_guard.environment_marker WHERE singleton").fetchone()
+            if marker != ("credit-extension-dev-v1",):
+                raise RuntimeError("Credit PostgreSQL marker mismatch")
+        # Leave a clean transaction so isolation levels can still be selected by tests.
+        if not autocommit:
+            conn.rollback()
+        return conn
+    except Exception:
+        conn.close()
+        raise RuntimeError("Credit PostgreSQL identity verification failed") from None
 
 
 def run_pg(arguments: list[str]) -> None:
@@ -181,7 +196,10 @@ def provision() -> None:
             admin.execute(sql.SQL("CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD {}")
                           .format(sql.Identifier(role), sql.Literal(values[role])))
         admin.execute("CREATE DATABASE fink_credit_dev OWNER fink_credit_migrator")
-    with connection("credit_owner", autocommit=True) as admin:
+    # The database was just created above, so its marker does not exist yet.
+    # Bootstrap is deliberately separate from the normal marker-verified connection path.
+    with psycopg.connect(host="127.0.0.1", port=PORT, dbname=DB, user="credit_owner",
+                         password=values["credit_owner"], autocommit=True, connect_timeout=3) as admin:
         admin.execute("REVOKE ALL ON DATABASE fink_credit_dev FROM PUBLIC")
         admin.execute("GRANT CONNECT ON DATABASE fink_credit_dev TO fink_credit_app, fink_credit_migrator")
         admin.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
