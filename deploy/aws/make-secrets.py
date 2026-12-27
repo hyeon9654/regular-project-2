@@ -83,7 +83,8 @@ write("server3.env", [
     ("RULE_DB_USER", "fink_ai_app"), ("RULE_DB_PASSWORD", g["AI_APP_PW"]), ("RULE_DB_NAME", "fink_service"), ("RULE_DB_PORT", "5432"),
     ("REDIS_AUTH", g["REDIS_AUTH"]),
     ("GEMINI_API_KEY", ext["GEMINI_API_KEY_RULE"]), ("GOOGLE_VISION_API_KEY", ext["GOOGLE_VISION_KEY"]),
-    ("EXPLANATION_LLM_URL", "http://127.0.0.1:11434/v1/chat/completions"), ("EXPLANATION_LLM_MODEL", "qwen3:4b-instruct"),
+    ("EXPLANATION_LLM_URL", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"),
+    ("EXPLANATION_LLM_MODEL", "gemini-3.1-flash-lite"), ("EXPLANATION_LLM_API_KEY", ext["GEMINI_API_KEY_SERVER1"]),   # 시황과 같은 키
 ])
 write("db-admin.env", [
     ("DB_MASTER_USER", "fink_admin"),
