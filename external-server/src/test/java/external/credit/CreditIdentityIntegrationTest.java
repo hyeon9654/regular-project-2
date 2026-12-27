@@ -34,6 +34,8 @@ class CreditIdentityIntegrationTest {
         @Bean SecurityErrorHandler errors(){return new SecurityErrorHandler(JsonMapper.builder().build());}
         @Bean CreditIdentityClient client(){return mock(CreditIdentityClient.class);}
         @Bean RoleRepository roles(){return mock(RoleRepository.class);}
+        @Bean external.auth.DemoAccount demoAccounts(){return new external.auth.DemoAccount("FIXTURE-DEMO","");}
+        @Bean EmployeeRepository employees(){var repository=mock(EmployeeRepository.class);var employee=mock(EmployeeEntity.class);when(employee.getEmployeeNo()).thenReturn("FIXTURE-REAL");when(repository.findById(anyLong())).thenReturn(Optional.of(employee));return repository;}
         @Bean CreditIdentityController controller(CreditIdentityClient c,RoleRepository r){return new CreditIdentityController(c,r);}
     }
     @Configuration static class FinancialFixture {
@@ -42,6 +44,20 @@ class CreditIdentityIntegrationTest {
     }
     @BeforeEach void start(){context=new AnnotationConfigWebApplicationContext();context.setServletContext(new MockServletContext());context.register(Fixture.class,FinancialFixture.class,SecurityConfig.class);context.refresh();mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();client=context.getBean(CreditIdentityClient.class);roles=context.getBean(RoleRepository.class);when(client.resolve(any())).thenReturn(Map.of("identityId",UUID.randomUUID().toString()));}
     @AfterEach void close(){context.close();}
+    @Test void demoEmployeeCannotBecomeCreditApproverEvenWithLeaderRole()throws Exception{
+        var controller=context.getBean(CreditIdentityController.class);
+        controller.demoAccounts(new external.auth.DemoAccount("FIXTURE-DEMO",""));
+        var employees=mock(external.employee.EmployeeRepository.class);controller.employees(employees);
+        var employee=mock(external.employee.EmployeeEntity.class);when(employee.getEmployeeNo()).thenReturn("FIXTURE-DEMO");when(employees.findById(8L)).thenReturn(Optional.of(employee));
+        var role=mock(RoleEntity.class);when(role.getRole()).thenReturn("팀장");when(role.isLeader()).thenReturn(true);when(roles.findNowRole(eq(8L),any())).thenReturn(Optional.of(role));
+        mvc.perform(post("/api/staff/credit/identity").header("Authorization","Bearer "+jwt("STAFF",8,false))).andExpect(status().isForbidden());verifyNoInteractions(client);
+        when(employee.getEmployeeNo()).thenReturn("FIXTURE-REAL");mvc.perform(post("/api/staff/credit/identity").header("Authorization","Bearer "+jwt("STAFF",8,false))).andExpect(status().isOk());
+    }
+    @Test void missingDemoPolicyCannotGrantStaffIdentity()throws Exception{
+        var role=mock(RoleEntity.class);when(role.getRole()).thenReturn("팀장");when(role.isLeader()).thenReturn(true);when(roles.findNowRole(eq(8L),any())).thenReturn(Optional.of(role));
+        context.getBean(CreditIdentityController.class).demoAccounts(null);
+        mvc.perform(post("/api/staff/credit/identity").header("Authorization","Bearer "+jwt("STAFF",8,false))).andExpect(status().isForbidden());verifyNoInteractions(client);
+    }
     String jwt(String role,long id,boolean expired){
         var encoder=new NimbusJwtEncoder(new com.nimbusds.jose.jwk.source.ImmutableSecret<>(new SecretKeySpec(KEY,"HmacSHA256")));
         return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(),JwtClaimsSet.builder().subject(Long.toString(id)).claim("role",role).issuedAt(Instant.now().minusSeconds(600)).expiresAt(Instant.now().plusSeconds(expired?-300:600)).build())).getTokenValue();

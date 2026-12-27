@@ -125,6 +125,56 @@ public class LedgerService {
         return new LedgerEntryResponse(request.getRequestNo(), newEntry);
     }
 
+    // Read only: lifecycle is supplied by the bank's registered state, not account existence.
+    @Transactional(readOnly=true)
+    public java.util.Map<String,Object> creditAccountState(long member,long account,internal.account.CreditAccountStateRepository states){
+        var observed=java.time.Instant.now();requireOwnedAccount(member,account);internal.account.CreditAccountStateRepository.State state;
+        try{state=states.read(member,account);}catch(IllegalArgumentException unavailable){throw new LedgerException(LedgerErrorCode.NOT_FOUND);}
+        var answer=new java.util.LinkedHashMap<String,Object>();answer.put("accountId",account);answer.put("memberId",member);answer.put("lifecycle",state.lifecycle());answer.put("credentialVersion",state.credentialVersion());answer.put("version",state.version());answer.put("frozen",repository.hasUnreleasedFreeze(account));answer.put("observedAt",observed.toString());return answer;
+    }
+
+    // Only the dedicated signed-source/delegation boundary may call this inside its bank transaction.
+    String postCreditFunding(UUID operation, CreditFundingApprovalRepository approvals) {
+        var source=approvals.approval(operation);
+        long account=((Number)source.get("account_id")).longValue();
+        repository.lockDebit(account);
+        var approved=approvals.lock(operation);
+        long member=((Number)approved.get("member_id")).longValue();
+        requireOwnedAccount(member,account);
+        if(repository.hasUnreleasedFreeze(account))throw new LedgerException(LedgerErrorCode.WITHDRAWAL_RESTRICTED);
+        String kind=(String)approved.get("kind");
+        if(kind.equals("AUTO_INTEREST")){
+            BigDecimal balance=requireUsableBalance(account),ceiling=approvals.autoCeiling(operation),cash=balance.min(ceiling);
+            BigDecimal borrow=approvals.autoBorrow(operation).min(ceiling.subtract(cash)),paid=cash.add(borrow);
+            if(balance.add(borrow).compareTo(MAX_AMOUNT)>0)throw new LedgerException(LedgerErrorCode.INVALID_BALANCE);
+            String credit=null,debit=null;
+            if(borrow.signum()>0)credit=appendCreditLeg(operation,member,account,true,borrow,balance.add(borrow));
+            if(paid.signum()>0)debit=appendCreditLeg(operation,member,account,false,paid,balance.subtract(cash));
+            approvals.finishAuto(operation,credit,debit,cash,borrow,paid,balance.subtract(cash));return debit;
+        }
+        if(!java.util.Set.of("DRAW","GENERAL_REPAY").contains(kind))throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
+        BigDecimal amount=(BigDecimal)approved.get("amount"),balance=requireUsableBalance(account);
+        BigDecimal after=kind.equals("DRAW")?balance.add(amount):balance.subtract(amount);
+        if(after.signum()<0)throw new LedgerException(LedgerErrorCode.INSUFFICIENT_FUNDS);
+        if(after.compareTo(MAX_AMOUNT)>0)throw new LedgerException(LedgerErrorCode.INVALID_BALANCE);
+        String child;
+        try{child=(kind.equals("DRAW")?"CI":"CD")+java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(operation.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))).substring(0,28);}
+        catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+        var entry=new LedgerEntry(newTxNo(),account,kind.equals("DRAW")?DEPOSIT:WITHDRAWAL,amount,after,null);
+        repository.insert(entry);
+        requireRequestStore().insert(new LedgerRequestStore.Link(child,member,account,entry.getTxNo(),null));
+        approvals.finish(operation,entry.getTxNo());
+        return entry.getTxNo();
+    }
+
+    private String appendCreditLeg(UUID operation,long member,long account,boolean credit,BigDecimal amount,BigDecimal after){
+        String child;
+        try{child=(credit?"CI":"CD")+java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(operation.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))).substring(0,28);}
+        catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+        var entry=new LedgerEntry(newTxNo(),account,credit?DEPOSIT:WITHDRAWAL,amount,after,null);repository.insert(entry);
+        requireRequestStore().insert(new LedgerRequestStore.Link(child,member,account,entry.getTxNo(),null));return entry.getTxNo();
+    }
+
     private LedgerEntryResponse createPairedTransfer(LedgerRequestStore store, Long memberId,
                                                       LedgerTransferRequest request, BigDecimal amount) {
         Long senderAccountId = request.getAccountId();

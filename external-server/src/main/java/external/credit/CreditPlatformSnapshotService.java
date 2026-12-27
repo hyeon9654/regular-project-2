@@ -12,12 +12,22 @@ import org.springframework.stereotype.Service;
 /** Read-only reuse of the existing profile queue, authoritative account reader and DB1 case history. */
 @Service
 public class CreditPlatformSnapshotService {
-    public record Account(long accountId,String accountState,String frozen,String stateReason) {}
+    public record Account(long accountId,String accountState,String frozen,String stateReason,String credentialVersion,Long stateVersion) {
+        public Account(long accountId,String accountState,String frozen,String stateReason){this(accountId,accountState,frozen,stateReason,null,null);}
+    }
     public record Snapshot(long memberSubject,boolean memberVerified,String source,Instant observedAt,
-                           String fds,String explanation,List<Account> accounts) {}
+                           String fds,String explanation,List<Account> accounts,String contactVersion) {
+        public Snapshot(long memberSubject,boolean memberVerified,String source,Instant observedAt,String fds,String explanation,List<Account> accounts){this(memberSubject,memberVerified,source,observedAt,fds,explanation,accounts,null);}
+    }
     private final Optional<LedgerClient> ledger;
     private final Optional<LedgerQueue> queue;
     private final Optional<IncidentRepository> incidents;
+    private CreditFundingClient funding;
+    private org.springframework.core.env.Environment environment;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void environment(org.springframework.core.env.Environment env){this.environment=env;}
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void funding(CreditFundingClient client){this.funding=client;}
     public CreditPlatformSnapshotService(Optional<LedgerClient> ledger,Optional<LedgerQueue> queue,Optional<IncidentRepository> incidents){
         this.ledger=ledger;this.queue=queue;this.incidents=incidents;
     }
@@ -35,7 +45,18 @@ public class CreditPlatformSnapshotService {
                 if(row==null||row.accountId()==null||row.accountId()<=0||!ids.add(row.accountId()))throw new IllegalStateException();
                 String frozen=row.frozen()==null?"UNKNOWN":row.frozen()?"RESTRICTED":"CLEAR";
                 // The current AccountSummary has NO lifecycle/closure field. Existence is not proof of ACTIVE.
-                accounts.add(new Account(row.accountId(),Boolean.TRUE.equals(row.frozen())?"FROZEN":"UNKNOWN",frozen,"LIFECYCLE_NOT_PROVIDED_BY_LEDGER"));
+                String lifecycle=Boolean.TRUE.equals(row.frozen())?"FROZEN":"UNKNOWN",reason="LIFECYCLE_NOT_PROVIDED_BY_LEDGER";
+                String credential=null;Long stateVersion=null;
+                if(funding!=null&&funding.enabled()){
+                    var state=funding.state(member,row.accountId());
+                    if(!(state.get("accountId") instanceof Number id)||id.longValue()!=row.accountId()||!(state.get("memberId") instanceof Number owner)||owner.longValue()!=member||!(state.get("frozen") instanceof Boolean blocked))throw new IllegalStateException();
+                    lifecycle=Objects.toString(state.get("lifecycle"),"UNKNOWN");
+                    if(!Set.of("ACTIVE","CLOSED","UNKNOWN").contains(lifecycle))throw new IllegalStateException();
+                    frozen=blocked?"RESTRICTED":"CLEAR";reason="BANK_LIFECYCLE";
+                    credential=Objects.toString(state.get("credentialVersion"),null);
+                    stateVersion=state.get("version") instanceof Number version?version.longValue():null;
+                }
+                accounts.add(new Account(row.accountId(),lifecycle,frozen,reason,credential,stateVersion));
             }
             var summary=incidents.orElseThrow().creditRestrictions(member);
             if(summary==null||summary.getOwnedAccountCount()==null||summary.getMissingStageCount()==null||summary.getUnresolvedCount()==null||summary.getPendingCount()==null)throw new IllegalStateException();
@@ -44,7 +65,16 @@ public class CreditPlatformSnapshotService {
                 &&summary.getMissingStageCount()==0&&summary.getUnresolvedCount()>=0&&summary.getPendingCount()>=0;
             String explanation=!complete?"UNKNOWN":summary.getUnresolvedCount()>0?"RESTRICTED":"CLEAR";
             String fds=!complete?"UNKNOWN":summary.getUnresolvedCount()>0||summary.getPendingCount()>0?"RESTRICTED":"CLEAR";
-            return new Snapshot(member,true,"FINK_LIVE",observed,fds,explanation,List.copyOf(accounts));
+            String contact=null;
+            if(environment!=null&&profile.profileVersion()!=null&&profile.profileVersion()>0&&profile.phone()!=null&&!profile.phone().isBlank()){
+                String configured=environment.getProperty("credit.platform.contact-key-base64","");
+                if(!configured.isBlank()){
+                    byte[] key=Base64.getDecoder().decode(configured);if(key.length<32)throw new IllegalStateException();
+                    var mac=javax.crypto.Mac.getInstance("HmacSHA256");mac.init(new javax.crypto.spec.SecretKeySpec(key,"HmacSHA256"));
+                    contact=HexFormat.of().formatHex(mac.doFinal((member+"|"+profile.profileVersion()+"|"+profile.phone()).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                }
+            }
+            return new Snapshot(member,true,"FINK_LIVE",observed,fds,explanation,List.copyOf(accounts),contact);
         } catch(Exception e){throw new CreditIdentityClient.Failure(503,"CREDIT_PLATFORM_UNAVAILABLE");}
     }
 }

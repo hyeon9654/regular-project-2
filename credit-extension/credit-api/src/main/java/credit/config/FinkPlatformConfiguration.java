@@ -14,5 +14,5 @@ public class FinkPlatformConfiguration {
     @Bean FinkPlatformClient platformClient(Environment env,ObjectProvider<SslBundles> bundles){return new FinkPlatformClient(env,bundles);}
     @Bean FinkRestrictionReader platformReader(FinkPlatformClient client,JdbcTemplate jdbc,Clock clock){return new FinkRestrictionReader(client,jdbc,clock);}
     @Bean FinkPlatformBoundary platformBoundary(FinkRestrictionReader reader,Clock clock){return new FinkPlatformBoundary(reader,clock);}
-    @Bean FinkAgreementService finkAgreement(JdbcTemplate jdbc,DataSourceTransactionManager manager,FinkIdentityAccess actors,FinkPlatformClient client,FinkPlatformBoundary boundary,Environment env){return new FinkAgreementService(jdbc,manager,actors,client,boundary,env);}
+    @Bean FinkAgreementService finkAgreement(JdbcTemplate jdbc,DataSourceTransactionManager manager,FinkIdentityAccess actors,FinkPlatformClient client,FinkPlatformBoundary boundary,Environment env,Clock clock){return new FinkAgreementService(jdbc,manager,actors,client,boundary,env,clock);}
 }

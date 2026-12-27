@@ -18,7 +18,7 @@ public class CreditIdentityClient {
         PARTY("CUSTOMER","POST","customer/party"), CONTRACTS("CUSTOMER","GET","customer/contracts"),
         CONTRACT("CUSTOMER","GET","customer/contracts/%s"), INVOICES("CUSTOMER","GET","customer/contracts/%s/invoices"),
         PAYMENTS("CUSTOMER","GET","customer/contracts/%s/payments"), RATES("CUSTOMER","GET","customer/contracts/%s/rates"),
-        DAILY_INTEREST("CUSTOMER","GET","customer/contracts/%s/daily-interest"), ANALYSES("CUSTOMER","GET","customer/contracts/%s/analyses"),
+        DAILY_INTEREST("CUSTOMER","GET","customer/contracts/%s/daily-interest"), ANALYSES("CUSTOMER","GET","customer/contracts/%s/analyses"),TRANSACTIONS("CUSTOMER","GET","customer/contracts/%s/transactions"),
         APPLICATIONS("CUSTOMER","GET","customer/applications"), APPLY("CUSTOMER","POST","customer/applications"),
         APPLICATION("CUSTOMER","GET","customer/applications/%s"), REVIEWS("CUSTOMER","GET","customer/applications/%s/reviews"),
         STAFF_APPLICATIONS("STAFF","GET","staff/applications"), STAFF_APPLICATION("STAFF","GET","staff/applications/%s"),
@@ -29,7 +29,14 @@ public class CreditIdentityClient {
         TERMS("CUSTOMER","GET","customer/applications/%s/terms"),
         CONSENT("CUSTOMER","POST","customer/applications/%s/consents"),
         CHALLENGE("CUSTOMER","POST","customer/applications/%s/otp/challenges"),
-        VERIFY("CUSTOMER","POST","customer/applications/%s/otp/verify");
+        VERIFY("CUSTOMER","POST","customer/applications/%s/otp/verify"),
+        FUNDING_RESULT("CUSTOMER","GET","customer/funding/%s"),FUNDING_AUTHORIZED("CUSTOMER","POST","customer/funding/%s/authorized"),
+        MANDATE("CUSTOMER","POST","customer/contracts/%s/mandates"),MANDATE_REGISTERED("CUSTOMER","POST","customer/contracts/%s/mandates/registered"),
+        MANDATE_REVOKE("CUSTOMER","POST","customer/contracts/%s/mandates/revoke"),BORROW_CONSENT("CUSTOMER","POST","customer/contracts/%s/interest-credit-consent"),
+        EXTENSIONS("CUSTOMER","GET","customer/contracts/%s/extensions"),REQUEST_EXTENSION("CUSTOMER","POST","customer/contracts/%s/extensions"),
+        EXTENSION("CUSTOMER","GET","customer/extensions/%s"),EXTENSION_CONSENT("CUSTOMER","POST","customer/extensions/%s/consents"),
+        EXTENSION_ISSUE("CUSTOMER","POST","customer/extensions/%s/otp/challenges"),EXTENSION_VERIFY("CUSTOMER","POST","customer/extensions/%s/otp/verify"),
+        EXTENSION_APPLY("CUSTOMER","POST","customer/extensions/%s/apply"),CLOSURE("CUSTOMER","POST","customer/contracts/%s/closure"),EXTENSION_DECISION("STAFF","POST","staff/extensions/%s/decision"),FUNDING_RECOVER("STAFF","POST","staff/funding/%s/recover");
         final String kind,method,template;
         Operation(String kind,String method,String template){this.kind=kind;this.method=method;this.template=template;}
         String path(UUID id){if(template.contains("%s")&&id==null)throw new Failure(400,"INVALID_INPUT");return "/internal/fink/credit/"+(template.contains("%s")?template.formatted(id):template);}
@@ -59,7 +66,7 @@ public class CreditIdentityClient {
     }
     public Object finance(Subject subject,Operation operation,UUID id,Map<String,Object> body){
         if(operation==null||!operation.kind.equals(subject.kind()))throw new Failure(403,"FORBIDDEN");
-        if(operation==Operation.DECISION&&!"TEAM_LEADER".equals(subject.grade()))throw new Failure(403,"FORBIDDEN");
+        if((operation==Operation.DECISION||operation==Operation.EXTENSION_DECISION||operation==Operation.FUNDING_RECOVER)&&!"TEAM_LEADER".equals(subject.grade()))throw new Failure(403,"FORBIDDEN");
         return exchange(subject,operation.method,operation.path(id),body);
     }
     private Object exchange(Subject subject,String method,String path,Map<String,Object> body){

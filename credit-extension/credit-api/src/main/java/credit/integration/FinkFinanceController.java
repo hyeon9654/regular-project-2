@@ -22,14 +22,15 @@ public final class FinkFinanceController {
     @GetMapping("/customer/contracts") public List<Map<String,Object>> contracts(){var actor=actors.customer();ready();return jdbc.queryForList("SELECT c.*,b.dates_provisional,c.agreed_limit-c.used_principal AS available_limit FROM credit.loan_contract c JOIN credit.fink_contract_binding b USING(contract_id) JOIN credit.party p ON p.party_id=c.member_id WHERE b.identity_id=? AND c.member_id=b.identity_id AND p.source='FINK' ORDER BY c.created_at DESC",actor);}
     Map<String,Object> owned(UUID id){
         var actor=actors.customer();ready();
-        var rows=jdbc.queryForList("SELECT c.*,b.dates_provisional,c.agreed_limit-c.used_principal AS available_limit FROM credit.loan_contract c JOIN credit.fink_contract_binding b USING(contract_id) JOIN credit.party p ON p.party_id=c.member_id WHERE c.contract_id=? AND b.identity_id=? AND c.member_id=b.identity_id AND p.source='FINK'",id,actor);
+        var rows=jdbc.queryForList("SELECT c.*,b.dates_provisional,c.agreed_limit-c.used_principal AS available_limit,credit.effective_maturity(c.contract_id) AS effective_maturity,(SELECT status FROM credit.contract_closure WHERE contract_id=c.contract_id) AS closure_status FROM credit.loan_contract c JOIN credit.fink_contract_binding b USING(contract_id) JOIN credit.party p ON p.party_id=c.member_id WHERE c.contract_id=? AND b.identity_id=? AND c.member_id=b.identity_id AND p.source='FINK'",id,actor);
         if(rows.size()!=1)throw new WorkflowFailure("CONTRACT_NOT_FOUND",404);return rows.get(0);
     }
     @GetMapping("/customer/contracts/{id}") public Map<String,Object> contract(@PathVariable UUID id){return owned(id);}
     @GetMapping("/customer/contracts/{id}/{section}") public List<Map<String,Object>> detail(@PathVariable UUID id,@PathVariable String section){
         owned(id);String sql=switch(section){
             case "invoices"->"SELECT * FROM credit.invoice_balance WHERE contract_id=? ORDER BY due_date";
-            case "payments"->"SELECT * FROM credit.finance_payment WHERE contract_id=? ORDER BY executed_at";
+            case "payments"->"SELECT b.intent_id AS payment_id,b.*,i.kind,i.request_no,i.request_key,i.amount AS requested,r.payload::jsonb->>'status' AS bank_status FROM credit.fink_booking b JOIN credit.fink_funding_intent i USING(intent_id) JOIN credit.fink_bank_receipt r USING(intent_id) WHERE b.contract_id=? AND i.kind<>'DRAW' ORDER BY b.booked_at";
+            case "transactions"->"SELECT i.intent_id,i.kind,i.amount,i.request_no,i.state,i.created_at,i.last_error,b.principal_after,b.normal_paid,b.overdue_paid,b.principal_paid,b.borrowed,b.loan_journal,b.payment_journal,r.payload::jsonb->>'status' AS bank_status FROM credit.fink_funding_intent i LEFT JOIN credit.fink_booking b USING(intent_id) LEFT JOIN credit.fink_bank_receipt r USING(intent_id) WHERE i.contract_id=? ORDER BY i.created_at DESC LIMIT 200";
             case "rates"->"SELECT * FROM credit.contract_rate_history WHERE contract_id=? ORDER BY effective_date";
             case "daily-interest"->"SELECT * FROM credit.daily_interest WHERE contract_id=? ORDER BY business_date DESC LIMIT 400";
             case "analyses"->"SELECT job_id,as_of,status,model_version,band,result,error_code FROM credit.analysis_job WHERE contract_id=? ORDER BY created_at DESC LIMIT 100";
@@ -51,6 +52,6 @@ public final class FinkFinanceController {
     @GetMapping("/staff/applications/{id}") public Map<String,Object> staffApplication(@PathVariable UUID id){return application(id,true);}
     @GetMapping("/customer/applications/{id}/reviews") public List<Map<String,Object>> customerReviews(@PathVariable UUID id){application(id,false);return jdbc.queryForList("SELECT * FROM credit.application_review WHERE application_id=? ORDER BY decided_at",id);}
     @GetMapping("/staff/applications/{id}/reviews") public List<Map<String,Object>> staffReviews(@PathVariable UUID id){application(id,true);return jdbc.queryForList("SELECT * FROM credit.application_review WHERE application_id=? ORDER BY decided_at",id);}
-    @PostMapping({"/customer/contracts/{id}/drawdowns","/customer/contracts/{id}/payments","/customer/contracts/{id}/activate","/customer/contracts/{id}/otp"})
+    @PostMapping("/customer/contracts/{id}/otp")
     public Map<String,Object> blockedMoney(@PathVariable UUID id){owned(id);throw FinkPlatformBoundary.unavailable();}
 }

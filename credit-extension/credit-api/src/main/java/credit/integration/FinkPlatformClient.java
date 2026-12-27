@@ -17,6 +17,12 @@ public final class FinkPlatformClient {
     public FinkPlatformClient(Environment env,ObjectProvider<SslBundles> bundles){this.env=env;this.bundles=bundles;}
     public void requireSmsReady(){if(!"true".equals(env.getProperty("credit.platform.sms-enabled","false")))throw unavailable();client();}
     public Map<String,Object> snapshot(long subject){if(subject<=0)throw unavailable();return request("GET","/internal/credit-platform/customers/"+subject,null);}
+    public Map<String,Object> fundingLookup(Map<String,Object> body){return request("POST","/internal/credit-platform/funding/lookup",body);}
+    public Map<String,Object> fundingExecute(Map<String,Object> body){return request("POST","/internal/credit-platform/funding/execute",body);}
+    public void extensionSms(long subject,UUID party,UUID extension,UUID conditions,UUID challenge,String code){
+        requireSmsReady();var answer=request("POST","/internal/credit-platform/agreements/sms",Map.of("memberSubject",subject,"partyId",party.toString(),"applicationId",extension.toString(),"conditionsVersion",conditions.toString(),"challengeId",challenge.toString(),"purpose","FINK_CREDIT_EXTENSION","code",code));
+        if(!challenge.toString().equals(answer.get("challengeId"))||!"ACCEPTED".equals(answer.get("deliveryState")))throw unavailable();
+    }
     public void sms(long subject,UUID party,UUID application,UUID conditions,UUID challenge,String code){
         requireSmsReady();
         if(subject<=0)throw unavailable();

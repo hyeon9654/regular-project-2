@@ -97,6 +97,12 @@ def main(max_version=19,extra=None,include_http=True):
             c.execute('CREATE DATABASE fink_credit_dev OWNER fink_credit_migrator')
         with connect('credit_owner') as c:
             c.execute("CREATE SCHEMA credit AUTHORIZATION fink_credit_migrator;CREATE SCHEMA credit_guard;CREATE TABLE credit_guard.environment_marker(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),project_code text NOT NULL);INSERT INTO credit_guard.environment_marker VALUES(true,'credit-extension-dev-v1');GRANT USAGE ON SCHEMA credit_guard TO fink_credit_app,fink_credit_migrator;GRANT SELECT ON credit_guard.environment_marker TO fink_credit_app,fink_credit_migrator;GRANT USAGE ON SCHEMA credit TO fink_credit_app;REVOKE CREATE ON SCHEMA public FROM PUBLIC;ALTER DEFAULT PRIVILEGES FOR ROLE fink_credit_migrator IN SCHEMA credit GRANT SELECT,INSERT,UPDATE ON TABLES TO fink_credit_app")
+        with connect('credit_owner') as c:
+            # Same TEMP restriction as the approved development role; only this NEW private DB.
+            c.execute('REVOKE TEMPORARY ON DATABASE fink_credit_dev FROM PUBLIC,fink_credit_app')
+            # Empty permission fixture, NOT Flyway execution/history. No fabricated success/version rows.
+            # The separate development/Flyway history assertion must remain deselected here.
+            c.execute('SET LOCAL ROLE fink_credit_migrator;CREATE TABLE credit.flyway_schema_history(description text);REVOKE ALL ON credit.flyway_schema_history FROM PUBLIC,fink_credit_app;GRANT SELECT ON credit.flyway_schema_history TO fink_credit_app')
         legacy=uuid4();principal=uuid4();contract=uuid4();before=None
         for file in sorted((ROOT/'database/migrations').glob('V*.sql')):
             version=int(file.name.split('__')[0][1:])
@@ -190,10 +196,13 @@ def main(max_version=19,extra=None,include_http=True):
             check('FDS_LATEST_RELEASE_AND_OTHER_OWNER',restriction()==(1,'1',0,0,0))
             c.execute("UPDATE public.transfer SET status='처리중' WHERE request_id=10")
             check('FDS_PENDING_REQUEST_IS_RESTRICTED',restriction()==(1,'1',0,0,1))
+        # Preserve the original no-activation invariant for ALL original boundary fixtures.
+        # Approved live-finance scenarios may create and activate their own distinct contracts.
+        with connect() as c:boundary_contracts=[r[0] for r in c.execute("SELECT c.contract_id FROM credit.loan_contract c JOIN credit.party p ON p.party_id=c.member_id WHERE p.source='FINK'").fetchall()]
         if extra:extra(connect,check,result)
         if include_http:http_proxy_check(result,check)
         check('HTTP_DID_NOT_CREATE_TEST_CASH',value("SELECT count(*) FROM credit.customer_account c JOIN credit.party p ON p.party_id=c.member_id WHERE p.source='FINK'")==0)
-        check('HTTP_DID_NOT_ACTIVATE_OR_DRAW',value("SELECT count(*) FROM credit.loan_contract c JOIN credit.party p ON p.party_id=c.member_id WHERE p.source='FINK' AND(c.status<>'AGREEMENT_PENDING' OR used_principal<>0)")==0)
+        check('HTTP_DID_NOT_ACTIVATE_OR_DRAW',value("SELECT count(*) FROM credit.loan_contract WHERE contract_id=ANY(%s) AND(status<>'AGREEMENT_PENDING' OR used_principal<>0)",(boundary_contracts,))==0)
         result['status']='PASS';result['scope']='FULL_SCHEMA_SQL_WITH_OWN_TEMP_PORT_GUARDS;NO_DEVELOPMENT_FLYWAY'
         print('CREDIT_PRIVATE_SCHEMA_PASS',len(result['checks']),'checks; V001-V'+str(max_version).zfill(3)+'; private cluster only')
     except Exception as e:

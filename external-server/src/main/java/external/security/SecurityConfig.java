@@ -41,7 +41,7 @@ public class SecurityConfig {
             }))
             .authorizeHttpRequests(a -> a
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/internal/credit-platform/customers/{member}").hasRole("CREDIT_PLATFORM")
-                .requestMatchers(org.springframework.http.HttpMethod.POST,"/internal/credit-platform/agreements/sms").hasRole("CREDIT_PLATFORM")
+                .requestMatchers(org.springframework.http.HttpMethod.POST,"/internal/credit-platform/agreements/sms","/internal/credit-platform/funding/execute","/internal/credit-platform/funding/lookup").hasRole("CREDIT_PLATFORM")
                 .anyRequest().denyAll())
             .exceptionHandling(e -> e.authenticationEntryPoint(securityErrorHandler)
                 .accessDeniedHandler(securityErrorHandler));

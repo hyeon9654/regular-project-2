@@ -13,6 +13,19 @@ import static org.mockito.Mockito.*;
 
 /** Explicit simulated bank/booking fixtures; no existing bank service, money or SMS. */
 class FinkContinuationTest {
+    @Test void agreementContactProofRequiresCurrentOwnerAndFreshObservation(){
+        var jdbc=mock(JdbcTemplate.class);var client=mock(FinkPlatformClient.class);var actor=UUID.randomUUID();
+        when(jdbc.queryForObject(contains("to_regprocedure"),eq(Boolean.class))).thenReturn(true);
+        when(jdbc.queryForObject(contains("fink_customer_subject"),eq(Long.class),eq(actor))).thenReturn(7L);
+        var instant=Instant.parse("2026-12-27T01:00:00Z");
+        var service=new FinkAgreementService(jdbc,new org.springframework.jdbc.datasource.DataSourceTransactionManager(),null,client,null,new MockEnvironment(),Clock.fixed(instant,ZoneOffset.UTC));
+        when(client.snapshot(7L)).thenReturn(Map.of("memberSubject",7,"source","FINK_LIVE","memberVerified",true,"observedAt",instant.toString(),"contactVersion","a".repeat(64)));
+        assertEquals("a".repeat(64),service.contact(actor));
+        when(client.snapshot(7L)).thenReturn(Map.of("memberSubject",8,"source","FINK_LIVE","memberVerified",true,"observedAt",instant.toString(),"contactVersion","a".repeat(64)));
+        assertThrows(credit.workflow.WorkflowFailure.class,()->service.contact(actor));
+        when(client.snapshot(7L)).thenReturn(Map.of("memberSubject",7,"source","FINK_LIVE","memberVerified",true,"observedAt",instant.minusSeconds(60).toString(),"contactVersion","a".repeat(64)));
+        assertThrows(credit.workflow.WorkflowFailure.class,()->service.contact(actor));
+    }
     final Instant now=Instant.parse("2026-12-27T01:00:00Z");
     @Test void backchannelAndSmsAreOffWithoutConfiguration(){
         var client=new FinkPlatformClient(new MockEnvironment(),new DefaultListableBeanFactory().getBeanProvider(org.springframework.boot.ssl.SslBundles.class));
@@ -60,5 +73,16 @@ class FinkContinuationTest {
         new FinkFundingWorker(m,m.bank(false),m.booking(false),i->{}).runOnce();assertEquals("REVIEW_REQUIRED",m.state);assertEquals(0,m.booked);
     }
     @Test void reconciliationHasItsOwnBoundedRetryBudget(){var m=new Memory();m.state="CREDIT_COMMITTED";m.attempts=3;var w=new FinkFundingWorker(m,m.bank(false),m.booking(false),i->{});w.runOnce();assertEquals("CREDIT_COMMITTED",m.state);w.runOnce();w.runOnce();assertEquals("REVIEW_REQUIRED",m.state);assertEquals(0,m.sent);}
+    @Test void financialBookingReceivesLeaseAndMustCommitStateItself(){
+        var m=new Memory();
+        FinkFundingWorker.FencedBooking booking=(token,intent,result)->{
+            assertEquals(m.lease,token);assertEquals("REMOTE_CONFIRMED",m.state);
+            assertEquals(intent.requestNo(),result.requestNo());m.booked++;m.journal=UUID.randomUUID();
+            m.record(token,intent,"CREDIT_COMMITTED",result.reference(),m.journal,null);return m.journal;
+        };
+        new FinkFundingWorker(m,m.bank(false),booking,i->{}).runOnce();
+        assertEquals("CREDIT_COMMITTED",m.state);assertEquals(1,m.booked);
+        assertThrows(credit.workflow.WorkflowFailure.class,()->booking.apply(m.intent()));
+    }
     @Test void agreementDatabaseErrorsUseSafeBusinessCodes(){var controller=new FinkAgreementController(null);var response=controller.databaseFailure(new org.springframework.dao.DataAccessResourceFailureException("internal fixture detail",new java.sql.SQLException("ERROR: CREDIT_OTP_RESEND_LIMIT\nDETAIL: private fixture")));assertEquals(422,response.getStatusCode().value());assertEquals("OTP_RESEND_LIMIT",response.getBody().get("code"));assertFalse(response.getBody().toString().contains("private fixture"));}
 }

@@ -30,7 +30,8 @@ public class SecurityConfig {
 
     @Bean // 서버2로 들어오는 HTTP 요청을 검사하는 규칙
     public SecurityFilterChain filterChain(HttpSecurity http,
-            @Value("${fink.ledger.transfer-mtls.enabled:false}") boolean transferEnabled) throws Exception {
+            @Value("${fink.ledger.transfer-mtls.enabled:false}") boolean transferEnabled,
+            @Value("${fink.ledger.credit.enabled:false}") boolean creditEnabled) throws Exception {
         http
                 // 브라우저 쿠키로 로그인하는 곳이 아니라서 CSRF 검사는 끈다
                 .csrf(csrf -> csrf.disable())
@@ -39,6 +40,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, TRANSFER_PATH).access((authentication, context) ->
                                 new AuthorizationDecision(transferEnabled && fromServerOne(context.getRequest())))
+                        .requestMatchers(HttpMethod.POST,"/internal/ledger/credit/execute","/internal/ledger/credit/authorizations","/internal/ledger/credit/lookup","/internal/ledger/credit/mandates","/internal/ledger/credit/mandates/revoke").access((authentication,context) ->
+                                new AuthorizationDecision(creditEnabled && fromServerOne(context.getRequest())))
+                        .requestMatchers(HttpMethod.GET,"/internal/ledger/credit/accounts/{member}/{account}/state").access((authentication,context) ->
+                                new AuthorizationDecision(creditEnabled && fromServerOne(context.getRequest())))
                         .anyRequest().denyAll());
         // 위 규칙으로 필터 묶음을 완성한다
         return http.build();

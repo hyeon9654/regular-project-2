@@ -86,7 +86,7 @@ class MemberService {
     private ProfileResponse toResponse(ProfileEntity profile) {
         MemberEntity member = profile.getMember();                                             // 이 판의 주인 회원
         return new ProfileResponse(member.getMemberNo(), member.getName(),
-                profile.getPhone(), profile.getEmail(), profile.getAddress());
+                profile.getPhone(), profile.getEmail(), profile.getAddress(), profile.getVersion());
     }
 
     // 내 정보 찾기

@@ -11,10 +11,14 @@ import org.slf4j.LoggerFactory;
 public final class FinanceJobs {
     private static final Logger LOG=LoggerFactory.getLogger(FinanceJobs.class);
     final FinanceService f;
-    public FinanceJobs(FinanceService f){this.f=f;}
+    private final credit.integration.FinkLiveFinanceService live;
+    public FinanceJobs(FinanceService f){this.f=f;this.live=null;}
+    private FinanceJobs(credit.integration.FinkLiveFinanceService live){this.f=null;this.live=live;}
+    public static FinanceJobs forFink(credit.integration.FinkLiveFinanceService live){return new FinanceJobs(java.util.Objects.requireNonNull(live));}
     @org.springframework.scheduling.annotation.Scheduled(fixedDelayString="${credit.finance.poll-ms:30000}")
     public void scheduled(){tick();}
     public void tick() {
+        if(live!=null){live.financeTick();return;}
         LocalDate today=LocalDate.now(f.clock);LocalTime time=LocalTime.now(f.clock);
         var contracts=f.s.rows("SELECT c.contract_id,c.member_id FROM credit.finance_enrollment e JOIN credit.loan_contract c USING(contract_id) WHERE c.status='ACTIVE' "
             +"ORDER BY coalesce((SELECT max(finished_at) FROM credit.finance_job j WHERE j.contract_id=c.contract_id),'epoch'::timestamptz),c.contract_id LIMIT 50");
