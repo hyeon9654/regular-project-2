@@ -19,4 +19,6 @@ public final class FinkIdentityAccess {
     public void requireCustomerOwner(UUID owner){if(!customer().equals(owner))throw new WorkflowFailure("FORBIDDEN",403);}
     public UUID approvingStaff(){var i=current();if(i.kind()!=FinkIdentity.Kind.STAFF||!i.mayApprove())throw new WorkflowFailure("FORBIDDEN",403);return repository.resolve(i);}
     public UUID staff(){var i=current();if(i.kind()!=FinkIdentity.Kind.STAFF)throw new WorkflowFailure("FORBIDDEN",403);return repository.resolve(i);}
+    /** Verified request-scoped service identity, never populated from financial JSON. */
+    public FinkIdentity identity(){return current();}
 }

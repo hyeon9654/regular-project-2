@@ -3,6 +3,8 @@ package credit.integration;
 import credit.identity.*;
 import credit.workflow.WorkflowFailure;
 import java.util.*;
+import java.math.BigDecimal;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
@@ -10,14 +12,17 @@ import org.springframework.web.bind.annotation.*;
 /** Operational identity/ownership reads only. Never calls local-demo workflow or payment functions. */
 @RestController @Profile("fink-bridge") @RequestMapping("/internal/fink/credit")
 public final class FinkFinanceController {
-    private final FinkIdentityAccess actors;private final JdbcTemplate jdbc;
-    public FinkFinanceController(FinkIdentityAccess actors,JdbcTemplate jdbc){this.actors=actors;this.jdbc=jdbc;}
-    void ready(){if(jdbc.queryForObject("SELECT to_regclass('credit.fink_party') IS NOT NULL",Boolean.class)!=Boolean.TRUE)throw new WorkflowFailure("INTEGRATION_SCHEMA_NOT_READY",503);}
+    public record Application(BigDecimal requestedLimit,Integer paymentDay,Long accountId,Map<String,Object> snapshot){}
+    public record Decision(Boolean approve,BigDecimal approvedLimit,BigDecimal approvedRate,String reason,Map<String,Object> snapshot){}
+    private final FinkIdentityAccess actors;private final JdbcTemplate jdbc;private final FinkApplicationService applications;
+    public FinkFinanceController(FinkIdentityAccess actors,JdbcTemplate jdbc){this(actors,jdbc,null);}
+    @Autowired public FinkFinanceController(FinkIdentityAccess actors,JdbcTemplate jdbc,FinkApplicationService applications){this.actors=actors;this.jdbc=jdbc;this.applications=applications;}
+    void ready(){if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regclass('credit.fink_application_binding') IS NOT NULL",Boolean.class)))throw new WorkflowFailure("INTEGRATION_SCHEMA_NOT_READY",503);}
     @PostMapping("/customer/party") public Map<String,UUID> enroll(){var id=actors.customer();ready();return Map.of("partyId",jdbc.queryForObject("SELECT credit.enroll_fink_party(?::uuid)",UUID.class,id));}
-    @GetMapping("/customer/contracts") public List<Map<String,Object>> contracts(){var actor=actors.customer();ready();return jdbc.queryForList("SELECT c.*,c.agreed_limit-c.used_principal AS available_limit FROM credit.loan_contract c JOIN credit.fink_contract_binding b USING(contract_id) JOIN credit.fink_party p ON p.identity_id=b.identity_id JOIN credit.test_member m ON m.member_id=c.member_id WHERE b.identity_id=? AND c.member_id=b.identity_id AND NOT m.is_test ORDER BY c.created_at DESC",actor);}
+    @GetMapping("/customer/contracts") public List<Map<String,Object>> contracts(){var actor=actors.customer();ready();return jdbc.queryForList("SELECT c.*,b.dates_provisional,c.agreed_limit-c.used_principal AS available_limit FROM credit.loan_contract c JOIN credit.fink_contract_binding b USING(contract_id) JOIN credit.party p ON p.party_id=c.member_id WHERE b.identity_id=? AND c.member_id=b.identity_id AND p.source='FINK' ORDER BY c.created_at DESC",actor);}
     Map<String,Object> owned(UUID id){
         var actor=actors.customer();ready();
-        var rows=jdbc.queryForList("SELECT c.*,c.agreed_limit-c.used_principal AS available_limit FROM credit.loan_contract c JOIN credit.fink_contract_binding b USING(contract_id) JOIN credit.test_member m ON m.member_id=c.member_id WHERE c.contract_id=? AND b.identity_id=? AND c.member_id=b.identity_id AND NOT m.is_test",id,actor);
+        var rows=jdbc.queryForList("SELECT c.*,b.dates_provisional,c.agreed_limit-c.used_principal AS available_limit FROM credit.loan_contract c JOIN credit.fink_contract_binding b USING(contract_id) JOIN credit.party p ON p.party_id=c.member_id WHERE c.contract_id=? AND b.identity_id=? AND c.member_id=b.identity_id AND p.source='FINK'",id,actor);
         if(rows.size()!=1)throw new WorkflowFailure("CONTRACT_NOT_FOUND",404);return rows.get(0);
     }
     @GetMapping("/customer/contracts/{id}") public Map<String,Object> contract(@PathVariable UUID id){return owned(id);}
@@ -31,9 +36,21 @@ public final class FinkFinanceController {
             default->throw new WorkflowFailure("RESOURCE_NOT_FOUND",404);};
         return jdbc.queryForList(sql,id);
     }
-    @GetMapping("/staff/contracts") public List<Map<String,Object>> staffContracts(){actors.staff();ready();return jdbc.queryForList("SELECT c.* FROM credit.loan_contract c JOIN credit.fink_contract_binding b USING(contract_id) JOIN credit.test_member m ON m.member_id=c.member_id WHERE NOT m.is_test AND c.member_id=b.identity_id ORDER BY c.created_at DESC LIMIT 200");}
-    @PostMapping("/staff/applications/{id}/decision") public Map<String,Object> decide(@PathVariable UUID id){actors.approvingStaff();throw FinkPlatformBoundary.unavailable();}
-    @PostMapping("/customer/applications") public Map<String,Object> apply(){actors.customer();throw FinkPlatformBoundary.unavailable();}
+    @GetMapping("/staff/contracts") public List<Map<String,Object>> staffContracts(){actors.staff();ready();return jdbc.queryForList("SELECT c.*,b.dates_provisional FROM credit.loan_contract c JOIN credit.fink_contract_binding b USING(contract_id) JOIN credit.party p ON p.party_id=c.member_id WHERE p.source='FINK' AND c.member_id=b.identity_id ORDER BY c.created_at DESC LIMIT 200");}
+    @PostMapping("/staff/applications/{id}/decision") public Map<String,Object> decide(@PathVariable UUID id,@RequestBody(required=false) Decision body){actors.approvingStaff();if(applications==null)throw FinkPlatformBoundary.unavailable();ready();return applications.review(id,body);}
+    @PostMapping("/customer/applications") public Map<String,Object> apply(@RequestBody(required=false) Application body){actors.customer();if(applications==null)throw FinkPlatformBoundary.unavailable();ready();return applications.submit(body);}
+    @GetMapping("/customer/applications") public List<Map<String,Object>> customerApplications(){var actor=actors.customer();ready();return jdbc.queryForList(applicationSql()+" WHERE a.member_id=? ORDER BY a.created_at DESC LIMIT 200",actor);}
+    @GetMapping("/staff/applications") public List<Map<String,Object>> staffApplications(){actors.staff();ready();return jdbc.queryForList(applicationSql()+" ORDER BY a.created_at DESC LIMIT 200");}
+    String applicationSql(){return "SELECT * FROM credit.fink_application_overview a";}
+    Map<String,Object> application(UUID id,boolean staff){
+        var actor=staff?actors.staff():actors.customer();ready();
+        var rows=staff?jdbc.queryForList(applicationSql()+" WHERE a.application_id=?",id):jdbc.queryForList(applicationSql()+" WHERE a.application_id=? AND a.member_id=?",id,actor);
+        if(rows.size()!=1)throw new WorkflowFailure("APPLICATION_NOT_FOUND",404);return rows.get(0);
+    }
+    @GetMapping("/customer/applications/{id}") public Map<String,Object> customerApplication(@PathVariable UUID id){return application(id,false);}
+    @GetMapping("/staff/applications/{id}") public Map<String,Object> staffApplication(@PathVariable UUID id){return application(id,true);}
+    @GetMapping("/customer/applications/{id}/reviews") public List<Map<String,Object>> customerReviews(@PathVariable UUID id){application(id,false);return jdbc.queryForList("SELECT * FROM credit.application_review WHERE application_id=? ORDER BY decided_at",id);}
+    @GetMapping("/staff/applications/{id}/reviews") public List<Map<String,Object>> staffReviews(@PathVariable UUID id){application(id,true);return jdbc.queryForList("SELECT * FROM credit.application_review WHERE application_id=? ORDER BY decided_at",id);}
     @PostMapping({"/customer/contracts/{id}/drawdowns","/customer/contracts/{id}/payments","/customer/contracts/{id}/activate","/customer/contracts/{id}/otp"})
     public Map<String,Object> blockedMoney(@PathVariable UUID id){owned(id);throw FinkPlatformBoundary.unavailable();}
 }

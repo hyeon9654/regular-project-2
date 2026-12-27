@@ -14,11 +14,11 @@ class FinkFinanceControllerTest {
  @Test void readsScopeToVerifiedPartyAndExcludeTestContracts(){
   when(actors.customer()).thenReturn(party);when(jdbc.queryForObject(anyString(),eq(Boolean.class))).thenReturn(true);
   when(jdbc.queryForList(anyString(),eq(party))).thenReturn(List.of());assertTrue(controller.contracts().isEmpty());
-  verify(jdbc).queryForList(argThat(s->s.contains("fink_contract_binding")&&s.contains("NOT m.is_test")&&s.contains("b.identity_id=?")),eq(party));
+  verify(jdbc).queryForList(argThat(s->s.contains("fink_contract_binding")&&s.contains("p.source='FINK'")&&s.contains("b.identity_id=?")),eq(party));
  }
  @Test void missingOwnerCannotQueryInvoicesOrMoveMoney(){when(actors.customer()).thenReturn(party);when(jdbc.queryForObject(anyString(),eq(Boolean.class))).thenReturn(true);assertEquals(404,assertThrows(WorkflowFailure.class,()->controller.detail(UUID.randomUUID(),"invoices")).status());assertEquals(404,assertThrows(WorkflowFailure.class,()->controller.blockedMoney(UUID.randomUUID())).status());}
- @Test void staffApprovalIsRequiredBeforeDependencyRejection(){doThrow(new WorkflowFailure("FORBIDDEN",403)).when(actors).approvingStaff();assertEquals(403,assertThrows(WorkflowFailure.class,()->controller.decide(UUID.randomUUID())).status());verifyNoInteractions(jdbc);}
- @Test void applicationsFailClosedWithoutFixtureFallback(){when(actors.customer()).thenReturn(party);assertEquals(503,assertThrows(WorkflowFailure.class,()->controller.apply()).status());verifyNoInteractions(jdbc);}
+ @Test void staffApprovalIsRequiredBeforeDependencyRejection(){doThrow(new WorkflowFailure("FORBIDDEN",403)).when(actors).approvingStaff();assertEquals(403,assertThrows(WorkflowFailure.class,()->controller.decide(UUID.randomUUID(),null)).status());verifyNoInteractions(jdbc);}
+ @Test void applicationsFailClosedWithoutFixtureFallback(){when(actors.customer()).thenReturn(party);assertEquals(503,assertThrows(WorkflowFailure.class,()->controller.apply(null)).status());verifyNoInteractions(jdbc);}
 
  // Real Spring Security chain with mocked servlet TLS evidence/JDBC, not a TLS handshake or live Fink login.
  @org.springframework.context.annotation.Configuration
