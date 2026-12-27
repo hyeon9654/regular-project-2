@@ -6,7 +6,7 @@ import { alerts } from "../../data/staffData";
 import { exampleRiskReview, needsRiskReview, riskReviewGroups } from "../../utils/riskReview";
 import RulePanel from "./RulePanel";
 
-const [lowRisk] = riskReviewGroups;
+const [lowRisk, highRisk] = riskReviewGroups;
 
 // 왼쪽 메뉴 ( to 가 비어 있으면 아직 화면이 없는 메뉴 , count : 건수 , color : 건수 색 )
 const menus = {
@@ -14,7 +14,7 @@ const menus = {
         work : [
             { name : "내 업무" , to : "/" } ,
             { name : "이상거래 알림" , to : "/alerts" , count : "6건" } ,
-            { name : "소명서류" , to : "/evidence" }
+            { name : "소명서류" , to : highRisk.path }
         ] ,
         safe : [
             { name : "계좌 동결 · 해제" , to : "/freeze" } ,
@@ -74,7 +74,7 @@ export default function StaffLayout( props ){
             : [
                 { name: "내 업무", to: "/" },
                 { name: "이상거래 알림", to: "/alerts" },
-                { name: "소명서류", to: "/evidence" },
+                { name: "소명서류", to: highRisk.path },
             ],
         safe: menus[user.role].safe.filter(row => row.to && row.to !== "/freeze"),
     } : menus[user.role];
