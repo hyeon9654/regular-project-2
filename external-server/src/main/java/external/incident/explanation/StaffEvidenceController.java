@@ -53,6 +53,18 @@ public class StaffEvidenceController {
 
     private final ReviewWorkflow workflow;
 
+    @GetMapping("/review-reports")
+    public ResponseEntity<List<ReviewWorkflow.ReportItem>> reports(
+            @RequestParam(value="leader", defaultValue="false") boolean leader) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(workflow.reports(employeeId(), leader));
+    }
+
+    @GetMapping("/review-reports/{id}")
+    public ResponseEntity<ReviewWorkflow.ReportDetail> report(@PathVariable("id") long id,
+            @RequestParam(value="leader", defaultValue="false") boolean leader) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(workflow.report(id, employeeId(), leader));
+    }
+
     @GetMapping("/reviews")
     public ResponseEntity<List<ReviewWorkflow.QueueItem>> queue(
             @RequestParam(value="leader", defaultValue="false") boolean leader) {

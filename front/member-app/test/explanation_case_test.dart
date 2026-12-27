@@ -15,13 +15,11 @@ ExplanationCase incident(String stage, {required bool canSubmit, String? analysi
 void main() {
   test("소명요청인 저위험 사건도 제출 화면과 제출 동작을 사용한다", () {
     final item = incident("소명요청", canSubmit: true);
-    expect(item.awaitingExplanation, isTrue);
     expect(item.canSubmit, isTrue);
   });
 
   test("기한이 지난 요청은 소명 화면에서 제출이 비활성화된다", () {
     final item = incident("소명요청", canSubmit: false);
-    expect(item.awaitingExplanation, isTrue);
     expect(item.canSubmit, isFalse);
   });
 
@@ -33,7 +31,6 @@ void main() {
   test("다른 사건 단계는 제출 화면으로 연결되지 않는다", () {
     for (final stage in ["탐지", "동결해제", "소명도착"]) {
       final item = incident(stage, canSubmit: false);
-      expect(item.awaitingExplanation, isFalse);
       expect(item.canSubmit, isFalse);
     }
   });

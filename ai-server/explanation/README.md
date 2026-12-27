@@ -12,9 +12,12 @@ OpenAI Chat Completions 형식과 `response_format.json_schema`를 지원하는 
 ```dotenv
 EXPLANATION_LLM_URL=http://127.0.0.1:11434/v1/chat/completions
 EXPLANATION_LLM_MODEL=qwen2.5:7b
+EXPLANATION_LLM_TIMEOUT_SECONDS=180
 ```
 
 인증이 필요하면 `EXPLANATION_LLM_API_KEY`에 Bearer 토큰을 설정한다.
+LLM 제한 시간은 기본 180초이며 1~240초로 조정할 수 있다. 모델 연결 제한은 최대 10초다.
+Redis 소명 작업은 OCR과 LLM 호출을 포함해 작업 시작 후 최대 600초 동안 실행 결과를 받을 수 있다.
 주소나 모델명이 없으면 501, 파일 번호나 파일 내 페이지 번호가 중복되면 422를 반환한다.
 
 ## 판정 확인

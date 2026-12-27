@@ -1,26 +1,29 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useParams, useNavigate } from "react-router-dom";
+import { Link, useLocation, useParams, useNavigate, useOutletContext } from "react-router-dom";
 import client, { errorText } from "../../../api/client";
 import ReviewPanel from "./ReviewPanel";
-import { downloadEvidence, reviewFiles } from "../../../api/staffApi";
+import { downloadEvidence, reviewFiles, staffReviewQueue } from "../../../api/staffApi";
 import Tag from "../../../components/Tag";
+import { needsRiskReview, riskReviewGroups } from "../../../utils/riskReview";
 
 const dashboardCards = [
-    { label: "이상거래 사건", href: "/alerts" },
     { label: "소명서류 도착", stage: "소명도착", href: "/evidence" },
     { label: "결재 진행 중", stage: "상신", href: "/alerts" },
 ];
 const closedStages = new Set(["홀딩해제", "동결해제", "동결유지", "오탐종결"]);
-const openIncidentStages = new Set(["탐지", "소명도착"]);
 const dayMillis = 24 * 60 * 60 * 1000;
 
-export default function SubmittedEvidence({ leader = false, view = "evidence" }) {
+export default function SubmittedEvidence({ leader = false, view = "evidence", riskGroup }) {
     const { caseNo } = useParams();
     const dashboard = view === "dashboard";
-    const base = leader ? "/approvals" : view === "alerts" || dashboard ? "/alerts" : "/evidence";
+    const base = riskGroup?.path ?? (leader ? "/approvals" : view === "alerts" || dashboard ? "/alerts" : "/evidence");
+    const { refreshRiskCount } = useOutletContext();
     const navigate = useNavigate();
     const { state, search } = useLocation();
-    const deadlineFreezeOnly = !leader && view === "alerts" && new URLSearchParams(search).get("freeze") === "deadline";
+    const params = new URLSearchParams(search);
+    const deadlineFreezeOnly = !leader && view === "alerts" && params.get("freeze") === "deadline";
+    const revisionReport = !leader && caseNo && !riskGroup && view === "evidence" ? params.get("revise") : null;
+    const revisionSource = "/my-submissions/" + encodeURIComponent(revisionReport ?? "");
     const [revision, refresh] = useState(0);
     const [claiming, setClaiming] = useState(null);
     const [visibleCount, setVisibleCount] = useState(12);
@@ -47,8 +50,9 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
 
     useEffect(() => {
         let active = true;
-        const request = client.get(path, { params: { leader } });
-        request.then(async ({ data }) => {
+        const request = !caseNo ? staffReviewQueue(leader)
+            : client.get(path, { params: { leader } }).then(response => response.data);
+        request.then(async data => {
             const rows = caseNo ? await reviewFiles(caseNo) : data;
             if (active) setResult({ caseNo, rows, review: caseNo && data, fetchedAt: Date.now() });
         }).catch((error) => {
@@ -76,9 +80,10 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
 
     const current = result?.caseNo === caseNo ? result : null;
     const alerts = !caseNo && view === "alerts";
-    const evidence = !caseNo && !leader && view === "evidence";
+    const evidence = !caseNo && !leader && !riskGroup && view === "evidence";
     const now = current?.fetchedAt;
     const rows = (current?.rows ?? []).filter(row => {
+        if (!caseNo && riskGroup) return needsRiskReview(row, riskGroup);
         if (evidence) return row.progressStage === "소명도착";
         if (!alerts) return true;
         if (deadlineFreezeOnly && !row.deadlineFreeze) return false;
@@ -101,8 +106,11 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
             submissions.get(row.explanationNo).push(row);
         }
     }
-    const title = caseNo ? leader ? "최종 결재" : view === "alerts" ? "이상거래 상세 보고" : "소명서류 확인"
-        : dashboard ? "내 업무" : leader ? "상신된 서류 알림 로그"
+    const report = current?.review?.report;
+    const staleRevision = revisionReport && current?.review &&
+        (String(report?.id) !== revisionReport || report?.status !== "반려");
+    const title = caseNo ? revisionReport ? "보고서 재상신" : leader ? "최종 결재" : view === "alerts" || riskGroup ? "이상거래 상세 보고" : "소명서류 확인"
+        : riskGroup ? riskGroup.label + " 검토" : dashboard ? "내 업무" : leader ? "상신된 서류 알림 로그"
             : deadlineFreezeOnly ? "기한상실 동결 사건"
                 : view === "alerts" ? "이상거래 탐지 알림 로그" : "소명서류";
     const empty = leader ? "결재 대기 중인 보고서가 없습니다." : "조회할 수 있는 사건이 없습니다.";
@@ -111,7 +119,9 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
         <>
             <div className="title-box">
                 <div className="left">{caseNo && <span className="num">{caseNo}</span>}<h1>{title}</h1></div>
-                {caseNo && <Link className="btn-line sm" to={base + search}>목록으로</Link>}
+                {caseNo && (revisionReport
+                    ? <Link className="btn-line sm" to={revisionSource}>결재 상세로</Link>
+                    : <Link className="btn-line sm" to={base + search}>목록으로</Link>)}
                 {alerts && <Link className="btn-line sm" to={deadlineFreezeOnly ? base : base + "?freeze=deadline"}
                     onClick={() => { setStageFilter(""); setRiskFilter(""); setVisibleCount(12); }}>
                     {deadlineFreezeOnly ? "전체 이상거래 목록" : "기한상실 동결 사건"}
@@ -126,11 +136,12 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
                 <div><button className="btn-line sm" onClick={() => refresh(value => value + 1)}>다시 조회</button></div>
             </section>}
             {downloadError && <p className="box pad error" role="alert">{downloadError}</p>}
-            {dashboard && current?.rows && <div className="kpi case-kpi">
+            {dashboard && current?.rows && <div className="kpi">
+                {riskReviewGroups.map(group => <Link key={group.path} to={group.path}>
+                    <span>{group.label}</span><b className="num">{rows.filter(row => needsRiskReview(row, group)).length}건</b>
+                </Link>)}
                 {dashboardCards.map(({ label, href, stage }) => <Link key={label} to={href}>
-                    <span>{label}</span><b className="num">{stage
-                        ? rows.filter(row => row.stage === stage).length
-                        : rows.filter(row => openIncidentStages.has(row.progressStage)).length}건</b>
+                    <span>{label}</span><b className="num">{rows.filter(row => row.stage === stage).length}건</b>
                 </Link>)}
             </div>}
             {!caseNo && current?.rows && <div className="cols">
@@ -194,7 +205,7 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
                                     {claiming === row.caseNo ? "배정 중" : "담당하기"}
                                 </button>
                                 : <Link className="link" to={base + "/" + encodeURIComponent(row.caseNo) + search}>
-                                    {leader ? "결재하기" : view === "evidence" ? "소명서류 확인" : "상세 보기"}
+                                    {leader ? "결재하기" : !riskGroup && view === "evidence" ? "소명서류 확인" : "상세 보기"}
                                 </Link>}</td>
                         </tr>)}
                     </tbody>
@@ -207,12 +218,18 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
                   <div className="box-head"><h2>처리 현황</h2></div>
                   <dl className="kv job-list">
                       {dashboardCards.filter(card => card.stage).map(({ label, stage }) => <div key={stage}>
-                          <dt>{label}</dt><dd className="num">{rows.filter(row => row.stage === stage).length}건</dd>
+                          <dt><Link className="link" to={stage === "상신" ? "/my-submissions?status=" + encodeURIComponent("대기")
+                              : "/evidence"}>{label}</Link></dt>
+                          <dd className="num">{rows.filter(row => row.stage === stage).length}건</dd>
                       </div>)}
                   </dl>
               </section>}
             </div>}
-            {current?.review && <div className={leader ? "review-columns review-columns-leader" : "review-columns"}>
+            {staleRevision && <p className="box pad" role="status">보고서 상태가 변경되었습니다. 내 상신 내역에서 최신 보고서를 확인해 주세요.</p>}
+            {revisionReport && current?.review && !staleRevision &&
+                !current.review.reviewable && !current.review.resubmissionRequested &&
+                <p className="box pad" role="status">재소명 서류가 접수되면 보고서를 수정해 다시 상신할 수 있습니다.</p>}
+            {current?.review && !staleRevision && <div className={leader ? "review-columns review-columns-leader" : "review-columns"}>
                 <section className="box pad review-submissions">
                     <h2>회원 제출 내용</h2>
                     {submissions.size === 0 && <p className="gray">제출된 소명서류가 없습니다.</p>}
@@ -231,8 +248,12 @@ export default function SubmittedEvidence({ leader = false, view = "evidence" })
                 </section>
                 <ReviewPanel key={caseNo + ":" + revision} leader={leader}
                     review={current.review} path={path} hasFiles={submissions.size > 0}
-                    done={(message) => {
+                    done={(message, operation) => {
+                        if (!leader) refreshRiskCount();
                         if (leader) navigate(base, { replace: true, state: { message } });
+                        else if (revisionReport && operation === "reports") {
+                            navigate("/my-submissions", { replace: true, state: { resubmitted: true } });
+                        }
                         else {
                             setActionMessage(message ? { caseNo, message } : null);
                             setResult(null);

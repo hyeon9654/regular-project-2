@@ -19,6 +19,7 @@ export default function EvidenceReview( props ){
     const [ action , setAction ] = useState( actions[0] );  // 판정
     const [ opinion , setOpinion ] = useState( "" );        // 판정 내용
     const [ message , setMessage ] = useState( "" );
+    const [ analysisMessage , setAnalysisMessage ] = useState( "" );
 
     useEffect( ( ) => {
         const 조회 = async ( ) => {
@@ -77,7 +78,17 @@ export default function EvidenceReview( props ){
                 </section>
                 <div className="stack w3">
                     <section className="box">
-                        <div className="box-head"><h2>항목별 판정</h2><span>일치 {count( "일치" )} · 불일치 {count( "불일치" )} · 확인 불가 {count( "확인 불가" )}</span></div>
+                        <div className="box-head">
+                            <h2>항목별 판정</h2>
+                            <div className="row">
+                                <span>일치 {count( "일치" )} · 불일치 {count( "불일치" )} · 확인 불가 {count( "확인 불가" )}</span>
+                                {canWrite && <button type="button" className="btn-line sm"
+                                    onClick={() => setAnalysisMessage("예시 화면입니다. 실제 분석 요청은 서버 연결 화면에서 할 수 있습니다.")}>
+                                    서류 분석 재요청
+                                </button>}
+                            </div>
+                        </div>
+                        {analysisMessage && <p className="pad" role="status">{analysisMessage}</p>}
                         <table className="table">
                             <thead><tr><th>항목</th><th>회원 설명</th><th>거래 기록</th><th>판정</th></tr></thead>
                             <tbody>

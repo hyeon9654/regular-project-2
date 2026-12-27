@@ -8,13 +8,17 @@ import MarketLayout from "./components/market/MarketLayout";
 import Login from "./pages/staff/Login";
 import LoginOtp from "./pages/staff/LoginOtp";
 import Dashboard from "./pages/staff/Dashboard";
+import LeaderDashboard from "./pages/staff/LeaderDashboard";
 import AlertList from "./pages/staff/AlertList";
 import AlertDetail from "./pages/staff/AlertDetail";
 import EvidenceReview from "./pages/staff/EvidenceReview";
+import EvidenceList from "./pages/staff/explanation/EvidenceList";
 import SubmittedEvidence from "./pages/staff/explanation/SubmittedEvidence";
 import ReportWrite from "./pages/staff/ReportWrite";
 import SubmitList from "./pages/staff/SubmitList";
 import Approval from "./pages/staff/Approval";
+import ReportHistory from "./pages/staff/ReportHistory";
+import { riskReviewGroups } from "./utils/riskReview";
 import FreezeRequest from "./pages/staff/FreezeRequest";
 import LedgerList from "./pages/staff/LedgerList";
 import PcAndAccess from "./pages/staff/PcAndAccess";
@@ -81,7 +85,7 @@ export default function App( ){
         <Routes>
             {/* 이상거래 업무 */}
             <Route element={ <StaffLayout user={user} onLogout={onLogout}></StaffLayout> }>
-                <Route path="/" element={leader ? <Navigate to="/approvals" replace />
+                <Route path="/" element={leader ? <LeaderDashboard user={user} />
                     : SERVER_EVIDENCE ? <SubmittedEvidence view="dashboard" /> : <Dashboard />} />
                 <Route path="/alerts" element={SERVER_EVIDENCE
                     ? leader ? <Navigate to="/approvals" replace /> : <SubmittedEvidence view="alerts" />
@@ -89,9 +93,18 @@ export default function App( ){
                 <Route path="/alerts/:caseNo" element={SERVER_EVIDENCE
                     ? leader ? <Navigate to="/approvals" replace /> : <SubmittedEvidence view="alerts" />
                     : <AlertDetail user={user} />} />
-                {SERVER_EVIDENCE && !leader && <Route path="/evidence/:caseNo?" element={<SubmittedEvidence />} />}
+                {!leader && riskReviewGroups.map(group => (
+                    <Route key={group.path} path={SERVER_EVIDENCE ? group.path + "/:caseNo?" : group.path} element={SERVER_EVIDENCE
+                        ? <SubmittedEvidence key={group.path} riskGroup={group} />
+                        : <AlertList user={user} riskGroup={group} />} />
+                ))}
+                {!leader && <Route path="/evidence" element={<EvidenceList />} />}
+                {SERVER_EVIDENCE && !leader && <Route path="/evidence/:caseNo" element={<SubmittedEvidence />} />}
                 {!SERVER_EVIDENCE && <Route path="/evidence/:caseNo" element={<EvidenceReview user={user} />} />}
                 <Route path="/ledger" element={ <LedgerList></LedgerList> }></Route>
+                {leader
+                    ? <Route path="/received-submissions/:reportId?" element={<ReportHistory leader />} />
+                    : <Route path="/my-submissions/:reportId?" element={<ReportHistory />} />}
                 {/* 사원만 */}
                 { !leader && <Route path="/reports/:reportNo" element={SERVER_EVIDENCE ? <ReviewRedirect /> : <ReportWrite user={user} />} /> }
                 { !leader && <Route path="/freeze" element={SERVER_EVIDENCE ? <ReviewRedirect /> : <FreezeRequest />} /> }

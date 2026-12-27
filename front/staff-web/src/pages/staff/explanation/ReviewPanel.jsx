@@ -4,7 +4,7 @@ import SignBox from "../../../components/staff/SignBox";
 import Tag from "../../../components/Tag";
 import "./reviewPanel.css";
 
-export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
+export default function ReviewPanel({ review, leader, path, hasFiles, done, submitDraft }) {
     const { eventId, stage, report, leaders, hadFreeze } = review;
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
@@ -51,12 +51,13 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done }) {
         setBusy(true);
         setError("");
         try {
-            await client.post(path + "/" + route, body, { params: { eventId } });
+            if (route === "reports" && submitDraft) await submitDraft(body);
+            else await client.post(path + "/" + route, body, { params: { eventId } });
             if (route === "compare") setAnalysis({ status: "QUEUED" });
             else if (route === "request") done(hadFreeze || hasFiles ? "재소명 요청을 보냈습니다." : "소명 요청을 보냈습니다.");
             else done(leader ? body.approve
                 ? report.action === "해제" ? "해제 보고서를 승인했습니다." : "동결유지 보고서를 승인했습니다."
-                : "보고서를 반려했습니다." : undefined);
+                : "보고서를 반려했습니다." : undefined, route);
         } catch (e) {
             setError(errorText(e));
         } finally {

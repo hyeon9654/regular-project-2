@@ -104,7 +104,6 @@
 
 /* ----- 숫자 카드 ----- */
 .kpi{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.staff .case-kpi{ grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .kpi a{ background: #FFFFFF; border: 1px solid #E5E7EB; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
 .kpi span{ font-size: 14px; color: #4B5563; }
 .kpi b{ font-size: 28px; font-weight: 700; }
