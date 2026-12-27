@@ -9,5 +9,11 @@ dependencies:
     sdk: flutter
   material_ui: ^1.0.0
   http: ^1.2.0
+  web: 1.1.2
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fink-logo.png
