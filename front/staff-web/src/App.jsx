@@ -8,6 +8,7 @@ import MarketLayout from "./components/market/MarketLayout";
 import Login from "./pages/staff/Login";
 import LoginOtp from "./pages/staff/LoginOtp";
 import Dashboard from "./pages/staff/Dashboard";
+import LeaderDashboard from "./pages/staff/LeaderDashboard";
 import AlertList from "./pages/staff/AlertList";
 import AlertDetail from "./pages/staff/AlertDetail";
 import EvidenceReview from "./pages/staff/EvidenceReview";
@@ -84,7 +85,7 @@ export default function App( ){
         <Routes>
             {/* 이상거래 업무 */}
             <Route element={ <StaffLayout user={user} onLogout={onLogout}></StaffLayout> }>
-                <Route path="/" element={leader ? <Navigate to="/approvals" replace />
+                <Route path="/" element={leader ? <LeaderDashboard user={user} />
                     : SERVER_EVIDENCE ? <SubmittedEvidence view="dashboard" /> : <Dashboard />} />
                 <Route path="/alerts" element={SERVER_EVIDENCE
                     ? leader ? <Navigate to="/approvals" replace /> : <SubmittedEvidence view="alerts" />

@@ -23,11 +23,11 @@ const menus = {
     } ,
     "팀장" : {
         work : [
+            { name : "내 업무" , to : "/" } ,
             SERVER_EVIDENCE ? { name : "결재 대기", to : "/approvals" } : { name : "상신 알림" , to : "/approvals" , count : "1건" , color : "green" } ,
             { name : "이상거래 알림" , to : "/alerts" }
         ] ,
         safe : [
-            { name : "동결 승인" , to : "" } ,
             { name : "거래내역 조회" , to : "/ledger" } ,
             { name : "등록 PC · 접속 기록" , to : "/pcs" }
         ]
@@ -70,7 +70,7 @@ export default function StaffLayout( props ){
         조회( );
     } , [ ] );
     const menu = SERVER_EVIDENCE ? {
-        work: user.role === "팀장" ? [{ name: "상신 알림", to: "/approvals" }]
+        work: user.role === "팀장" ? [{ name: "내 업무", to: "/" }, { name: "상신 알림", to: "/approvals" }]
             : [
                 { name: "내 업무", to: "/" },
                 { name: "이상거래 알림", to: "/alerts" },

@@ -50,7 +50,7 @@ export default function SubmittedEvidence({ leader = false, view = "evidence", r
 
     useEffect(() => {
         let active = true;
-        const request = !caseNo && !leader ? staffReviewQueue()
+        const request = !caseNo ? staffReviewQueue(leader)
             : client.get(path, { params: { leader } }).then(response => response.data);
         request.then(async data => {
             const rows = caseNo ? await reviewFiles(caseNo) : data;
