@@ -33,6 +33,12 @@ public class CreditIdentityController {
         var op=switch(action){case "drawdowns"->CreditIdentityClient.Operation.DRAW;case "payments"->CreditIdentityClient.Operation.PAYMENT;case "activate"->CreditIdentityClient.Operation.ACTIVATE;case "otp"->CreditIdentityClient.Operation.OTP;default->throw new CreditIdentityClient.Failure(404,"NOT_FOUND");};
         return client.finance(identity(a,"CUSTOMER"),op,id,null);
     }
+    @GetMapping("/api/customer/credit/applications/{id}/terms") public Object terms(Authentication a,@PathVariable UUID id){return client.finance(identity(a,"CUSTOMER"),CreditIdentityClient.Operation.TERMS,id,null);}
+    @PostMapping("/api/customer/credit/applications/{id}/consents") public Object consent(Authentication a,@PathVariable UUID id,@RequestBody Map<String,Object> body){return client.finance(identity(a,"CUSTOMER"),CreditIdentityClient.Operation.CONSENT,id,body);}
+    @PostMapping("/api/customer/credit/applications/{id}/otp/{action}") public Object agreementOtp(Authentication a,@PathVariable UUID id,@PathVariable String action,@RequestBody(required=false) Map<String,Object> body){
+        var op=switch(action){case "challenges"->CreditIdentityClient.Operation.CHALLENGE;case "verify"->CreditIdentityClient.Operation.VERIFY;default->throw new CreditIdentityClient.Failure(404,"NOT_FOUND");};
+        return client.finance(identity(a,"CUSTOMER"),op,id,body);
+    }
     CreditIdentityClient.Subject identity(Authentication auth,String expected){
         if(!(auth instanceof JwtAuthenticationToken token)||!auth.isAuthenticated())throw new CreditIdentityClient.Failure(401,"UNAUTHORIZED");
         var jwt=token.getToken();

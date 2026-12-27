@@ -26,6 +26,28 @@ import org.springframework.security.web.context.SecurityContextHolderFilter;
 @Configuration
 public class SecurityConfig {
 
+    // This chain accepts only the dedicated service certificate, never browser JWT/cookies/headers.
+    @Bean
+    @org.springframework.core.annotation.Order(0)
+    public SecurityFilterChain creditPlatformSecurity(HttpSecurity http, org.springframework.core.env.Environment env, SecurityErrorHandler securityErrorHandler) throws Exception {
+        http.securityMatcher("/internal/credit-platform/**")
+            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .csrf(c -> c.disable()).formLogin(f -> f.disable()).httpBasic(b -> b.disable())
+            .x509(x -> x.subjectPrincipalRegex("CN=(.*?)(?:,|$)").userDetailsService(name -> {
+                if (!"need".equalsIgnoreCase(env.getProperty("server.ssl.client-auth", "")) ||
+                    env.getProperty("server.ssl.bundle", "").isBlank() || !"fink-credit".equals(name))
+                    throw new org.springframework.security.core.userdetails.UsernameNotFoundException("Untrusted credit service");
+                return org.springframework.security.core.userdetails.User.withUsername(name).password("").roles("CREDIT_PLATFORM").build();
+            }))
+            .authorizeHttpRequests(a -> a
+                .requestMatchers(org.springframework.http.HttpMethod.GET,"/internal/credit-platform/customers/{member}").hasRole("CREDIT_PLATFORM")
+                .requestMatchers(org.springframework.http.HttpMethod.POST,"/internal/credit-platform/agreements/sms").hasRole("CREDIT_PLATFORM")
+                .anyRequest().denyAll())
+            .exceptionHandling(e -> e.authenticationEntryPoint(securityErrorHandler)
+                .accessDeniedHandler(securityErrorHandler));
+        return http.build();
+    }
+
     // 경비원 규칙표 (요청이 컨트롤러에 가기전에 거치는 검사 줄)
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder,

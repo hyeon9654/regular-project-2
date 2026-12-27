@@ -30,6 +30,10 @@ public class SmsSender {
         send(to, text, false);
     }
 
+    public void sendCreditAgreement(String to, String text) {
+        send(to, text, false);
+    }
+
     private void send(String to, String text, boolean logProviderError) {
         Message message = new Message(); // 솔라피 제공 : 보낼 문자 한통
         message.setFrom(from);  // 보낼 번호

@@ -25,7 +25,11 @@ public class CreditIdentityClient {
         STAFF_REVIEWS("STAFF","GET","staff/applications/%s/reviews"), DECISION("STAFF","POST","staff/applications/%s/decision"),
         STAFF_CONTRACTS("STAFF","GET","staff/contracts"), DRAW("CUSTOMER","POST","customer/contracts/%s/drawdowns"),
         PAYMENT("CUSTOMER","POST","customer/contracts/%s/payments"), ACTIVATE("CUSTOMER","POST","customer/contracts/%s/activate"),
-        OTP("CUSTOMER","POST","customer/contracts/%s/otp");
+        OTP("CUSTOMER","POST","customer/contracts/%s/otp"),
+        TERMS("CUSTOMER","GET","customer/applications/%s/terms"),
+        CONSENT("CUSTOMER","POST","customer/applications/%s/consents"),
+        CHALLENGE("CUSTOMER","POST","customer/applications/%s/otp/challenges"),
+        VERIFY("CUSTOMER","POST","customer/applications/%s/otp/verify");
         final String kind,method,template;
         Operation(String kind,String method,String template){this.kind=kind;this.method=method;this.template=template;}
         String path(UUID id){if(template.contains("%s")&&id==null)throw new Failure(400,"INVALID_INPUT");return "/internal/fink/credit/"+(template.contains("%s")?template.formatted(id):template);}
