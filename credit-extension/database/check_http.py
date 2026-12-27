@@ -5,7 +5,7 @@ import subprocess
 import sys
 import time
 
-from pg_runtime import credentials, ROOT, LOCAL, own_running_cluster
+from pg_runtime import credentials, ROOT, LOCAL, own_running_cluster, java_executable
 
 sys.path.insert(0, str(ROOT / "scripts"))
 from smoke_health import response, OPENER
@@ -18,7 +18,7 @@ def main():
                CREDIT_DB_URL="jdbc:postgresql://127.0.0.1:15432/fink_credit_dev", CREDIT_DB_PORT="15432",
                CREDIT_DB_PASSWORD=credentials()["fink_credit_app"])
     with (LOCAL / "java-db-health.log").open("w", encoding="utf-8") as log:
-        process = subprocess.Popen(["C:/Program Files/Eclipse Adoptium/jdk-17.0.20.101-hotspot/bin/java.exe",
+        process = subprocess.Popen([str(java_executable()),
             "-jar", str(ROOT / "credit-api/build/libs/credit-api-0.0.1-SNAPSHOT.jar"),
             "--server.address=127.0.0.1", "--server.port=18080"], env=env, cwd=ROOT,
             stdout=log, stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW)

@@ -2,14 +2,14 @@
 import os
 import subprocess
 
-from pg_runtime import ROOT, LOCAL, credentials, connection, NO_WINDOW
+from pg_runtime import ROOT, LOCAL, credentials, connection, NO_WINDOW, java_executable
 
 
 def main():
     with connection("credit_owner") as conn:
         assert conn.execute("SELECT version FROM credit.flyway_schema_history WHERE version='003' AND success").fetchone()
     values = credentials()
-    env = dict(os.environ, JAVA_HOME="C:/Program Files/Eclipse Adoptium/jdk-17.0.20.101-hotspot",
+    env = dict(os.environ, JAVA_HOME=str(java_executable().parents[1]),
                CREDIT_PG_TESTS="true", CREDIT_DB_URL="jdbc:postgresql://127.0.0.1:15432/fink_credit_dev",
                CREDIT_DB_PASSWORD=values["fink_credit_app"], CREDIT_INFRASTRUCTURE_ENABLED="false",
                CREDIT_TEST_OWNER_PASSWORD=values["credit_owner"],

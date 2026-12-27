@@ -1,5 +1,314 @@
 # 여신 확장 진행 기록
 
+## FINAL RUNTIME — 실제 로컬 서비스 실행 완료 체크포인트
+
+기존37개 변경을 보존했다. 사용자가 pgAdmin에서5432에는 postgres/study_indexer만 존재한다고 확인했고 study_indexer는 졸업작품으로 절대 변경 금지다. Windows PostgreSQL18 서비스·데이터 C:/Program Files/PostgreSQL/18/data·포트5432는 메타데이터로 확인했지만 기존 Fink 앱 설정의 인증은 거부됐다. 관리자 암호 추측/초기화/권한 변경 없이 중단했으며5432의 DB 목록·내용을 직접 조회했다고 주장하지 않는다.
+
+사용자의 추가 신규 환경 승인에 따라 별도15433·`.local/bank-runtime/pg18` 클러스터와 새 DB1 fink_service, DB2 fink_bank_isolated_34e62152efa6423db8ddc330bcd1ba28 및 비관리자 앱 역할을 구성했다. 기존 named-pipe initdb/DPAPI 도구 재사용. 원래5432·study_indexer·credit15432를 초기화/수정하지 않았다. 팀 초기화 SQL은 새 DB에서만 사용하며 데이터는 기존 팀 SQL의 합성 seed이고 실제 고객 데이터가 아니다.
+
+DB2 원본 init.sql 끝의 고정 fink_ledger DB명으로 첫 생성 트랜잭션이 전체 롤백됐다. 원본 파일은 변경하지 않고 메모리에서 DB 식별자만 새 guard 대상명으로 지정해 재실행 성공: member10000/profile12000/account10000/ledger439067/restriction10000. DPAPI custom dump 백업→이번 작업에서 만든 별도 복원 DB의 실제 복원/동일 건수 검증→그 복원 DB만 제거했다. 원본 guard를 그대로 유지한 credit-funding.sql과 ledger-transfer-write.sql 적용 및 목적별 CREDIT_APPROVAL/BANK_AUTH/BANK_RESULT 키 provisioning 완료. 원장/계좌 건수 보존, 기존10000계좌 lifecycle backfill0·UNKNOWN 유지, 신규 개설 트리거 활성, 앱 signing_key SELECT 및 승인 INSERT 차단. 여신 쪽 빈 키 테이블에도 새로운 로컬 검증/승인 키만 추가했으며 계약·원장·예약은 변경하지 않았다.
+
+MemuraiDeveloper4.1.7 공식 NuGet 배포를 `.local/tools`에만 압축 해제하고 Janea Systems Authenticode Valid를 확인했다. MSI/관리자/서비스/방화벽/PATH/WSL/Docker 변경 없음.127.0.0.1:16379·별도`.local/bank-redis`·AOF·암호 ACL·DPAPI 구성, 실제 authenticated PING 성공/무인증 거부/실행 PID 일치 확인. 공유6379 미접속. 실계좌 PIN 실패 횟수/잠금 기능의 성공을 이 PING 검사로 대신하지 않는다.
+
+DB1 팀 init2.sql 완료: account10000/ledger429067/restriction10000/transfer359600/employee14/credential2/device2. DB1 사본은 원본 SQL의 완료 거래 필터대로 초기 예치금10000행을 제외하므로 DB2 ledger439067과 다르다. 새 DB1도 별도 DPAPI custom dump·실제 임시 복원 DB의 건수 검증 후 transfer-write.sql 적용, 기존 seed 보존을 확인했다. DB1/DB2 초기화의 병행 작업이 상태 파일의 오래된 스냅샷을 기록한 것을 실제 DB/키 개수·백업 증거로 병합했으며 SQL/키를 반복 적용하지 않았다. 앱 두 역할의 실제 접속/관리자 플래그 모두false 확인. 새 은행 DB3는 현재 Spring/금융 AI에 직접 필요한 연결이 없어 생성하지 않았다.
+
+현재 실행: 실제 AI18000 readiness200, Credit18080 mTLS401(주체 미인증 정상), 기존 고객4000·직원5173 HTTP200. 은행2는 새15433/16379/개발 mTLS18444로 기동해 실제 상태 조회200/lifecycle UNKNOWN/frozen false를 확인했다. 잘못된 서비스CN403·인증서 없음 TLS거부. 은행1은 HTTP8080+HTTPS/mTLS18443 기동 성공. CSRF200, 무인증 고객/직원 여신401, HTTP 내부 경로401. 실제 credit 인증서→서버1→새 Redis Queue→실제 은행2/JDBC snapshot200, source FINK_LIVE·계좌UNKNOWN·실제 seed 사건/소명 RESTRICTED·실제 연락처 버전 결합 확인. 이 검증은 서비스/DB/Redis/mTLS에 Mock을 사용하지 않았으며 조회 데이터만 팀 합성 seed다. 기존 사용자 로그인/실제 금융 실행 성공을 뜻하지 않는다. 금융 Worker는 계속false.
+
+새 Git 제외 bank1.local.properties/bank2.local.properties는 별도 mTLS·환경변수 비밀·validate/자동SQL초기화never·SMS비활성·실제 기존 인증 정책 유지 설정이다. 비밀은 DPAPI로 보호하고 앱에는 전용 역할만 전달한다. AWS 자격/metadata 검색도 분리해 운영 키를 사용하지 않는다. 운영 SMS키를 복사하지 않았다. 문자 API의 비활성 local guard 외 기존 인증·PC·KYC·FDS 정책 변경 없음. 실제 은행/JWT/CSRF가 기동하는 것을 확인했고 기존 테스트 전체를 재실행하지 않았다.
+
+최소 운영 결함 보완: 기존 SmsSender는 키 없이 외부 송신을 확실히 금지하는 설정이 없었다. sms.enabled 기본true를 유지하고 이 로컬 실행만 false로 지정해 회원가입/직원/기기/여신 SMS를 발송 객체 생성 전부터 차단했다. OTP를 성공시키지 않으며 기존 SEND_FAILED로 거절한다. 관련 테스트3건(SmsSenderTest1/CreditAgreementSmsIntegrationTest2) 및 서버1 bootJar 성공. 추가 변경 SmsSender.java/SmsSenderTest.java 외 기존 구현 재작성 없음.
+
+최종 여신 보존 점검: 계약182/분개325/분개행686, FINK 계약/신청 binding0·HELD0. 새 은행 seed가 기존 TEST 계약/분석으로 위장 연결되지 않음을 확인했다. 최초37개 보존+SMS guard/source test2개로 전체39개(신규16/수정23/삭제0). 정확한 경로는 FILES.md 최상단. 실제 Chrome 현재 진입 화면은 `.local/runtime-ui/`이며 별도 API fixture 없이 캡처했다. 이전 `.local/phase095-ui/`의 상품/활성/거래/분석/심사 캡처는 HTTP fixture 검사 자료로 구분한다.
+
+다음 재개: 모든 서비스를 사용자를 위해 유지한다. `.local/runtime-processes.json`, `.local/bank-runtime/state.json`으로 실제 PID/대상/SQL 완료를 확인하고 초기화·키 provisioning·서버 시작을 중복 실행하지 않는다. 정확한 재시작 CMD는 FRONTEND_RUN.md 최상단이다. 기존5432/study_indexer 및 원래 credit15432를 중단하지 않는다. 실제 SMS0·자금 실행0·Git 변경 명령0. 새 환경은 배포 계정의 복사본이 아니며 실제 등록/직원·기기 OTP, 신뢰된 PC 인증 경로, 새 계좌 KYC는 별도 준비/승인 전 완료되지 않는다. 기존 FDS V2 서버8000도 미기동이며 금융 AI로 대체하지 않았다. 금융 Worker는 허용된 새 계좌·PIN·약정·인출 자격까지 검증된 뒤에만 별도 활성화한다.
+
+## PHASE 09-5 FINAL — 최종 체크포인트 (아래 과거 기록보다 우선)
+
+기준 hyunmin/eb74c141068c26d23aa0a0a6680229abdb2203c6, 기존 미커밋16개를 보존하고 기존 Fink 고객 Flutter·직원 React에 여신 화면을 실제 인증/API 경계로 연결했다. 신규 기능·공급 한도·신청 시간·AI 재학습·AWS·Git 변경 명령은 수행하지 않았다. 별도 앱/로그인/demo runner는 추가하지 않았다.
+
+### 실제 완료
+
+- V028: 승인된127.0.0.1:15432/fink_credit_dev·전용 데이터 디렉터리·표식·역할을 재검증하고 V001~V027 체크섬 확인 → DPAPI custom archive 백업 → 별도 임시 클러스터 실제 복원 확인 → 기존 Flyway 실행기로 적용했다. 성공28개/소스 체크섬 일치. 계약182/분개325/분개행686/party228/분석24, 전체 차변86157112·대변86156932, HELD0을 보존했다. 기존 NONPOSTED18건의180원 차이는 과거 검증 자료이며 확정 원장 양쪽86155132 일치 상태를 바꾸지 않았다. 공통 party FK·미검증 제약0·disabled trigger0·앱 superuser/createrole/createdb/replication/bypassrls false 확인. 증거 `.local/phase095-final-v028.json`, `.local/phase095-final-postcheck.json`; 백업은 json에 명시한 database/backups DPAPI 파일. 기존 데이터 삭제·초기화0.
+- 고객 기존 홈 메뉴 → CustomPainter 분홍 카드/금색 코인 상품 소개 → 실제 보유 계좌/희망 한도/납부일 신청 → 상태별 심사/약정·SMS·활성화. 실제 승인 조건을 표시하며 고객에게 UUID 입력을 받지 않는다. 기존 Session/authEpoch/Go/Frame/로고/색/폰트를 재사용한다. 없는 Material 아이콘 폰트는 기존 CustomPainter AppIcon으로 대체했다.
+- ACTIVE 대시보드에 실제 한도/원금/가용/금리/누적 계산 이자/확정 청구·미납/납부일/만기를 표시한다. 누적 계산 이자는 daily_interest의 실제 합계이며 현재 채무/예상 청구와 다르다. 계산 이력이 없으면 null→미확정, 차기 미확정 청구를0원으로 만들지 않는다.
+- 인출/일반 상환 전용 화면·금액 키패드·빠른 입력·서버의 충당 조건 확인·계좌 PIN·처리/결과 화면. 회원별 requestKey를 첫 POST 전에 영속 저장하고 operationId로 복구한다. command는 서버 원본 그대로 인증에 전달하고 PIN/OTP/JWT/command는 복구 저장소에 넣지 않는다. UNKNOWN/REVIEW_REQUIRED는 성공/확정 실패로 만들지 않으며 새 키로 대체하지 않는다. 완료 후 실제 계약·계좌/내역을 다시 조회한다. 회원 전환·지연 응답 격리, 중복 클릭 차단.
+- 이자/청구/납부/거래/금리 이력, 자동 출금 약정/PENDING 재확인/철회, 별도 추가 차입 동의·철회, 연장 신청/승인 조건/동의/목적 OTP/적용, 종료 요청·정산 상태, AI 요청/결과/이력·실제 추이·이력 부족/현재 연체/null 점수 처리 연결.
+- 직원 기존 StaffLayout/사이드바·쿠키·axios·CSRF 안에 신청 필터/심사/추천/승인·반려/이력, 계약·청구/이용/금리/연장 상세·팀장 연장 심사/확인 복구 연결. 예시 직원 데이터 fallback 없음. 서버가 확인한 CREDIT_APPROVER를 사용하며 체험 직원/사원 권한은 서버 경계를 유지한다.
+- 최소 백엔드 보완: 계약 조회의 실제 연결 계좌/적용 금리/누적 계산 이자, 자동 납부 동의 조회, 직원 계약 상세 section, 분석 JSON 직렬화와 서버1 고정 허용 목록만 확장했다. 기존 금융/인증/FDS 정책 및 기존 서버2/은행SQL은 변경하지 않았다.
+- 기존 도구의 `analysis_demo.py ai`는 모델 서비스만, `pg_runtime.py bridge`는 실제 fink-bridge API만 실행한다. TEST load/observe/계정 생성 없음. DPAPI/child env와 mTLS를 재사용하며 Worker는 기본 false. 두 명령의 실제 기동/AI Readiness·credit mTLS 인증 차단을 확인하고 해당 자체 서버만 종료했다. 정확한 준비 조건·CMD는 FRONTEND_RUN.md 최상단 참조.
+
+### 최종 실행 검증
+
+| 검증 | 결과 / 구분 |
+|---|---|
+| Flutter analyze | 전체 문제0 |
+| 관련 Flutter test | credit_integration_test/home_service/transfer_recovery/transfer_pending/transfer_authentication: **88통과/실패0**, 신규 여신13 포함 |
+| 기존 이중 클릭 테스트 | transfer_pending_test의 서버 미설정 fixture가 과거 예시 기본값에 의존해 실패한 원인을 명시적 RefreshQueries fixture로 최소 수정. 원래1회 화면 이동 assertion 유지·운영 코드 변경 없음 |
+| Flutter Web Release | IS_EXAMPLE=false/SERVER_READS=true/SERVER_TRANSFERS=true, --no-web-resources-cdn 실제 빌드 성공. 기존 flutter run -d web-server --release 명령의4000 기동·HTTP200도 확인하고 q로 자체 실행만 종료 |
+| React build | VITE_SERVER_LOGIN=true npm.cmd run build 성공. bundle 크기 경고만 존재 |
+| Chrome 실제 화면 | node --test 두 suite 통과. 기존 고객 PIN 로그인→상품/활성 대시보드→서버 command/PIN→미확정→완료 복구→AI INSUFFICIENT, 직원 기존 세션/CSRF→심사/계약/연장/확인 복구를 클릭했다. **HTTP 응답은 테스트 fixture이며 실회원·실계좌 거래 검증 아님** |
+| 실제 격리 금융/분석 통합 | test_bank_boundary.py Python7메서드 통과. 실제 세 Spring·mTLS·임시 은행/여신 PostgreSQL·FastAPI, 은행 Java14·credit JVM 재시작 전후 각1·서버1client1. 중첩 suite 합산 금지. 회원/직원DB·PIN/FDS/SMS 공급자는 fixture. 최신 금융 A~G/재시작 검증 보존·직원 상세200/고객403 추가 |
+| credit-api test bootJar | **90통과/18조건부skip/실패0**, bootJar 성공. 위 실제 native 검증과 별개 |
+| 서버1 credit/security test bootJar | FINK_LOCAL_TLS_DIR 지정, **32통과/4조건부skip/실패0**, bootJar 성공. 실제 dual listener/mTLS와 기존 JWT·쿠키·CSRF 경계 포함 |
+
+실패/해결 기록도 보존: Flutter Chrome DDC test runner는 iframe JS loader 정지로 완료되지 않아 성공으로 기록하지 않았다. 실제 Release 앱+Chrome Playwright로 별도 렌더링 검증했다. Windows Python 정적 서버가 canvaskit.js를 text/plain으로 보내던 테스트 인프라 오류는 테스트 안 MIME 매핑을 바로잡았고 실제 앱 보안/금융 조건을 완화하지 않았다. 최종 DB 읽기 점검의 reservation.state 오기는 실제 status로 고쳐 재조회했으며 실패 SELECT는 롤백되고 데이터 변경은 없었다. `.local/phase095-ui/`의 product/active/pending/insufficient/staff 스크린샷과 결과 JSON은 Git 제외다.
+
+### 남은 실제 실행 차단 조건 / 사용자 검증
+
+기존 은행 DB1/DB2/DB3·Redis의 안전한 로컬 대상이 미확정이고 기존 Windows PostgreSQL 디렉터리는 독립 환경 증거가 아니어서 접속하지 않았다. 기존 Redis 실행기 없음. 공유6379/팀DB를 사용하거나 Docker/WSL/관리자 설치를 하지 않았다. 은행 로컬 스키마·역할·guard·백업/복원·분리 키 provisioning·실제 Redis PIN 및 기존 가입/기기/직원 인증이 필요하다. V028은 더 이상 차단 조건이 아니다. 실제 SMS0회, 송신은 비활성·별도 승인 대상이며 약정 OTP 미구성 시 활성화는 차단된다. 실제 로그인·계좌 개설부터 금융/연장/자동 납부까지의 사용자 브라우저 전체 시나리오와 교차 탭/여러 기기 복구는 미검증이다. AI 모델/전처리/순서/최소60일·INSUFFICIENT 정책 보존, 실제 Redis 연동 및 Python3.12 미검증. DB1 FDS 관측과 DB2 실행 사이의 분산 경쟁은 기존 잔여 위험으로 유지한다.
+
+다음 실행: FRONTEND_RUN.md의 기존 서비스용 CMD를 사용하고 은행 로컬 대상/설정·Redis·키 준비 후 Worker만 명시적으로 활성화한다. 실패/미확정 금융 예약을 강제 해제하지 않는다. 기존16개를 포함한 전체 변경은 신규15·수정22·삭제0=37개이며 FILES.md 최상단에 정확한 경로를 기록했다. git diff --check, 신규 포함 UTF-8 strict/공백/개인키 패턴·실제 DPAPI 비밀값의 소스 미포함 검사 통과. 개인키/백업/빌드/node_modules/스크린샷은 Git 제외다. 기존 V001~V027/init.sql/은행 credit-funding.sql/모델·배포는 보존, Git 스테이징·커밋·푸시0. 별도 사용자 검증 단계에 자동 착수하지 않는다.
+
+## PHASE 09-5 A~E 실행 체크포인트
+
+최종 상태: **A 완료 / B 조사 완료·은행 적용 및 Redis 준비 보류 / C 구현·격리 실제 통신 검증 완료 / D 구현·실제 모델 연결 검증 완료, 개발DB V028 적용 대기 / E 최신 API·UI 연결 조건 정리 완료**. 새로운 시연기/로그인/UI는 만들지 않았다. 전체 실제 회원·직원/운영 FDS/PIN/은행DB 통합 완료를 의미하지 않는다.
+
+최종 검증 결과:
+
+- 승인 개발DB V022~V027: 실제 Flyway 성공27개·체크섬 일치·계약182/분개325/분개행686/합계/HELD0 보존. 신규 포함 모든 credit 제약 validated, disabled trigger0, 앱 superuser/createrole/createdb/replication/bypassrls false. V028 이력0개를 확인했다.
+- 새 임시 V001~V028: 기존 경계와 추가 분석 party/실제 draw_count/미관측 cash null/타회원 거부 포함96검사 통과. `.local/phase095-analysis-source.json`.
+- 실제 서버1·은행·credit Spring/mTLS·두 임시 DB·기존 FastAPI를 연결한 Python native7메서드 통과. 내부 은행 Java14건과 credit beforeRestart/afterRestart 각1건·서버1 client1건 통과. HTTP8080 기존 고객 JWT 접근200·내부경로401, 기존 금융 정상/자동 납부/응답 유실/JVM재시작 검증을 포함한다. 신규 FINK 요청은 실제 모델의 SUCCEEDED+INSUFFICIENT/score=null/model_version 결과를 저장·조회했고 동일키 job_id 유지, 타인403을 확인했다. 회원/직원DB·PIN/FDS/OTP 전달은 fixture이며 네트워크/TLS/원장/Booking/FastAPI는 실제다.
+- 새 로컬 인증서의 실제 dual-listener Java 테스트: HTTPS 올바른 fink-credit200, 다른 서비스CN401, 인증서없음/잘못된CA handshake 거부, HTTP 내부401, HTTP 고객JWT200. 서버1 관련 전체32통과·4조건부skip·실패0, bootJar 성공. 실제 인증서 테스트는 FINK_LOCAL_TLS_DIR=.local/fink-tls 환경을 명시하여 실행했으며 일반 운영 서버/DB를 기동하지 않았다.
+- credit 최종 전체 Java90통과·18조건부skip·실패0, bootJar 성공. 조건부 PG/mTLS 클래스는 위 native에서 별도 실행했으므로 중첩 수치를 합산하지 않는다. 기존 전체 PostgreSQL194건은 변경 영향이 없는 과거 성공 근거로 재사용했고 이번에 다시 실행하지 않았다. FastAPI 모델 재학습/평가 반복 없음.
+
+실제 통신 증거 `.local/phase094-cluster-6b65add4d54240729e38baefc7836a2a/bank-results.json`, bank-junit.xml, bank-tls/credit-live-beforeRestart-junit.xml 및 afterRestart-junit.xml. 이 XML의 beforeRestart에는 실제 분석 결과/소유권 검증이 포함된다. 최종 보존된 bank-results의 scope 문구는 이전 경계 형식이고 상세 실제 AI/HTTP 범위는 해당 테스트 메서드와 이 기록을 함께 확인한다. 모든 자체 테스트 PG/서버/AI는 종료했고 원래 실행 중이던 개발PostgreSQL은 유지했다.
+
+전체 변경 신규4·수정12·삭제0=16개는 FILES.md 최상단에 기록했다. git diff --check/UTF-8 strict/문서목록 일치·개인키/DPAPI백업 제외·스테이징0 검사 통과. 기존 V001~V027·은행 credit-funding.sql/init.sql·Flutter/React·기존 AI/FDS/배포/루트gitignore 변경0. HEAD eb74c141 유지. 다음 실제 실행 차단 조건은 **은행DB 대상·SQL/역할/키 적용 승인, 실제 Redis/PIN, V028 개발DB 적용 승인, 실제 로그인·직원DB·SMS 검증**이다. 서버1/서버2 일반 기동은 시작 INSERT·Worker가 있어 승인된 로컬 격리를 확인하기 전 실행하지 않는다. UI 통합 시 localhost가IPv6로 해석되는 프록시는 loopback HTTP127.0.0.1:8080으로 명시하는 설정을 함께 검토한다.
+
+기준 hyunmin/eb74c141068c26d23aa0a0a6680229abdb2203c6 clean에서 시작. 승인된 독립15432/fink_credit_dev·credit-extension-dev-v1 표식·runtime/pg18·전용 역할 및 V001~V021 Flyway checksum 일치를 확인했다. 계약182/분개325/분개행686, pending funding0/HELD0. 기존 NONPOSTED18개로 전체 차대변 합계에180원 차이가 있지만 확정 원장은 양쪽86155132원으로 일치하며 기존 검증 자료를 수정하지 않았다.
+
+DPAPI custom archive 백업을 `.local/phase095-backup.json`에 기록한 database/backups 파일로 보존했다. 새 랜덤 포트 임시 클러스터에 실제 pg_restore 후 기존 건수와 Flyway21개를 확인하고 임시 클러스터만 종료했다. 이후 기존 pg_runtime.py migrate로 개발DB V022~V027 적용 성공. 27개 이력/원본 checksum·계약/원장 건수·전체합계·HELD0 보존 및 앱의 private key SELECT/booking INSERT 권한 차단 확인. 증거 `.local/phase095-preflight.json`, `.local/phase095-backup.json`, `.local/phase095-after.json`, 기존 sanitized flyway 로그. 팀 DB/Redis 접근 및 초기화 없음.
+
+C는 기존 브라우저8080을 보존하는 opt-in 루프백 HTTP 보조 connector+기본 HTTPS/mTLS primary 구성과 HTTP 내부경로 차단을 구현/검증 중이다. 기존 인증서 PowerShell 도구는 PC execution policy로 실행 거부되어 정책을 변경하지 않았다. 이미 검증한 OpenSSL 발급 방식으로 Git 제외 `.local/fink-tls`에 새 로컬CA/server1/server2/credit client/server 인증서를 생성하고 체인을 검증했다. 운영 인증서를 읽거나 변경하지 않았다.
+
+D의 실제 장애 원인: 기존 analysis_job 회원FK와 집계가 TEST 전용이다. V028 초안으로 공통 party FK와 FINK 확정 booking의 실제 거래 건수/금액/이자 충당/기간별 미납·연체 집계를 연결하고 기존 JWT→서버1→mTLS 고객 분석 요청/결과 API를 구현했다. V028 개발DB 적용은 승인 범위 밖이라 미적용. 외부 은행 전체 현금흐름 원본이 현재 snapshot에 없어 cash_in/out을 null로 보존한다. 기존 모델의 결측값 처리·특징 순서·최소60일 정책을 그대로 재사용한다. 새 모델/재학습/가짜 입력은 없다. 전체 은행 현금흐름이 없는 한계를 context.scope에 표시하고 실제 이력 부족 고객은 모델의 INSUFFICIENT/score=null을 저장·조회한다. local-demo API/Basic이나 TEST 회원·예금을 FINK 고객에 연결하지 않는다.
+
+실행 중 확인: 기존 Python3.15 모델 synthetic-cashflow-v1/logistic이 실제 FastAPI18000에서 Readiness UP/LOCAL_DIRECT_ONLY, 인증된 /v1/model 조회 성공. 이 단독 검증은 자체 AI 프로세스만 종료했다. 최신 임시 V001~V028 SQL96검사 통과. 실제 세 Spring+은행/credit PG+mTLS+HTTP8080 및 모델 분석 저장/소유권 검증은 최종 실행 중이다. 먼저 실시한 실제 dual listener+세 금융 서비스 검사도 통과했고, 별도 로컬 인증서 native test에서 인증서없음/잘못된CN/잘못된CA 및 HTTP 내부접근을 차단했다. 이력 부족을 서버에서 일률 실패시키던 중간 코드는 제거하고 기존 모델의 null/중앙값 전처리를 보존했다.
+
+B 결과: 설치된 PostgreSQL Windows 서비스의 registry상 data 경로는 C:/Program Files/PostgreSQL/18/data다. 이 경로의 팀 프로젝트 DB가 로컬 전용 검증 데이터라는 증거가 없으므로5432 DB1/DB2/DB3에 접속하지 않았다. CIM 조회는 OS 권한 거부, registry 읽기로 경로만 확인했다. Redis/docker 실행 명령은 발견되지 않았고 WSL 실행 파일 존재만으로 Linux 환경이 준비됐다고 판단하지 않았다. 공유6379/16380 접속·소비·설치/관리자 변경 없음. 실제 PIN/Redis 검증은 미구성 상태다.
+
+다음 승인 경계: 로컬 은행 대상DB의 별도 식별표식/데이터 성격/백업/실행 역할 확정 후 별도 적용본(SQL guard는 정확한 loopback/DB/port/marker/owner 및 기존 스키마 지문을 검사; 원본 임시 guard 제거 금지) 승인. 기존 역할 fink_ledger_app과의 일치 및 최소 SELECT/제한 EXECUTE만 검증하고 key 읽기·직접 승인INSERT/DDL 권한은 금지한다. 신규 lifecycle/authorization/delegation/result/leg/mandate 표와 account INSERT/credential 변경 트리거가 대상이며 기존 계좌 ACTIVE backfill0. 실제 계좌 개설로 만든 신규 계좌에서 시작할 수 있지만 DB2 적용 전에는 실행하지 않는다. 운영 키는 복사하지 않고 승인/인증/결과/연락처/OTP 키를 목적별 provisioning해야 한다. 은행 SQL·init.sql 변경/실행 없음.
+
+SMS는 아직0회. 최소 성공 시나리오의 예정량은 이미 가입·기기 등록된 고객 기준 직원 로그인1회+고객 약정1회=2회이며, 신규 회원 인증/별도 기기 인증이 필요하면 단계별1회씩, 연장 시연은1회 추가다. 재발송/실패 없이 단계당1회라는 계획 수치이며 실제 발송 승인·수신자·계정 상태 확인 전 확정 발송량이 아니다. UI는 디자인 시안 및 별도 변경 승인 이후 기존 Session.authEpoch/Client와 직원 쿠키·CSRF를 재사용한다. 현재 Flutter/React·AWS·팀DB·공유Redis·실SMS·AI재학습·Git 변경 명령은 실행하지 않았다.
+
+최소 로컬 통신 설정(실제 은행DB/Redis 격리 승인 전 일반 서버를 기동하는 명령이 아님): 서버1 primary HTTPS18443/loopback, `server.ssl.enabled=true`, `server.ssl.client-auth=need`, `server.ssl.bundle=credit-local-platform`, `credit.local-http.enabled=true`, `server.forward-headers-strategy=none`; bundle은 .local/fink-tls/platform-server.crt/key와 ca.crt를 사용한다. 브라우저 프록시는 기존 http://localhost:8080, credit.platform.url은 https://127.0.0.1:18443이다. 서버1 internal client bundle은 새 로컬 server1.crt/key, 서버2는 server2.crt/key, credit 서버는 credit-server.crt/key, credit backchannel client는 credit-client.crt/key를 같은 로컬CA로 검증한다. 운영 인증서·CA와 섞지 않는다. credit는 fink-bridge 단일profile/18080/SSLneed/인프라·DBenabled, worker는 의존성 준비 전 비활성을 유지한다. analysis는 direct-local과 기존 FastAPI 서비스 토큰을 자식 env로 전달하며 금융 transaction과 분리한다. 전체 서비스를 한꺼번에 켜는 기존 analysis_demo run은 TEST load/observe/launch가 있어 실제 FINK 실행에 재사용하지 않는다. 독립 PostgreSQL 관리·FastAPI launch 함수·기존 Gradle jar/CLI만 재사용한다.
+
+검증 중 발견한 실패도 보존: 최초 connector 컴파일은 Boot4 API 이름 변경(addAdditionalConnectors)으로 수정했다. PowerShell 인증서 스크립트는 execution policy 거부여서 OS정책을 변경하지 않고 직접 OpenSSL 방식으로 발급했다. 새 DB 환경이 Gradle test 입력으로 추적되지 않아 UP-TO-DATE 처리되고 새 증거 XML이 없었던 실행은 실패로 기록했으며, native 격리 호출에 --rerun-tasks를 명시하여 실제 실행을 강제했다. 기대값/조건부skip으로 금융 테스트를 통과시키지 않았다.
+
+## G-2/G-3/H 최종 통합 결과 — 최신 체크포인트
+
+이 항목이 아래 과거 부분 완료 기록보다 우선한다. hyunmin/1a4fb385003f402ccf89ad01d8bf7582556910cd와 기존 미커밋35개를 보존했다. V022~V027은 새 임시 PostgreSQL에만 적용했고 개발15432/팀DB에는 적용하지 않았다. 실제 예약 서명 명령, FinkBankBooking, 현재 lease를 검증하는 동일 금융 트랜잭션의 분개·원금·충당·예약 소비·CREDIT_COMMITTED, FinanceJobs FINK 분기, 실제 계좌 출금 약정과 별도 추가 차입 동의, 연장·최종 종료 및 확인된 은행 결과만의 팀장 복구 경로를 구현했다.
+
+최신 새 임시 credit DB 검증: V001~V027 경계/금융92검사 통과, 기존 금융 pytest194통과·2deselect·실패0. 이를 함께 실행한 최상위93검사는 기존 회귀 실행 성공1건을 포함하므로 합산하지 않는다. 기존194건의 기대값은 변경하지 않았다. 두 제외 항목은 개발15432/Flyway 실행에 종속되며 임시 SQL 적용을 Flyway 이력 검증으로 표현하지 않는다. 증거는 `.local/phase094g-final-credit-regression.json`, `.local/phase094g-final-credit-regression.xml`이다.
+
+연장 후에는 기존 자동 출금 약정을 해제하고 새 조건·기간으로 계좌 인증과 동의를 다시 받아야 한다. 종료 요청은 원금0만으로 완료하지 않고 종료일 이자·최종 청구와 채무0을 확인한 뒤 처리한다. REVIEW_REQUIRED 복구는 실제 은행 조회 결과의 서명/원본 결합이 확인된 성공에만 허용하고, 은행 POST 재전송이나 미확정 예약 해제를 제공하지 않는다. 실제 Redis/PIN/실회원 로그인·직원DB·FDS 원본·실SMS·운영 인증서 검증은 이 격리 환경과 구분한다. 일일 공급 한도·신청 시간 기능은 추가하지 않았다.
+
+완료 판정: **G-2 구현·격리 통합 완료 / G-3 구현·격리 통합 완료 / H 격리 검증 완료, 운영 환경 검증은 미완료**. 실제 세 Spring 서버1·은행·credit, 격리 CA/mTLS, 같은 임시 클러스터 안의 서로 다른 은행/여신 DB를 사용했다. credit JVM은 은행 성공·응답 유실 이후 실제 종료/재시작했다. 기존 운영 서비스는 종료하지 않았으며 이번 테스트의 PG/서버/자식 프로세스만 종료했다. 회원/직원/프로필/FDS·소명 공급자와 은행 PIN 검증기는 명시적 fixture/Mock이고, HTTP·TLS·인증 필터·SQL·원장·여신 Booking은 실제 코드다. 실제 기존 로그인·팀 직원 DB·Redis 비밀번호 실패 횟수/잠금·운영 FDS·실SMS는 검증하지 않았다.
+
+| 검증 | 실제 결과 |
+|---|---|
+| 정상 인출/상환 | 은행300000→800000→600000, credit 원금0→500000→300000, 가용500000→700000. 양쪽 SQL/원장 참조/예약 소비 확인 |
+| 이자 우선 일반 상환 | 추가 출금100000 중 연체10000·일반20000·원금70000. 원금230000, 이자 미납0. 이후 전액 원금 상환 후에도 ACTIVE 유지, 종료 요청은 최종 정산 대기 |
+| 자동 A | 현금100000→70000, 납부30000, 원금 증가0, 미납0 |
+| 자동 B | 현금10000→0, 납부10000, 원금 증가0, 미납20000 |
+| 자동 C | 별도 대출 입금20000+이자 출금30000, 은행0, credit 원금20000·미납0. 은행2legs와 credit 대출/납부2분개 확인 |
+| D 제한 | 동결·UNKNOWN·CLOSED 신청/실행 차단, 철회 후 신규 자동 출금 차단. 계좌 인증수단 변경 후 옛 위임/약정 거부. FDS·소명 제한은 별도 SQL/Mock 경계 검사이며 실제 FDS 호출 아님 |
+| E 로컬 실패 | 은행 성공 후 credit UPDATE 실패 주입: 분개/채무/예약 소비 rollback, REMOTE_CONFIRMED/HELD 유지. 장애 제거 후 은행 재출금 없이 동일 증거로 기장 |
+| F 재시작 | 은행 성공 응답을 테스트에서 유실, REMOTE_UNKNOWN/미납 유지. 실제 credit JVM 재시작 후 같은 요청번호 조회·기장·대사. FinanceJobs 재실행 시 분개/출금 중복0 |
+| G 수동/자동 경합 | 별도 연결의 실제 HTTP 수동 상환과 AUTO 예약 경합: 공통 채무 예약1건만 성공, 나머지409. 잔여 채무만 후속 납부, 음수 미납/원금·중복 소멸0 |
+| 은행 기존 거래와 경합 | 일반 출금/이체와 상환의 잔액 초과 방지, 일반 입금+여신 인출 SERIALIZABLE 경합 후 같은 원래 요청번호로 양쪽 결과 유지. 동결 배타 advisory lock과 여신 실행 충돌 및 동결 후 신규 기장0 |
+| 내부 fencing/권한 | 만료·대체 token으로 Booking 차단, 직접 원금/단독 기장·승인 INSERT/위조 서명 차단. 실제 잘못된 client CN·서버 CA 거부 |
+| 연장·종료·복구 | 실제 HTTP 팀장 연장→조건 동의→목적 OTP fixture→APPLIED, 새 자동 출금 약정 재인증. 최종 종료 SQL은 종료일 이자/청구 전 거부·정산 후 CLOSED. 3회 로컬 실패 후 REVIEW_REQUIRED는 팀장만 은행 조회/서명 확인으로1회 복구, 사원403 |
+| AI 독립성 | AI 서버를 실행하지 않은 전체 금융 경로가 성공. 기존 분석 SQL 회귀 포함; 이번에 AI 재학습/신규 FINK 분석 기능을 추가하지 않음 |
+
+최종 테스트 명령과 개수(중첩 suite는 합산하지 않음):
+
+- credit-api: `gradlew.bat --gradle-user-home ..\.cache\gradle --no-daemon --offline test bootJar` → **90통과/18조건부skip/실패0**, bootJar 성공. 실제 PG/플랫폼 mTLS/새 재시작 테스트는 해당 환경 변수가 없는 기본 실행에서 skip이며 아래 격리 실행과 구분한다.
+- 서버1: `gradlew.bat --gradle-user-home ..\credit-extension\.cache\gradle --no-daemon --offline test --tests external.credit.* --tests external.security.* bootJar` → **28통과/4조건부skip/실패0**, bootJar 성공. 기존 JWT·직원 쿠키·CSRF/권한 경계 포함.
+- 서버2: 같은 옵션의 `test --tests internal.ledger.* --tests internal.account.* --tests internal.member.* bootJar` → **27통과/31조건부skip/실패0**, bootJar 성공. 실제 PG suite는 아래 독립 실행에서 검증했다.
+- database: `.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_bank_boundary.py -v` → **Python7메서드 통과**. 내부 실제 은행 Java14건 및 credit beforeRestart/afterRestart 각1건·서버1 client1건 통과/skip0/실패0. 실제 서버1 coordinator가 위 credit 두 실행을 포함한다. 전용 격리 CA/키만 사용했다.
+- 새 임시 credit DB: 기존 `phase094b_full_check.main(max_version=27,extra=...,include_http=False)` 안에서 `tests/live_funding_cases.run`과 기존11개 금융 pytest 모듈을 실행 → 위92검사+194통과. 전체 회귀는 단계별 반복하지 않고 최종1회 수행했다.
+
+실제 통신 증거: `.local/phase094-cluster-33d40e03cd004e76b84adf07f8f08e79/bank-results.json`, `bank-junit.xml`, `server1-client-junit.xml`, `bank-tls/credit-live-beforeRestart-junit.xml`, `bank-tls/credit-live-afterRestart-junit.xml`, 해당 로그. 산출물은 Git 제외다. 테스트는 기대값을 완화하지 않았다. 새 금융 원본 등록 후 lookup이 실행 전 NOT_EXECUTED와 UNKNOWN을 구분하지 못했던 실제 연결 결함을 수정했다. 최초 POST는 PREPARED에 한정하고 전송 전 REMOTE_UNKNOWN commit/이후 조회 우선 정책은 유지한다.
+
+남은 운영 조건: (1) 개발 DB V022~V027의 별도 백업·적용 승인, (2) 실제 DB2 sidecar/제한 함수/키 provisioning 적용 승인 및 실제 운영 역할 권한 검토, (3) 기존 계좌 lifecycle의 공식 backfill/해지 원본 정책, (4) 격리 Redis 기반 실제 PIN 잠금·운영 회원/직원DB/FDS 원본/SMS 공급자 검증. 은행 SQL은 여전히 임시 DB 전용 guard를 유지하므로 팀 DB에 그대로 실행하지 않는다. 계좌 존재를 ACTIVE로 추정하지 않는다. DB1 제한 조회와 DB2 실행 사이 경쟁, 약정 철회와 진행 중 원격 실행의 분산 순서는 남아 있다. 이미 확정된 거래는 조회/복구만 하고 되돌리지 않는다. 은행 결과조차 미확정인 REVIEW_REQUIRED의 예약은 자동 해제하지 않는다. 신규 원격 거래가 확정적으로 미실행임을 증명하는 취소·예약 해제 정책은 별도 운영 결정 대상으로 유지한다. 이번 작업에서 개발/팀 DB·Redis·AWS·실SMS·실자금·Flutter/React·AI 소스·V001~V021·루트 gitignore는 변경하지 않았다.
+
+최종 전체 신규25·수정26·삭제0=51개는 FILES.md 최상단과 일치한다. 기존35개 변경을 보존하고 새 범위16개 파일을 더했다. Git staged0, 커밋/푸시/병합/브랜치 변경 없음. 다음 단계는 위 운영 의존성 및 DB 적용 승인 후 실제 환경 검증이며, 프론트엔드에는 API_SPEC.md의 비동기 intent 상태·영속 요청번호·충당/복구 응답을 연결해야 한다. 이번 단계에서 프론트 수정이나 공급 한도/신청 시간 기능은 진행하지 않았다.
+
+## G-2/G-3/H 계속 구현 체크포인트
+
+기존35개 변경을 보존하고 V024/V025를 추가했다(개발 DB 미적용). 새 임시 PostgreSQL에서 기존 경계와 실제 FINK 활성화·원금·이자 우선 충당·AUTO A/B/C·예약 소비·Booking 내부 fencing·로컬 실패 rollback/동일 결과 재기장까지62검사 통과. 은행 확정 결과는 이 SQL 단계에서 명시적 서명 fixture다. V019 보호는 삭제하지 않고 private transaction-bound OLD/NEW row image가 일치하는 활성화/기장 함수만 허용하도록 대체했다. TEST 원장 트리거 본문은 유지했다.
+
+실제 FinkBankBooking/고객 금융 Controller·서버1 승인/약정/철회·스케줄러 경로를 연결했고, 실제 3개 Spring/mTLS/양 DB 및 credit JVM 재시작 검증을 기존 테스트 도구 안에서 구성 중이다. 일일 대출 공급 한도·신청 시간 기능은 추가하지 않았다. 금융/권한 테스트 기대값은 완화하지 않는다. 기존 경계 fixture의 전역 no-activation 검사는 그 원래 fixture ID 전체에 그대로 적용하고, 승인된 새 활성화 시나리오는 별도 UUID 자료로 분리했다. 현재 Java 재검증 및 실제 3서비스 검증 전이므로 전체 완료로 보지 않는다.
+
+## PHASE 09-4G-2/G-3/H 승인 후 구현 — 재개 가능한 현재 지점
+
+2026-12-27 최종 체크포인트: **G-2 부분 완료 / G-3 부분 완료 / H 부분 완료**. 기준 HEAD 및 기존 변경을 유지했다. 현재 신규15·수정20·삭제0, 전체35개 목록은 FILES.md 최상단이다. 개발 DB V022/V023·팀 DB SQL 적용 없음. 새로운 추가 승인이 필요한 것이 아니라 아래 미완료 구현이 남은 상태다. 다음 작업에서도 이미 승인된 범위를 다시 질문하지 않고 이어간다.
+
+이번 재개에서 추가 확인·보완한 내용:
+
+- 기존 11개 변경을 보존하고 은행 SQL 변수/컬럼 충돌 수정 상태를 확인했다. 신규 계좌 INSERT/rollback과 ACTIVE 생성 원자성, 실제 password_hash 변경 시 credential UUID 교체, 기존 credential/위조 서명/직접 INSERT 차단을 검증했다. 기존 계좌 backfill은0건이다.
+- 실제 서버1 CreditFundingClient → HTTPS/mTLS → 은행 Spring Controller/Service/JPA/JDBC → 새 임시 PostgreSQL 지급·조회·재전송 성공. 은행 원장 300000→800000→600000 및 영속 부모/하위 요청번호 확인. 계좌 PIN/Redis·credit 승인 원본·기존 직원 DB는 명시적 fixture/Mock이며 실제 기존 로그인/팀 계좌 검증이 아니다.
+- 은행 결과 전용 BANK_RESULT 키와 proof를 추가했다. 결과 INSERT와 같은 미커밋 트랜잭션에서는 proof를 발급하지 않으며 commit 이후 조회에서 실제 HMAC 일치를 검증했다. V023은 현재 lease를 계약→intent 잠금 순서로 검사해 서명 결과를 불변 수신한다. **이는 Booking/금융 기장이 아니며 원금·청구·예약 소비를 변경하지 않는다.** 미확정 예약은 HELD로 유지한다. FencedBooking 포트/프로토콜 검사도 추가했으나 실제 Booking 내부의 금융 commit 구현은 미완료다.
+- 직원 체험 계정 정책/직원 조회 Bean 누락까지 fail-closed 처리. 고객 계좌 인증 요청 DTO의 toString은 비밀번호·본문을 노출하지 않는다. 연락처 proof는 실제 회원 profile version과 서버1 HMAC에 결합하며 OTP 검증 전 최신 proof를 재조회한다.
+
+최종 실행 결과 (서로 포함 관계가 있으므로 테스트 수를 합산하지 않는다):
+
+| 명령/대상 | 결과 | 범위/한계 |
+|---|---|---|
+| credit-api `gradlew.bat --gradle-user-home ..\.cache\gradle --no-daemon --offline test bootJar` | 90통과·16조건부skip·실패0, bootJar 성공 | 실제 PG 조건부 Java는 이 실행에서 미구성; native PG 검증은 아래 별도 |
+| 서버1 `gradlew.bat --gradle-user-home ..\credit-extension\.cache\gradle --no-daemon --offline test --tests external.credit.* --tests external.security.* bootJar` | 28통과·3조건부skip·실패0, bootJar 성공 | 실제 SecurityConfig/JWT·직원 쿠키/CSRF 경계, DB/일부 통신 fixture |
+| 서버2 같은 Gradle 옵션 `test --tests internal.ledger.* --tests internal.account.* --tests internal.member.* bootJar` | 27통과·28조건부skip·실패0, bootJar 성공 | 조건부 실제 은행 테스트는 아래 별도 실행 |
+| database `.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_bank_boundary.py -v` | 7메서드 통과·실패0 | 그중1개가 실제 Spring 은행11건 및 별도 서버1 실제 client1건을 실행. 실제 PG/mTLS, source/PIN 인증 fixture |
+| 새 임시 credit 클러스터 V001~V023 직접 SQL + 기존 pytest 회귀 | 경계68검사와 금융 회귀194건 통과, 실패0. 최상위69검사는 회귀 실행 성공1개를 포함 | 15432/Flyway 실행 종속2건은 명시적 deselect. 실제 Flyway 이력 검증/개발 DB migration 아님 |
+
+마지막 회귀 실행은 기존 `phase094b_full_check.main(max_version=23,extra=...,include_http=False)` 안에서 `phase094cd_check.extra` 및 기존 tests/test_postgres·contracts·drawdown·repayment·workflow·interest·billing·finance_payment·finance_lifecycle·analysis·fink_identity.py를 실행했다. `pytest -q -k "not test_server_identity_and_flyway_history and not test_wrong_target_flyway_is_rejected_before_connection" -p no:cacheprovider`로 개발 대상 강제 실행을 제외했다. 기존 test 함수/기대값은 변경하지 않았다. 최초194건 중2실패는 임시 클러스터의 TEMP 권한 미제한과 Flyway 권한 검사 관계 부재 때문이었다. 새 임시 DB에서 실제 role hardening을 맞추고 **버전/성공 행이 없는 빈 권한 fixture**를 제공한 뒤194건 모두 통과했다. 이를 실제 Flyway 실행으로 보고하지 않는다.
+
+증거: `.local/phase094g-credit-regression.xml`, `.local/phase094g-credit-regression.json`, `.local/phase094-cluster-58c0a562cc0645b18f7c829726dc4ee2/bank-results.json` 및 bank/server1-client JUnit·로그. private context가 생성한 PG/Spring/자식 테스트 프로세스는 정상 종료했고 기존 서비스는 종료/재시작하지 않았다.
+
+은행 자동 납부 검증: A 현금100000→70000/출금30000/차입0, B 현금10000→0/출금10000/차입0, C 현금10000+별도 입금20000→출금30000/잔액0/차입20000을 **은행 측 실제 원장**에서 확인했다. 철회/동결의 신규 출금 거부와 성공 결과 복구, 중복 AUTO의 부모1건/하위2건, 기존 출금·이체와 상환의 SERIALIZABLE 경합을 확인했다. **credit 원금20000 증가·청구 미납20000·E/F의 은행 성공 후 credit 복구·G 동일 채무 충당 경합은 아직 검증하지 않았다.** 기존 TEST 금융 엔진의194건 통과가 실제 FINK 자동 납부 통합을 의미하지 않는다.
+
+재개 우선순위: (1) 실제 계약 활성화 조건과 V019 보호를 대체하는 V024 이후 제한 함수, (2) 실제 credit 예약/불변 충당 원본에서 서명 명령 생성 및 approvalHash 결합, (3) Bank/Booking 구현과 **같은 로컬 금융 트랜잭션**의 lease/분개/채무/예약 소비/CREDIT_COMMITTED, (4) 서버1 고객 mandate 설정·철회, (5) FinanceJobs TEST/FINK 분기·공통 채무 예약·자동 출금과 회복, (6) 실제 양쪽 DB 정상 시나리오 및 E~G/재시작·대사 통합. 기존 V019 ACTIVE 차단과 미구성 Bank/Booking/Worker 차단을 그대로 유지했다. 승인된 일반 상환의 이자 우선 정책을 원금 전용 V021 REPAY로 우회하지 않는다. 기존 FinanceJobs·이자/청구/연체/만기/연장 및 AI 구현은 변경하지 않았다.
+
+실제 Redis/PIN 잠금·실회원 로그인/직원 DB·실SMS·운영/개발 DB 새 migration·실계좌 자금·AWS·Flutter/React는 미실행/미수정이다. 기존 FDS V2의 실제 제한과 Shadow는 혼합하지 않았고 DB1 관측과 DB2 실행 사이 분산 경쟁은 남아 있다. Git diff --check/UTF-8/전체35개 목록 일치·산출물 제외 검사를 통과했고 staged0이다.
+
+기준 hyunmin/1a4fb385003f402ccf89ad01d8bf7582556910cd, 시작 clean·중단 직전11개 구현 보존. 인증 위임 SQL 변수/컬럼 충돌은 이미 credential 인수로 수정돼 있었고 기본 PG6검사를 재사용했다. 중단 원인은 jjwt0.12.6 오프라인 캐시 부재와 크레딧 승인 검토 실패였다. 충전 후 프로젝트 전용 캐시에 의존성을 확보해 빌드·검증을 재개했다. 팀 DB/공유Redis·운영 설정·AWS·실SMS·Git 변경 명령 없음.
+
+현재 완료한 하위 구성요소:
+
+- 은행 신규 credit-funding.sql: 새 INSERT 트리거로 계좌 개설과 같은 트랜잭션에서 ACTIVE/credential UUID 생성, 기존 계좌 backfill0. 실제 password_hash 변경 시 credential version 갱신. 승인/위임/약정/부모 결과/별도 입출금 leg 표와 제한 함수·GRANT. 원본 서명 key registry는 앱 읽기/직접 INSERT 차단. CREDIT_APPROVAL과 BANK_AUTH 키를 분리하고 canonical HMAC을 DB에서 검증한다. mTLS로 전달됐다는 이유만으로 임의 승인 본문을 허용하지 않는다. 키는 실제 운영 키가 아닌 격리 난수 fixture만 사용했다.
+- 은행 전용 Service/Controller: 최초 실행은 승인·5분 이내 계좌 위임·현재 credential/lifecycle·탈퇴·동결을 검사하고, 기존 LedgerService/RequestStore와 같은 SERIALIZABLE 트랜잭션에 실제 원장·링크·위임 소비·성공 결과를 확정한다. 부모30자 requestNo 유지, child CI/CD30자는 operation으로 결정·영속 저장. 일반 입출금/이체 create 경로 검증은 보존한다. 이미 성공한 결과 조회/재전송은 credential 변경·약정 철회 후에도 원본 성공을 반환한다.
+- 은행 AUTO_INTEREST: 현금 우선/부분 납부/서명된 차입 한도/60초 미만 관측 조건을 적용해 같은 은행 트랜잭션에서 별도 입금·출금 leg를 남긴다. 목적 제한 mandate는 계좌 인증과 계약 기간/회당 상한/조건 버전/credential에 결합하고 철회·만료를 검사한다. INTEREST_CREDIT_V1의 실제 credit 동의 검증·차입 예약은 아직 credit 쪽 연결 전이므로 운영 완료가 아니다.
+- 서버1 고정 funding 중계와 계좌 인증 요청: 실제 고객 JWT 주체·credit identity UUID·계약 소유 조회를 거치며 내부 실행/조회는 전용 X509 경로만 허용. 기본 비활성·lazy client로 기존 기동 보존. 실제 은행 lifecycle을 선택적으로 조회하며 미구성 시 UNKNOWN 유지. 현재 직원 DB/사번을 기존 EmployeeRepository로 읽고 DemoAccount.isListed 체험 계정은 여신 권한을 거부한다. 기존 직원 로그인/감사 정책은 변경하지 않는다.
+- 연락처 증거: 실제 ProfileEntity.version을 ProfileResponse/MyInfoResponse에 추가하고 기존5인자 생성자 유지. 서버1 contactVersion은 별도 설정 HMAC key로 회원·profileVersion·전화번호에 결합한다. 미설정/증거 없음은 null 및 fail-closed. V022로 OTP contact_version을 한 번만 바인딩하고, 검증 시 현재 연락처 증거와 비교한다. 실제 SMS 미발송. 개발 DB V022 미적용.
+
+실행한 검증과 정확한 범위:
+
+- `database/.venv/Scripts/python.exe -B -m unittest discover -s tests -p test_bank_boundary.py -v`를 database 경로에서 실행: 새 랜덤 포트/DB fink_bank_isolated_UUID에만 bank SQL 적용. Python6개 보안/lifecycle 검사와 조건부 실제 Spring Java 은행 검사를 묶는다. 마지막 결과는 .local/phase094-cluster-*/bank-java-test.log 및 internal-server JUnit XML로 확인한다. 실제 은행 기본 300000→800000→600000, 중복/조회복구, 자동 납부 A/B/C, 철회/동결, 기존 출금/이체와 상환 경합·자동 납부 중복을 검증했다. 계좌 인증 및 입금 승인/credit 서명 근거는 **명시적 fixture/Mock**이며 실제 Redis/PIN 또는 실제 credit reservation 증명이 아니다.
+- 같은 테스트의 실제 HTTPS/mTLS: 잘못된 client CN 거부, 잘못된 서버 CA 신뢰 거부, 올바른 서버1 인증서로 은행 Controller/JPA/PG 성공. 별도 external-server 조건부 JUnit을 실제 은행 서버가 살아 있는 동안 실행하여 **실제 CreditFundingClient** 지급·조회·재전송·소유 계좌 상태200을 확인했다. SSL bundle 생성만 mock이고 실제 TLS 검증은 켜져 있다. 운영 인증서·로그인·팀 DB는 사용하지 않았다.
+- `phase094cd_check.py`: 새 임시 credit DB 전체 V001~V022 **61검사 통과**, 기존 보호+연락처 타회원/재바인딩 차단. 최초 contact 바인딩 실패는 delivery 컬럼명 오타였으며 delivery_state로 수정하고 재검증했다. V001~V021 원본 수정0.
+- credit Java 전체/bootJar 성공. 서버1 관련 회귀/bootJar 성공 후 직원 demo 차단 및 연락처 필드를 추가했으므로 최종 재검증 결과를 후속 기록으로 남긴다. 초기 은행 SQL 변수 충돌/CASE 파서 오류, fixture Controller 누락, 상태 조회 권한 실패는 수정 후 통과했으며 테스트 삭제·완화하지 않았다.
+
+**전체 G-2/G-3/H는 아직 미완료**다. 다음 작업은 (1) V023 이후 실제 FINK 활성화와 불변 원장 보호를 만족하는 예약/영속 충당·서명 명령 생성, (2) 실제 Bank/Booking 및 Booking 트랜잭션 내부 fencing/은행 성공 후 credit 실패 복구, (3) FinanceJobs의 TEST/FINK 자금 분기와 공통 이자/청구·미납/연체·만기·연장 연결이다. 현재 FinkFundingConfiguration의 미구성 Bank/Booking과 V019 ACTIVE 차단을 그대로 유지했다. 은행 단독 성공을 실제 FINK 계약의 원금·청구 충당 성공으로 보고하지 않는다. 자동 납부 A/B/C는 은행 측 검증만 완료, E/F의 credit 복구·G의 동일 채무 이중 충당 및 전체 생애주기 연결은 남아 있다.
+
+재개 시 현재 변경을 보존하고 .local 테스트 로그/위 체크포인트를 사용한다. 새로운 데모 실행기/로그인 화면을 만들지 않았다. bank SQL은 격리 DB 이름/루프백/15432제외 guard가 있는 초안이며 팀 DB 적용 승인이 아니다. 운영 승인 키·mandate·실제 PIN 검증을 fixture로 대체해서 켜지 않는다. 개발 DB migration/팀 DB·Redis/실자금/실SMS·배포·Git 작업은 금지 상태를 유지한다.
+
+## PHASE 09-4G-1 — 실제 원장 변경 승인 경계
+
+추가 통합 요구 반영: PHASE05 FinanceJobs·이자/청구/납부/연체/만기/연장을 보존하고 실제 FINK 자동 이자 납부도 필수 합격 기준으로 추가했다. 기존 pay_finance는 독립 customer_account 잔액을 쓰며 INTEREST_CREDIT_V1 동의는 은행 자동 출금 mandate가 아님을 확인했다. 별도 출금 약정과 차입 동의, 현금 우선/부분 납부, 이자용 차입의 DB2 입금·출금 및 credit 분개 원자성/분산 복구, 스케줄러 영속 키·전일 UNKNOWN 보호·미납 전환 검증을 PHASE094G_LEDGER_PLAN.md 9절에 기록했다. 추가 서버2 파일·DB2 mandate/납부 결과 및 API/GRANT는 승인 대기다. 실제 은행 자동 출금 미구현·미검증, 이번에 코드/DB/테스트를 변경·실행하지 않았다.
+
+기준 hyunmin/6569ea5ea79eedb35042c1180ca57dceb8159ca3 clean, 저장된 origin/hyunmin0/0 확인(fetch 없음). 기존 E/F는 커밋된 상태로 보존했다. 실제 LedgerService/Repository/요청 매핑/계좌 인증/보안 및 서버1 TLS 호출, V021/Worker/Repository를 집중 확인했다. 기존 lockDebit는 공유 advisory 동결 잠금이며 배타 잔액 행 잠금이 아니다. V021 REPAY는 전체 금액=원금 감소 조건이므로 이자 우선 일반 상환에 그대로 연결할 수 없다. 추가 기장 함수의 lease 검증은 기장 전에 같은 트랜잭션 안에서 필요하다.
+
+정확한 파일/신규 API/DB2 sidecar·GRANT/서버1 경유 mTLS/은행 및 여신 트랜잭션/일반 상환·연락처·체험 직원·계좌 상태 gap/격리 검증 합격 기준은 [PHASE094G_LEDGER_PLAN.md](PHASE094G_LEDGER_PLAN.md)에 작성했다. Bank/Booking의 wire contract와 로컬 원자적 함수 준비 범위를 확정했고 미승인 endpoint나 Mock 성공 Bean은 추가하지 않았다. 서버2/DB2/서버1/credit 운영 코드 및 migration 미변경, DB·Redis 접속·서비스 실행/중지·새 테스트/빌드·Git 변경 명령 없음. 이번 변경은 문서3개뿐이다. 실제 정상 금융 시나리오 미실행, G-2/H 미완료. 다음은 G-1 파일·DDL·계좌 lifecycle/인증 위임 및 상환 충당 경합 계약 승인 후 구현이다.
+
+## PHASE 09-4E~H — 최신 main 병합 후 체크포인트
+
+최종 서버1 검증: `gradlew.bat --gradle-user-home ..\credit-extension\.cache\gradle --no-daemon --offline test --tests external.credit.* --tests external.security.* bootJar` 성공. 26항목 중24통과/2조건부skip/실패0. 새 X5093개·SMS2개 포함. credit은 `gradlew.bat --gradle-user-home ..\.cache\gradle --no-daemon --offline test bootJar`, PostgreSQL은 기존 `phase094cd_check.py`를 실행했다. 실제 서버1 backchannel TLS/실회원 로그인·팀DB·SMS 제공자·실제 자금은 실행하지 않았다. 소스 변경은 FILES.md의11개뿐이며 Git diff --check 통과, staged0. 실제 미완료 상태를 유지하고 승인 경계에서 보고한다.
+
+시작 hyunmin/9b3ff0732ea1fc5d6366f1336135d9786535a6e4, clean 확인. main f6fd995 병합의 FdsClient는 실제 V2 결과로 HIGH/소명 사건을 반영하며 ShadowJobs.offer는 별도 기록/연구 작업이다. ShadowHistory는 완료 거래90일 조회/비식별화이며 여신 차단 기준으로 쓰지 않았다. 직원 로그인/로그아웃 감사와 체험 계정 정책은 미수정. 고객 AuthApi는 Client DI·회원 조회·authEpoch/실패 Session.clear를 유지하고 Session.deviceUuid(DEVICE_UUID 포함)를 사용한다. DB2 init.sql은 회원 코드 보정 SQL을 포함하지만 실행하지 않았다.
+
+09-4E 완료: 127.0.0.1:15432/fink_credit_dev/전용 데이터 경로/표식 확인, V001~V017 Flyway CRC 일치, 진행중 요청0. 기존 NONPOSTED 분개18개는 과거 검증 기록으로 보존하고 강제 확정/삭제하지 않았다. pg_dump custom archive를 메모리에서 작성하고 pg_restore --list/DPAPI 복호화 바이트 일치를 검증했다. 실제 복원 실행은 미실행이다. 암호화 백업 database/backups/before-v018-v021-20261227-131537.dump.dpapi, 사전 기록 .local/phase094e-before.json. 최신 jar migration 원본 일치 후 기존 pg_runtime.py migrate 실행, V018~V021 성공. 계약182/분개325/분개행686/미확정18 보존 확인. 기존 팀 DB/Redis 접근 없음.
+
+09-4F 부분 완료: 서버1 고정 backchannel GET /internal/credit-platform/customers/{member}, POST /internal/credit-platform/agreements/sms를 추가했다. 별도 SecurityFilterChain은 서버 SSL client-auth=need/bundle 및 인증서 CN=fink-credit만 허용하고 브라우저 JWT/쿠키/임의 헤더로 내부 권한을 얻지 못한다. 응답 오류는 기존 SecurityErrorHandler의 {code,message}다. 기존 고객 JWT/직원 쿠키·CSRF/현재 DB 팀장 검증은 변경하지 않았다. 신청별 terms/consents/otp challenges/verify를 기존 허용 목록 프록시에 연결했다. SmsSender.sendCreditAgreement는 기존 비노출 발송 경로를 사용하며 실제 발송은 credit.platform.sms-enabled 기본false로 차단한다. 등록 전화번호는 서버의 FIND_PROFILE로만 조회하고 사용자 지정 수신자는 받지 않는다. Mock SmsSender만 검증했으며 실제 유료 문자 미발송이다.
+
+회원 탈퇴는 서버2 MemberService.findNowProfile의 최신 withdrawn 검사에서 실패하여 snapshot이 거부된다. 그러나 AccountSummary/AccountEntity에는 계좌 lifecycle/해지 원본이 없어 UNKNOWN을 유지한다. 정상이라고 추정하지 않았으므로 실제 신청/승인/OTP/ACTIVE 성공 통합은 차단된다. 가입 OTP3분/재전송30초와 여신 OTP5분/30초/실패5회는 목적별 기존 정책이며 임의 통일하지 않았다. 실제 연락처 변경의 검증 근거와 체험 직원 식별/운영 승인 차단 경계는 후속 확인 대상이다.
+
+09-4G 승인 대기: 서버2/DB2 미변경. LedgerService.create는 REQUIRES_NEW/SERIALIZABLE, LedgerAccountAuthentication의 비밀번호/Redis 잠금, LedgerDepositVerifier의 승인 원본을 요구한다. readRequest/readPosting은 회원·계좌·30자 요청번호 기반 조회다. V021 영속30자 CF번호/예약/lease/UNKNOWN 조회 우선 구조는 유지하며 실제 Bank/Booking 미구성으로 지급 성공을 반환하지 않는다. 기존 일반 입금을 여신으로 위장하거나 직접 원장 DML을 하지 않았다. 서버2의 신뢰 계좌 lifecycle 조회, 여신 전용 승인/계좌 인증 위임/영속 DB2 요청 매핑/기장 결과 조회가 추가 승인 대상이다.
+
+09-4H 부분: credit Java 전체104항목 중88통과/16조건부skip/실패0, bootJar 성공. 새 임시 PG 전체 V001~V021 기존 도구58검사 통과. 서버1 기존 경계/보안과 신규 X509·SMS Mock 검증 수행(최종 결과는 아래 후속 기록). 최초 신규 X509 fixture2실패는 mock certificate.getSubjectDN 누락이며 fixture만 보완해 해당3테스트 통과했다. 실제 TLS handshake는 이번 새 서버1 backchannel에서 미검증이며 X509 MockMvc를 실제 mTLS로 표현하지 않는다. 이전 단계 TLS 성공 기록과 구분한다.
+
+Flutter analyze0. 관련4파일 테스트56통과/3실패/skip0. 실패는 account_read_screens_test.dart의 M20 입금/출금/이체 선택계좌 검증이며 대표186행 state.account가 null이라 Account cast 실패를 재현했다. 회원/AuthApi/홈 관련 테스트 통과와 별개이며 이체 장애 해결을 주장하지 않는다. 승인 범위 밖 Flutter 코드/테스트를 변경하지 않았다. 전체 원래 금융 HTTP/운영 로그인/팀DB/FDS/SMS/실자금/정상 자금 예시 검증은 미실행이다.
+
+다음: 기존 서버2 계좌 상태 원본과 전용 금융 경로/DB2 sidecar 승인, 실회원/직원 격리 환경 및 등록 연락처 검증 정책, Flutter 3실패 별도 수정 승인을 받아야 한다. 개발DB는 이제 V021이므로 재개 시 V018~V021을 수정/초기화하지 않는다. 새 데모 실행기/시연 서버/AI 재학습/프론트 수정/Git 변경 명령 없음. 기존 실행기/테스트만 재사용했다.
+
+## 외출 중 연속 작업 — 09-4C/09-4D/09-5 독립 범위
+
+최종 체크포인트: `hyunmin/1eaa2e2`, 전체 신규34·수정17·삭제0=51개(09-4B의17개 포함). [FILES.md](FILES.md) 최상단에 정확한 전체 경로를 기록했다. 아래 중간 체크포인트보다 이 결과가 우선한다. 09-4B 구현·39검사/mTLS 결과 보존 후, C의 실제 전송 client/제한 reader/목적별 OTP와 D의 영속 요청·예약 SQL/lease/복구 프로토콜 부분 구현, 09-5 독립 화면 개선까지 진행했다. C 실제 서버1 backchannel/SMS·활성화, D 실제 기장/자동 Worker, 기존 앱 메뉴·로그인 통합은 승인 대기다.
+
+최종 검증: 임시 PG V001~V021 총58검사, 후속 Java9개 및 앞서 관련24개 통과, 별도 실제 mTLS1개(로컬 가짜 gateway/조회3·모의전달1), credit bootJar 성공. Flutter analyze0·테스트6·release Web build와 React production build 성공. Chrome fixture18검사 및 스크린샷11개 저장. 고객 활성/분석·직원 심사 이미지를 직접 확인했다. 추가 분석 화면의 읽기 전용 선택 텍스트가 접근성 트리에 값을 제공하지 않아 일반 Text로 보완했고, 이력 부족/미확정 점수 표시를 최종 브라우저 검사에서 확인했다. 기존 전체 금융/AI 회귀는 반복하지 않았다.
+
+검증 범위: 58검사는 이전 기반 SQL35개를 포함한다. 실제 ACTIVE FINK 계약의 PG 양성 예약/한도 경합은 미검증이며, metadata fixture의 claim/lease와 Java 모의 Bank/Booking의 응답 유실·중복 처리만 검증했다. 실제 FDS/SMS/기존 계좌 거래 및 기존 계정 로그인은 검증하지 않았다. 화면은 아직 local-demo Basic/CSRF이고 기존 JWT/직원 쿠키 통합 완료가 아니다. 계좌 lifecycle UNKNOWN과 V019 실제 활성화 차단을 유지한다.
+
+안전 상태: V001~V018 Git diff0·V019 이전 해시 보존·V001~V021 임시 검증 원본 해시 및 bootJar 리소스 일치. 기존 서버1 7개 파일은09-4B 해시 그대로이며 추가 팀 코드/서버2/front 변경0. 개발DB/팀DB·공유Redis·AWS·SMS·실자금 변경0, 스테이징0. 자체 임시 클러스터/가짜 서버/Chrome/정적 서버만 종료했고 데이터와 인증서는 Git 제외에 보존했다. 감사 `.local/continuous-audit.json`, native `.local/phase094cd-results.json`, TLS `.local/platform-fixture-results.json`, 화면 `.local/ui-review/result.json`.
+
+다음 재개: [PHASE094CD_UI.md](PHASE094CD_UI.md)의 개발DB V018~V021·서버1 정확한 내부 조회/SMS/허용 목록·서버2 승인/인증 위임/DB2 매핑·기존 앱 파일별 승인안을 검토한다. 승인 전 `pg_runtime.py migrate`/실제 Worker/SMS/기존 계좌 거래를 실행하지 않는다. 금융 연결 없는 화면 재검증은 CMD에서 `cd /d C:\Users\pjoo6\regular-project-2\credit-extension\frontend\staff-web` 후 `node ui-review.mjs`. 실제 자금 연동을 완료했다고 표현하지 않는다. 추가 안전 작업은 승인 경계에 도달했으므로 여기서 종료한다.
+
+단계 체크포인트: 09-4C V020 약관/동의·목적별 HMAC OTP/실패횟수·만료·재사용·전송미확정 처리 및 실제 mTLS client/제한 reader 구현. 새 로컬 가짜 gateway와 실제 TLS 검증 성공(조회3·모의전달1), 실제 팀 FDS/SMS endpoint는 없으므로 기본 미구성503. 09-4D V021 영속30자 번호·예약 함수·임대/fencing·bounded retry·원격 미확정/로컬기장 조회·대사 Worker 부분 구현. 임시 전체 스키마 V001~V021 총58검사 통과. ACTIVE 실계약/실제기장 경로는 미준비로 PG 예약 성공·실지급 완료를 주장하지 않는다. 모의 bank/booking의 응답유실·중복 Worker는 Java fixture로 검증했다.
+
+UI 체크포인트: 기존 Fink 로고 자산/분홍 고객/녹색 직원/흰 레이아웃·하단메뉴·각진 직원 테이블을 계승. 고객 상태 자동 분기, ID 입력 제거·한국어 내역, 회원별 미확정키 보관·새로고침 복구·epoch 격리, 직원 목록 선택 기반 심사/계약/연장/실패업무/AI 화면 구현. Flutter analyze0·테스트5·Web build, React build 성공. 실제 Chrome fixture화면17검사 통과 및 `.local/ui-review/*.png`10개 저장. 실제 금융 API통합 검증이 아니라 정적서버+명시적mock 응답이다. 초기브라우저검사 실패는Canvas 텍스트/헤더 접근성·모바일viewport를 보완해 통과했고 기존 서비스는 기동하지 않았다. 마지막은 분석응답 표시 보완과 최종검증/문서·추가승인계획 정리다.
+
+09-4B의17개 변경과39개 격리검증/실제 mTLS 결과를 보존한 채 진행한다. 이번 추가 변경은 credit-extension 내부로만 제한한다. V020부터 신규 초안을 작성하고 새 임시 클러스터만 사용한다. 서버1 backchannel·SMS endpoint, 서버2 실제 자금 처리, 기존 Flutter/React 메뉴·인증 연결은 추가 승인 대기로 남긴다. 실제 SMS/실계좌/팀DB·Redis/개발DB migration/Git 작업 없음. 우선 여신 전용 약정 OTP와 신뢰 조회 adapter, 다음은 자금 복구 부분 구현, 마지막으로 독립 UI 상태·디자인 및 브라우저 검증을 진행한다.
+
+## PHASE 09-4B 최종 결과 — 승인 범위 구현·격리 검증 완료
+
+기준선 hyunmin/1eaa2e2. 이전24개 변경은 커밋에 보존되어 있었고 중단 당시14개 수정도 보존했다. 최종 수정10·신규7·삭제0, 총17개. 승인된 서버1 허용 목록 금융 proxy/실제 조회 snapshot/현재 사건 집계, common party와 실제회원용 신청·팀장 심사·대기 계약을 연결했다. 실제 고객을 test_member/demo_principal 또는 테스트 예금으로 만들지 않는다. 최종 검토에서 직접 test_member UUID UPDATE를 통한 출처 혼용도 차단했다. 활성화·SMS·자금은 미구성으로 계속 거부한다.
+
+credit Java24건/bootJar 기존 성공 결과를 재사용했다. 서버1 정규21건 중 최초6실패는 테스트 fixture bean명 충돌이며 이름만 수정해 해당6건 모두 통과했다(최종 정규19통과/조건부2skip). 조건부 중 금융 mTLS1건은 별도 실제 fixture에서 실행해 통과했고 과거 identity mTLS1건은 반복하지 않았다. 새 임시클러스터의 전체 V001~V019/party/인증만료·관측·중복·동시성·강제실패 롤백·기존 인출/상환 helper·새 사건 집계 SQL·실제 서버1 Java Client→mTLS→여신 API→PG 총39검사 통과. 직원DB 및 완전한 ACTIVE 계좌 관측은 mock이므로 실제 기존 계정 로그인/운영데이터 검증과 구분한다. 최종 V019 리소스를 포함한 credit bootJar 갱신도 성공했고 전체 테스트는 반복하지 않았다.
+
+전체 SQL 본문은 원본을 사용하고 최초 환경 guard의15432만 메모리에서 자기 임시포트로 대응했다. 원본 파일 SHA256을 기록했으며 개발 Flyway 검증으로 과장하지 않는다. V001~V018 원본 미수정, V018/V019 개발DB 미적용. 자체 API18082와 자기 임시클러스터만 종료했으며 생성 데이터/CA/키/로그는 `.local` Git 제외에 보존한다. 기존 서비스 종료·팀DB/Redis/AWS·SMS/실자금·Git 변경 작업 없음.
+
+계좌 원본 조회에 lifecycle이 없어 UNKNOWN을 ACTIVE로 바꾸지 않는다. 실제 환경 신규 신청/승인은 이 의존성이 확인되기 전 차단된다. 대기 계약의 날짜는 dates_provisional=true이고 실제 계약 기간은 활성화일부터1년으로 나중에 확정해야 한다. 정확한 API/전체 경로/검증 구분 및 개발DB·계좌 상태·SMS·서버2 파일별 변경/DB 승인안은 [PHASE094B_INTEGRATION.md](PHASE094B_INTEGRATION.md). 결과 `.local/phase094b-results.json`. 다음은 사용자 승인 경계이며 09-4C/09-5에는 착수하지 않는다. `pg_runtime.py migrate`를 승인 전에 실행하지 않는다.
+
+최종 Git 감사:17개 경로/수정10·신규7·삭제0이 문서와 일치. 승인 외 팀 파일·V001~V018·스테이징 변경0, UTF-8/물음표 손상/공백 오류 및 비밀값 패턴 미발견, 실행 데이터/CA키/DPAPI/빌드·캐시 Git 제외 확인. 기록 `.local/phase094b-file-audit.json`. 다음 재개에서 이미 통과한 전체 분석/테스트를 다시 시작하지 않는다.
+
+## PHASE 09-4 결과 — 안전 경계 구현, 실제 금융 통합은 승인 대기
+
+hyunmin/fd03bff에서 기존09-3 미커밋17개 보존. 신규7개 추가해 전체 신규22·수정2·삭제0, 총24개. 이번 단계의 추가 수정은 credit 내부 BridgeConfiguration/IdentityAccess 및 문서뿐이다. 실제 주체 기반 소유권 조회·팀장 승인 경계, 계좌/FDS/SMS/자금 포트와 60초 관측 검사, V018 party/binding/멱등 자금요청·상태 보호 초안 작성. 미구성 실제 신청·승인·활성화·OTP·인출·상환은 차단한다. 기존 test_member의 is_test CHECK와 demo_principal/FIXTURE 의존을 확인했으므로 실제 회원을 테스트 예금/계약에 넣지 않았다.
+
+최종 관련 Java24건 통과(기존 인증13+신규11, 그중 MockMvc 필터 체인7요청), bootJar 성공. 별도 임시 PG 클러스터/랜덤포트/최소기반 fixture의 V018 경계16검사 통과, 자체 임시DB만 정리하고 클러스터 종료. 개발DB 읽기 전용 확인에서 V001~V017 성공17개 및 체크섬 일치, V018 없음. V001~V017 파일 보존. 기존 전체 금융 회귀/운영 로그인/mTLS 재검증은 반복하지 않았으며 신규 금융 종단간 성공으로 주장하지 않는다. 신규 어댑터의 실제 계좌/FDS/연락처/SMS·자금 전송·복구 Worker·대사는 미구현/미검증이다. 상태 테이블만으로 분산 원자성을 보장하지 않는다.
+
+초기 HBA 거부는 기존 설정 변경 없이 새 임시 클러스터로 전환해 해결했다. 임시검사 결과 `.local/phase094-isolated-results.json`, 테스트 클러스터/로그 `.local/phase094-cluster-*`는 Git 제외다. 기존 팀 코드 추가 수정·팀DB/Redis·AWS/SMS/실계좌 거래·Git 작업 없음. 전체 경로/내부 API/검증 한계/최소 승인안은 [PHASE094_INTEGRATION.md](PHASE094_INTEGRATION.md). 재개는 서버1 허용 목록 프록시·현재 제한 조회 및 공통party/FK 경계 승인 후이며 PHASE09-5 미착수. **bootJar에 포함된 V018 초안을 개발DB에 자동 적용하거나 pg_runtime.py migrate를 실행하지 않는다.**
+
+최종 파일 감사: 문서 목록과 실제24개 경로 일치·중복/누락0, UTF-8/물음표 손상/신규 공백 문제0, git diff --check 통과, 스테이징0. 기존 팀 tracked 파일 및 V001~V016 Git diff 없음. DB 실행 자료·DPAPI·빌드·캐시 제외 확인, 실제 비밀값 패턴 미발견. `.local/phase094-file-audit.json`에 값 노출 없이 결과 보존. 작업 단위와 남은 승인 경계가 기록되었으므로 전체 재조사 없이 재개한다.
+
+## PHASE 09-3 승인 후 최종 결과
+
+승인된 서버1 신규 Controller/Client/Test3파일 추가 및 기존 미커밋 보존, 전체 변경17개. 기존 SecurityConfig/설정/Gradle/팀 금융 코드 추가 수정 없음. 기존 인증 필터·서명fixture JWT·직원 쿠키/CSRF·현재 직급Mock 검증6건 + 기존 Security 회귀5건 통과, 서버1 bootJar 성공. 실제 격리 CA/mTLS6검사와 JavaClient·보안필터→mTLS→여신→전용 PG 매핑 JUnit1건도 통과. 실제 기존 계정 로그인/직원DB·일반 서버1 전체기동은 미검증이며 context기동/빌드와 구분한다.
+
+승인된 전용DB 표식 확인 후 V017 적용·재실행 검증 성공, V001~V017 성공 이력17개. PG 매핑/동시성2건 통과, 기존 계약/원장 행 수 보존. 격리 UUID/랜덤subject만 추가했고 삭제/초기화 없음. 초기 의존성캐시·격리 인증서strict오류는 해결했으며 인증서검증을 끄지 않았다. 자체 테스트18082만 종료, 운영 DB/Redis/AWS/SMS/실계좌·Git 변경 명령 없음. 금융 API는 여전히 local-demo 전용으로 실제 금융 기능 통합 완료가 아니다. 전체파일·한계·후속 party/FDS/OTP/계좌연결 조건은 FINK_AUTH_BRIDGE.md 최상단. 다음 재개는 사용자 검토이며 PHASE09-4 자동착수 없음. 이미 통과한 검증은 재사용한다.
+
+## PHASE 09-3 승인 후 구현 체크포인트
+
+승인된 서버1 CreditIdentityController/Client/IntegrationTest3파일만 추가. 기존 SecurityConfig/설정/Gradle/금융 경로는 미수정. optional client는 설정/TLS bundle을 요청 시에만 확인해 누락 환경의 기존 기동을 막지 않는다. 기존 서명fixtureJWT 보안 필터·쿠키/CSRF/현재 직급Mock 검증과 서버1 bootJar 성공. 전용 DB 표식/V001~V016 이력 확인 후 V017 적용 성공, 실제 매핑/동시성2건 통과. 기존 데이터 삭제/초기화 없음. 격리 CA/인증서로 직접 mTLS6검사 및 실제 서버1 HttpClient→credit→PG 매핑 성공. 초기 테스트 인증서 strict검증 실패는 CA keyUsage/AKI를 보완해 해결했고 검증을 끄지 않았다. 지금은 기존 보안필터→실제mTLS까지 연결한 최종 검사 보강 중. 원 인증/직원 직급은 실제 팀DB/로그인이 아닌 fixture임을 유지한다. 다음은 최종 검증·문서 정리, PHASE09-4 미착수. 실제 여신 금융 Controller는 여전히 local-demo 전용이다.
+
+## PHASE 09-3 독립 인증 경계 구현 완료 — 서버1 승인 대기
+
+선택 구조: 기존 서버1 인증/CSRF/현재 DB 직급 검증→직접 mTLS→여신 내부 identity endpoint. 사용자 확정: 팀장만 최종 승인. JWT secret/사용자 비밀번호 복제 및 별도 로그인/계정 생성 없음. fink-bridge 전용 안전 설정과 Basic/쿠키 거부, 최대30초 검증 context, 고객/직원 UUID 매핑 repository·소유권/승인 경계, V017 초안 작성. 기존 금융 Controller는 local-demo 전용 유지하므로 실제 통합 금융 API는 아직 미구현이다. 상세는 FINK_AUTH_BRIDGE.md.
+
+검증: 전체 Java 첫 실행79항목 중64통과/15skip(실제 인프라 환경 미제공), 최종 인증 관련13건 통과/skip0(앞 실행과 일부 중복), bootJar 성공. 실제 TLS handshake·기존 Fink JWT/쿠키/CSRF·직원 DB·실계약 유지·동시 매핑은 미검증. V017 미적용, 전용 PG 테스트2건은 준비만 했다. 기존 V001~V016 및 팀 코드·DB/Redis·AWS·SMS 변경/접속 없음. 다음은 FINK_AUTH_BRIDGE.md의 서버1 신규 Controller/Client/Test3파일 승인과 신규 DB V017 적용 승인이다. 승인 전 migrate 명령을 실행하지 않는다. 계정 매핑을 기존 테스트 회원/계약에 임의 연결하지 않는다. Git 작업 및 후속 UI/금융 통합 미착수. 이 체크포인트로 재개하고 같은 소스 분석/전체 테스트를 반복하지 않는다.
+
+## PHASE 09-3 인증 어댑터 체크포인트 — 통합 완료 아님
+
+hyunmin/fd03bff 시작 clean. 기존 서버1 JWT(role CUSTOMER/STAFF, sub 정수)/직원 accessToken 쿠키·CSRF·DB 직급 계약 확인. 팀장만 여신 최종 승인 사용자 확정. credit 내부 fink-bridge 전용 mTLS 주체 검증·최대30초 context·역할/소유권 경계·안정 UUID 매핑 어댑터와 V017 초안 작성. 기존 금융 Controller는 local-demo에 남겨 테스트 OTP/자격 실행을 운영에 열지 않는다. 기존 JWT 비밀키 복제/기존 계정 생성/팀 코드 변경 없음. V017 미적용이며 실제 기존 인증·DB 동시 매핑·계약 유지 통합은 미검증. Java 모의 인증 테스트/빌드 진행 중. 다음은 최종 결과 및 서버1 proxy/직급 확인 경로의 정확한 승인 요청 작성이며, 승인 전에 팀 코드/DB를 변경하지 않는다.
+
+## PHASE 09-2C 완료 체크포인트
+
+hyunmin/e1540fb 기준 기존 홈 수정 보존. ccdcbc7의 canSubmit 서버판정 전환을 확인해 explanation_case_test만 최소 수정(소명6건 통과), 활성 플래그 전용 transfer_enabled_check.dart 추가4건 통과(MockClient). 전체 analyze 문제0, 전체 예시 회귀205통과/30skip/실패0, SERVER_TRANSFERS=true Release Web build 성공. false 빌드는 이전 결과 재사용. 상세skip목록/라우팅/명령은 PHASE092_ANALYSIS.md 최상단. 기존 서버 운영코드·DB/Redis·여신 엔진 변경 및 실제 거래/배포 없음. Redis 실행기 미확인으로 실제 격리 금융 거래는 미검증. 기존 도구는 --streams만 지원하며 새 임시DB/Redis·인증서·거래fixture 생성 승인이 선행돼야 한다. 변경4파일: 설명문서2개, 설명테스트, 활성플래그검사. 다음은 사용자에게 전용 Redis 실행환경과 신규 임시 DB 실행 승인을 확인하는 단계이며 PHASE09-3 자동착수/Git 작업 없음. 실행 로그 .local/phase092c-*.log를 재사용하고 전체 검증을 이유 없이 반복하지 않는다.
+
+## PHASE 09-2 승인된 홈 수정 완료 체크포인트
+
+승인4파일 client/auth_api/member_api/home 및 관련 account_read_screens_test, 신규 home_service_test만 수정. 기본 실제조회·Release 샘플 차단, 기존 회원 API 이름 동기화, 로그인 부분실패/계정 변경 지연 응답 차단, 홈 목록 초기화·무계좌 안내 반영. 신규 실모드13건 통과, 전체 명시적 예시 회귀199통과/30skip/기존 소명 테스트 파일1개 컴파일 실패. 전체 analyze도 해당 기존 undefined_getter3개로 실패, analyze lib 문제0, Release Web build 성공. 실패 파일 test/explanation_case_test.dart의 awaitingExplanation 계약은 HEAD에도 없는 속성이므로 임의 수정하지 않았다. 자세한 결과·실제 실행 CMD·배포 옵션은 PHASE092_ANALYSIS.md 최상단. 기존 분석 문서 미커밋 보존. 운영API/거래/DB/Redis/배포/여신 엔진 변경·Git 명령 없음. 다음은 사용자 검토 및 범위 밖 소명 테스트 수정 승인, 배포 설정/조회 검증이며 PHASE09-3은 시작하지 않는다. 기존 테스트 로그를 사용해 동일 검증을 이유 없이 반복하지 않는다.
+
+## PHASE 09-2 읽기 전용 분석 체크포인트
+
+hyunmin/4c48978, 시작 clean. 기존 서비스 기본8080/8081/8000/6379 리스너 없음, PG5432와 독립5포트는 유지. origin/main(b8bf407) 대비 이력44/22이나 거래/원장/Flutter/AI start·worker 파일 내용 동일. 배포 SHA/최근 request-id·로그는 없어 운영 장애 원인은 미확정. 입출금 Redis, 이체 mTLS, 공통 Redis 원장확인→DB1사본 경로 및 4개 오류 발생 조건 분석 완료. FDS demo-policy=false일 때 SUCCEEDED도 PENDING 조건, 입금 승인 정확 대조, Redis 계좌 잠금, Flutter 기존 미확정 차단을 코드로 확인. ChannelDefaults 기동 INSERT와 공유 Worker 소비 위험으로 기존 DB 설정 그대로 로컬 기동하지 않았다. 분석/최소 수정안/안전 CMD/필요 증거는 docs/PHASE092_ANALYSIS.md. 기존 코드·DB/Redis·운영환경 접속/변경·거래 재현·서비스 종료·Git 변경 명령 없음. 변경 파일은 문서2개뿐. 다음 작업: 배포 SHA와 마스킹된 오류 코드/request-id·동일 요청 서버1/2 로그 확보 후 해당 경계만 대조. 원인 확정·수정 승인 전에는 bootRun/잠금해제/원장상태 변경을 실행하지 않는다. PHASE09-2 수정 및 최종 통합 미착수.
+
+## PHASE 09-1 집중 검증 완료
+
+hyunmin/ad08f31. 사용자 계약 원금500000/가용0/독립 예금500000을 읽기 전용 확인. 별도 세션/API18081에서 신청·심사·약정·OTP·활성화·인출·일반상환·이자/거래·AI 조회61검사 통과, 원금300000/가용200000/예금300000 확인. 기존 로그인 파일/계약·연결 원장 fingerprint 동일, 기존5개 서비스 유지 및 자체 임시 API만 종료. 결과 .local/phase091-results.json, 기존 전체 회귀/빌드/브라우저 클릭은 반복하지 않음. 변경 파일: database/phase091_check.py, docs/PHASE091_VERIFICATION.md, docs/PROGRESS.md. 발견 위험: 새로고침 시 요청 키 유실, 로그아웃/새 거래에서 남은 lastPath/lastBody로 새 키가 생성될 수 있음(코드 확인, 실제 중복 거래 재현/수정 없음). 통합 필수 조건과 PHASE09-2 준비자료는 PHASE091_VERIFICATION.md 참고. 재개 시 기존 데이터를 삭제하거나 setup --new-session으로 기본 계정을 바꾸지 말 것. 다음 명령은 문서에 기록했으나 이유 없이 재실행하지 않는다. PHASE09-1 범위 종료, PHASE09-2 미착수. Git 작업 없음.
+
+## PHASE 09-1 진행 체크포인트
+
+hyunmin/ad08f31, 시작 작업 트리 clean. 전용15432/18080/18000/14000/15173 모두 실행 중이므로 종료하지 않는다. 현재 테스트 세션은 유지하며 기존 계약/원장을 읽기 전용으로 확인한다. 별도 DPAPI 세션과 임시 API18081에서 핵심 흐름만 검증한다. 신규 도구 database/phase091_check.py, 결과 .local/phase091-results.json. 기존 회귀 테스트는 반복하지 않는다. 다음 명령: database 작업 경로에서 `.venv\Scripts\python.exe -B phase091_check.py`. 원 세션의 demo-credentials.dpapi를 교체하거나 기존 서비스를 종료하지 않는다. 아직 검증 완료로 기록하지 않는다.
+
+## PHASE 08 재개 결과
+
+기준선 hyunmin/37bd2cc와 기존15개 미커밋을 보존했다. 지정 Flutter SDK의 pub get/analyze/Web build와 React build 성공. 카드/실제 원금 차트/선택형 내역/연장 약정·OTP/종료 결과/같은 키 요청 확인, 직원 금리·지연 청구·작업 복구를 보완했다. analysis_demo.py --ui로 자체4서버 기동/종료를 확인했다. Chrome 직원 로그인·승인 UI와 고객 Flutter 렌더링, 브라우저 프록시 금융·분석·권한20검사 통과. 전체 고객 화면 클릭은 미검증이며 FRONTEND_RUN.md의 경계와 다음 수동 확인 사항을 따른다. 기존 팀 코드/백엔드/V001~V016 변경 없음. 신규 검증 데이터는 별도 UUID로 보존했다. 폰트 파일은 찾지 못해 대체 글꼴 사용. Redis/Python3.12/운영연동 미검증 상태는 유지하며 Git 작업과 PHASE09는 수행하지 않았다.
+
+## PHASE 08 체크포인트 — 부분 구현, 검증 미완료
+
+기준선 hyunmin/37bd2cc, 시작 작업 트리 clean. 고객 Flutter 소스와 독립 직원 React를 작성했다. React19.2.8/Vite8.3.0 의존성 설치 및 실제 build 성공, 고객 프록시 Node 구문 검사 통과. Flutter/Dart 실행기를 확인하지 못해 Flutter analyze/build 미실행이다. 실제 브라우저·전체 사용자 흐름은 미검증이며 PHASE 08 완료/PHASE 09 준비 상태가 아니다. 기존 백엔드/V001~V016/팀 코드는 수정하지 않았다. 상세 화면·연결 API·미완료 범위·CMD는 FRONTEND_RUN.md, 정확한 변경 목록은 FILES.md 최신 절에 기록한다. 다음 재개는 Flutter 실행 환경 확인 후 고객 상세 카드·차트·연장 약정 및 사용자 흐름 검증이다. Git 작업은 하지 않았다.
+
 ## PHASE 06·07 최종 결과 — 로컬 직접 연동 완료
 
 - 기준선 hyunmin/f4d456dfaa55447dc723c2ff2d9923b284ec5b4f. 기존 미커밋 12개를 보존했다. 최종 신규16·수정8·삭제0, 총24개이며 정확한 경로와 커밋 분류는 FILES.md의 최신 절을 따른다.
@@ -683,3 +992,39 @@ credit-ai/.venv는 Python 3.15.0에서 독립 생성했다. FastAPI 0.168.5·Uvi
 </details>
 
 </details>
+# 2026-12-27 약정 한국어 표시 및 SMS 연결 설정 수정
+
+## 최종 안전 중단 — 2026-12-27 통합 안정화
+
+- 사용자 지시에 따라 DB1 보정 코드 작성 후 중단했다. 추가 코드 수정·테스트·커밋·푸시는 진행하지 않는다.
+- 실제 브라우저 정상 인증 경로로 50만원 인출과 20만원 일반 상환을 확인했다. 사용자 실행을 포함한 확정 거래는 인출 2건·상환 2건, 모두 RECONCILED/CONSUMED다. 해당 고객의 DB2 잔액과 여신 원금은 각각 300,000원, 승인 한도는 3,000,000원이다. 과거 만료 2건은 서명 검증 후 REVIEW_REQUIRED/RELEASED로 종결됐고 HELD는 없다.
+- DB1 사본은 해당 계좌 거래 0건이다. DB2 확정 4건의 사본 복구는 아직 실행하지 않았다. `CreditFundingApprovalRepository.java`·서버2 `CreditFundingService.java`·서버1 `CreditFundingService.java`와 오류 안내의 DB1 연결 보정은 소스만 작성됐으며 빌드·회귀 검증·배포 전이다. 기존 LedgerCopyBatchStore/Writer는 변경하지 않았다.
+- 재개 첫 작업은 DB1 복사 응답의 소유권·분개 참조 검증과 관련 테스트 완성이다. 기존 서버1 `CreditFundingIntegrationTest.LiveFixture`에는 새 생성자 의존성인 LedgerCopyBatchStore bean 보완이 필요할 수 있다. 실제 서비스에서 기존 요청번호 4건을 조회해 복구하고, 반복 조회 후 사본 4건 유지·은행 거래 추가 0건을 확인한다. 금융 거래를 다시 실행해 복구하지 않는다.
+- V029/V030/V031은 승인된15432 여신 개발 DB에 모두 적용됐다. 은행 `credit-funding-recovery.sql`은 승인된15433 격리 DB2에 적용됐다. DPAPI 백업 및 별도 임시 복원 검증 완료. V030 위조/fencing/원금 보존, V031 미인증 만료 조회 및 실행 차단 유지 검증 완료.
+- 실제 서버1→서버2 mTLS 만료 조회 증명 검증과 Worker 정상 종결을 확인했다. Worker/FinanceJobs는 현재 true다. 서버2 재시작 시 `FINK_LOCAL_BANK_AUTH_KEY` 누락으로 정상 PIN 이후503이 발생했으며 기존 DPAPI 값으로 복구했다. Redis 인증 PONG 및 무인증 NOAUTH 확인.
+- 최근 관련 검증은 Flutter20건, 은행 PostgreSQL 경계7건, credit FinkContinuation/FinkAgreementTerms 및 bootJar 성공이다. 이 결과는 미완성 DB1 보정 전에 실행됐다. 이후 자동조회 조건과 서울 날짜 표시 수정도 소스만 반영됐으며 마지막 실행 중 Flutter 빌드에는 미반영이다. 이번 중단 요청 후 테스트는 재실행하지 않았다.
+- 실제 일반 입금·출금·이체 전체 흐름, DB1 대사, 자동 납부 실제 출금, AI 고객 화면, 연장·종료 전체 UAT는 미완료다. 기존 일반 출금에서 거래 저장소 준비 안내가 보여 기존 거래 정상이라고 보고할 수 없다.
+- 실행 서버와 Chrome을 유지했다. Git 제외 `.local/stabilization-browser-trace.json`, `stabilization-request-trace.json`, `stabilization-preflight.json`, `v031-preflight.json`에 재개 근거가 있다. 비밀번호 원문은 보고서에 기록하지 않았다. 화면 확인 도중 설정 편집기 캡처 노출이 있었고 해당 생성 파일은 삭제했다. 실사용 키 여부 확인 및 필요 시 소유자에 의한 교체는 별도 작업이다.
+- 브랜치 hyunmin/HEAD eb74c14, 수정31·신규22·삭제0, 총53개. 전체 경로는 FILES.md 최종 중단 목록에 보존한다. 소스와 실행 jar가 다르므로 미완성 DB1 보정 상태를 통합 완료 버전으로 배포하지 않는다.
+
+- 비밀번호 실패 메시지가 바로 사라지는 결함을 수정했다. 기존 authorize는 run이 오류를 잡아 표시한 직후 무조건 refresh를 호출해 오류를 초기화했다. 인증 성공 때만 refresh하도록 변경했다.
+- 거래 조회 API에 서버가 확인한 authorizationReady·authorizationExpired·executionEnabled를 추가했다. 고객 화면은 인증 완료를 표시하고, 만료 명령의 재인증을 차단하며 Worker 비활성 상태를 안내한다. 계좌 비밀번호 불일치·잠금·은행 결과 불명확 메시지도 구분했다. 금융 정책이나 PIN 검증을 변경하지 않았다.
+- Flutter 관련 18건과 서버1 오류 메시지 3건·여신 관련 3건이 통과했고 두 bootJar가 성공했다. 변경된 서버1·여신 API·고객 앱만 재시작했다. 실제 PIN 재입력·실제 은행 실행은 하지 않았다. 기존 명령 만료와 Worker false는 실제 거래 완료의 차단 조건으로 남아 있다.
+
+- 고객 거래 대기 화면의 늘어난 refresh 아이콘과 하단 중복 결과 조회 버튼을 제거하고, 거래 상태 제목 오른쪽에 22px 아이콘의 작은 새로고침 버튼을 배치했다. 완료 아이콘도 56px 정사각형으로 제한했다.
+- 계좌 비밀번호 인증은 팝업 대신 전용 입력 화면으로 전환한다. 숫자 4자리 검증·중복 화면 진입 차단·계정 전환 확인을 유지하고 비밀번호는 저장하지 않는다. 원래 팝업은 격리 위젯 테스트에서 열려 실제 사용 중 무반응의 근본 원인은 확정하지 않았다.
+- 관련 Flutter 테스트 15건과 변경 파일 analyze 문제 0건을 확인했다. 고객 앱만 재빌드·실행하며 실제 계좌 PIN 인증 및 은행 자금 실행 성공은 사용자 확인 대기다.
+
+- V029는 사용자 추가 승인 후 15432/fink_credit_dev에 적용했다. 실제 pgcrypto가 credit 스키마에 설치된 반면 기존 금융 함수가 public.digest/public.hmac를 참조하여 인출 준비가 실패했다. 승인된 신규 V029에서 해당 네 함수의 참조 위치만 실제 설치 스키마로 보정했다. 기존 V001~V028은 보존했다.
+- DPAPI 암호화 백업을 별도 임시 PostgreSQL에 실제 복원한 후 V029 보정과 재실행을 검증했다. 개발 DB Flyway 성공 이력 29개, 계약·분개·분개행·인출 요청·예약의 행 수 및 내용 지문이 적용 전후 동일함을 확인했다. 함수 소유권도 보존했다.
+- 실제 mTLS 계좌 snapshot과 앱 DB 역할로 50만원 인출 준비를 실행하고 반드시 롤백해 PREPARED 반환과 데이터 보존을 확인했다. 은행 자금 실행·SMS 추가 요청은 하지 않았다. 기존 고객 브라우저 멱등키는 보존했다. 검증 자료는 Git 제외 `.local/v029-preflight.json`에 기록했다.
+- 기존 bridge 실행기의 요구 스키마를 V029로 갱신했다. 현재 실행 중인 API는 재시작 없이 DB 함수 보정을 사용한다. 금융 Worker는 여전히 false이며 실제 은행 실행 성공을 보고하지 않는다.
+
+- 후속 OTP 확인 오류는 서버 응답의 `challenge_id`와 고객 화면의 `challengeId` 불일치로 확인됐다. 응답에 기존 필드를 보존하면서 camelCase 필드를 추가했고, 약정 조회에서 현재 회원·신청·조건에 결합된 최신 SENT·미사용·미만료 인증 요청 메타데이터를 복원한다. 인증번호·검증 해시는 응답하지 않는다.
+- 고객 약정 화면 재진입 시 동의 상태와 인증 요청 ID를 복원해 추가 발송 없이 확인할 수 있게 했다. 만료·재사용·소유권 정책은 유지한다. Flutter 관련 테스트 14건 통과, 여신 약관·응답 테스트 3건 통과, bootJar와 고객 release 웹 컴파일 성공. 여신 API와 고객 앱만 재시작했다. 실제 OTP 확인·활성화 성공은 사용자 재검증 대기다.
+
+- 기존 영문 약관의 정확한 본문과 버전이 일치할 때 API 응답을 한국어 번역으로 표시한다. DB 약관·동의 이력·버전은 변경하지 않는다.
+- 서버1 여신 프록시의 공통 오류 안내를 한국어로 변경했다.
+- 실제 요청 로그의 `PLATFORM_BACKCHANNEL_UNAVAILABLE`과 실행 설정을 확인했다. 서버1의 SMS 설정과 별도로 여신 API의 SMS 활성화가 필요하다. 기존 bridge 실행기에 `FINK_CREDIT_SMS_ENABLED`를 연결했고 기본값은 false다. 이번 승인된 로컬 실행에만 true를 적용했다.
+- 관련 검증은 약관 테스트 2건 통과, 서버1 인증 통합 테스트 10건 통과·2건 skip, 두 bootJar 성공이다. 실제 mTLS 고객 snapshot 조회 200과 연락처 증명 존재를 확인했다. 서버1 `/csrf` 200을 확인했다. 여신 API health 접근은 401로 보호되므로 readiness 성공으로 보고하지 않는다.
+- 서버1과 여신 API만 재시작했다. 금융 Worker는 false를 유지한다. 실제 SMS 재전송·OTP 검증·활성화는 실행하지 않았다. 사용자가 화면을 다시 조회하고 승인된 남은 발송 범위에서 직접 확인해야 한다.

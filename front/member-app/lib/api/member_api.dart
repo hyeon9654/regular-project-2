@@ -1,5 +1,6 @@
 import "../data/sample.dart";
 import "client.dart";
+import "../data/session.dart";
 
 // 내 정보 ( 서버1 MyInfoResponse 와 칸이 같다 )
 class MyInfo {
@@ -25,6 +26,8 @@ class MyInfo {
 
 // 내 정보 보기 , 이메일 · 주소 바꾸기
 class MemberApi {
+  final Client connection;
+  MemberApi({Client? connection}) : connection = connection ?? client;
 
   // 예시 상태에서 바뀐 값을 기억해 두는 곳 ( 화면 시험용 )
   MyInfo example = MyInfo( memberNo: "M-20261126-0001", name: Sample.memberName, phone: Sample.phone, email: "", address: "서울 중구 세종대로 110" );
@@ -34,8 +37,15 @@ class MemberApi {
   //    오류 : MEMBER_NOT_FOUND ( 404 ) , MEMBER_LEFT ( 409 탈퇴함 ) , LEDGER_DOWN ( 503 , 5초 안에 답 없음 )
   Future<MyInfo> readMyInfo() async {
     if( joinExample ){ return example; }
-    final dynamic data = await client.get( "/api/customer/me" );
-    return MyInfo.from( data );
+    final epoch = Session.authEpoch;
+    final dynamic data = await connection.get( "/api/customer/me" );
+    if (epoch != Session.authEpoch) throw ApiError('SESSION_CHANGED', '인증 상태가 변경되었습니다');
+    if (data is! Map || data['name'] is! String || (data['name'] as String).trim().isEmpty) {
+      throw ApiError('INVALID_RESPONSE', '회원 정보를 확인할 수 없습니다');
+    }
+    final info = MyInfo.from(data);
+    Session.memberName = info.name;
+    return info;
   }
 
   // 2. 이메일 · 주소 바꾸기 : PUT /api/customer/me { pin , email , address } → 200 바뀐 내 정보

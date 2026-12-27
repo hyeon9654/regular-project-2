@@ -15,7 +15,7 @@ import psycopg
 from psycopg import sql
 import pytest
 
-from pg_runtime import connection, credentials, ROOT
+from pg_runtime import connection, credentials, ROOT, java_executable
 
 
 @pytest.fixture
@@ -252,7 +252,7 @@ def test_wrong_target_flyway_is_rejected_before_connection():
     env = dict(os.environ, CREDIT_DB_URL="jdbc:postgresql://127.0.0.1:15432/postgres",
                CREDIT_MIGRATIONS_ENABLED="true", CREDIT_MIGRATION_APPROVAL="CREDIT_DEV_MIGRATION_APPROVED",
                CREDIT_MIGRATION_PASSWORD=values["fink_credit_migrator"], CREDIT_INFRASTRUCTURE_ENABLED="false")
-    result = subprocess.run(["C:/Program Files/Eclipse Adoptium/jdk-17.0.20.101-hotspot/bin/java.exe", "-jar",
+    result = subprocess.run([str(java_executable()), "-jar",
                              str(ROOT / "credit-api/build/libs/credit-api-0.0.1-SNAPSHOT.jar"),
                              "--spring.main.web-application-type=none"], env=env, capture_output=True, timeout=30,
                             creationflags=subprocess.CREATE_NO_WINDOW)

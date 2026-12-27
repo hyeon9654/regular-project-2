@@ -13,8 +13,8 @@ export default defineConfig({
     // /api , /csrf 로 시작하는 요청은 서버1(external-server, 8080)로 넘긴다
     // 브라우저에는 같은 주소로 보여서 CORS 설정 없이 쿠키가 오간다
     proxy: {
-      '/api': 'http://localhost:8080',
-      '/csrf': 'http://localhost:8080',
+      '/api': 'http://127.0.0.1:8080',
+      '/csrf': 'http://127.0.0.1:8080',
     },
   },
 })

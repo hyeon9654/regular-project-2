@@ -6,6 +6,8 @@ public record MyInfoResponse(
         String name,                              // 이름
         String phone,                             // 연락처
         String email,                             // 이메일 (없으면 null)
-        String address                            // 주소
+        String address,                           // 주소
+        Integer profileVersion
 ) {
+    public MyInfoResponse(String memberNo,String name,String phone,String email,String address){this(memberNo,name,phone,email,address,null);}
 }

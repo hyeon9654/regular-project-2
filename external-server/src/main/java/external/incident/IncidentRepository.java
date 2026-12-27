@@ -12,6 +12,35 @@ import java.util.Optional;
 public interface IncidentRepository extends JpaRepository<IncidentEntity, Long> {
     String RELEASED_STAGE = "'오탐종결','홀딩해제','동결해제'";
 
+    // Credit reads only: latest event per case, across every owned account; never changes FDS policy.
+    @Query(value = """
+            WITH owned AS (SELECT account_id FROM public.account WHERE member_id=:memberId),
+            cases AS (
+              SELECT i.case_id, p.stage FROM public.incident i
+              JOIN public.transfer t USING(request_id) JOIN owned a USING(account_id)
+              LEFT JOIN LATERAL (SELECT stage FROM public.progress WHERE case_id=i.case_id
+                ORDER BY created_at DESC,event_id DESC LIMIT 1) p ON true
+            )
+            SELECT (SELECT count(*) FROM owned) AS "ownedAccountCount",
+              (SELECT string_agg(account_id::text,',' ORDER BY account_id) FROM owned) AS "ownedAccountIds",
+              count(*) FILTER(WHERE stage IS NULL) AS "missingStageCount",
+              count(*) FILTER(WHERE stage IS NOT NULL AND stage NOT IN (
+            """ + RELEASED_STAGE + """
+              )) AS "unresolvedCount",
+              (SELECT count(*) FROM public.transfer t JOIN owned a USING(account_id)
+               WHERE t.status='처리중') AS "pendingCount"
+            FROM cases
+            """, nativeQuery = true)
+    CreditRestrictionSummary creditRestrictions(@Param("memberId") long memberId);
+
+    interface CreditRestrictionSummary {
+        Long getOwnedAccountCount();
+        String getOwnedAccountIds();
+        Long getMissingStageCount();
+        Long getUnresolvedCount();
+        Long getPendingCount();
+    }
+
     @Query(value = """
             SELECT t.request_id AS "requestId", a.member_id AS "memberId"
             FROM transfer t

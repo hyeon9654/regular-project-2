@@ -1,0 +1,1 @@
+{"name":"fink-credit-staff","version":"0.1.0","private":true,"type":"module","scripts":{"dev":"vite --host 127.0.0.1 --port 15173 --strictPort","build":"vite build"},"dependencies":{"react":"19.2.8","react-dom":"19.2.8"},"devDependencies":{"playwright-core":"^1.66.1","vite":"8.3.0"}}

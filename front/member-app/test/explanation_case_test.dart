@@ -15,11 +15,13 @@ ExplanationCase incident(String stage, {required bool canSubmit, String? analysi
 void main() {
   test("소명요청인 저위험 사건도 제출 화면과 제출 동작을 사용한다", () {
     final item = incident("소명요청", canSubmit: true);
+    expect(item.stage, "소명요청");
     expect(item.canSubmit, isTrue);
   });
 
   test("기한이 지난 요청은 소명 화면에서 제출이 비활성화된다", () {
     final item = incident("소명요청", canSubmit: false);
+    expect(item.stage, "소명요청");
     expect(item.canSubmit, isFalse);
   });
 
@@ -28,11 +30,17 @@ void main() {
     expect(incident("재소명요청", canSubmit: false).canSubmit, isFalse);
   });
 
-  test("다른 사건 단계는 제출 화면으로 연결되지 않는다", () {
+  test("서버가 제출 불가로 판정한 사건의 단계와 제출 불가를 보존한다", () {
     for (final stage in ["탐지", "동결해제", "소명도착"]) {
       final item = incident(stage, canSubmit: false);
+      expect(item.stage, stage);
       expect(item.canSubmit, isFalse);
     }
+  });
+
+  test("제출 가능 여부는 과거 단계 필터 대신 서버 판정을 사용한다", () {
+    expect(incident("탐지", canSubmit: true).canSubmit, isTrue);
+    expect(incident("탐지", canSubmit: false).canSubmit, isFalse);
   });
 
   test("분석 상태, 기한초과, 원장 해제 대기를 구분한다", () {

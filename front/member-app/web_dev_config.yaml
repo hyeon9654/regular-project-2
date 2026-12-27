@@ -6,4 +6,4 @@ server:
   # 브라우저에는 앱과 같은 주소로 보여서 서버1 에 CORS 설정이 없어도 된다 ( 직원 웹 vite.config.js 의 proxy 와 같은 방식 )
   proxy:
     - prefix: "/api/"
-      target: "http://localhost:8080/"
+      target: "http://127.0.0.1:8080/"

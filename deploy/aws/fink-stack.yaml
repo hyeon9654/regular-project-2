@@ -140,6 +140,8 @@ Resources:
     Properties:
       GroupDescription: server2 ledger (no inbound)
       VpcId: !Ref Vpc
+      SecurityGroupIngress:                    # 이체 · 마이너스통장 ( 서버1 인증서 확인 ) , 설명 글을 바꾸면 그룹이 새로 만들어져서 그대로 둔다
+        - {IpProtocol: tcp, FromPort: 18444, ToPort: 18444, SourceSecurityGroupId: !Ref SgServer1}
       Tags: [{Key: Name, Value: fink-sg-server2}, {Key: Project, Value: fink}]
   SgServer3:
     Type: AWS::EC2::SecurityGroup

@@ -99,6 +99,8 @@ export default function StaffLayout( props ){
             </header>
             <div className="staff-body">
                 <nav className="staff-menu" aria-label="업무 메뉴">
+                    <small>여신</small>
+                    <MenuItem menu={{name:'마이너스통장 관리',to:'/credit'}} />
                     { workMenu.map( ( row ) => { return <MenuItem key={row.name} menu={row}></MenuItem>; } ) }
                     <MenuItem menu={history} />
                     <small>계좌 · 보안</small>

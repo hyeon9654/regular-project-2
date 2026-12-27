@@ -14,11 +14,15 @@ public class SmsSender {
 
     private final DefaultMessageService messageService; // 솔라피 제공 : 문자를 실제로 보내주는 객체
     private final String from; // 보내는 번호
+    private final boolean enabled;
 
     public SmsSender(@Value("${sms.api-key}") String apiKey,
                      @Value("${sms.api-secret}") String apiSecret,
-                     @Value("${sms.from}") String from){
-        this.messageService = SolapiClient.INSTANCE.createInstance(apiKey,apiSecret); // 솔라피 제공 : 키로 발송 객체 만들기
+                     @Value("${sms.from}") String from,
+                     @Value("${sms.enabled:true}") boolean enabled){
+        this.enabled = enabled;
+        // 비활성 로컬 실행은 외부 발송 객체를 만들지 않는다.
+        this.messageService = enabled ? SolapiClient.INSTANCE.createInstance(apiKey,apiSecret) : null; // 솔라피 제공 : 키로 발송 객체 만들기
         this.from = from;
     }
 
@@ -30,7 +34,12 @@ public class SmsSender {
         send(to, text, false);
     }
 
+    public void sendCreditAgreement(String to, String text) {
+        send(to, text, false);
+    }
+
     private void send(String to, String text, boolean logProviderError) {
+        if (!enabled) throw new BusinessException(SmsErrorCode.SEND_FAILED);
         Message message = new Message(); // 솔라피 제공 : 보낼 문자 한통
         message.setFrom(from);  // 보낼 번호
         message.setTo(to);      // 받는 번호

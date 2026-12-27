@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -24,7 +25,12 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "database/runtime/pg18"
 LOCAL = ROOT / ".local"
 SECRET_FILE = LOCAL / "credit-postgres.dpapi"
-PG_BIN = Path("C:/Program Files/PostgreSQL/18/bin")
+if os.environ.get("FINK_PG_BIN"):
+    PG_BIN = Path(os.environ["FINK_PG_BIN"])
+elif shutil.which("pg_ctl"):
+    PG_BIN = Path(shutil.which("pg_ctl")).parent
+else:
+    PG_BIN = Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "PostgreSQL/18/bin"
 PORT = 15432
 DB = "fink_credit_dev"
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -32,6 +38,18 @@ NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 class Blob(ctypes.Structure):
     _fields_ = [("size", wintypes.DWORD), ("data", ctypes.POINTER(ctypes.c_ubyte))]
+
+
+def java_executable() -> Path:
+    if os.environ.get("JAVA_HOME"):
+        executable = Path(os.environ["JAVA_HOME"]) / "bin/java.exe"
+    elif shutil.which("java"):
+        executable = Path(shutil.which("java"))
+    else:
+        raise RuntimeError("Set JAVA_HOME to the project JDK before starting credit services")
+    if not executable.is_file():
+        raise RuntimeError("Configured Java executable is missing")
+    return executable
 
 
 def dpapi(data: bytes, decrypt: bool = False) -> bytes:
@@ -238,7 +256,7 @@ def migrate() -> None:
                CREDIT_MIGRATIONS_ENABLED="true", CREDIT_MIGRATION_APPROVAL="CREDIT_DEV_MIGRATION_APPROVED",
                CREDIT_MIGRATION_PASSWORD=values["fink_credit_migrator"],
                CREDIT_INFRASTRUCTURE_ENABLED="false", CREDIT_DB_ENABLED="false", CREDIT_REDIS_ENABLED="false")
-    java = Path("C:/Program Files/Eclipse Adoptium/jdk-17.0.20.101-hotspot/bin/java.exe")
+    java = java_executable()
     result = subprocess.run([str(java), "-jar", str(ROOT / "credit-api/build/libs/credit-api-0.0.1-SNAPSHOT.jar"),
                              "--spring.main.web-application-type=none"], env=env, capture_output=True,
                             creationflags=NO_WINDOW, timeout=60)
@@ -253,10 +271,48 @@ def migrate() -> None:
     print("FLYWAY_HISTORY", json.dumps(rows))
 
 
+def bridge() -> None:
+    """Run only the authenticated credit API; never create demo members or observe test eligibility."""
+    from analysis_demo import environment
+    from demo import safe_local
+    own_running_cluster()
+    with connection("credit_owner") as conn:
+        if conn.execute("SELECT count(*),max(version::integer) FROM credit.flyway_schema_history WHERE success AND version IS NOT NULL").fetchone() != (31,31):
+            raise RuntimeError("Approved V031 is required")
+    tls=LOCAL/"fink-tls"
+    for filename in ["credit-server.crt","credit-server.key","credit-client.crt","credit-client.key","ca.crt"]:
+        if not (tls/filename).is_file(): raise RuntimeError("Local credit certificates are missing")
+    cap=os.environ.get("FINK_CREDIT_RECOMMENDATION_CAP")
+    rate=os.environ.get("FINK_CREDIT_RECOMMENDATION_RATE")
+    if not cap or not rate: raise RuntimeError("Explicit educational recommendation settings required")
+    secret_file=LOCAL/"fink-bridge-otp.dpapi"
+    safe_local(secret_file)
+    if not secret_file.exists(): secret_file.write_bytes(dpapi(secrets.token_urlsafe(48).encode()))
+    env={k:v for k,v in environment().items() if not k.startswith(("CREDIT_DEMO_","CREDIT_LOCAL_DEMO_"))}
+    env.update(CREDIT_INFRASTRUCTURE_ENABLED="true",CREDIT_DB_ENABLED="true",CREDIT_DB_PORT="15432",
+        CREDIT_DB_URL="jdbc:postgresql://127.0.0.1:15432/fink_credit_dev",CREDIT_DB_PASSWORD=credentials()["fink_credit_app"],
+        CREDIT_MIGRATIONS_ENABLED="false",CREDIT_REDIS_ENABLED="false",CREDIT_BRIDGE_OTP_PEPPER=dpapi(secret_file.read_bytes(),decrypt=True).decode())
+    java=java_executable()
+    args=[str(java),"-jar",str(ROOT/"credit-api/build/libs/credit-api-0.0.1-SNAPSHOT.jar"),"--spring.profiles.active=fink-bridge",
+        "--server.address=127.0.0.1","--server.port=18080","--server.ssl.enabled=true","--server.ssl.client-auth=need","--server.ssl.bundle=credit-local",
+        "--credit.bridge.enabled=true","--credit.bridge.approval-enabled=true","--credit.bridge.recommendation-cap="+cap,"--credit.bridge.recommendation-rate="+rate,
+        "--credit.funding.enabled=true","--credit.platform.enabled=true","--credit.platform.url=https://127.0.0.1:18443",
+        "--credit.funding.worker-enabled="+os.environ.get("CREDIT_FINK_WORKER_ENABLED","false"),
+        "--credit.platform.sms-enabled="+os.environ.get("FINK_CREDIT_SMS_ENABLED","false")]
+    for field,file in [("keystore.certificate","credit-server.crt"),("keystore.private-key","credit-server.key"),("truststore.certificate","ca.crt")]:
+        args.append("--spring.ssl.bundle.pem.credit-local."+field+"="+(tls/file).as_uri())
+    for field,file in [("keystore.certificate","credit-client.crt"),("keystore.private-key","credit-client.key"),("truststore.certificate","ca.crt")]:
+        args.append("--spring.ssl.bundle.pem.credit-platform-client."+field+"="+(tls/file).as_uri())
+    with (LOCAL/"credit-bridge.log").open("ab") as log:
+        process=subprocess.Popen(args,cwd=ROOT/"credit-api",env=env,stdout=log,stderr=log,creationflags=NO_WINDOW)
+        try: process.wait()
+        finally:
+            if process.poll() is None: process.terminate();process.wait(timeout=15)
+
 if __name__ == "__main__":
     try:
         command = sys.argv[1]
-        if command not in {"initialize", "start", "provision", "status", "stop", "migrate"}:
+        if command not in {"initialize", "start", "provision", "status", "stop", "migrate", "bridge"}:
             raise RuntimeError("Unknown credit command")
         if command == "stop":
             own_running_cluster()

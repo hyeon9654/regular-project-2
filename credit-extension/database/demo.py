@@ -14,7 +14,7 @@ import subprocess
 import sys
 from uuid import UUID, uuid4
 
-from pg_runtime import ROOT, LOCAL, NO_WINDOW, dpapi, credentials, connection
+from pg_runtime import ROOT, LOCAL, NO_WINDOW, dpapi, credentials, connection, java_executable
 
 DEMO_FILE=LOCAL/'demo-credentials.dpapi'
 OUTBOX=LOCAL/'demo-otp'
@@ -133,7 +133,7 @@ def launch(values):
     env=server_env(values)
     log=(LOCAL/'demo-server.log').open('ab')
     try:
-        process=subprocess.Popen(['C:/Program Files/Eclipse Adoptium/jdk-17.0.20.101-hotspot/bin/java.exe','-jar',
+        process=subprocess.Popen([str(java_executable()),'-jar',
             str(ROOT/'credit-api/build/libs/credit-api-0.0.1-SNAPSHOT.jar')],env=env,
             stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,creationflags=NO_WINDOW)
     finally: log.close()
