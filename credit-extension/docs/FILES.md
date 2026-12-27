@@ -1,5 +1,19 @@
 # 파일 관리와 최초 커밋 이력
 
+## PHASE 09-4G-1 승인안 변경 목록
+
+사용자 추가 요구의 실제 은행 이자 자동 납부/FinanceJobs 보존 범위는 PHASE094G_LEDGER_PLAN.md 9절에 반영했다. 현재 변경 파일 수는 아래3개 그대로이며 새 코드·DDL·실행기는 추가하지 않았다.
+
+기준 hyunmin/6569ea5ea79eedb35042c1180ca57dceb8159ca3 clean. 신규1·수정2·삭제0, 모두 문서. 코드/SQL/설정/테스트 실행기 변경 없음. 이전 단계의11개는 현재 커밋에 포함된 과거 목록이다.
+
+```text
+A credit-extension/docs/PHASE094G_LEDGER_PLAN.md
+M credit-extension/docs/PROGRESS.md
+M credit-extension/docs/FILES.md
+```
+
+서버2/DB2·서버1·credit의 구체적인 구현 허용 목록과 API/권한 승인안은 [PHASE094G_LEDGER_PLAN.md](PHASE094G_LEDGER_PLAN.md)를 따른다. 이 목록은 아직 운영 코드 수정 승인을 받았다는 뜻이 아니다.
+
 ## PHASE 09-4E~H 현재 변경 목록
 
 기준 hyunmin/9b3ff0732ea1fc5d6366f1336135d9786535a6e4 clean에서 시작. 아래11개만 변경하며 이전51개는 이미 기준 커밋에 포함돼 있다. 신규5·수정6·삭제0. 서버2/Flutter/React/배포/마이그레이션 SQL 미수정. backup/log/test 산출물은 기존 Git 제외 경로에만 저장한다.

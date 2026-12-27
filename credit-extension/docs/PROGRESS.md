@@ -1,5 +1,13 @@
 # 여신 확장 진행 기록
 
+## PHASE 09-4G-1 — 실제 원장 변경 승인 경계
+
+추가 통합 요구 반영: PHASE05 FinanceJobs·이자/청구/납부/연체/만기/연장을 보존하고 실제 FINK 자동 이자 납부도 필수 합격 기준으로 추가했다. 기존 pay_finance는 독립 customer_account 잔액을 쓰며 INTEREST_CREDIT_V1 동의는 은행 자동 출금 mandate가 아님을 확인했다. 별도 출금 약정과 차입 동의, 현금 우선/부분 납부, 이자용 차입의 DB2 입금·출금 및 credit 분개 원자성/분산 복구, 스케줄러 영속 키·전일 UNKNOWN 보호·미납 전환 검증을 PHASE094G_LEDGER_PLAN.md 9절에 기록했다. 추가 서버2 파일·DB2 mandate/납부 결과 및 API/GRANT는 승인 대기다. 실제 은행 자동 출금 미구현·미검증, 이번에 코드/DB/테스트를 변경·실행하지 않았다.
+
+기준 hyunmin/6569ea5ea79eedb35042c1180ca57dceb8159ca3 clean, 저장된 origin/hyunmin0/0 확인(fetch 없음). 기존 E/F는 커밋된 상태로 보존했다. 실제 LedgerService/Repository/요청 매핑/계좌 인증/보안 및 서버1 TLS 호출, V021/Worker/Repository를 집중 확인했다. 기존 lockDebit는 공유 advisory 동결 잠금이며 배타 잔액 행 잠금이 아니다. V021 REPAY는 전체 금액=원금 감소 조건이므로 이자 우선 일반 상환에 그대로 연결할 수 없다. 추가 기장 함수의 lease 검증은 기장 전에 같은 트랜잭션 안에서 필요하다.
+
+정확한 파일/신규 API/DB2 sidecar·GRANT/서버1 경유 mTLS/은행 및 여신 트랜잭션/일반 상환·연락처·체험 직원·계좌 상태 gap/격리 검증 합격 기준은 [PHASE094G_LEDGER_PLAN.md](PHASE094G_LEDGER_PLAN.md)에 작성했다. Bank/Booking의 wire contract와 로컬 원자적 함수 준비 범위를 확정했고 미승인 endpoint나 Mock 성공 Bean은 추가하지 않았다. 서버2/DB2/서버1/credit 운영 코드 및 migration 미변경, DB·Redis 접속·서비스 실행/중지·새 테스트/빌드·Git 변경 명령 없음. 이번 변경은 문서3개뿐이다. 실제 정상 금융 시나리오 미실행, G-2/H 미완료. 다음은 G-1 파일·DDL·계좌 lifecycle/인증 위임 및 상환 충당 경합 계약 승인 후 구현이다.
+
 ## PHASE 09-4E~H — 최신 main 병합 후 체크포인트
 
 최종 서버1 검증: `gradlew.bat --gradle-user-home ..\credit-extension\.cache\gradle --no-daemon --offline test --tests external.credit.* --tests external.security.* bootJar` 성공. 26항목 중24통과/2조건부skip/실패0. 새 X5093개·SMS2개 포함. credit은 `gradlew.bat --gradle-user-home ..\.cache\gradle --no-daemon --offline test bootJar`, PostgreSQL은 기존 `phase094cd_check.py`를 실행했다. 실제 서버1 backchannel TLS/실회원 로그인·팀DB·SMS 제공자·실제 자금은 실행하지 않았다. 소스 변경은 FILES.md의11개뿐이며 Git diff --check 통과, staged0. 실제 미완료 상태를 유지하고 승인 경계에서 보고한다.
