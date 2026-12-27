@@ -1,5 +1,25 @@
 # 여신 확장 진행 기록
 
+## PHASE 09-4E~H — 최신 main 병합 후 체크포인트
+
+최종 서버1 검증: `gradlew.bat --gradle-user-home ..\credit-extension\.cache\gradle --no-daemon --offline test --tests external.credit.* --tests external.security.* bootJar` 성공. 26항목 중24통과/2조건부skip/실패0. 새 X5093개·SMS2개 포함. credit은 `gradlew.bat --gradle-user-home ..\.cache\gradle --no-daemon --offline test bootJar`, PostgreSQL은 기존 `phase094cd_check.py`를 실행했다. 실제 서버1 backchannel TLS/실회원 로그인·팀DB·SMS 제공자·실제 자금은 실행하지 않았다. 소스 변경은 FILES.md의11개뿐이며 Git diff --check 통과, staged0. 실제 미완료 상태를 유지하고 승인 경계에서 보고한다.
+
+시작 hyunmin/9b3ff0732ea1fc5d6366f1336135d9786535a6e4, clean 확인. main f6fd995 병합의 FdsClient는 실제 V2 결과로 HIGH/소명 사건을 반영하며 ShadowJobs.offer는 별도 기록/연구 작업이다. ShadowHistory는 완료 거래90일 조회/비식별화이며 여신 차단 기준으로 쓰지 않았다. 직원 로그인/로그아웃 감사와 체험 계정 정책은 미수정. 고객 AuthApi는 Client DI·회원 조회·authEpoch/실패 Session.clear를 유지하고 Session.deviceUuid(DEVICE_UUID 포함)를 사용한다. DB2 init.sql은 회원 코드 보정 SQL을 포함하지만 실행하지 않았다.
+
+09-4E 완료: 127.0.0.1:15432/fink_credit_dev/전용 데이터 경로/표식 확인, V001~V017 Flyway CRC 일치, 진행중 요청0. 기존 NONPOSTED 분개18개는 과거 검증 기록으로 보존하고 강제 확정/삭제하지 않았다. pg_dump custom archive를 메모리에서 작성하고 pg_restore --list/DPAPI 복호화 바이트 일치를 검증했다. 실제 복원 실행은 미실행이다. 암호화 백업 database/backups/before-v018-v021-20261227-131537.dump.dpapi, 사전 기록 .local/phase094e-before.json. 최신 jar migration 원본 일치 후 기존 pg_runtime.py migrate 실행, V018~V021 성공. 계약182/분개325/분개행686/미확정18 보존 확인. 기존 팀 DB/Redis 접근 없음.
+
+09-4F 부분 완료: 서버1 고정 backchannel GET /internal/credit-platform/customers/{member}, POST /internal/credit-platform/agreements/sms를 추가했다. 별도 SecurityFilterChain은 서버 SSL client-auth=need/bundle 및 인증서 CN=fink-credit만 허용하고 브라우저 JWT/쿠키/임의 헤더로 내부 권한을 얻지 못한다. 응답 오류는 기존 SecurityErrorHandler의 {code,message}다. 기존 고객 JWT/직원 쿠키·CSRF/현재 DB 팀장 검증은 변경하지 않았다. 신청별 terms/consents/otp challenges/verify를 기존 허용 목록 프록시에 연결했다. SmsSender.sendCreditAgreement는 기존 비노출 발송 경로를 사용하며 실제 발송은 credit.platform.sms-enabled 기본false로 차단한다. 등록 전화번호는 서버의 FIND_PROFILE로만 조회하고 사용자 지정 수신자는 받지 않는다. Mock SmsSender만 검증했으며 실제 유료 문자 미발송이다.
+
+회원 탈퇴는 서버2 MemberService.findNowProfile의 최신 withdrawn 검사에서 실패하여 snapshot이 거부된다. 그러나 AccountSummary/AccountEntity에는 계좌 lifecycle/해지 원본이 없어 UNKNOWN을 유지한다. 정상이라고 추정하지 않았으므로 실제 신청/승인/OTP/ACTIVE 성공 통합은 차단된다. 가입 OTP3분/재전송30초와 여신 OTP5분/30초/실패5회는 목적별 기존 정책이며 임의 통일하지 않았다. 실제 연락처 변경의 검증 근거와 체험 직원 식별/운영 승인 차단 경계는 후속 확인 대상이다.
+
+09-4G 승인 대기: 서버2/DB2 미변경. LedgerService.create는 REQUIRES_NEW/SERIALIZABLE, LedgerAccountAuthentication의 비밀번호/Redis 잠금, LedgerDepositVerifier의 승인 원본을 요구한다. readRequest/readPosting은 회원·계좌·30자 요청번호 기반 조회다. V021 영속30자 CF번호/예약/lease/UNKNOWN 조회 우선 구조는 유지하며 실제 Bank/Booking 미구성으로 지급 성공을 반환하지 않는다. 기존 일반 입금을 여신으로 위장하거나 직접 원장 DML을 하지 않았다. 서버2의 신뢰 계좌 lifecycle 조회, 여신 전용 승인/계좌 인증 위임/영속 DB2 요청 매핑/기장 결과 조회가 추가 승인 대상이다.
+
+09-4H 부분: credit Java 전체104항목 중88통과/16조건부skip/실패0, bootJar 성공. 새 임시 PG 전체 V001~V021 기존 도구58검사 통과. 서버1 기존 경계/보안과 신규 X509·SMS Mock 검증 수행(최종 결과는 아래 후속 기록). 최초 신규 X509 fixture2실패는 mock certificate.getSubjectDN 누락이며 fixture만 보완해 해당3테스트 통과했다. 실제 TLS handshake는 이번 새 서버1 backchannel에서 미검증이며 X509 MockMvc를 실제 mTLS로 표현하지 않는다. 이전 단계 TLS 성공 기록과 구분한다.
+
+Flutter analyze0. 관련4파일 테스트56통과/3실패/skip0. 실패는 account_read_screens_test.dart의 M20 입금/출금/이체 선택계좌 검증이며 대표186행 state.account가 null이라 Account cast 실패를 재현했다. 회원/AuthApi/홈 관련 테스트 통과와 별개이며 이체 장애 해결을 주장하지 않는다. 승인 범위 밖 Flutter 코드/테스트를 변경하지 않았다. 전체 원래 금융 HTTP/운영 로그인/팀DB/FDS/SMS/실자금/정상 자금 예시 검증은 미실행이다.
+
+다음: 기존 서버2 계좌 상태 원본과 전용 금융 경로/DB2 sidecar 승인, 실회원/직원 격리 환경 및 등록 연락처 검증 정책, Flutter 3실패 별도 수정 승인을 받아야 한다. 개발DB는 이제 V021이므로 재개 시 V018~V021을 수정/초기화하지 않는다. 새 데모 실행기/시연 서버/AI 재학습/프론트 수정/Git 변경 명령 없음. 기존 실행기/테스트만 재사용했다.
+
 ## 외출 중 연속 작업 — 09-4C/09-4D/09-5 독립 범위
 
 최종 체크포인트: `hyunmin/1eaa2e2`, 전체 신규34·수정17·삭제0=51개(09-4B의17개 포함). [FILES.md](FILES.md) 최상단에 정확한 전체 경로를 기록했다. 아래 중간 체크포인트보다 이 결과가 우선한다. 09-4B 구현·39검사/mTLS 결과 보존 후, C의 실제 전송 client/제한 reader/목적별 OTP와 D의 영속 요청·예약 SQL/lease/복구 프로토콜 부분 구현, 09-5 독립 화면 개선까지 진행했다. C 실제 서버1 backchannel/SMS·활성화, D 실제 기장/자동 Worker, 기존 앱 메뉴·로그인 통합은 승인 대기다.

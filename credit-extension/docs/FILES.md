@@ -1,5 +1,27 @@
 # 파일 관리와 최초 커밋 이력
 
+## PHASE 09-4E~H 현재 변경 목록
+
+기준 hyunmin/9b3ff0732ea1fc5d6366f1336135d9786535a6e4 clean에서 시작. 아래11개만 변경하며 이전51개는 이미 기준 커밋에 포함돼 있다. 신규5·수정6·삭제0. 서버2/Flutter/React/배포/마이그레이션 SQL 미수정. backup/log/test 산출물은 기존 Git 제외 경로에만 저장한다.
+
+```text
+M external-server/src/main/java/external/credit/CreditIdentityClient.java
+M external-server/src/main/java/external/credit/CreditIdentityController.java
+M external-server/src/main/java/external/security/SecurityConfig.java
+M external-server/src/main/java/external/sms/SmsSender.java
+A external-server/src/main/java/external/credit/CreditPlatformInternalController.java
+A external-server/src/main/java/external/credit/CreditAgreementSmsController.java
+A external-server/src/main/java/external/credit/CreditAgreementSmsService.java
+A external-server/src/test/java/external/credit/CreditPlatformInternalIntegrationTest.java
+A external-server/src/test/java/external/credit/CreditAgreementSmsIntegrationTest.java
+M credit-extension/docs/PROGRESS.md
+M credit-extension/docs/FILES.md
+```
+
+서버2 추가 승인안: internal-server/src/main/java/internal/ledger/ 아래 LedgerService.java, LedgerDepositVerifier.java, LedgerRequestStore.java, JdbcLedgerRequestStore.java, LedgerAccountAuthentication.java와 신규 CreditFundingController/Service/ApprovalRepository; internal-server/src/main/java/internal/security/SecurityConfig.java의 정확한 mTLS API 경로. DB2에는 여신 승인·인증 위임·operation UNIQUE/request_no varchar(30) UNIQUE/원장 참조 sidecar 표와 최소 GRANT가 필요하다. 현재 전혀 변경하지 않았다. 기존 소유권·비밀번호 잠금·동결·FDS·입금 승인/원장 트랜잭션을 유지하는 전용 경로여야 하며 정상 성공 원장을 직접 INSERT하는 우회는 금지한다. 실제 Bank/Booking 연결 후 양쪽 결과 대사·응답 유실/원격 성공 후 로컬 실패 복구를 검증해야 한다.
+
+별도 계좌 상태 원본 승인은 internal-server/src/main/java/internal/account/AccountEntity.java의 해지/lifecycle 상태 정의 및 신뢰 조회 DTO/서비스/Controller 범위를 먼저 확정해야 한다. 현재 Entity에 해당 필드가 없으므로 단순 계좌 존재=ACTIVE를 적용하지 않는다. 신규 schema/정책 확정 전에는 차단을 유지한다. 기존 연락처 변경 검증/체험 직원 권한과 Flutter 선택계좌 null 회귀는 PROGRESS.md의 미완료 항목을 따른다.
+
 ## 09-4B 후속 연속 작업 — 최종 전체 미커밋 목록
 
 <!-- CONTINUOUS_FILES_BEGIN -->
