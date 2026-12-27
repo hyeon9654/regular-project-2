@@ -17,6 +17,10 @@ public class CreditIdentityController {
     void demoAccounts(external.auth.DemoAccount value){this.demoAccounts=value;}
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     void employees(external.employee.EmployeeRepository value){this.employees=value;}
+    // 체험 ( 마스터 ) 계정의 여신 업무 : 기본은 막는다 , 켜도 체험 기간이 끝나면 다시 막힌다
+    private boolean demoReview;
+    @org.springframework.beans.factory.annotation.Autowired
+    void demoReview(@org.springframework.beans.factory.annotation.Value("${credit.demo-review:false}") boolean value){this.demoReview=value;}
     private final CreditIdentityClient client;private final RoleRepository roles;
     public CreditIdentityController(CreditIdentityClient client,RoleRepository roles){this.client=client;this.roles=roles;}
     @PostMapping("/api/customer/credit/identity") public Map<String,Object> customer(Authentication auth){return client.resolve(identity(auth,"CUSTOMER"));}
@@ -51,6 +55,7 @@ public class CreditIdentityController {
         var op=switch(action){case "challenges"->CreditIdentityClient.Operation.CHALLENGE;case "verify"->CreditIdentityClient.Operation.VERIFY;default->throw new CreditIdentityClient.Failure(404,"NOT_FOUND");};
         return client.finance(identity(a,"CUSTOMER"),op,id,body);
     }
+    private boolean blockedDemo(String no){return demoAccounts.isListed(no)&&!(demoReview&&demoAccounts.isDemo(no));}
     CreditIdentityClient.Subject identity(Authentication auth,String expected){
         if(!(auth instanceof JwtAuthenticationToken token)||!auth.isAuthenticated())throw new CreditIdentityClient.Failure(401,"UNAUTHORIZED");
         var jwt=token.getToken();
@@ -62,7 +67,7 @@ public class CreditIdentityController {
             try{var role=roles.findNowRole(id,LocalDateTime.now()).orElseThrow();
                 if(demoAccounts==null||employees==null)throw new IllegalStateException();
                 var employee=employees.findById(id).orElseThrow();
-                if(employee.getEmployeeNo()==null||employee.getEmployeeNo().isBlank()||demoAccounts.isListed(employee.getEmployeeNo()))throw new IllegalArgumentException();
+                if(employee.getEmployeeNo()==null||employee.getEmployeeNo().isBlank()||blockedDemo(employee.getEmployeeNo()))throw new IllegalArgumentException();
                 if(!"팀장".equals(role.getRole())&&!"사원".equals(role.getRole()))throw new IllegalArgumentException();
                 grade=role.isLeader()?"TEAM_LEADER":"STAFF_MEMBER";
             }catch(Exception e){throw new CreditIdentityClient.Failure(403,"FORBIDDEN");}

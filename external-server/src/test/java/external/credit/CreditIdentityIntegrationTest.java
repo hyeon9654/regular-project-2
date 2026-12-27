@@ -53,6 +53,19 @@ class CreditIdentityIntegrationTest {
         mvc.perform(post("/api/staff/credit/identity").header("Authorization","Bearer "+jwt("STAFF",8,false))).andExpect(status().isForbidden());verifyNoInteractions(client);
         when(employee.getEmployeeNo()).thenReturn("FIXTURE-REAL");mvc.perform(post("/api/staff/credit/identity").header("Authorization","Bearer "+jwt("STAFF",8,false))).andExpect(status().isOk());
     }
+    @Test void demoReviewSwitchOpensOnlyDuringDemoPeriod()throws Exception{
+        var controller=context.getBean(CreditIdentityController.class);
+        var employees=mock(external.employee.EmployeeRepository.class);controller.employees(employees);
+        var employee=mock(external.employee.EmployeeEntity.class);when(employee.getEmployeeNo()).thenReturn("FIXTURE-DEMO");when(employees.findById(8L)).thenReturn(Optional.of(employee));
+        var role=mock(RoleEntity.class);when(role.getRole()).thenReturn("팀장");when(role.isLeader()).thenReturn(true);when(roles.findNowRole(eq(8L),any())).thenReturn(Optional.of(role));
+        String future=java.time.LocalDateTime.now().plusHours(1).withNano(0).toString(),past=java.time.LocalDateTime.now().minusMinutes(1).withNano(0).toString();
+        controller.demoAccounts(new external.auth.DemoAccount("FIXTURE-DEMO",future));
+        mvc.perform(post("/api/staff/credit/identity").header("Authorization","Bearer "+jwt("STAFF",8,false))).andExpect(status().isForbidden());verifyNoInteractions(client);
+        controller.demoReview(true);controller.demoAccounts(new external.auth.DemoAccount("FIXTURE-DEMO",past));
+        mvc.perform(post("/api/staff/credit/identity").header("Authorization","Bearer "+jwt("STAFF",8,false))).andExpect(status().isForbidden());verifyNoInteractions(client);
+        controller.demoAccounts(new external.auth.DemoAccount("FIXTURE-DEMO",future));
+        mvc.perform(post("/api/staff/credit/identity").header("Authorization","Bearer "+jwt("STAFF",8,false))).andExpect(status().isOk());verify(client).resolve(argThat(s->s.id()==8&&s.grade().equals("TEAM_LEADER")));
+    }
     @Test void missingDemoPolicyCannotGrantStaffIdentity()throws Exception{
         var role=mock(RoleEntity.class);when(role.getRole()).thenReturn("팀장");when(role.isLeader()).thenReturn(true);when(roles.findNowRole(eq(8L),any())).thenReturn(Optional.of(role));
         context.getBean(CreditIdentityController.class).demoAccounts(null);
