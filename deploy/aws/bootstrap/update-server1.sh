@@ -10,7 +10,7 @@ echo "[1] 받기"
 cp /srv/fink/external-server.jar /srv/fink/external-server.jar.bak
 aws s3 cp "$KIT/external-server.jar" /srv/fink/external-server.jar
 aws s3 cp "$KIT/application.properties" /etc/fink/server1.properties
-aws s3 sync "$KIT/staff-web/" /srv/fink/staff-web/ --delete
+aws s3 sync "$KIT/staff-web/" /srv/fink/staff-web/ --delete --exact-timestamps   # 크기가 같은 index.html 도 새것으로
 aws s3 cp "$KIT/nginx-fink.conf" /etc/nginx/conf.d/fink.conf
 chown fink:fink /srv/fink/external-server.jar
 chown root:fink /etc/fink/server1.properties; chmod 640 /etc/fink/server1.properties
