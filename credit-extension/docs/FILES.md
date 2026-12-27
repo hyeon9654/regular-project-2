@@ -1,5 +1,86 @@
 # 파일 관리와 최초 커밋 이력
 
+## 09-4B 후속 연속 작업 — 최종 전체 미커밋 목록
+
+<!-- CONTINUOUS_FILES_BEGIN -->
+
+기준 `hyunmin/1eaa2e2`. 신규 34·수정 17·삭제0, 총 51개다. M은 기존 추적 파일 수정, A는 미추적 신규 파일이다. 09-4B 완료 당시17개를 포함하며 이번 후속 작업만의 수가 아니다. 서버1 7개는 당시 해시를 유지했고 그 밖의 기존 팀 코드는 변경하지 않았다. docs/PHASE094B_INTEGRATION.md의17개 목록은 그 단계의 보존 기록이다.
+
+### 기존 승인된 09-4B 서버1 파일 — 추가 수정 없음 (7개)
+
+```text
+M external-server/src/main/java/external/credit/CreditIdentityClient.java
+M external-server/src/main/java/external/credit/CreditIdentityController.java
+A external-server/src/main/java/external/credit/CreditPlatformSnapshotController.java
+A external-server/src/main/java/external/credit/CreditPlatformSnapshotService.java
+M external-server/src/main/java/external/incident/IncidentRepository.java
+M external-server/src/test/java/external/credit/CreditIdentityIntegrationTest.java
+A external-server/src/test/java/external/credit/CreditPlatformSnapshotIntegrationTest.java
+```
+
+### 독립 Java·DB·검증 (20개)
+
+```text
+A credit-extension/credit-api/src/main/java/credit/config/FinkFundingConfiguration.java
+A credit-extension/credit-api/src/main/java/credit/config/FinkPlatformConfiguration.java
+M credit-extension/credit-api/src/main/java/credit/identity/FinkIdentityAccess.java
+A credit-extension/credit-api/src/main/java/credit/integration/FinkAgreementController.java
+A credit-extension/credit-api/src/main/java/credit/integration/FinkAgreementService.java
+A credit-extension/credit-api/src/main/java/credit/integration/FinkApplicationService.java
+M credit-extension/credit-api/src/main/java/credit/integration/FinkFinanceController.java
+A credit-extension/credit-api/src/main/java/credit/integration/FinkFundingRepository.java
+A credit-extension/credit-api/src/main/java/credit/integration/FinkFundingWorker.java
+A credit-extension/credit-api/src/main/java/credit/integration/FinkPlatformClient.java
+A credit-extension/credit-api/src/main/java/credit/integration/FinkRestrictionReader.java
+A credit-extension/credit-api/src/test/java/credit/integration/FinkContinuationTest.java
+M credit-extension/credit-api/src/test/java/credit/integration/FinkFinanceControllerTest.java
+A credit-extension/credit-api/src/test/java/credit/integration/FinkPlatformMtlsTest.java
+A credit-extension/database/migrations/V019__common_party_and_fink_applications.sql
+A credit-extension/database/migrations/V020__fink_agreement_challenges.sql
+A credit-extension/database/migrations/V021__funding_leases_and_reservations.sql
+A credit-extension/database/phase094b_full_check.py
+A credit-extension/database/phase094cd_check.py
+A credit-extension/database/platform_fixture_check.py
+```
+
+### 독립 Flutter·React·브라우저 확인 (17개)
+
+```text
+A credit-extension/frontend/member-app/assets/fink-logo.png
+A credit-extension/frontend/member-app/lib/credit_state.dart
+M credit-extension/frontend/member-app/lib/finance_view.dart
+M credit-extension/frontend/member-app/lib/main.dart
+A credit-extension/frontend/member-app/lib/member_home.dart
+A credit-extension/frontend/member-app/lib/pending_storage_stub.dart
+A credit-extension/frontend/member-app/lib/pending_storage_web.dart
+M credit-extension/frontend/member-app/pubspec.lock
+M credit-extension/frontend/member-app/pubspec.yaml
+A credit-extension/frontend/member-app/test/credit_state_test.dart
+A credit-extension/frontend/preview_server.mjs
+A credit-extension/frontend/staff-web/public/fink-logo.png
+M credit-extension/frontend/staff-web/src/main.jsx
+A credit-extension/frontend/staff-web/src/staff_api.js
+A credit-extension/frontend/staff-web/src/workspace.css
+A credit-extension/frontend/staff-web/src/workspace.jsx
+A credit-extension/frontend/staff-web/ui-review.mjs
+```
+
+### 누적 설계·실행·체크포인트 문서 (7개)
+
+```text
+M credit-extension/docs/API_SPEC.md
+M credit-extension/docs/FILES.md
+M credit-extension/docs/FINK_AUTH_BRIDGE.md
+M credit-extension/docs/FRONTEND_RUN.md
+A credit-extension/docs/PHASE094B_INTEGRATION.md
+A credit-extension/docs/PHASE094CD_UI.md
+M credit-extension/docs/PROGRESS.md
+```
+
+이 목록의 합집합은 51개이고 파일 중복은 없다. 실제 금융 연결/모의 검증·개발DB/서버1·서버2/기존 앱 추가 승인안은 [PHASE094CD_UI.md](PHASE094CD_UI.md), 실행 범위는 [FRONTEND_RUN.md](FRONTEND_RUN.md)를 따른다. runtime/CA·키/DPAPI/DB/빌드/node_modules/스크린샷은 Git 제외이며 커밋 대상이 아니다. Git 스테이징·커밋·푸시는 수행하지 않았다.
+
+<!-- CONTINUOUS_FILES_END -->
+
 ## PHASE 08 재개 후 최종 변경
 
 hyunmin/37bd2cc 기준 신규15·수정5·삭제0, 총20개. 기존15개 미커밋을 포함한다. 1번 고객 UI→2번 직원/통합 실행→3번 문서 순서를 권장한다. Flutter analyze/Web build·React build·브라우저20검사와 자체 서비스 종료를 검증했다. 전체 고객 화면 클릭/장기 금융 시나리오는 직접 테스트 경계이며 FRONTEND_RUN.md에 명시한다. Git 스테이징·커밋·푸시는 하지 않았다.

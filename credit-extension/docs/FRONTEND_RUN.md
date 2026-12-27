@@ -1,5 +1,20 @@
 # PHASE 08 로컬 화면 구현 체크포인트
 
+## PHASE 09-5 독립 UI 개선 — 최신 실행 범위
+
+고객 상태별 화면·Fink 로고/하단 메뉴·금융 카드, 직원 흰 사이드바/선택형 심사·관리 화면을 보완했다. 고객 UUID/내부 상태 입력을 없앴고 서버 조회 내역에서 자동 선택한다. 인증은 아직 **독립 local-demo**의 메모리 Basic/CSRF이며 기존 앱 JWT/직원 쿠키 통합 완료가 아니다. 금융 미확정키만 검증된 회원 범위별 저장하고 비밀번호/인증 토큰은 저장하지 않는다. 만기·미납·이력 부족/null 점수와 금액을 정상/0으로 가장하지 않는다.
+
+지정 Flutter SDK로 analyze 문제0·테스트6·Web release build, React build에 성공했다. 새 디자인 검증은 별도 정적 포트14001/15174와 명시적 브라우저 fixture만 사용했다. 원래 PHASE08의 실제 local-demo API 20검사와 이번 화면 fixture 검사를 혼동하지 않는다. 아래 기존 전체 실행은 독립 데이터에서만 사용하며 V018~V021 개발 migration은 별도 승인 전 실행하지 않는다.
+
+금융 연결 없이 현재 빌드 디자인만 Chrome에서 재검증:
+
+```cmd
+cd /d C:\Users\pjoo6\regular-project-2\credit-extension\frontend\staff-web
+node ui-review.mjs
+```
+
+스크린샷/결과는 `credit-extension\.local\ui-review\`에 저장한다. static preview 자체는 API에503을 반환하며 금융 프록시가 아니다. 테스트가 만든 서버/브라우저만 종료한다. 자세한 구현/남은 기존 앱 연결 파일별 승인안은 [PHASE094CD_UI.md](PHASE094CD_UI.md)를 따른다. 아래 미완료 목록은 PHASE08 당시 기록이다.
+
 ## 재개 후 최종 상태 (아래 이전 체크포인트보다 우선)
 
 Flutter 3.50.4/Dart3.14.4, 지정 SDK로 pub get/analyze(문제0)/Web build 성공. 기존 앱과 같은 material_ui를 사용한다. React build 성공. Chrome에서 고객 Flutter 렌더링을 확인하고 직원 로그인·승인을 화면 조작으로 검증했다. 동일 출처 브라우저 API로 신청→승인 조건→동의→OTP→활성화→인출1000원→일반 상환1000원→원금0/가용한도50만원→이자 조회→분석 저장/조회까지 20개 검사를 통과했다. 고객/직원 교차 접근403도 포함한다. 전체 고객 Flutter 화면의 클릭 흐름을 자동 검증한 것은 아니다.

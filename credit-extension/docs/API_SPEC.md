@@ -1,5 +1,15 @@
 # API 명세 — 독립 여신 서비스
 
+## PHASE 09-4C 내부 약정 경계와 미구성 기능
+
+새 fink-bridge 내부 약정 API는 `/internal/fink/credit/customer/applications/{id}` 아래 GET `/terms`, POST `/consents` (conditionsVersion/termsVersion/agree), POST `/otp/challenges`, POST `/otp/verify` (challengeId/code)다. 기존 mTLS·인증 문맥·본인 소유권을 유지한다. 인증번호는 응답하지 않는다. 검증 실패는 422, 소유권 거절은 403, 전송/설정 미구성은 503이며 오류는 `{code,message}`다. 서버1의 현재 허용 목록에는 새 경로를 아직 추가하지 않았으므로 기존 배포에서 호출 가능하다고 표현하지 않는다.
+
+예정 서버1 backchannel은 GET `/internal/credit-platform/customers/{memberSubject}`, POST `/internal/credit-platform/agreements/sms` 두 고정 경로다. 실제 서버1 endpoint는 미구현·승인 대기이며 현재 client는 기본 비활성이다. 실제 SMS·계약 활성화·자금 실행 API를 열지 않았다. V020/V021은 임시 DB에서만 검증했다. 자금 Worker는 내부 프로토콜이며 공개 실행 API가 아니다. 자세한 요청 경계·검증/모의 구분은 [PHASE094CD_UI.md](PHASE094CD_UI.md)를 따른다.
+
+## PHASE 09-4B 기존 인증 기반 경로
+
+서버1 `/api/customer/credit`, `/api/staff/credit`의 허용 목록 금융 프록시, `/platform` snapshot, 실제 회원용 신청·조회·팀장 심사·AGREEMENT_PENDING 계약 경로는 [PHASE094B_INTEGRATION.md](PHASE094B_INTEGRATION.md)의 API 표를 따른다. 내부는 직접 mTLS `/internal/fink/credit`다. 실제 계좌 lifecycle 미확인/SMS·자금 미구성 시 차단하며 V018/V019 개발 DB 미적용이다. 이는 아래 local-demo API를 운영에 개방한 것이 아니다. 잠정 날짜는 dates_provisional=true이며 실제 약정 시작일로 표시하지 않는다.
+
 ## PHASE 06·07 현재 분석 API (이하 부분 구현 기록보다 우선)
 
 분석은 기존 local-demo Basic·CSRF·{code,message}·X-Request-Id를 유지한다. 모델 서비스는 내부 Bearer, Worker callback은 별도 CREDIT_ANALYSIS_WORKER 역할이다. 고객/직원은 worker 권한을 얻을 수 없고 worker는 금융 고객 경로에 접근할 수 없다. 요청에 고객ID/특징/위험 정상 플래그를 받지 않고 검증된 주체와 SQL snapshot을 사용한다. 금융 transaction과 분석 HTTP/작업 transaction은 분리한다.

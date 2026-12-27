@@ -1,5 +1,13 @@
 # PHASE 09-3 기존 인증 연동 준비 — 팀 코드 승인 경계
 
+## 외출 중 연속 작업 최신 경계
+
+09-4B 결과를 보존한 후 credit 내부의 실제 TLS backchannel client/신뢰 조회 reader, 목적별 약정 OTP, 영속 자금 요청/예약/lease 및 모의 복구 Worker를 추가했다. 서버1 새 내부 조회/SMS endpoint·금융 허용 목록 확장, 실제 lifecycle 원본, 실제 Bank/Booking과 기존 앱 인증 연결은 추가 승인 대기다. 기존 서버1 7개 미커밋 파일은 09-4B 완료 시점 해시를 유지한다. V018~V021 개발 DB 미적용, 기존 실제 FINK ACTIVE 차단 유지. 새 TLS 검증은 **로컬 가짜 서버**이고 실제 운영 FDS/SMS 검증이 아니다. 정확한 변경/승인안과 UI 구분은 [PHASE094CD_UI.md](PHASE094CD_UI.md)를 따른다. 아래 과거 단계의 미구현 문장은 해당 시점 기록으로 유지한다.
+
+## PHASE 09-4B 최신 결과
+
+승인된 서버1 허용 목록 프록시와 실제 조회 snapshot, 공통 party/신청·팀장 심사·대기 계약 경계를 구현했다. 최신 전체 임시 스키마/SQL/금융 영향/mTLS 프록시39검사가 통과했지만 직원 DB·완전한 ACTIVE 계좌 관측은 fixture이며 실제 운영 인증/금융 연동 완료는 아니다. 기존 계좌 조회에 lifecycle 상태가 없어 UNKNOWN을 정상으로 추정하지 않는다. V018/V019 개발 DB 적용은 미승인·미실행이다. 정확한 API/전체 변경 경로/검증 구분/DB·SMS·서버2 파일별 승인안은 [PHASE094B_INTEGRATION.md](PHASE094B_INTEGRATION.md)를 따른다. 아래 내용은 이전 단계 기록이다.
+
 ## PHASE 09-4 후속 경계
 
 최신 내부 금융 조회/준비 전 차단 경로, V018 초안·임시 DB 검증, 실제 party와 테스트 원장 분리 문제, 서버1 추가 승인 범위는 [PHASE094_INTEGRATION.md](PHASE094_INTEGRATION.md)에 기록했다. 이번 추가 Java 검증24건·임시 PG 경계16검사·bootJar는 통과했지만 실제 회원/계좌/FDS/SMS/자금 전송 연결은 미완료다. 개발 DB는 V017까지이며 V018은 미적용이다. 아래 PHASE 09-3 결과는 당시 인증 경계의 검증 기록으로 유지한다.
