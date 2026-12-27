@@ -6,6 +6,7 @@ import external.incident.IncidentService;
 import external.transfer.dto.TransferCreateRequest;
 import external.transfer.fds.FdsPredictionRequest;
 import external.transfer.fds.FdsTransactions;
+import external.transfer.fds.ShadowJobs;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
@@ -24,7 +25,9 @@ class FdsClientTest {
     private final AiJobs jobs = mock(AiJobs.class);
     private final FdsTransactions transactions = mock(FdsTransactions.class);
     private final IncidentService incidents = mock(IncidentService.class);
-    private final FdsClient client = new FdsClient(jobs, JsonMapper.builder().build(), transactions, Optional.of(incidents));
+    private final ShadowJobs shadow = mock(ShadowJobs.class);
+    private final FdsClient client = new FdsClient(jobs, JsonMapper.builder().build(), transactions,
+            Optional.of(incidents), Optional.of(shadow));
 
     @BeforeEach
     void setup() {
@@ -48,6 +51,39 @@ class FdsClientTest {
         when(jobs.submit(eq("fds"), anyString(), any())).thenReturn(1L);
         check(TransferErrorCode.FDS_PENDING);
         verify(jobs, times(1)).read(eq("fds"), anyString());
+    }
+
+    @Test
+    void shadowCheckIsOfferedOnceAfterTheFdsJobIsRegistered() {
+        when(jobs.enabled()).thenReturn(true);
+        when(jobs.submit(eq("fds"), anyString(), any())).thenReturn(1L);
+        check(TransferErrorCode.FDS_PENDING);
+        var id = org.mockito.ArgumentCaptor.forClass(String.class);
+        var order = inOrder(jobs, shadow);
+        order.verify(jobs).submit(eq("fds"), id.capture(), any());
+        order.verify(shadow).offer(id.getValue(), "test-request", 7L);
+        when(jobs.read(eq("fds"), anyString())).thenReturn(Map.of("status", "RUNNING"));
+        check(TransferErrorCode.FDS_PENDING);
+        verifyNoMoreInteractions(shadow);
+    }
+
+    @Test
+    void shadowCheckIsNotOfferedWithoutANewFdsJob() {
+        when(jobs.enabled()).thenReturn(true);
+        when(jobs.submit(eq("fds"), anyString(), any())).thenReturn(-1L);
+        check(TransferErrorCode.FDS_UNAVAILABLE);
+        when(jobs.submit(eq("fds"), anyString(), any())).thenThrow(new IllegalStateException("fixture"));
+        check(TransferErrorCode.FDS_UNAVAILABLE);
+        verifyNoInteractions(shadow);
+    }
+
+    @Test
+    void outcomeIsTheSameWithoutTheShadowBean() {
+        var plain = new FdsClient(jobs, JsonMapper.builder().build(), transactions, Optional.of(incidents), Optional.empty());
+        when(jobs.enabled()).thenReturn(true);
+        when(jobs.submit(eq("fds"), anyString(), any())).thenReturn(1L);
+        var error = assertThrows(BusinessException.class, () -> plain.requireApproval(7L, request()));
+        assertEquals(TransferErrorCode.FDS_PENDING, error.getErrorCode());
     }
 
     @Test

@@ -7,6 +7,7 @@ import external.market.MarketRedis;
 import external.rule.dto.CaseFacts;
 import external.rule.dto.CaseReason;
 import external.rule.dto.CaseTrades;
+import external.rule.dto.MyCase;
 import external.rule.dto.RuleAskRequest;
 import external.rule.dto.RuleKind;
 import external.rule.dto.Trade;
@@ -28,7 +29,8 @@ class RuleAskServiceTest {
     private final JsonMapper mapper = JsonMapper.builder().build();   // 📦 Jackson 제공: 객체를 JSON 글자로 바꿈
     private final CaseReasonService caseReasonService = mock(CaseReasonService.class);   // 가짜 소명 서비스
     private final CaseTradeService caseTradeService = mock(CaseTradeService.class);      // 가짜 거래 찾기 서비스
-    private final RuleAskService service = new RuleAskService(jobs, cleanup, mapper, caseCheckService, caseReasonService, caseTradeService);   // 값 6개로 만들기
+    private final MyCaseService myCaseService = mock(MyCaseService.class);               // 가짜 내 사건 찾기 서비스
+    private final RuleAskService service = new RuleAskService(jobs, cleanup, mapper, caseCheckService, caseReasonService, caseTradeService, myCaseService);   // 값 7개로 만들기
 
     @Test void disabledQueueNeverSubmits() {
         assertThrows(BusinessException.class, () -> service.ask(new RuleAskRequest("fixture", RuleKind.LAW, null), 1L));
@@ -81,6 +83,30 @@ class RuleAskServiceTest {
         verifyNoInteractions(caseReasonService);                            // 소명을 한 번도 안 꺼냄
         verifyNoInteractions(caseTradeService);                             // 거래도 한 번도 안 꺼냄
         verify(jobs, never()).submit(anyString(), anyString(), any());      // 일감도 안 보냄
+    }
+
+    // 사건 화면이 아니어도 [자동]이면 급한 내 사건이 일감에 실리는지
+    @Test void autoSendsMyCases() {
+        when(jobs.enabled()).thenReturn(true);                              // 큐가 켜져 있음
+        when(jobs.submit(eq("rule"), anyString(), any())).thenReturn(1L);   // 일감 넣기 성공
+        when(jobs.read(eq("rule"), anyString())).thenReturn(Map.of("status", "SUCCEEDED", "result", "{\"answer\":\"fixture\",\"laws\":[]}"));   // 서버3이 답함
+        MyCase myCase = new MyCase("CASE-1", "소명도착", "고위험", 9750000,
+                LocalDateTime.of(2026, 12, 20, 9, 0), null);                // 내가 처리할 차례인 사건
+        when(myCaseService.findMyCases(1L)).thenReturn(List.of(myCase));    // 1번 직원의 사건 한 건
+        service.ask(new RuleAskRequest("question", RuleKind.AUTO, null), 1L);   // 사건 번호 없이 질문
+        ArgumentCaptor<Object> job = ArgumentCaptor.forClass(Object.class); // 📦 Mockito 제공: 넘긴 값을 붙잡아 둠
+        verify(jobs).submit(eq("rule"), anyString(), job.capture());        // 넣은 일감 붙잡기
+        String json = mapper.writeValueAsString(job.getValue());            // 서버3이 받을 JSON 글자
+        assertTrue(json.contains("\"myCases\":[{\"caseNo\":\"CASE-1\",\"stage\":\"소명도착\",\"risk\":\"고위험\",\"amount\":9750000,\"foundAt\":\"2026-12-20T09:00:00\",\"deadline\":null}]"));   // 서버3이 읽을 모양인지 보기
+    }
+
+    // [법률]이면 내 사건을 찾지 않는지
+    @Test void lawNeverFindsMyCases() {
+        when(jobs.enabled()).thenReturn(true);                              // 큐가 켜져 있음
+        when(jobs.submit(eq("rule"), anyString(), any())).thenReturn(1L);   // 일감 넣기 성공
+        when(jobs.read(eq("rule"), anyString())).thenReturn(Map.of("status", "SUCCEEDED", "result", "{\"answer\":\"fixture\",\"laws\":[]}"));   // 서버3이 답함
+        service.ask(new RuleAskRequest("question", RuleKind.LAW, null), 1L);
+        verifyNoInteractions(myCaseService);                                // 한 번도 안 찾음
     }
 
     // 답을 기다리기 전에 10분 만료를 거는지

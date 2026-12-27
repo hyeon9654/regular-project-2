@@ -15,3 +15,8 @@ $$;
 
 ALTER ROLE fink_ai_app SET statement_timeout = '10s';        -- 10초 넘는 SQL은 멈춤 (검색은 1초 안쪽)
 ALTER ROLE fink_ai_app CONNECTION LIMIT 5;                   -- 동시에 5개까지만 연결 (일꾼 하나 + 저장 한 번이면 충분)
+
+-- 대화 기록 표를 둘 칸 (PostgresSaver의 setup()이 이 안에 표 4개를 만듦)
+CREATE SCHEMA IF NOT EXISTS chat;                            -- chat = 대화, 표를 모아 두는 칸 만들기
+GRANT USAGE, CREATE ON SCHEMA chat TO fink_ai_app;           -- 이 칸에 들어가고 표를 만들 수 있게
+ALTER ROLE fink_ai_app SET search_path = chat, public;       -- 표 이름만 쓰면 chat 먼저, 없으면 public에서 찾기

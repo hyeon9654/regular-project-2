@@ -1,0 +1,53 @@
+{
+ "DEV-202": {
+  "requests": 39462,
+  "positives": 395,
+  "accounts": 1812,
+  "states": {
+   "ESTABLISHED": 27135,
+   "SPARSE": 11901,
+   "NO_HISTORY": 426
+  },
+  "max_amount": 30000000,
+  "at_least_100m_won": 0,
+  "v2_applied": true
+ },
+ "DEV-411": {
+  "requests": 39124,
+  "positives": 1174,
+  "accounts": 1804,
+  "states": {
+   "ESTABLISHED": 27194,
+   "SPARSE": 11534,
+   "NO_HISTORY": 396
+  },
+  "max_amount": 30000000,
+  "at_least_100m_won": 0,
+  "v2_applied": true
+ },
+ "NOVEL-613": {
+  "requests": 22215,
+  "positives": 519,
+  "accounts": 1398,
+  "states": {
+   "ESTABLISHED": 13365,
+   "SPARSE": 8561,
+   "NO_HISTORY": 289
+  },
+  "max_amount": 8586344,
+  "at_least_100m_won": 0,
+  "v2_applied": true
+ },
+ "V8-fit": {
+  "requests": 25053,
+  "positives": 2518,
+  "accounts": 1000,
+  "states": {
+   "ESTABLISHED": 24738,
+   "SPARSE": 315
+  },
+  "max_amount": 145000000,
+  "at_least_100m_won": 6,
+  "v2_applied": false
+ }
+}

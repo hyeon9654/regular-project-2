@@ -2,7 +2,7 @@ import "colors.dart";
 import "ui.dart";
 
 // 원본 HTML 의 선 그림을 그대로 그린 아이콘
-//   name : back bell home list swap doc file lock warn del down refresh
+//   name : back bell home list swap profile file lock warn del down refresh
 class AppIcon extends StatelessWidget {
   final String name;
   final double size;
@@ -93,12 +93,10 @@ Path iconPath( String name ) {
       drawLine( path, [ [ 20, 16 ], [ 6, 16 ], [ 10, 20 ] ] );
       break;
 
-    case "doc":        // 서류
-      drawLine( path, [ [ 7, 3 ], [ 14, 3 ], [ 19, 8 ], [ 19, 21 ], [ 7, 21 ] ] );
-      path.close();
-      drawLine( path, [ [ 14, 3 ], [ 14, 8 ], [ 19, 8 ] ] );
-      drawLine( path, [ [ 10, 13 ], [ 16, 13 ] ] );
-      drawLine( path, [ [ 10, 17 ], [ 16, 17 ] ] );
+    case "profile":    // 마이
+      path.addOval( Rect.fromCircle( center: const Offset( 12, 7.5 ), radius: 3.5 ) );
+      path.moveTo( 4.5, 20 );
+      path.cubicTo( 4.5, 12.5, 19.5, 12.5, 19.5, 20 );
       break;
 
     case "file":       // 첨부한 파일

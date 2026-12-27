@@ -18,8 +18,11 @@ app.include_router(explanation_router)
 
 
 if __name__ == "__main__":
-    uvicorn.run(
-        app,
-        host=os.getenv("AI_HOST", "127.0.0.1"),
-        port=int(os.getenv("AI_PORT", "8000")),
-    )
+    from worker_supervisor import running_workers
+
+    with running_workers():  # job_worker.py, and the FDS shadow worker when it is switched on
+        uvicorn.run(
+            app,
+            host=os.getenv("AI_HOST", "127.0.0.1"),
+            port=int(os.getenv("AI_PORT", "8000")),
+        )

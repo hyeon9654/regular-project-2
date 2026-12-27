@@ -54,7 +54,7 @@ class _ExplainProgressScreenState extends State<ExplainProgressScreen> {
           if( explain != null ) ...( explain!.status == "거부" ? refusedParts( explain! ) : checkingParts( explain! ) ),
         ],
       ),
-      menu: const BottomMenu( on: "doc" ),
+      menu: const BottomMenu( on: "profile" ),
     );
   }
 

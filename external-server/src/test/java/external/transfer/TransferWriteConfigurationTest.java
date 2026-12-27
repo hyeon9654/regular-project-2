@@ -30,7 +30,7 @@ class TransferWriteConfigurationTest {
     private final StringRedisTemplate redis = mock(StringRedisTemplate.class);
     private final AiJobs jobs = mock(AiJobs.class);
     private final FdsClient fds = new FdsClient(jobs, JsonMapper.builder().build(),
-            mock(FdsTransactions.class), Optional.empty());
+            mock(FdsTransactions.class), Optional.empty(), Optional.empty());
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             .withUserConfiguration(TransferWriteConfiguration.class)
             .withBean(JdbcTemplate.class, () -> jdbc)

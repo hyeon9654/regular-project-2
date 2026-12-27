@@ -4,7 +4,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
-from langchain_core.messages import HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from rule.agent import agent_graph, find_used
 
 # 정답표 파일 위치 (ai-server 폴더에서 실행하는 기준)
@@ -37,6 +37,14 @@ CASE_TRADES = {
     "sentTrades": [],
 }
 
+# 어느 화면에서나 같이 넣을 내 사건 목록 (꾸며 낸 사건 두 건)
+MY_CASES = [
+    {"caseNo": "CA-TEST-1", "stage": "소명도착", "risk": "고위험", "amount": 2950000,
+     "foundAt": "2026-12-20T09:27:00", "deadline": None},
+    {"caseNo": "CA-TEST-2", "stage": "탐지", "risk": "저위험", "amount": 410000,
+     "foundAt": "2026-12-24T10:30:00", "deadline": "2026-12-27T10:30:00"},
+]
+
 
 # 1) 질문 하나를 [자동]으로 묻고 (Gemini가 쓴 글만, 코드가 붙이는 숫자와 안내는 빠짐)
 #     답, 쓴 툴, 툴이 준 글, 찾은 조항을 돌려주기
@@ -47,14 +55,21 @@ def ask_one(item):
     reason = item.get("reason", CASE_REASON) if item["case"] else None
     # 거래 목록도 같음 (질문에 따로 적은 목록만 바꿔 넣기)
     trades = {**CASE_TRADES, **item.get("trades", {})} if item["case"] else None
+    # 내 사건 목록도 같음 (질문에 따로 적은 목록이 있으면 그것을 넣기)
+    cases = item.get("my_cases", MY_CASES)
+    # 앞에서 나눈 대화가 적혀 있으면 [질문, 답] 순서대로 먼저 넣기 (이어지는 질문 채점용)
+    messages = []
+    for old_question, old_answer in item.get("before", []):
+        messages += [HumanMessage(old_question), AIMessage(old_answer)]
+    messages.append(HumanMessage(item["question"]))
     # Gemini가 바쁘면 쉬었다가 세 번까지 묻기
     for count in range(3):
         # 하루 한도를 다 썼으면 묻지 않고 바로 끝내기
         if DAY_LIMIT.is_set():
             return {"error": "Gemini 하루 한도를 다 써서 묻지 않음"}
         try:
-            result = agent_graph.invoke({"messages": [HumanMessage(item["question"])], "case_facts": facts,
-                                         "case_reason": reason, "case_trades": trades},
+            result = agent_graph.invoke({"messages": messages, "case_facts": facts,
+                                         "case_reason": reason, "case_trades": trades, "my_cases": cases},
                                         config={"recursion_limit": 10})
             break
         except Exception as error:
@@ -122,9 +137,9 @@ def check_one(item, result):
 
 
 # 3) 모두 묻고 성적표 보여 주기 (show_all이면 통과한 답도, word가 있으면 그 말이 든 질문만)
-def run_all(show_all=False, word=""):
+def run_all(show_all=False, word="", file_name=QUESTIONS_FILE):
     # 정답표 읽기
-    with open(QUESTIONS_FILE, encoding="utf-8") as file:
+    with open(file_name, encoding="utf-8") as file:
         questions = json.load(file)
     # 찾는 말이 든 질문만 남기기 ("|"로 여러 개, 빈 글이면 모두 남음)
     questions = [item for item in questions if re.search(word, item["question"])]
@@ -162,7 +177,9 @@ def run_all(show_all=False, word=""):
     print(f"모두  {sum(ok for ok, _ in scores.values())}/{len(questions) - errors}  (못 잰 것 {errors})")
 
 
-# 이 파일을 실행하면 채점하기 (뒤에 all을 적으면 통과한 답도 보기, 다른 말을 적으면 그 말이 든 질문만)
+# 이 파일을 실행하면 채점하기 (뒤에 all을 적으면 통과한 답도 보기, new를 적으면 모두 새 말로 바꾼 질문으로, 다른 말을 적으면 그 말이 든 질문만)
 if __name__ == "__main__":
-    words = [word for word in sys.argv[1:] if word != "all"]
-    run_all("all" in sys.argv, "|".join(words))
+    words = [word for word in sys.argv[1:] if word not in ("all", "new")]
+    # 질문을 외워서 맞히는지 보려고 뜻은 같고 말만 다른 질문 파일
+    file_name = "rule/eval_agent_new.json" if "new" in sys.argv else QUESTIONS_FILE
+    run_all("all" in sys.argv, "|".join(words), file_name)

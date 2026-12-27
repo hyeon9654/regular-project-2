@@ -1,0 +1,20 @@
+ok   전용 Redis: 정상 이체 완료
+ok   전용 Redis: V2 결과는 FDS Redis에서 읽고 검사는 전용 Redis에 등록
+ok   전용 Redis: FDS Redis에는 Shadow 키 없음
+ok   Shadow Redis 메모리 70% 초과: 이체 완료
+ok   Shadow Redis 메모리 70% 초과: Shadow 등록만 멈춤
+ok   메모리가 풀리면 재시도로 검사 완료
+ok   Shadow Redis 중단: 응답 지연 없음 (16 ms)
+ok   Shadow Redis 중단: 이체 완료
+ok   Shadow Redis 복구 뒤 이체 완료
+ok   Shadow Redis 중단 중 탐지된 거래도 복구 뒤 재시도로 검사 완료
+ok   대기열 포화·동시 8건씩 이상 거래 30건: 응답은 모두 같음 (최대 63 ms)
+ok   대기열 포화: 새 Shadow 작업을 받지 않음
+ok   대기열이 비면 재시도로 30건 모두 등록
+ok   이력 조회 지연: 이체 응답은 기다리지 않음 (31 ms)
+ok   이력 조회 지연: 2초 제한으로 중단
+ok   이력 조회 실패가 계속되면 4번 시도한 뒤 그만둠
+ok   이력 조회 실패: 처리 중 표시를 바로 풀어 다음 시도를 막지 않음
+ok   이력 조회가 복구되면 재시도로 검사 완료
+ok   이력 조회 실패 뒤에도 이체 완료
+failures: 19 checks passed in 139 s

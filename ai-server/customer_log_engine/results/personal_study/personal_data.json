@@ -1,0 +1,52 @@
+{
+ "train": {
+  "transfers": 84039,
+  "anomalies": 1459,
+  "customers": 8358
+ },
+ "dev": {
+  "transfers": 58285,
+  "anomalies": 991,
+  "customers": 2990
+ },
+ "calibration": {
+  "transfers": 58115,
+  "anomalies": 928,
+  "customers": 2986
+ },
+ "train_T10_PEER_NEUTRAL": {
+  "transfers": 84039,
+  "anomalies": 1459,
+  "customers": 8358
+ },
+ "dev_T10_PEER_NEUTRAL": {
+  "transfers": 58285,
+  "anomalies": 991,
+  "customers": 2990
+ },
+ "FINAL_T00": {
+  "transfers": 75930,
+  "anomalies": 1377,
+  "customers": 7483
+ },
+ "FINAL_T10": {
+  "transfers": 75930,
+  "anomalies": 1377,
+  "customers": 7483
+ },
+ "FINAL_T25": {
+  "transfers": 75929,
+  "anomalies": 1376,
+  "customers": 7483
+ },
+ "FINAL_T10_PEER_NEUTRAL": {
+  "transfers": 75930,
+  "anomalies": 1377,
+  "customers": 7483
+ },
+ "LATER_SAME_CUSTOMERS": {
+  "transfers": 90830,
+  "anomalies": 1664,
+  "customers": 8964
+ }
+}
