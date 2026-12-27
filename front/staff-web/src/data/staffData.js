@@ -17,9 +17,7 @@ export const pc = "BANK-PC-001";
 export const dashboard = {
     now : "2026.11.26 (목) 14:30 기준" ,
     counts : [
-        { name : "이상거래 알림" , value : "6건" , note : "오늘 탐지" , to : "/alerts" } ,
         { name : "소명서류 도착" , value : "1건" , note : "회원 앱 제출" , to : "/evidence/CA-20261126-0007" } ,
-        { name : "작성 중 보고서" , value : "0건" , note : "내가 작성하는 보고서" , to : "/reports/RP-20261126-0014" } ,
         { name : "결재 진행 중" , value : "0건" , note : "팀장 확인 대기" , to : "/reports/RP-20261126-0014" }
     ] ,
     cases : [

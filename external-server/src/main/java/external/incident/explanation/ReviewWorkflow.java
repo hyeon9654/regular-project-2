@@ -10,6 +10,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,6 +41,33 @@ public class ReviewWorkflow {
     private static final String DEADLINE_FREEZE = """
             p.stage='동결' AND p.actor_id=(SELECT employee_id FROM public.employee WHERE employee_no='00000001')
             """;
+    private static final String REPORT_TABLES = """
+            FROM public.report r JOIN public.employee d ON d.employee_id=r.drafted_by
+            JOIN public.approver line ON line.report_id=r.report_id AND line.step=2
+            JOIN public.employee l ON l.employee_id=line.employee_id
+            LEFT JOIN public.approval a ON a.line_id=line.line_id
+            """;
+    private static final String REPORT_HISTORY_TABLES = REPORT_TABLES + " JOIN public.incident i ON i.case_id=r.case_id";
+    private static final String REPORT_ITEM_COLUMNS = """
+            r.report_id,r.report_no,r.version,i.case_no,r.status,r.action,d.name,l.name,r.created_at,a.created_at
+            """;
+    private static final RowMapper<ReportItem> REPORT_ITEM_MAPPER = (r,n) ->
+            new ReportItem(r.getLong(1),r.getString(2),r.getInt(3),r.getString(4),r.getString(5),
+                    r.getString(6),r.getString(7),r.getString(8),r.getObject(9,LocalDateTime.class),
+                    r.getObject(10,LocalDateTime.class));
+    private static final String REPORT_COLUMNS = """
+            r.report_id,r.report_no,r.version,r.status,r.action,r.opinion,d.name,l.name,a.comment,
+            (SELECT v.verdict FROM public.verification v JOIN public.explanation x USING(explanation_id)
+             WHERE x.case_id=r.case_id AND v.item='소명 종합' AND v.checked_by=r.drafted_by
+             AND x.created_at<=r.created_at
+             ORDER BY v.check_id DESC LIMIT 1),
+            d.employee_no,l.employee_no,r.created_at,a.created_at
+            """;
+    private static final RowMapper<Report> REPORT_MAPPER = (r,n) ->
+            new Report(r.getLong(1),r.getString(2),r.getInt(3),r.getString(4),r.getString(5),
+                    r.getString(6),r.getString(7),r.getString(8),r.getString(9),r.getString(10),
+                    r.getString(11),r.getString(12),r.getObject(13,LocalDateTime.class),
+                    r.getObject(14,LocalDateTime.class));
 
     public record Leader(long id, String name) {}
     public record QueueItem(String caseNo, String stage, String progressStage, OffsetDateTime detectedAt,
@@ -47,6 +75,10 @@ public class ReviewWorkflow {
     public record Report(long id, String number, int version, String status, String action,
                          String opinion, String author, String leader, String comment, String verdict,
                          String authorNo, String leaderNo, LocalDateTime draftedAt, LocalDateTime decidedAt) {}
+    public record ReportItem(long id, String number, int version, String caseNo, String status, String action,
+                             String author, String leader, LocalDateTime draftedAt, LocalDateTime decidedAt) {}
+    public record ReportDetail(ReportItem report, String authorNo, String leaderNo, String opinion, String comment,
+                               boolean revisionAvailable) {}
     public record Review(long eventId, String stage, String risk, String trade, String amount,
                          LocalDateTime requestedAt, Report report, List<Leader> leaders,
                          ExplanationAnalysis.Summary analysis, boolean resubmissionRequested, Boolean frozen,
@@ -60,6 +92,33 @@ public class ReviewWorkflow {
     private void requireRole(long employee, String expected) {
         if (!db.queryForList("SELECT role FROM (" + CURRENT_ROLE + ") current_staff WHERE employee_id=?",
                 String.class, employee).contains(expected)) throw new BusinessException(CommonErrorCode.FORBIDDEN);
+    }
+
+    public List<ReportItem> reports(long employee, boolean leader) {
+        requireRole(employee, leader ? "팀장" : "사원");
+        return db.query("SELECT " + REPORT_ITEM_COLUMNS + REPORT_HISTORY_TABLES + " WHERE "
+                + reportOwner(leader) + " ORDER BY r.created_at DESC,r.report_id DESC",
+                REPORT_ITEM_MAPPER, employee);
+    }
+
+    @Audit("보고서 결재 상세 보기")
+    public ReportDetail report(@AuditTarget("보고서") long id, long employee, boolean leader) {
+        requireRole(employee, leader ? "팀장" : "사원");
+        return db.query("SELECT " + REPORT_ITEM_COLUMNS + """
+                        , d.employee_no,l.employee_no,r.opinion,a.comment,
+                        r.status='반려' AND i.assignee_id=r.drafted_by AND r.report_id=(
+                            SELECT latest.report_id FROM public.report latest WHERE latest.case_id=r.case_id
+                            ORDER BY latest.created_at DESC,latest.report_id DESC LIMIT 1
+                        )
+                        """
+                        + REPORT_HISTORY_TABLES + " WHERE r.report_id=? AND " + reportOwner(leader),
+                (r,n) -> new ReportDetail(REPORT_ITEM_MAPPER.mapRow(r,n), r.getString(11),
+                        r.getString(12), r.getString(13), r.getString(14), !leader && r.getBoolean(15)), id, employee)
+                .stream().findFirst().orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+    }
+
+    private String reportOwner(boolean leader) {
+        return leader ? "line.employee_id=?" : "r.drafted_by=?";
     }
 
     public List<QueueItem> queue(long employee, boolean leader) {
@@ -181,21 +240,9 @@ public class ReviewWorkflow {
     }
 
     private Report latestReport(long id) {
-        return db.query("""
-                SELECT r.report_id,r.report_no,r.version,r.status,r.action,r.opinion,d.name,l.name,a.comment,
-                       (SELECT v.verdict FROM public.verification v JOIN public.explanation x USING(explanation_id)
-                        WHERE x.case_id=r.case_id AND v.item='소명 종합' AND v.checked_by=r.drafted_by
-                        AND x.created_at<=r.created_at ORDER BY v.check_id DESC LIMIT 1),
-                       d.employee_no,l.employee_no,r.created_at,a.created_at
-                FROM public.report r JOIN public.employee d ON d.employee_id=r.drafted_by
-                JOIN public.approver line ON line.report_id=r.report_id AND line.step=2
-                JOIN public.employee l ON l.employee_id=line.employee_id
-                LEFT JOIN public.approval a ON a.line_id=line.line_id
-                WHERE r.case_id=? ORDER BY r.created_at DESC,r.report_id DESC LIMIT 1
-                """, (r,n) -> new Report(r.getLong(1),r.getString(2),r.getInt(3),r.getString(4),r.getString(5),
-                r.getString(6),r.getString(7),r.getString(8),r.getString(9),r.getString(10),
-                r.getString(11),r.getString(12),r.getObject(13,LocalDateTime.class),
-                r.getObject(14,LocalDateTime.class)),id).stream().findFirst().orElse(null);
+        return db.query("SELECT " + REPORT_COLUMNS + REPORT_TABLES
+                        + " WHERE r.case_id=? ORDER BY r.created_at DESC,r.report_id DESC LIMIT 1",
+                REPORT_MAPPER, id).stream().findFirst().orElse(null);
     }
 
     private void progress(Incident i, long actor, String stage, LocalDateTime time) {

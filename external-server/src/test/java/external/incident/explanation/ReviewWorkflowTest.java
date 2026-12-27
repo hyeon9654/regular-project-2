@@ -140,11 +140,25 @@ class ReviewWorkflowTest {
             assertEquals(2,member.filesForReview("A",3).size());
             assertTrue(member.filesForReview("A",4).isEmpty());
             long id = service.review("A",3,true).report().id();
+            assertEquals(List.of(id), service.reports(1,false).stream().map(ReviewWorkflow.ReportItem::id).toList());
+            assertEquals(List.of(id), service.reports(3,true).stream().map(ReviewWorkflow.ReportItem::id).toList());
+            assertTrue(service.reports(2,false).isEmpty());
+            assertTrue(service.reports(4,true).isEmpty());
+            assertEquals(external.common.exception.CommonErrorCode.NOT_FOUND,
+                    assertThrows(BusinessException.class, () -> service.report(id,2,false)).getErrorCode());
+            assertEquals(external.common.exception.CommonErrorCode.NOT_FOUND,
+                    assertThrows(BusinessException.class, () -> service.report(id,4,true)).getErrorCode());
+            assertEquals(external.common.exception.CommonErrorCode.FORBIDDEN,
+                    assertThrows(BusinessException.class, () -> service.report(id,1,true)).getErrorCode());
+            assertEquals("대기", service.report(id,1,false).report().status());
+            assertEquals(service.report(id,1,false), service.report(id,3,true));
             var approve = new ReviewWorkflow.Decision(true,null,png);
             assertThrows(BusinessException.class, () -> service.decide("A",4,id,approve));
             assertThrows(BusinessException.class, () -> service.decide("A",1,id,approve));
             assertThrows(BusinessException.class, () -> service.decide("A",3,id,new ReviewWorkflow.Decision(false," ",png)));
             service.decide("A",3,id,new ReviewWorkflow.Decision(false,"재검토",png));
+            assertTrue(service.report(id,1,false).revisionAvailable());
+            assertFalse(service.report(id,3,true).revisionAvailable());
             assertEquals("동결유지", service.review("A",1,false).stage());
             assertTrue(service.queue(1,false).get(0).needsRevision());
             assertThrows(BusinessException.class, () -> service.submit("A",1,draft));
@@ -172,6 +186,17 @@ class ReviewWorkflowTest {
             assertThrows(BusinessException.class, () -> service.decide("A",3,second.id(),approve));
             assertEquals("승인",service.review("A",1,false).report().status());
             assertTrue(service.queue(3,true).isEmpty());
+            assertEquals(List.of(second.id(), id), service.reports(3,true).stream()
+                    .map(ReviewWorkflow.ReportItem::id).toList());
+            var history = service.report(id,3,true);
+            assertFalse(service.report(id,1,false).revisionAvailable());
+            assertEquals("A", history.report().caseNo());
+            assertEquals(1, history.report().version());
+            assertEquals("반려", history.report().status());
+            assertEquals("검토", history.opinion());
+            assertEquals("재검토", history.comment());
+            assertNotNull(history.report().decidedAt());
+            assertEquals("승인", service.report(second.id(),1,false).report().status());
             String expected = hadFreeze ? "해제승인·처리대기" : action.equals("해제") ? "홀딩해제" : "동결유지";
             assertEquals(expected,member.casesForCustomer(7).get(0).stage());
             assertEquals(expected,service.queue(1,false).get(0).stage());

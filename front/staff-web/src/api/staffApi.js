@@ -8,6 +8,14 @@ export const SERVER_EVIDENCE = SERVER_LOGIN;
 
 export const reviewCases = async () => (await client.get("/api/staff/explanations")).data;
 
+export const staffReviewQueue = async () => (await client.get("/api/staff/reviews")).data;
+
+export const reviewReports = async (leader) =>
+    (await client.get("/api/staff/review-reports", { params: { leader } })).data;
+
+export const reviewReport = async (id, leader) =>
+    (await client.get("/api/staff/review-reports/" + encodeURIComponent(id), { params: { leader } })).data;
+
 const evidencePath = (caseNo) => "/api/staff/incidents/" + encodeURIComponent(caseNo) + "/evidence";
 
 export const reviewFiles = async (caseNo) => (await client.get(evidencePath(caseNo))).data;
