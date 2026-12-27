@@ -17,6 +17,9 @@ export const reviewReports = async (leader) =>
 export const reviewReport = async (id, leader) =>
     (await client.get("/api/staff/review-reports/" + encodeURIComponent(id), { params: { leader } })).data;
 
+export const requestCustomerEvidence = (caseNo, eventId) =>
+    client.post("/api/staff/reviews/" + encodeURIComponent(caseNo) + "/request", null, { params: { eventId } });
+
 const evidencePath = (caseNo) => "/api/staff/incidents/" + encodeURIComponent(caseNo) + "/evidence";
 
 export const reviewFiles = async (caseNo) => (await client.get(evidencePath(caseNo))).data;

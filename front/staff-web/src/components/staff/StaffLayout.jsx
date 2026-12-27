@@ -6,7 +6,7 @@ import { alerts } from "../../data/staffData";
 import { exampleRiskReview, needsRiskReview, riskReviewGroups } from "../../utils/riskReview";
 import RulePanel from "./RulePanel";
 
-const [lowRisk] = riskReviewGroups;
+const [lowRisk, highRisk] = riskReviewGroups;
 
 // 왼쪽 메뉴 ( to 가 비어 있으면 아직 화면이 없는 메뉴 , count : 건수 , color : 건수 색 )
 const menus = {
@@ -14,10 +14,9 @@ const menus = {
         work : [
             { name : "내 업무" , to : "/" } ,
             { name : "이상거래 알림" , to : "/alerts" , count : "6건" } ,
-            { name : "소명서류" , to : "/evidence" }
+            { name : "소명서류" , to : highRisk.path }
         ] ,
         safe : [
-            { name : "계좌 동결 · 해제" , to : "/freeze" } ,
             { name : "거래내역 조회" , to : "/ledger" }
         ]
     } ,
@@ -74,9 +73,9 @@ export default function StaffLayout( props ){
             : [
                 { name: "내 업무", to: "/" },
                 { name: "이상거래 알림", to: "/alerts" },
-                { name: "소명서류", to: "/evidence" },
+                { name: "소명서류", to: highRisk.path },
             ],
-        safe: menus[user.role].safe.filter(row => row.to && row.to !== "/freeze"),
+        safe: menus[user.role].safe,
     } : menus[user.role];
     const history = user.role === "팀장"
         ? { name: "받은 결재 내역", to: "/received-submissions" }
@@ -101,6 +100,7 @@ export default function StaffLayout( props ){
                 <nav className="staff-menu" aria-label="업무 메뉴">
                     <small>여신</small>
                     <MenuItem menu={{name:'마이너스통장 관리',to:'/credit'}} />
+                    <small>내 업무</small>
                     { workMenu.map( ( row ) => { return <MenuItem key={row.name} menu={row}></MenuItem>; } ) }
                     <MenuItem menu={history} />
                     <small>계좌 · 보안</small>

@@ -7,7 +7,9 @@ const reviewStages = new Set(["탐지", "소명도착"]);
 const closedExampleStages = new Set(["오탐종결", "승인", "해제", "홀딩해제"]);
 
 export const needsRiskReview = (row, group) =>
-    row.riskLevel === group.riskLevel && reviewStages.has(row.progressStage);
+    row.riskLevel === group.riskLevel &&
+    (group.riskLevel === "고위험" ? row.progressStage === "소명도착" : reviewStages.has(row.progressStage));
 
 export const exampleRiskReview = (row, group) =>
-    !closedExampleStages.has(row.stage) && (row.risk >= 80 ? "고위험" : "저위험") === group.riskLevel;
+    (row.risk >= 80 ? "고위험" : "저위험") === group.riskLevel &&
+    (group.riskLevel === "고위험" ? row.stage === "소명도착" : !closedExampleStages.has(row.stage));

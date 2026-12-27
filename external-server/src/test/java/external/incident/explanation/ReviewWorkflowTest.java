@@ -171,7 +171,19 @@ class ReviewWorkflowTest {
                 member.submit("A",7,"지인","재소명 서류",true,List.of(file));
                 failAnalyses(states);
             } else {
-                assertFalse(service.review("A",1,false).resubmissionRequested());
+                var rejected = service.review("A",1,false);
+                assertFalse(rejected.resubmissionRequested());
+                assertTrue(rejected.canRequest());
+                assertEquals(rejected.eventId(), service.report(id,1,false).resubmissionEventId());
+                assertNull(service.report(id,3,true).resubmissionEventId());
+                if (!hadFreeze) {
+                    service.request("A",1,rejected.eventId());
+                    assertEquals("재소명요청", service.review("A",1,false).stage());
+                    assertNull(service.report(id,1,false).resubmissionEventId());
+                    assertThrows(BusinessException.class, () -> service.request("A",1,rejected.eventId()));
+                    member.submit("A",7,"지인","재소명 서류",true,List.of(file));
+                    failAnalyses(states);
+                }
             }
             if (hadFreeze) db.update("""
                     INSERT INTO public.progress(case_id,stage,actor_id,created_at) VALUES (1,'동결',1,'2020-01-02')

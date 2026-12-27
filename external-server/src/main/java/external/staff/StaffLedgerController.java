@@ -26,7 +26,8 @@ public class StaffLedgerController {
     public ResponseEntity<LedgerViewDto> find( @RequestParam( required = false ) String from ,
                                                @RequestParam( required = false ) String to ,
                                                @RequestParam( required = false ) String accountNo ,
-                                               @RequestParam( required = false ) String type ){
-        return ResponseEntity.ok( staffLedgerService.find( from , to , accountNo , type ) );
+                                               @RequestParam( required = false ) String type ,
+                                               @RequestParam( defaultValue = "false" ) boolean detectedOnly ){
+        return ResponseEntity.ok( staffLedgerService.find( from , to , accountNo , type , detectedOnly ) );
     }
 }

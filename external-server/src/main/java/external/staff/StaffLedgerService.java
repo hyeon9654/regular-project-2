@@ -40,7 +40,8 @@ public class StaffLedgerService {
 //  from · to : "2026.11.26" ( 둘 다 없으면 사본의 마지막 거래일 하루 , 하나만 있으면 그날 하루 )
 //  accountNo : 숫자 일부만 넣어도 찾는다 ( - 는 빼고 비교 ) , type : 입금 · 출금 · 이체입금 · 이체출금 ( 없으면 전체 )
     @Audit( "거래내역 조회" )
-    public LedgerViewDto find( String from , String to , @AuditTarget( "계좌" ) String accountNo , String type ){
+    public LedgerViewDto find( String from , String to , @AuditTarget( "계좌" ) String accountNo , String type ,
+                               boolean detectedOnly ){
     //  1. 직원인지 ( 지금 직급이 없으면 403 )
         staffRole.requireAny();
     //  2. 기간 정하기
@@ -73,6 +74,14 @@ public class StaffLedgerService {
         params.add( Timestamp.valueOf( toDay.plusDays( 1 ).atStartOfDay() ) );       // 끝일 다음 날 0시 전까지
         if( digits != null ){ sql.append( " AND replace( a.account_no , '-' , '' ) LIKE ?" ); params.add( "%" + digits + "%" ); }
         if( entryType != null ){ sql.append( " AND l.entry_type = ?" ); params.add( entryType ); }
+        if( detectedOnly ){
+            sql.append( """
+                     AND EXISTS (
+                         SELECT 1 FROM public.transfer t JOIN public.incident i ON i.request_id = t.request_id
+                         WHERE t.result_tx_no = l.tx_no
+                     )
+                    """ );
+        }
         sql.append( " ORDER BY l.occurred_at DESC , l.entry_id DESC LIMIT " + MAX_ROWS );
     //  6. 줄마다 화면 모양으로 바꾸기
         List<LedgerRowDto> rows = jdbcTemplate.query( sql.toString() , ( rs , i ) -> {

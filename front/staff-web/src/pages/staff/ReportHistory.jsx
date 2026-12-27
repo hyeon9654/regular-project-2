@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { errorText } from "../../api/client";
-import { reviewReport, reviewReports, SERVER_EVIDENCE } from "../../api/staffApi";
+import { requestCustomerEvidence, reviewReport, reviewReports, SERVER_EVIDENCE } from "../../api/staffApi";
 import Tag from "../../components/Tag";
 import ReviewPanel from "./explanation/ReviewPanel";
 import { loadExampleReportHistory, resubmitExampleReport } from "./reportHistoryExample";
@@ -106,6 +106,7 @@ function HistoryDetail({ detail }) {
 function HistoryView({ leader, reportId }) {
     const [result, setResult] = useState(null);
     const [attempt, setAttempt] = useState(0);
+    const [evidenceRequest, setEvidenceRequest] = useState(null);
     const { state, search } = useLocation();
     const navigate = useNavigate();
     const statusParam = new URLSearchParams(search).get("status");
@@ -140,6 +141,21 @@ function HistoryView({ leader, reportId }) {
     const detailPath = base + "/" + reportId;
     const revisionPath = SERVER_EVIDENCE && report
         ? "/evidence/" + encodeURIComponent(report.caseNo) + "?revise=" + report.id : detailPath + "?edit=1";
+    const canRequestEvidence = revisionAvailable && report.action === "해제" && !editing
+        && (!SERVER_EVIDENCE || detail.resubmissionEventId != null) && !evidenceRequest?.sent;
+
+    async function requestEvidence() {
+        if (evidenceRequest?.pending
+            || !window.confirm("고객에게 소명서류를 다시 요청하시겠습니까? 제출 기한은 요청 시점부터 72시간입니다.")) return;
+        setEvidenceRequest({ pending: true });
+        try {
+            if (SERVER_EVIDENCE) await requestCustomerEvidence(report.caseNo, detail.resubmissionEventId);
+            setEvidenceRequest({ sent: true });
+        } catch (error) {
+            setEvidenceRequest({ error: errorText(error) });
+            if (error.response?.status === 409) setAttempt(value => value + 1);
+        }
+    }
 
     return (
         <>
@@ -150,10 +166,17 @@ function HistoryView({ leader, reportId }) {
                 </div>
                 {reportId && <div className="report-detail-actions">
                     <Link className="btn-line sm" to={editing ? detailPath : base}>{editing ? "결재 상세로" : "목록으로"}</Link>
+                    {canRequestEvidence && <button className="btn-line sm" type="button" onClick={requestEvidence}
+                        disabled={evidenceRequest?.pending}>
+                        {evidenceRequest?.pending ? "요청 중…" : "고객 재소명 요청"}
+                    </button>}
                     {revisionAvailable && !editing && <Link className="btn report-revise" to={revisionPath}>재상신 보고서 작성</Link>}
                 </div>}
             </div>
             {!reportId && state?.resubmitted && <p className="box pad" role="status">보고서를 재상신했습니다.</p>}
+            {evidenceRequest?.sent && <p className="box pad" role="status">{SERVER_EVIDENCE
+                ? "고객에게 재소명 요청을 보냈습니다." : "예시 화면에서 재소명 요청을 확인했습니다."}</p>}
+            {evidenceRequest?.error && <p className="box pad error" role="alert">{evidenceRequest.error}</p>}
             {!current && <p className="box pad" role="status">결재 내역을 불러오는 중입니다.</p>}
             {current?.error && <section className="box pad report-history-error">
                 <p className="error" role="alert">{current.error}</p>
