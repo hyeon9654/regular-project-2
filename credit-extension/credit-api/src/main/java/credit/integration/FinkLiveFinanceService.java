@@ -40,6 +40,10 @@ public final class FinkLiveFinanceService {
         var rows=jdbc.queryForList("SELECT intent_id,contract_id,kind,request_no,state,amount,external_account_id,remote_reference,local_journal_id,last_error FROM credit.fink_funding_intent WHERE intent_id=? AND identity_id=?",id,actor);
         if(rows.size()!=1)throw new WorkflowFailure("FUNDING_NOT_FOUND",404);
         var out=new LinkedHashMap<String,Object>();out.put("intent",rows.get(0));out.put("command",bank.command(id));
+        var authorization=jdbc.queryForMap("SELECT auth_ready,to_timestamp((payload->>'expiresEpoch')::bigint)<=clock_timestamp() AS expired FROM credit.fink_funding_command WHERE intent_id=?",id);
+        out.put("authorizationReady",authorization.get("auth_ready"));out.put("authorizationExpired",authorization.get("expired"));
+        out.put("executionEnabled","true".equals(env.getProperty("credit.funding.worker-enabled","false")));
+        out.put("definitivelyRejected",Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM credit.fink_nonexecution_receipt p JOIN credit.fink_funding_reservation r USING(intent_id) JOIN credit.fink_funding_intent i USING(intent_id) WHERE p.intent_id=? AND r.status='RELEASED' AND i.state='REVIEW_REQUIRED' AND i.remote_reference IS NULL AND i.local_journal_id IS NULL)",Boolean.class,id)));
         var receipts=jdbc.queryForList("SELECT payload::jsonb->>'status' AS status FROM credit.fink_bank_receipt WHERE intent_id=?",id);out.put("bankStatus",receipts.isEmpty()?null:receipts.get(0).get("status"));
         out.put("booking",jdbc.queryForList("SELECT principal_before,principal_after,normal_paid,overdue_paid,principal_paid,borrowed,loan_journal,payment_journal,booked_at FROM credit.fink_booking WHERE intent_id=? AND state='SUCCEEDED'",id));return out;
     }

@@ -15,6 +15,9 @@ import tools.jackson.databind.json.JsonMapper;
 public class CreditIdentityClient {
     public record Subject(long id,String kind,String grade,Instant tokenExpiresAt) {}
     public enum Operation {
+        MANDATES("CUSTOMER","GET","customer/contracts/%s/mandates"),BORROW_STATUS("CUSTOMER","GET","customer/contracts/%s/interest-credit-consent"),
+        STAFF_CONTRACT("STAFF","GET","staff/contracts/%s"),STAFF_TRANSACTIONS("STAFF","GET","staff/contracts/%s/transactions"),STAFF_INVOICES("STAFF","GET","staff/contracts/%s/invoices"),STAFF_PAYMENTS("STAFF","GET","staff/contracts/%s/payments"),STAFF_EXTENSIONS("STAFF","GET","staff/contracts/%s/extensions"),STAFF_RATES("STAFF","GET","staff/contracts/%s/rates"),
+        ANALYSIS_REQUEST("CUSTOMER","POST","customer/contracts/%s/analyses"), ANALYSIS_RESULT("CUSTOMER","GET","customer/analyses/%s"),
         PARTY("CUSTOMER","POST","customer/party"), CONTRACTS("CUSTOMER","GET","customer/contracts"),
         CONTRACT("CUSTOMER","GET","customer/contracts/%s"), INVOICES("CUSTOMER","GET","customer/contracts/%s/invoices"),
         PAYMENTS("CUSTOMER","GET","customer/contracts/%s/payments"), RATES("CUSTOMER","GET","customer/contracts/%s/rates"),

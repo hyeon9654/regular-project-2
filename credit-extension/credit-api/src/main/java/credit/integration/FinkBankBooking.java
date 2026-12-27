@@ -17,6 +17,10 @@ public final class FinkBankBooking implements FinkFundingWorker.Bank {
     public FinkFundingWorker.FencedBooking booking(){return new FinkFundingWorker.FencedBooking(){
         public UUID commit(UUID token,FinkFundingWorker.Intent i,FinkFundingWorker.Posting p){return FinkBankBooking.this.commit(token,i,p);}
         public void reconcile(UUID token,FinkFundingWorker.Intent i,FinkFundingWorker.Posting p){FinkBankBooking.this.reconcile(token,i,p);}
+        public void reject(UUID token,FinkFundingWorker.Intent i,FinkFundingWorker.Posting p){
+            var proof=requireProof(p);
+            tx.execute(s->{jdbc.queryForObject("SELECT credit.reject_expired_live_funding(?::uuid,?::uuid,?,?,?)",Object.class,token,i.id(),proof.get("payload"),Base64.getDecoder().decode(proof.get("signatureBase64").toString()),proof.get("keyId"));return null;});
+        }
     };}
     public Map<String,Object> command(UUID id){
         var row=jdbc.queryForMap("SELECT payload::text,signature,key_id FROM credit.fink_funding_command WHERE intent_id=?",id);
@@ -24,6 +28,8 @@ public final class FinkBankBooking implements FinkFundingWorker.Bank {
     }
     public FinkFundingWorker.Posting lookup(FinkFundingWorker.Intent i){
         var response=client.fundingLookup(command(i.id()));String state=Objects.toString(response.get("state"),"");
+        if(state.equals("REJECTED")&&response.get("proof") instanceof Map<?,?> proof)
+            return new FinkFundingWorker.Posting(FinkFundingWorker.Outcome.REJECTED,i.requestNo(),i.party(),i.account(),i.kind(),i.amount(),null,(Map<String,Object>)proof);
         if(state.equals("NOT_FOUND")||state.equals("NOT_EXECUTED"))return new FinkFundingWorker.Posting(FinkFundingWorker.Outcome.NOT_FOUND,null,null,0,null,null,null);
         if(!state.equals("SUCCEEDED")||!(response.get("result") instanceof Map<?,?> r)||!(r.get("proof") instanceof Map<?,?> proof))return new FinkFundingWorker.Posting(FinkFundingWorker.Outcome.UNKNOWN,null,null,0,null,null,null);
         // Metadata mismatch is rejected before SQL; the SQL function independently verifies signed payload/approvalHash.

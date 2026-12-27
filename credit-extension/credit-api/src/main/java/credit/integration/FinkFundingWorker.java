@@ -21,6 +21,7 @@ public final class FinkFundingWorker {
     public interface FencedBooking extends Booking {
         UUID commit(UUID token,Intent intent,Posting bankResult);
         default void reconcile(UUID token,Intent intent,Posting bankResult){throw unavailable();}
+        default void reject(UUID token,Intent intent,Posting bankResult){throw unavailable();}
         @Override default UUID lookup(Intent i){throw unavailable();}
         @Override default UUID apply(Intent i){throw unavailable();}
     }
@@ -39,7 +40,11 @@ public final class FinkFundingWorker {
                 repository.record(token,intent,"REMOTE_UNKNOWN",null,null,null);state="REMOTE_UNKNOWN";
                 remote=bank.submit(intent);
             }
-            if(remote.outcome()==Outcome.REJECTED){repository.record(token,intent,"REVIEW_REQUIRED",null,null,"REMOTE_REJECTED");return;}
+            if(remote.outcome()==Outcome.REJECTED){
+                if(booking instanceof FencedBooking fenced)fenced.reject(token,intent,remote);
+                else repository.record(token,intent,"REVIEW_REQUIRED",null,null,"REMOTE_REJECTED");
+                return;
+            }
             if(remote.outcome()!=Outcome.SUCCEEDED){retry(token,intent,state,"REMOTE_UNCONFIRMED");return;}
             if(!matches(intent,remote)){repository.record(token,intent,"REVIEW_REQUIRED",null,null,"REMOTE_MISMATCH");return;}
             reference=remote.reference();

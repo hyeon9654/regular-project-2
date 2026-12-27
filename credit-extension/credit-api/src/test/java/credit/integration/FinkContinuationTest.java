@@ -13,6 +13,18 @@ import static org.mockito.Mockito.*;
 
 /** Explicit simulated bank/booking fixtures; no existing bank service, money or SMS. */
 class FinkContinuationTest {
+    @Test void liveRejectionUsesFencedProofValidationBeforeAnyRelease(){
+        var repository=mock(FinkFundingWorker.Repository.class);
+        var bank=mock(FinkFundingWorker.Bank.class);
+        var booking=mock(FinkFundingWorker.FencedBooking.class);
+        var intent=new FinkFundingWorker.Intent(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),7,"DRAW",new BigDecimal("500000"),"CF-expiry-test","PREPARED",1,0);
+        var posting=new FinkFundingWorker.Posting(FinkFundingWorker.Outcome.REJECTED,intent.requestNo(),intent.party(),7,"DRAW",intent.amount(),null,Map.of("payload","signed-fixture"));
+        when(repository.claim(any())).thenReturn(List.of(intent));when(bank.lookup(intent)).thenReturn(posting);
+        new FinkFundingWorker(repository,bank,booking,i->{}).runOnce();
+        verify(booking).reject(any(),eq(intent),eq(posting));
+        verify(repository,never()).record(any(),any(),anyString(),any(),any(),any());
+        verify(bank,never()).submit(any());
+    }
     @Test void agreementContactProofRequiresCurrentOwnerAndFreshObservation(){
         var jdbc=mock(JdbcTemplate.class);var client=mock(FinkPlatformClient.class);var actor=UUID.randomUUID();
         when(jdbc.queryForObject(contains("to_regprocedure"),eq(Boolean.class))).thenReturn(true);

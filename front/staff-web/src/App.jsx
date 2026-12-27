@@ -3,6 +3,7 @@ import { Navigate , Route , Routes , useLocation , useParams , useSearchParams }
 import { getCsrf } from "./api/client";
 import { loadUser , logout , saveUser , SERVER_EVIDENCE } from "./api/staffApi";
 import StaffLayout from "./components/staff/StaffLayout";
+import CreditDesk from "./pages/staff/credit/CreditDesk";
 import MarketLayout from "./components/market/MarketLayout";
 // 직원 업무 12화면
 import Login from "./pages/staff/Login";
@@ -81,6 +82,7 @@ export default function App( ){
         <Routes>
             {/* 이상거래 업무 */}
             <Route element={ <StaffLayout user={user} onLogout={onLogout}></StaffLayout> }>
+                <Route path="/credit" element={<CreditDesk user={user}/>} />
                 <Route path="/" element={leader ? <Navigate to="/approvals" replace />
                     : SERVER_EVIDENCE ? <SubmittedEvidence view="dashboard" /> : <Dashboard />} />
                 <Route path="/alerts" element={SERVER_EVIDENCE

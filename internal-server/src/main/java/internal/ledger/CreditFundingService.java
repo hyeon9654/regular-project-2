@@ -17,8 +17,10 @@ public class CreditFundingService {
  @Transactional(isolation=Isolation.SERIALIZABLE,propagation=Propagation.REQUIRES_NEW)
  public CreditFundingResult execute(CreditFundingRequest request){UUID op=approvals.importSource(request);var prior=approvals.lookup(op);if(prior!=null)return prior;ledger.postCreditFunding(op,approvals);return approvals.lookup(op);}
  @Transactional(readOnly=true)
- public Map<String,Object> lookup(CreditFundingRequest request){UUID op=approvals.verifyLookup(request);if(op==null)return Map.of("state","NOT_FOUND");var result=approvals.lookup(op);if(result!=null)return Map.of("state","SUCCEEDED","result",result);
-  String state=approvals.executionState(op);if(state.equals("SUCCEEDED")){result=approvals.lookup(op);if(result!=null)return Map.of("state","SUCCEEDED","result",result);state="UNKNOWN";}
+ public Map<String,Object> lookup(CreditFundingRequest request){UUID op=approvals.verifyLookup(request);
+  var rejection=approvals.expiredNonexecutionProof(request);if(rejection!=null)return Map.of("state","REJECTED","proof",rejection);
+  if(op==null)return Map.of("state","NOT_FOUND");var result=approvals.lookup(op);if(result!=null)return Map.of("state","SUCCEEDED","result",result,"posting",approvals.posting(op));
+  String state=approvals.executionState(op);if(state.equals("SUCCEEDED")){result=approvals.lookup(op);if(result!=null)return Map.of("state","SUCCEEDED","result",result,"posting",approvals.posting(op));state="UNKNOWN";}
   return Map.of("state",state,"operationId",op);
  }
  @Transactional(readOnly=true)

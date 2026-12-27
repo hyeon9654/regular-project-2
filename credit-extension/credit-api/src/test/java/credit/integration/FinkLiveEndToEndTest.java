@@ -79,9 +79,19 @@ class FinkLiveEndToEndTest {
  @Test void beforeRestart()throws Exception{
   activate("NORMAL");UUID first=money("NORMAL","DRAW",500000,"live-draw");complete();principal("NORMAL",500000);
   assertEquals(800000,((Number)((Map<?,?>)platform.fundingLookup(bank.command(first)).get("result")).get("balanceAfter")).intValue());
+  var analysisRequest=Map.of("asOf",LocalDate.now(ZoneId.of("Asia/Seoul")).toString(),"requestKey","fink-analysis-real-source");
+  var analysis=call("POST","/api/customer/credit/contracts/"+contract("NORMAL")+"/analyses",token("NORMAL"),analysisRequest);
+  assertEquals("SUCCEEDED",analysis.get("status"));assertNull(analysis.get("error_code"));
+  var modelResult=(Map<?,?>)analysis.get("result");assertEquals("INSUFFICIENT",modelResult.get("band"));assertNull(modelResult.get("score"));assertNotNull(modelResult.get("model_version"));
+  UUID job=UUID.fromString(analysis.get("job_id").toString());
+  assertEquals(job.toString(),call("POST","/api/customer/credit/contracts/"+contract("NORMAL")+"/analyses",token("NORMAL"),analysisRequest).get("job_id"));
+  assertEquals(403,send("GET","/api/customer/credit/analyses/"+job,token("A"),null).statusCode());
   UUID repay=money("NORMAL","GENERAL_REPAY",200000,"live-repay");complete();principal("NORMAL",300000);
   assertEquals(700000,jdbc.queryForObject("SELECT agreed_limit-used_principal FROM credit.loan_contract WHERE contract_id=?",Integer.class,contract("NORMAL")));
   assertEquals(600000,((Number)((Map<?,?>)platform.fundingLookup(bank.command(repay)).get("result")).get("balanceAfter")).intValue());
+  assertEquals(200,send("GET","/api/staff/credit/contracts/"+contract("NORMAL"),tokens.get("staff"),null).statusCode());
+  for(String section:List.of("invoices","payments","transactions","rates","extensions"))assertEquals(200,send("GET","/api/staff/credit/contracts/"+contract("NORMAL")+"/"+section,tokens.get("leader"),null).statusCode());
+  assertEquals(403,send("GET","/api/staff/credit/contracts/"+contract("NORMAL"),token("NORMAL"),null).statusCode());
   assertEquals(first,money("NORMAL","DRAW",500000,"live-draw"));complete();principal("NORMAL",300000);
   invoice("NORMAL",20000,10000);UUID priority=money("NORMAL","GENERAL_REPAY",100000,"live-priority");complete();principal("NORMAL",230000);unpaid("NORMAL",0);
   assertEquals(70000,jdbc.queryForObject("SELECT principal_paid FROM credit.fink_booking WHERE intent_id=?",Integer.class,priority));

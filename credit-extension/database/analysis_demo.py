@@ -42,6 +42,15 @@ def main():
     if command=='worker':
         env['CREDIT_ANALYSIS_REDIS_ENABLED']='true'
         subprocess.run([str(ROOT/'credit-ai/.venv/Scripts/python.exe'),'-B','-m','credit_ai.worker'],cwd=ROOT/'credit-ai',env=env,check=True);return
+    if command=='ai':
+        # Service-only command: never call start/load/observe/launch or create a TEST principal.
+        allowed={'PATH','SYSTEMROOT','WINDIR','TEMP','TMP','USERPROFILE','APPDATA','LOCALAPPDATA','COMSPEC','PATHEXT'}
+        ai_env={k:v for k,v in env.items() if k.upper() in allowed or k.startswith(('CREDIT_AI_','CREDIT_ANALYSIS_'))}
+        process=launch_ai(ai_env)
+        try:process.wait()
+        finally:
+            if process.poll() is None:process.terminate();process.wait(timeout=15)
+        return
     if command!='run':raise RuntimeError('UNKNOWN_COMMAND')
     if '--ui' in sys.argv:
         if not (ROOT/'frontend/member-app/build/web/index.html').is_file() or not (ROOT/'frontend/staff-web/node_modules/vite/bin/vite.js').is_file():

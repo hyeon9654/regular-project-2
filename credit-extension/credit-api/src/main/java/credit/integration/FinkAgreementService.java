@@ -29,7 +29,32 @@ public final class FinkAgreementService {
         }catch(Exception ignored){throw new WorkflowFailure("CONTACT_PROOF_UNAVAILABLE",503);}
     }
     Map<String,Object> owned(UUID aid){UUID actor=actors.customer();if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regclass('credit.fink_otp') IS NOT NULL",Boolean.class)))throw new WorkflowFailure("INTEGRATION_SCHEMA_NOT_READY",503);var rows=jdbc.queryForList("SELECT * FROM credit.fink_application_overview WHERE application_id=? AND member_id=?",aid,actor);if(rows.size()!=1)throw new WorkflowFailure("APPLICATION_NOT_FOUND",404);return rows.get(0);}
-    public Map<String,Object> terms(UUID aid){var a=owned(aid);return Map.of("conditions",a,"terms",jdbc.queryForList("SELECT terms_version,body FROM credit.fink_terms WHERE active ORDER BY terms_version"));}
+    static String agreementBody(String version, String body) {
+        if ("FINK-EDU-CREDIT-2026-01".equals(version) &&
+            "Educational Fink overdraft agreement. Conditions are bound to the approved application version. The one-year term begins on genuine activation. SMS is additional possession verification, not bank certificate signing or income verification. Funds and activation remain blocked until approved platform dependencies are ready.".equals(body)) {
+            return "Fink! 교육용 마이너스통장 약정 안내\n\n승인된 신청 조건의 버전을 기준으로 약정합니다. 계약 기간 1년은 계약이 실제로 활성화된 날부터 시작합니다.\n\n문자 인증은 등록된 휴대전화의 소지 여부를 추가로 확인하는 절차입니다. 은행 인증서 전자서명이나 소득 확인을 대신하지 않습니다.\n\n승인된 회원·계좌·인증 및 자금 연동 등 필요한 서비스가 준비되고 검증될 때까지 계약 활성화와 자금 실행은 제한됩니다.";
+        }
+        return body;
+    }
+    public Map<String,Object> terms(UUID aid){
+        var a=owned(aid);
+        var terms=jdbc.queryForList("SELECT terms_version,body FROM credit.fink_terms WHERE active ORDER BY terms_version");
+        for (var term : terms) {
+            term.put("body", agreementBody(Objects.toString(term.get("terms_version"),""), Objects.toString(term.get("body"),"")));
+        }
+        var result = new LinkedHashMap<String,Object>();
+        result.put("conditions", a);
+        result.put("terms", terms);
+        var challenges = jdbc.queryForList("SELECT challenge_id,expires_at FROM credit.fink_otp WHERE application_id=? AND identity_id=? AND conditions_version=? AND delivery_state='SENT' AND consumed_at IS NULL AND expires_at>clock_timestamp() AND challenge_id=(SELECT challenge_id FROM credit.fink_otp WHERE application_id=? ORDER BY issued_at DESC,challenge_id DESC LIMIT 1)", aid, actors.customer(), a.get("conditions_version"), aid);
+        if (!challenges.isEmpty()) result.put("otpChallenge", challengeResponse(challenges.get(0)));
+        return result;
+    }
+    static Map<String,Object> challengeResponse(Map<String,Object> metadata) {
+        var result = new LinkedHashMap<String,Object>(metadata);
+        result.put("challengeId", metadata.get("challenge_id"));
+        result.put("expiresAt", metadata.get("expires_at"));
+        return result;
+    }
     public void consent(UUID aid,UUID version,String terms,boolean agree){owned(aid);if(!agree)throw new WorkflowFailure("CONSENT_REQUIRED",400);var actor=actors.customer();var expiry=actors.identity().expiresAt();tx.execute(s->{jdbc.queryForObject("SELECT credit.fink_accept_consent(?::uuid,?::uuid,?::uuid,?,?::timestamptz)",Object.class,actor,aid,version,terms,expiry.toString());return null;});}
     String verifier(UUID actor,UUID application,UUID version,String terms,UUID challenge,String code){
         return verifierForPurpose("FINK_CREDIT_AGREEMENT",actor,application,version,terms,challenge,code);
@@ -49,7 +74,7 @@ public final class FinkAgreementService {
         tx.execute(s->{jdbc.queryForObject("SELECT credit.fink_bind_otp_contact(?::uuid,?::uuid,?,?::timestamptz)",Object.class,actor,challenge,contactVersion,expiry.toString());return null;});
         try{Long subject=jdbc.queryForObject("SELECT credit.fink_customer_subject(?::uuid)",Long.class,actor);client.sms(subject,actor,aid,version,challenge,code);delivery(challenge,"SENT");}
         catch(Exception ignored){try{delivery(challenge,"UNKNOWN");}catch(Exception suppressed){/* no raw provider/OTP logging */}throw new WorkflowFailure("OTP_DELIVERY_UNCONFIRMED",503);}
-        return metadata;
+        return challengeResponse(metadata);
     }
     void delivery(UUID id,String status){tx.execute(s->{jdbc.queryForObject("SELECT credit.fink_otp_delivery(?::uuid,?)",Object.class,id,status);return null;});}
     public String verify(UUID aid,UUID challenge,String code){

@@ -1,5 +1,37 @@
 # API 명세 — 독립 여신 서비스
 
+## PHASE 09-5 FINAL — 기존 Fink 화면 연결
+
+고객은 기존 `front/member-app` 로그인/JWT/Session을, 직원은 기존 `front/staff-web` 쿠키와 CSRF를 사용한다. 브라우저의 `/api` 요청은 기존 서버1 HTTP8080으로 전달하며 내부 mTLS API를 직접 호출하지 않는다. 별도 Basic 로그인이나 local-demo API를 사용하지 않는다.
+
+추가 조회 계약:
+
+| Method / 서버1 URL | 반환 / 사용처 |
+|---|---|
+| GET `/api/customer/credit/contracts/{id}` | 기존 계약 필드 + `external_account_id`, `applied_annual_rate`, `calculated_interest_total`, `effective_maturity`, `closure_status`. 계산 이력 없는 누적 이자는 null. 누적 계산 이자는 이미 납부한 금액을 포함하며 청구액/현재 채무와 다름 |
+| GET `/api/customer/credit/contracts/{id}/mandates` | `[{mandate_id,state,ceiling,starts_at,ends_at}]`. PENDING은 등록 완료가 아니며 같은 mandateId로 재확인 |
+| GET `/api/customer/credit/contracts/{id}/interest-credit-consent` | `{enabled:boolean}`. 자동 출금 약정과 별개인 추가 차입 동의 |
+| GET `/api/staff/credit/contracts/{id}` | 실제 FINK 계약 상세. 서버가 현재 직원 권한 검증 |
+| GET `/api/staff/credit/contracts/{id}/{section}` | section은 invoices/payments/transactions/rates/extensions 고정 허용 목록 |
+
+고객 금융 화면은 POST drawdowns 또는 payments의 `{amount,requestKey,mode:"GENERAL"}` 응답 중 `intent`, `command`, `booking`을 사용한다. 인출에는 mode를 보내지 않는다. PIN 입력 전에 PREPARED command.payload의 overdue/normal/principal 충당 내역을 표시하고 funding-authorizations에 `{request:command,password}`를 전달한다. command를 재생성하거나 충당 비율을 클라이언트에서 계산하지 않는다.
+
+최초 금융 요청 전 회원별 SharedPreferences에 contract/kind/amount/requestKey를 저장하고 응답 후 operationId를 추가한다. PIN/JWT/OTP/서명 command는 저장하지 않는다. operationId가 없으면 같은 본문·키로 요청을 복구하고, 있으면 GET funding만 수행한다. UNKNOWN/REVIEW_REQUIRED는 새 키로 대체하거나 삭제하지 않는다. CREDIT_COMMITTED는 금융 반영 완료·대사 중, RECONCILED는 대사 완료다. 둘 다 booking 증거가 있어야 완료 확인 후 복구 기록을 지울 수 있다. 회원 변경 시 기존 화면을 가리고 지연 응답을 폐기한다. 서버 예약·권한 검증은 클라이언트 저장소와 독립적으로 유지된다.
+
+GET 분석 이력의 result는 JSON 문자열, job 상세의 result는 JSON 객체일 수 있다. 고객 앱이 둘을 해석하며 null/INSUFFICIENT/현재 연체는 위험 점수 0으로 표시하지 않는다. 실제 모델 기여도와 규칙 기반 안내를 분리한다. 확정 차기 청구가 없으면 차기 청구액은 미확정이다.
+
+화면 분기: 신청/계약 조회 → ACTIVE 계약 대시보드 / SUBMITTED 심사 대기 / APPROVED·AGREED 약정 / REJECTED 결과·재신청 안내 / 미신청 상품 소개. CLOSED 계약은 이력으로 보존한다. 만기·미납·동결 등 실제 거래 허용 여부는 실행 시 서버가 재검증하며 UI의 ACTIVE 표시만으로 허용하지 않는다.
+
+## PHASE 09-5 FINK 분석 및 로컬 통신 경계
+
+기존 고객 JWT 경계에서 POST `/api/customer/credit/contracts/{contractId}/analyses`를 제공한다. Body는 `{"asOf":"YYYY-MM-DD","requestKey":"customer-analysis-1"}`이며 회원ID/특징/정상 상태를 받지 않는다. 서버1 고정 허용 목록과 mTLS로 `/internal/fink/credit/customer/contracts/{id}/analyses`에 전달한다. GET `/api/customer/credit/analyses/{jobId}` 및 기존 GET `/api/customer/credit/contracts/{id}/analyses`로 본인 결과/이력을 조회한다. 타인 결과는403, 잘못된 계약/날짜/요청키는 거부한다. 동일 키의 같은 요청은 기존 job_id를 사용한다.
+
+응답은 기존 분석 job 형식(job_id,contract_id,as_of,status,result,error_code 등)을 재사용한다. SUCCEEDED이더라도 result.band=INSUFFICIENT/CURRENT_OVERDUE와 score=null이면 정상 위험0%가 아니다. 모델 버전과 summary의 관측 기간/데이터 충분성/개인화 설명을 함께 표시한다. 모델 서버 장애는 FAILED/result=null/error_code=ANALYSIS_SERVICE_UNAVAILABLE이며 금융 원장/예약/금리/승인을 변경하지 않는다. FINK는 현재 명시적 `CREDIT_ANALYSIS_TRANSPORT=direct-local`만 지원하며 미구성은503이다. Basic/로컬 demo principal을 운영 인증으로 사용하지 않는다.
+
+V028은 analysis_job의 회원FK를 공통 party로 확장하고 FINK 확정 booking의 실제 인출·상환 건수/금액·이자 납부/미납과 기간별 연체를 조회한다. 기존 TEST snapshot은 보존한다. 실제 은행 전체 입출금 이력은 snapshot에 없으므로 cash_in/out을 null로 남기고 scope=FINK_EXTERNAL_ACCOUNT_FLOWS_UNAVAILABLE로 표시한다. 이를0원 소득이나 독립 테스트 예금으로 대체하지 않는다. 기존 모델의 결측 중앙값 처리·특징 순서·60일 기준을 그대로 사용하며 재학습하지 않았다. 신규 고객은 실제 모델 응답의 이력 부족·null 점수를 저장한다. V028 개발 DB 적용은 아직 승인되지 않아 미적용이며, 개발 DB에서 새 FINK 분석을 쓰기 전에 별도 승인이 필요하다.
+
+서버1의 opt-in `credit.local-http.enabled=true`는 기본 HTTPS/mTLS 리스너와 별도 루프백 HTTP8080을 구성한다. 기본 리스너는 예:18443, `server.address=127.0.0.1`, SSL bundle/`client-auth=need`, forward-headers-strategy=none이 필수다. HTTP 내부 `/internal/credit-platform/**`는 인증서 속성이 있어도401이며 브라우저의 기존 JWT·직원 쿠키/CSRF 경계는 유지한다. credit.platform.url은 이 HTTPS 포트로 향하고, 브라우저 프록시는 기존 HTTP8080을 사용한다. 운영 설정이나 인증서 검증을 해제하는 옵션이 아니다.
+
 ## PHASE 09-4G-2/G-3/H 최신 금융 연결 (아래 과거 기록보다 우선)
 
 현재 FINK 경로는 서버1의 기존 고객 JWT/직원 쿠키·CSRF → 서버1 고정 허용 목록 → 실제 mTLS credit API → 영속 승인/예약 → 서버1 → 은행 mTLS 경로다. local-demo의 Basic·테스트 예금·TEST_FIXTURE로 실제 고객을 대체하지 않는다. 새 개발 DB migration과 은행 SQL의 실제 DB2 적용은 별도 승인 전이며, 기본 설정은 비활성이다. 아래 이전 단계의 “활성화/Bank/Booking/자동 납부 미구현” 문장은 당시 이력이다.

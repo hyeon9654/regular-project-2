@@ -39,6 +39,12 @@ public class SecurityConfig {
                     throw new org.springframework.security.core.userdetails.UsernameNotFoundException("Untrusted credit service");
                 return org.springframework.security.core.userdetails.User.withUsername(name).password("").roles("CREDIT_PLATFORM").build();
             }))
+            .addFilterBefore(new org.springframework.web.filter.OncePerRequestFilter(){
+                @Override protected void doFilterInternal(jakarta.servlet.http.HttpServletRequest request,jakarta.servlet.http.HttpServletResponse response,jakarta.servlet.FilterChain chain) throws java.io.IOException,jakarta.servlet.ServletException {
+                    if(!request.isSecure()){securityErrorHandler.commence(request,response,new org.springframework.security.authentication.InsufficientAuthenticationException("Direct TLS required"));return;}
+                    chain.doFilter(request,response);
+                }
+            },org.springframework.security.web.authentication.preauth.x509.X509AuthenticationFilter.class)
             .authorizeHttpRequests(a -> a
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/internal/credit-platform/customers/{member}").hasRole("CREDIT_PLATFORM")
                 .requestMatchers(org.springframework.http.HttpMethod.POST,"/internal/credit-platform/agreements/sms","/internal/credit-platform/funding/execute","/internal/credit-platform/funding/lookup").hasRole("CREDIT_PLATFORM")

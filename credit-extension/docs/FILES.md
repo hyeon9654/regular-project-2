@@ -1,5 +1,126 @@
 # 파일 관리와 최초 커밋 이력
 
+## FINAL_RUNTIME current inventory
+
+Original 37 pending files are preserved. Additional runtime-only SMS disabled guard and related test: 39 total (16 added, 23 modified, 0 deleted). Existing properties default behavior is preserved; only this local runtime opts out of SMS delivery. Bank DB/configuration/data/keys/backups/process records remain in ignored .local paths. No new demo runner or login UI. No Git staging/commit/push. The exact current list is:
+
+```text
+M credit-extension/credit-api/src/main/java/credit/integration/FinkFinanceController.java
+M credit-extension/credit-api/src/main/java/credit/workflow/AnalysisService.java
+M credit-extension/credit-api/src/test/java/credit/integration/FinkLiveEndToEndTest.java
+M credit-extension/database/analysis_demo.py
+M credit-extension/database/pg_runtime.py
+M credit-extension/database/tests/live_funding_cases.py
+M credit-extension/database/tests/test_bank_boundary.py
+M credit-extension/docs/API_SPEC.md
+M credit-extension/docs/FILES.md
+M credit-extension/docs/FRONTEND_RUN.md
+M credit-extension/docs/PROGRESS.md
+M external-server/src/main/java/external/credit/CreditIdentityClient.java
+M external-server/src/main/java/external/credit/CreditIdentityController.java
+M external-server/src/main/java/external/security/SecurityConfig.java
+M external-server/src/main/java/external/sms/SmsSender.java
+M external-server/src/test/java/external/credit/CreditFundingIntegrationTest.java
+M external-server/src/test/java/external/credit/CreditPlatformInternalIntegrationTest.java
+M front/member-app/lib/screens/home/home.dart
+M front/member-app/test/transfer_pending_test.dart
+M front/member-app/web_dev_config.yaml
+M front/staff-web/src/App.jsx
+M front/staff-web/src/components/staff/StaffLayout.jsx
+M front/staff-web/vite.config.js
+A credit-extension/credit-api/src/main/java/credit/integration/FinkAnalysisController.java
+A credit-extension/database/migrations/V028__fink_analysis_source.sql
+A external-server/src/main/java/external/credit/CreditLocalTlsConfiguration.java
+A external-server/src/test/java/external/credit/CreditLocalTlsConfigurationTest.java
+A external-server/src/test/java/external/sms/SmsSenderTest.java
+A front/member-app/lib/api/credit_api.dart
+A front/member-app/lib/screens/credit/credit_home.dart
+A front/member-app/lib/screens/credit/credit_manage.dart
+A front/member-app/lib/screens/credit/credit_money.dart
+A front/member-app/lib/screens/credit/credit_widgets.dart
+A front/member-app/test/credit_integration_test.dart
+A front/staff-web/src/api/creditApi.js
+A front/staff-web/src/pages/staff/credit/CreditDesk.jsx
+A front/staff-web/src/pages/staff/credit/credit.css
+A front/staff-web/test/credit-browser.test.mjs
+A front/staff-web/test/credit-member-browser.test.mjs
+```
+
+## PHASE 09-5 FINAL current inventory
+
+Base: hyunmin/eb74c141068c26d23aa0a0a6680229abdb2203c6. The original 16 files are preserved and extended within the latest approval. Current inventory: 15 added, 22 modified, 0 deleted, 37 total. No Git staging/commit/push. This section supersedes older phase counts below.
+
+- Existing Fink customer Flutter: one authenticated app, product/application/agreement/dashboard/finance/recovery/interest/mandates/lifecycle/AI screens.
+- Existing Fink employee React: existing login/layout/CSRF, review/contracts/extensions/recovery. Browser fixtures exist only in test files.
+- Credit and server1: minimal query/proxy/serialization updates, existing local mTLS boundary and FINK analysis source V028.
+- Existing runtime tools: service-only ai/bridge commands; no new demo runner or TEST account creation.
+- Documentation: API_SPEC, PROGRESS and FRONTEND_RUN. V001-V027, bank credit-funding.sql/init.sql, internal-server, AI models and deployment files are unchanged. Secrets, private certificates, backups, builds and screenshots stay in existing ignored paths.
+
+```text
+M credit-extension/credit-api/src/main/java/credit/integration/FinkFinanceController.java
+M credit-extension/credit-api/src/main/java/credit/workflow/AnalysisService.java
+M credit-extension/credit-api/src/test/java/credit/integration/FinkLiveEndToEndTest.java
+M credit-extension/database/analysis_demo.py
+M credit-extension/database/pg_runtime.py
+M credit-extension/database/tests/live_funding_cases.py
+M credit-extension/database/tests/test_bank_boundary.py
+M credit-extension/docs/API_SPEC.md
+M credit-extension/docs/FILES.md
+M credit-extension/docs/FRONTEND_RUN.md
+M credit-extension/docs/PROGRESS.md
+M external-server/src/main/java/external/credit/CreditIdentityClient.java
+M external-server/src/main/java/external/credit/CreditIdentityController.java
+M external-server/src/main/java/external/security/SecurityConfig.java
+M external-server/src/test/java/external/credit/CreditFundingIntegrationTest.java
+M external-server/src/test/java/external/credit/CreditPlatformInternalIntegrationTest.java
+M front/member-app/lib/screens/home/home.dart
+M front/member-app/test/transfer_pending_test.dart
+M front/member-app/web_dev_config.yaml
+M front/staff-web/src/App.jsx
+M front/staff-web/src/components/staff/StaffLayout.jsx
+M front/staff-web/vite.config.js
+A credit-extension/credit-api/src/main/java/credit/integration/FinkAnalysisController.java
+A credit-extension/database/migrations/V028__fink_analysis_source.sql
+A external-server/src/main/java/external/credit/CreditLocalTlsConfiguration.java
+A external-server/src/test/java/external/credit/CreditLocalTlsConfigurationTest.java
+A front/member-app/lib/api/credit_api.dart
+A front/member-app/lib/screens/credit/credit_home.dart
+A front/member-app/lib/screens/credit/credit_manage.dart
+A front/member-app/lib/screens/credit/credit_money.dart
+A front/member-app/lib/screens/credit/credit_widgets.dart
+A front/member-app/test/credit_integration_test.dart
+A front/staff-web/src/api/creditApi.js
+A front/staff-web/src/pages/staff/credit/CreditDesk.jsx
+A front/staff-web/src/pages/staff/credit/credit.css
+A front/staff-web/test/credit-browser.test.mjs
+A front/staff-web/test/credit-member-browser.test.mjs
+```
+
+## PHASE 09-5 A~E 현재 변경 목록
+
+기준 hyunmin/eb74c141068c26d23aa0a0a6680229abdb2203c6 clean. 아래 현재 목록은 이전51개 커밋 목록과 합산하지 않는다. V022~V027은 백업/임시 복원 후 승인된 개발DB에 적용했다. V028은 임시DB에서만 검증하며 개발DB 미적용이다. 운영용 실행기·demo runner·Flutter/React·은행DB2 SQL·기존 migration·배포 파일은 변경하지 않았다. 개인키/백업/실행 증거는 기존 Git 제외 경로다.
+
+역할: CreditLocalTlsConfiguration은 기본 HTTPS/mTLS와 루프백 HTTP8080 분리, SecurityConfig는 HTTP 내부경로 차단, 관련 테스트는 실제 로컬 인증서·양 리스너 및 기존 인증 회귀를 검증한다. FinkAnalysisController/서버1 Identity 허용 목록은 기존 고객 JWT의 분석 요청/결과 경계다. AnalysisService는 미관측 cash null을 모델에 보존하며 V028은 실제 FINK party/booking의 조회 원본을 확장한다. 모델·전처리·특징 순서 변경/학습은 없다. 기존 격리 도구와 통합 테스트를 확장해 실제 FastAPI 요청/중복/소유권을 검증한다.
+
+```text
+A credit-extension/credit-api/src/main/java/credit/integration/FinkAnalysisController.java
+M credit-extension/credit-api/src/main/java/credit/workflow/AnalysisService.java
+M credit-extension/credit-api/src/test/java/credit/integration/FinkLiveEndToEndTest.java
+A credit-extension/database/migrations/V028__fink_analysis_source.sql
+M credit-extension/database/tests/live_funding_cases.py
+M credit-extension/database/tests/test_bank_boundary.py
+M credit-extension/docs/API_SPEC.md
+M credit-extension/docs/FILES.md
+M credit-extension/docs/PROGRESS.md
+M external-server/src/main/java/external/credit/CreditIdentityClient.java
+M external-server/src/main/java/external/credit/CreditIdentityController.java
+A external-server/src/main/java/external/credit/CreditLocalTlsConfiguration.java
+M external-server/src/main/java/external/security/SecurityConfig.java
+M external-server/src/test/java/external/credit/CreditFundingIntegrationTest.java
+A external-server/src/test/java/external/credit/CreditLocalTlsConfigurationTest.java
+M external-server/src/test/java/external/credit/CreditPlatformInternalIntegrationTest.java
+```
+
 ## PHASE 09-4G-2/G-3/H 승인 후 현재 작업 목록
 
 기준 `hyunmin/1a4fb385003f402ccf89ad01d8bf7582556910cd`. 중단 전35개 변경을 보존했다. 아래는 현재 전체 **신규25·수정26·삭제0, 총51개**이며 Git 스테이징/커밋/푸시는 하지 않았다. 아래 과거 단계 목록과 합산하지 않는다. 테스트 DB/인증서/키/로그/Gradle 캐시는 기존 Git 제외 경로에만 존재한다.
@@ -617,3 +738,80 @@ Java 패키지를 dev/fink/credit에서 credit로 통일하고 오류 클래스�
 - `database/tests/test_drawdown.py`
 
 수정된 기존 신규 여신 파일 18개는 PROGRESS.md 상단에 기록한다. 앱의 진입 함수 권한과 일반 Fail-Closed 제공자는 V004/설정에 있으며, 정상 관측·신뢰 주체·장애 주입의 양성 구현은 테스트에만 있다. 이 목록은 신규 파일의 추적 가능성을 관리할 뿐 git add·commit·push를 수행한 결과가 아니다.
+# 약정 표시·SMS 설정 보완 파일
+
+- `credit-extension/credit-api/src/main/java/credit/integration/FinkLiveFinanceService.java` — 거래 조회 응답에 인증 완료·명령 만료·금융 Worker 활성 상태를 포함.
+- `external-server/src/test/java/external/credit/CreditIdentityErrorTest.java` — 비밀번호 불일치·잠금·은행 오류의 한국어 안내 구분 검증.
+
+- `front/member-app/lib/screens/credit/credit_money.dart` — 계좌 비밀번호 전용 화면과 거래 상태 오른쪽의 작은 새로고침 버튼.
+- `front/member-app/lib/screens/credit/credit_widgets.dart` — 거래 완료·대기 아이콘의 실제 크기 제한.
+
+- `credit-extension/database/migrations/V029__resolve_funding_crypto_schema.sql` — pgcrypto 설치 스키마와 금융 함수의 digest/hmac 참조를 일치시키는 추가 마이그레이션. 독립 여신 개발 DB에 사용자 승인 후 적용 완료.
+
+- `front/member-app/lib/screens/credit/credit_home.dart` — 재진입 시 동의 및 유효한 최신 SMS 인증 요청 ID 복원.
+- `front/member-app/test/credit_integration_test.dart` — 재발송 없이 인증 요청 ID를 복원하고 동일 ID로 검증 요청하는 회귀 테스트.
+
+- `credit-extension/credit-api/src/main/java/credit/integration/FinkAgreementService.java` — 기존 약관의 한국어 응답 표시, 약관 버전·저장 이력 보존.
+- `credit-extension/credit-api/src/test/java/credit/integration/FinkAgreementTermsTest.java` — 기존 본문 번역과 변경·타 버전 약관 보존 검증.
+- `external-server/src/main/java/external/credit/CreditIdentityController.java` — 고객에게 전달하는 여신 공통 오류를 한국어로 표시.
+- `credit-extension/database/pg_runtime.py` — bridge 실행 시 `FINK_CREDIT_SMS_ENABLED` 명시적 설정 전달, 기본 false.
+
+## 2026-12-27 ?? ?? ?? ?? ?? ? 53?
+
+DB1 ?? ??? ????????? ?? ???. ??? ?? ?? ?? Git ?? ????.
+
+```text
+credit-extension/credit-api/src/main/java/credit/integration/FinkAgreementService.java
+credit-extension/credit-api/src/main/java/credit/integration/FinkBankBooking.java
+credit-extension/credit-api/src/main/java/credit/integration/FinkFinanceController.java
+credit-extension/credit-api/src/main/java/credit/integration/FinkFundingWorker.java
+credit-extension/credit-api/src/main/java/credit/integration/FinkLiveFinanceService.java
+credit-extension/credit-api/src/main/java/credit/workflow/AnalysisService.java
+credit-extension/credit-api/src/test/java/credit/integration/FinkContinuationTest.java
+credit-extension/credit-api/src/test/java/credit/integration/FinkLiveEndToEndTest.java
+credit-extension/database/analysis_demo.py
+credit-extension/database/pg_runtime.py
+credit-extension/database/tests/live_funding_cases.py
+credit-extension/database/tests/test_bank_boundary.py
+credit-extension/docs/API_SPEC.md
+credit-extension/docs/FILES.md
+credit-extension/docs/FRONTEND_RUN.md
+credit-extension/docs/PROGRESS.md
+external-server/src/main/java/external/credit/CreditFundingService.java
+external-server/src/main/java/external/credit/CreditIdentityClient.java
+external-server/src/main/java/external/credit/CreditIdentityController.java
+external-server/src/main/java/external/security/SecurityConfig.java
+external-server/src/main/java/external/sms/SmsSender.java
+external-server/src/test/java/external/credit/CreditFundingIntegrationTest.java
+external-server/src/test/java/external/credit/CreditPlatformInternalIntegrationTest.java
+front/member-app/lib/screens/home/home.dart
+front/member-app/test/transfer_pending_test.dart
+front/member-app/web_dev_config.yaml
+front/staff-web/src/App.jsx
+front/staff-web/src/components/staff/StaffLayout.jsx
+front/staff-web/vite.config.js
+internal-server/src/main/java/internal/ledger/CreditFundingApprovalRepository.java
+internal-server/src/main/java/internal/ledger/CreditFundingService.java
+credit-extension/credit-api/src/main/java/credit/integration/FinkAnalysisController.java
+credit-extension/credit-api/src/test/java/credit/integration/FinkAgreementTermsTest.java
+credit-extension/database/migrations/V028__fink_analysis_source.sql
+credit-extension/database/migrations/V029__resolve_funding_crypto_schema.sql
+credit-extension/database/migrations/V030__verified_expired_funding_recovery.sql
+credit-extension/database/migrations/V031__claim_expired_unauthed_funding.sql
+external-server/src/main/java/external/credit/CreditLocalTlsConfiguration.java
+external-server/src/test/java/external/credit/CreditIdentityErrorTest.java
+external-server/src/test/java/external/credit/CreditLocalTlsConfigurationTest.java
+external-server/src/test/java/external/sms/SmsSenderTest.java
+front/member-app/lib/api/credit_api.dart
+front/member-app/lib/screens/credit/credit_home.dart
+front/member-app/lib/screens/credit/credit_manage.dart
+front/member-app/lib/screens/credit/credit_money.dart
+front/member-app/lib/screens/credit/credit_widgets.dart
+front/member-app/test/credit_integration_test.dart
+front/staff-web/src/api/creditApi.js
+front/staff-web/src/pages/staff/credit/CreditDesk.jsx
+front/staff-web/src/pages/staff/credit/credit.css
+front/staff-web/test/credit-browser.test.mjs
+front/staff-web/test/credit-member-browser.test.mjs
+internal-server/src/main/resources/db/credit-funding-recovery.sql
+```

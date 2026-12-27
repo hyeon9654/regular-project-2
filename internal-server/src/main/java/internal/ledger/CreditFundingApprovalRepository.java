@@ -16,6 +16,21 @@ public class CreditFundingApprovalRepository {
   }catch(org.springframework.dao.DataAccessException e){throw e;}catch(Exception ignored){throw new LedgerException(LedgerErrorCode.INVALID_INPUT);}
  }
  public Map<String,Object> approval(UUID op){return jdbc.queryForMap("SELECT * FROM public.credit_funding_authorization WHERE operation_id=?",op);}
+ public List<LedgerPosting.Entry> posting(UUID operation){
+  return jdbc.query("""
+   SELECT l.entry_id,l.tx_no,l.entry_type,l.amount,l.balance_after,l.counterparty_account_no,l.memo,l.created_at,
+          a.account_id,a.account_no,a.member_id,a.created_at AS account_created_at
+   FROM public.credit_funding_leg f JOIN public.credit_funding_result r USING(operation_id)
+   JOIN public.ledger l ON l.tx_no=f.tx_no JOIN public.account a ON a.account_id=l.account_id
+   WHERE f.operation_id=? ORDER BY l.entry_id
+   """,(row,n)->new LedgerPosting.Entry(row.getLong("entry_id"),row.getString("tx_no"),
+     new LedgerPosting.Account(row.getLong("account_id"),row.getString("account_no"),row.getLong("member_id"),row.getTimestamp("account_created_at").toLocalDateTime()),
+     row.getString("entry_type"),row.getBigDecimal("amount"),row.getBigDecimal("balance_after"),row.getString("counterparty_account_no"),row.getString("memo"),row.getTimestamp("created_at").toLocalDateTime()),operation);
+ }
+ public Map<String,Object> expiredNonexecutionProof(CreditFundingRequest request){
+  String body=jdbc.queryForObject("SELECT public.credit_expired_nonexecution_proof(?::jsonb,?,?)::text",String.class,json.writeValueAsString(request.payload()),Base64.getDecoder().decode(request.signatureBase64()),request.keyId());
+  return body==null?null:json.readValue(body,Map.class);
+ }
  public UUID checkMandate(CreditFundingRequest.Mandate r){return jdbc.queryForObject("SELECT public.credit_check_mandate_source(?::jsonb,?,?)",UUID.class,json.writeValueAsString(r.payload()),Base64.getDecoder().decode(r.signatureBase64()),r.keyId());}
  public void mandate(CreditFundingRequest.Mandate r,byte[] auth,String authKey){jdbc.queryForObject("SELECT public.credit_register_mandate(?::jsonb,?,?,?,?)",UUID.class,json.writeValueAsString(r.payload()),Base64.getDecoder().decode(r.signatureBase64()),r.keyId(),auth,authKey);}
  public void revoke(CreditFundingRequest.Revocation r){jdbc.queryForObject("SELECT public.credit_revoke_mandate(?::uuid,?,?)",Object.class,r.mandateId(),Base64.getDecoder().decode(r.signatureBase64()),r.keyId());}

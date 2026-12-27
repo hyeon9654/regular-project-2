@@ -15,6 +15,7 @@ import "../account/open_product.dart";
 import "../money/deposit_amount.dart";
 import "account_detail.dart";
 import "deal_detail.dart";
+import "../credit/credit_home.dart";
 
 // M19 홈
 class HomeScreen extends StatefulWidget {
@@ -91,6 +92,11 @@ class _HomeScreenState extends State<HomeScreen> {
       header: const HomeHeader(),
       body: AppBody.soft(
         children: [
+          WhiteBox(child: Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Text('Fink! 마이너스통장',style:font(19,weight:700,color:AppColors.pink)),
+            const SizedBox(height:6),Text('필요할 때 꺼내 쓰고, 여유가 생기면 갚으세요.',style:font(13,color:AppColors.sub)),
+            const SizedBox(height:10),AppButton('마이너스통장 보기',onTap:()async{await Go.to(context,const CreditHomeScreen());if(mounted)await load();},kind:'line'),
+          ])),
           // 인사와 계좌 개설 ( 로그인한 채로 통장을 하나 더 만든다 )
           Container(
             constraints: const BoxConstraints( minHeight: 44 ),

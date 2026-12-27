@@ -42,6 +42,9 @@ public final class AnalysisService {
             // Training cash features exclude known loan/debt movements. Preserve gross flows for the report.
             for(Object item:(List<?>)payload.get("records")) {
                 Map<String,Object> day=(Map<String,Object>)item;
+                if(day.containsKey("cash_in")&&day.get("cash_in")==null || day.containsKey("cash_out")&&day.get("cash_out")==null){
+                    day.put("gross_cash_in",day.get("cash_in"));day.put("gross_cash_out",day.get("cash_out"));continue;
+                }
                 var in=money(day,"cash_in");var out=money(day,"cash_out");
                 day.put("gross_cash_in",in);day.put("gross_cash_out",out);
                 day.put("cash_in",in.subtract(money(day,"draw")).max(java.math.BigDecimal.ZERO));

@@ -176,3 +176,10 @@ def run(connect,check,result):
     q(recover,(staff,iid,True,*p));q(recover,(staff,iid,True,*p))
     check('CONFIRMED_REVIEW_RECOVERY_ONCE',q('SELECT used_principal FROM credit.loan_contract WHERE contract_id=%s',(d['contract'],))==100 and q('SELECT count(*) FROM credit.journal WHERE operation_id=%s',(iid,))==1)
     result['live_credit_scope']='ACTUAL_CREDIT_PG;ACTUAL_ACTIVATION_RESERVATION_BOOKING;SIGNED_BANK_RESULT_FIXTURES_NOT_BANK_HTTP'
+
+    if q("SELECT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='credit' AND p.proname='analysis_snapshot_before_fink')"):
+        job=q("SELECT job_id FROM credit.create_analysis(%s,%s,(clock_timestamp() AT TIME ZONE 'Asia/Seoul')::date,'fink-analysis-source')",(d['actor'],d['contract']))
+        check('FINK_ANALYSIS_COMMON_PARTY',q('SELECT member_id FROM credit.analysis_job WHERE job_id=%s',(job,))==d['actor'])
+        check('FINK_ANALYSIS_ACTUAL_DRAW_COUNT',q("SELECT (snapshot->'records'->-1->>'draw_count')::integer FROM credit.analysis_job WHERE job_id=%s",(job,))==1)
+        check('FINK_ANALYSIS_UNKNOWN_CASH_NOT_ZERO',q("SELECT snapshot->'records'->-1->'cash_in'='null'::jsonb AND snapshot->'context'->>'data_sufficiency_reason'='INSUFFICIENT_HISTORY' FROM credit.analysis_job WHERE job_id=%s",(job,)))
+        deny('FINK_ANALYSIS_OTHER_OWNER',"SELECT job_id FROM credit.create_analysis(%s,%s,(clock_timestamp() AT TIME ZONE 'Asia/Seoul')::date,'other-owner')",(staff,d['contract']),'CREDIT_FORBIDDEN')

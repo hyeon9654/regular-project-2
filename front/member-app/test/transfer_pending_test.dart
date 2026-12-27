@@ -176,7 +176,10 @@ void main() {
       'confirmation double click opens only one existing password screen',
       (tester) async {
     await openPending(
-        tester, DepositCheckScreen(account: Sample.accounts[0], amount: 100));
+        tester, DepositCheckScreen(account: Sample.accounts[0], amount: 100,
+          queries: RefreshQueries(),
+          api: isolatedApi((_) => throw StateError('PIN entry must not transmit')),
+          depositReference: 'explicit-isolated-approval'));
     final dynamic state = tester.state(find.byType(DepositCheckScreen));
     final Future<void> first = state.onSend();
     await state.onSend();
