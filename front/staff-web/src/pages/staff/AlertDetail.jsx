@@ -1,7 +1,6 @@
 import { useEffect , useState } from "react";
 import { Link , useNavigate , useParams } from "react-router-dom";
-import { read , send } from "../../api/staffApi";
-import { EXAMPLE , EXAMPLE_TEXT } from "../../api/client";
+import { read } from "../../api/staffApi";
 import Tag from "../../components/Tag";
 import NoExample from "../../components/staff/NoExample";
 import StepList from "../../components/staff/StepList";
@@ -13,7 +12,6 @@ export default function AlertDetail( props ){
     const { caseNo } = useParams( );     // 주소에 있는 사건번호
     const navigate = useNavigate( );
     const [ data , setData ] = useState( null );
-    const [ message , setMessage ] = useState( "" );
 
     useEffect( ( ) => {
         const 조회 = async ( ) => {
@@ -25,12 +23,6 @@ export default function AlertDetail( props ){
 
     // 조회가 끝나기 전에는 그리지 않는다 ( 아래 함수들이 data 를 쓰므로 먼저 확인 )
     if( data === null ){ return null; }
-
-    // 오탐으로 종결
-    const onClose = async ( ) => {
-        await send( "오탐 종결" , { caseNo } );
-        setMessage( EXAMPLE ? EXAMPLE_TEXT : "오탐으로 종결했습니다." );
-    }
 
     // 예시 값은 한 건만 있다
     if( data.caseNo !== caseNo ){ return <NoExample title="이상거래 상세 보고" no={caseNo}></NoExample>; }
@@ -75,11 +67,9 @@ export default function AlertDetail( props ){
                         <h2>회원 · 계좌</h2>
                         <InfoGrid rows={data.account}></InfoGrid>
                     </section>
-                    {/* 종결과 동결 요청은 사원이 한다 */}
+                    {/* 동결 요청은 사원이 한다 */}
                     { props.user.role === "사원" ?
                         <div className="btns g10">
-                            { message ? <p className="error">{message}</p> : null }
-                            <button type="button" className="btn-line" onClick={onClose}>오탐으로 종결</button>
                             <button type="button" className="btn" disabled={data.frozen} onClick={ ( ) => { navigate( "/freeze?caseNo=" + data.caseNo ); } }>{ data.frozen ? "계좌 동결 요청 · 동결됨" : "계좌 동결 요청" }</button>
                         </div> : null }
                 </div>

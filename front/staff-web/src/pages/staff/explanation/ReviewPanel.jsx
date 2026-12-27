@@ -119,7 +119,7 @@ export default function ReviewPanel({ review, leader, path, hasFiles, done, subm
             </table>
         </section>}
         <fieldset disabled={busy}>
-            {review.canCloseFalsePositive && <button className="btn-line" onClick={() => {
+            {review.risk === "저위험" && review.canCloseFalsePositive && <button className="btn-line" onClick={() => {
                 if (window.confirm("오탐으로 종결하고 거래 보류를 해제할까요?")) send("false-positive");
             }}>오탐종결</button>}
             {canRequest && <button className="btn-line" onClick={() => {

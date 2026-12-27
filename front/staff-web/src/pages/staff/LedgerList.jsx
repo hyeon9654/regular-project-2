@@ -18,6 +18,7 @@ export default function LedgerList( ){
     const searchedFrom = searchParams.get( "from" ) || "";
     const searchedTo = searchParams.get( "to" ) || "";
     const searchedType = searchParams.get( "type" ) || "전체";
+    const searchedDetectedOnly = searchParams.get( "detectedOnly" ) === "true";
     const searchedNo = location.state?.accountNo || "";
 
     const [ data , setData ] = useState( null );
@@ -25,8 +26,10 @@ export default function LedgerList( ){
     const [ from , setFrom ] = useState( "" );
     const [ to , setTo ] = useState( "" );
     const [ accountNo , setAccountNo ] = useState( "" );
+    const [ detectedOnly , setDetectedOnly ] = useState( searchedDetectedOnly );
 
     useEffect( ( ) => {
+        let active = true;
         const 조회 = async ( ) => {
             // 빈 조건은 보내지 않는다 ( 아무 조건이 없으면 서버가 기본 기간으로 조회 )
             const params = { };
@@ -34,22 +37,27 @@ export default function LedgerList( ){
             if( searchedTo !== "" ){ params.to = searchedTo; }
             if( searchedNo !== "" ){ params.accountNo = searchedNo; }
             if( searchedType !== "전체" ){ params.type = searchedType; }
+            if( searchedDetectedOnly ){ params.detectedOnly = true; }
             try {
                 const response = await read( "ledger" , params );
+                if( !active ){ return; }
                 setData( response );
                 setError( "" );
                 // 입력 칸도 조회한 조건으로 채운다
                 setFrom( searchedFrom || response.from );
                 setTo( searchedTo || response.to );
                 setAccountNo( searchedNo );
+                setDetectedOnly( searchedDetectedOnly );
             } catch( err ){
+                if( !active ){ return; }
                 // 날짜 모양이 틀리거나 31일을 넘으면 서버1 이 400 으로 돌려보낸다 ( 표는 지난 조회 결과 그대로 )
                 setError( errorText( err ) );
                 setData( ( before ) => { return before || { copiedAt : "-" , from : searchedFrom , to : searchedTo , rows : [ ] , recon : null }; } );
             }
         };
         조회( );
-    } , [ searchedFrom , searchedTo , searchedType , searchedNo ] );
+        return () => { active = false; };
+    } , [ searchedFrom , searchedTo , searchedType , searchedNo , searchedDetectedOnly ] );
 
     // 조회가 끝나기 전에는 그리지 않는다 ( 아래 함수들이 data 를 쓰므로 먼저 확인 )
     if( data === null ){ return null; }
@@ -58,6 +66,7 @@ export default function LedgerList( ){
     const search = ( type ) => {
         const conditions = { from , to };
         if( type !== "전체" ){ conditions.type = type; }
+        if( detectedOnly ){ conditions.detectedOnly = "true"; }
         setSearchParams( conditions , { state : { accountNo } } );
     }
     const onSearch = ( e ) => {
@@ -69,7 +78,7 @@ export default function LedgerList( ){
     const rows = data.rows.filter( ( row ) => {
         const sameType = searchedType === "전체" || row.type === searchedType;
         const sameNo = row.accountNo.replaceAll( "-" , "" ).includes( searchedNo.replaceAll( "-" , "" ) );
-        return sameType && sameNo;
+        return sameType && sameNo && (server || !searchedDetectedOnly || row.detected === true);
     } );
 
     return (
@@ -90,6 +99,10 @@ export default function LedgerList( ){
                         return <button type="button" key={row} className={ row === searchedType ? "btn sm" : "btn-line sm" } onClick={ ( ) => { search( row ); } }>{row}</button>;
                     } ) }
                 </div>
+                <label className="row">
+                    <input type="checkbox" checked={detectedOnly} onChange={e => setDetectedOnly(e.target.checked)} />
+                    이상탐지 거래만
+                </label>
                 <span className="fill"></span>
                 <button type="submit" className="btn go">조회</button>
             </form>

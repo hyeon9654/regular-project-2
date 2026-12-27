@@ -17,7 +17,6 @@ const menus = {
             { name : "소명서류" , to : highRisk.path }
         ] ,
         safe : [
-            { name : "계좌 동결 · 해제" , to : "/freeze" } ,
             { name : "거래내역 조회" , to : "/ledger" }
         ]
     } ,
@@ -76,7 +75,7 @@ export default function StaffLayout( props ){
                 { name: "이상거래 알림", to: "/alerts" },
                 { name: "소명서류", to: highRisk.path },
             ],
-        safe: menus[user.role].safe.filter(row => row.to && row.to !== "/freeze"),
+        safe: menus[user.role].safe,
     } : menus[user.role];
     const history = user.role === "팀장"
         ? { name: "받은 결재 내역", to: "/received-submissions" }
@@ -99,6 +98,7 @@ export default function StaffLayout( props ){
             </header>
             <div className="staff-body">
                 <nav className="staff-menu" aria-label="업무 메뉴">
+                    <small>내 업무</small>
                     { workMenu.map( ( row ) => { return <MenuItem key={row.name} menu={row}></MenuItem>; } ) }
                     <MenuItem menu={history} />
                     <small>계좌 · 보안</small>

@@ -213,7 +213,7 @@ export const ledger = {
         { txNo : "TX-20261126-005470" , time : "11.26 11:57" , accountNo : "110-683-552014" , type : "입금" , amount : "+9,900" , balance : "69,800" , other : "[외부] 220-***-******" , memo : "유**" } ,
         { txNo : "TX-20261126-005466" , time : "11.26 11:56" , accountNo : "110-683-552014" , type : "입금" , amount : "+9,900" , balance : "59,900" , other : "[외부] 220-***-******" , memo : "유**" } ,
         { txNo : "TX-20261126-005456" , time : "11.26 11:55" , accountNo : "110-926-650871" , type : "이체입금" , amount : "+1,200,000" , balance : "6,500,000" , other : "110-427-306918" , memo : "최**" } ,
-        { txNo : "TX-20261126-005455" , time : "11.26 11:55" , accountNo : "110-427-306918" , type : "이체출금" , amount : "-1,200,000" , balance : "350,000" , other : "110-926-650871" , memo : "임**" } ,
+        { txNo : "TX-20261126-005455" , time : "11.26 11:55" , accountNo : "110-427-306918" , type : "이체출금" , amount : "-1,200,000" , balance : "350,000" , other : "110-926-650871" , memo : "임**" , detected : true } ,
         { txNo : "TX-20261126-005410" , time : "11.26 11:52" , accountNo : "110-310-774521" , type : "출금" , amount : "-3,000,000" , balance : "120,000" , other : "-" , memo : "ATM 출금" } ,
         { txNo : "TX-20261126-005403" , time : "11.26 11:48" , accountNo : "110-715-208337" , type : "이체입금" , amount : "+4,800,000" , balance : "7,150,000" , other : "110-998-120455" , memo : "박**" } ,
         { txNo : "TX-20261126-005402" , time : "11.26 11:48" , accountNo : "110-998-120455" , type : "이체출금" , amount : "-4,800,000" , balance : "200,000" , other : "110-715-208337" , memo : "강**" } ,

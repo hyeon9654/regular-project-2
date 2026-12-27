@@ -78,7 +78,7 @@ public class ReviewWorkflow {
     public record ReportItem(long id, String number, int version, String caseNo, String status, String action,
                              String author, String leader, LocalDateTime draftedAt, LocalDateTime decidedAt) {}
     public record ReportDetail(ReportItem report, String authorNo, String leaderNo, String opinion, String comment,
-                               boolean revisionAvailable) {}
+                               boolean revisionAvailable, Long resubmissionEventId) {}
     public record Review(long eventId, String stage, String risk, String trade, String amount,
                          LocalDateTime requestedAt, Report report, List<Leader> leaders,
                          ExplanationAnalysis.Summary analysis, boolean resubmissionRequested, Boolean frozen,
@@ -109,11 +109,20 @@ public class ReviewWorkflow {
                         r.status='반려' AND i.assignee_id=r.drafted_by AND r.report_id=(
                             SELECT latest.report_id FROM public.report latest WHERE latest.case_id=r.case_id
                             ORDER BY latest.created_at DESC,latest.report_id DESC LIMIT 1
-                        )
+                        ),
+                        (SELECT CASE WHEN p.stage IN ('동결유지','반려') THEN p.event_id END
+                         FROM public.progress p WHERE p.case_id=r.case_id
+                         ORDER BY p.created_at DESC,p.event_id DESC LIMIT 1)
                         """
                         + REPORT_HISTORY_TABLES + " WHERE r.report_id=? AND " + reportOwner(leader),
-                (r,n) -> new ReportDetail(REPORT_ITEM_MAPPER.mapRow(r,n), r.getString(11),
-                        r.getString(12), r.getString(13), r.getString(14), !leader && r.getBoolean(15)), id, employee)
+                (r,n) -> {
+                    ReportItem item = REPORT_ITEM_MAPPER.mapRow(r,n);
+                    boolean revisionAvailable = !leader && r.getBoolean(15);
+                    Long resubmissionEventId = revisionAvailable && "해제".equals(item.action())
+                            ? r.getObject(16, Long.class) : null;
+                    return new ReportDetail(item, r.getString(11), r.getString(12), r.getString(13),
+                            r.getString(14), revisionAvailable, resubmissionEventId);
+                }, id, employee)
                 .stream().findFirst().orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
     }
 
@@ -232,7 +241,7 @@ public class ReviewWorkflow {
         return ("탐지".equals(i.stage) && i.deadline == null)
                 || (i.hadFreeze && ("동결".equals(i.stage) || "동결유지".equals(i.stage)
                     || ("재소명요청".equals(i.stage) && i.deadline != null && i.deadline.isBefore(LocalDateTime.now(SEOUL)))))
-                || "소명도착".equals(i.stage) || "검토중".equals(i.stage) || requiresResubmission(i.stage, report);
+                || "소명도착".equals(i.stage) || "검토중".equals(i.stage) || rejected(i.stage, report);
     }
 
     private boolean canCloseFalsePositive(Incident i) {
