@@ -34,7 +34,8 @@ def load_model() -> FdsModel:
     info = config["models"][name]
     # The exported config uses Windows path separators.
     model_file = MODEL_DIR.joinpath(*PureWindowsPath(info["path"]).parts)
-    booster = lgb.Booster(model_file=str(model_file))
+    # Read with Python so Windows paths containing Korean characters also work.
+    booster = lgb.Booster(model_str=model_file.read_text(encoding="utf-8"))
     if booster.feature_name() != info["features"]:
         raise ValueError("FDS feature order does not match the saved model")
     if booster.pandas_categorical != [config["request_type_categories"]]:

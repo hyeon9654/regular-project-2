@@ -881,12 +881,14 @@ if __name__ == "__main__":
     parser.add_argument("--sync", action="store_true")
     parser.add_argument("--account-auth", action="store_true")
     parser.add_argument("--flutter-auth", action="store_true")
+    parser.add_argument("--transfer-preflight", action="store_true",
+                        help="Run only the internal transfer and basic cash regression with --streams")
     args = parser.parse_args()
     if args.streams:
         if any((args.postman, args.retry_review, args.mtls_read, args.fds, args.history, args.copy,
                 args.dispatch, args.balance_copy, args.sync, args.account_auth, args.flutter_auth)):
             parser.error("--streams is independent; legacy HTTP/mTLS scenarios are not silently mapped")
         from streams_check import run_streams
-        run_streams()
+        run_streams(transfer_preflight=args.transfer_preflight)
     else:
         parser.error("The old HTTP/mTLS entry points were removed. Use --streams; legacy scenario helpers are preserved for migration.")

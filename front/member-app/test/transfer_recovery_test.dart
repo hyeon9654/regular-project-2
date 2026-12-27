@@ -295,13 +295,27 @@ void main() {
   };
   for (final entry in errors.entries) {
     test('${entry.key} does not become a confirmed rejection', () async {
-      final api = isolatedApi(
-          (_) => transferJson({'code': entry.key, 'message': 'fixture'}, 503));
+      final businessError = entry.value == TransferIssue.business;
+      var lookups = 0;
+      final api = isolatedApi((r) {
+        if (r.method == 'GET') {
+          lookups++;
+          return transferJson({'code': 'INTERNAL_SERVER_ERROR'}, 503);
+        }
+        return transferJson({'code': entry.key, 'message': 'fixture'}, 503);
+      });
       final row = await api.submit(await withdrawal(api), accountPassword: '1234');
-      expect(row.issue, entry.value);
+      expect(row.issue, businessError ? TransferIssue.queryFailed : entry.value);
+      expect(lookups, businessError ? 1 : 0);
       expect(row.isFinal, isFalse);
       expect(row.status, '처리중');
       expect(row.receipt, isNull);
+      if (businessError) {
+        await expectLater(
+            withdrawal(api, '200'),
+            throwsA(isA<ApiError>()
+                .having((e) => e.code, 'code', 'UNRESOLVED_TRANSACTION')));
+      }
     });
   }
   test('평가 완료 보류는 상태 조회 뒤에도 유지되고 원장을 다시 요청하지 않는다', () async {
@@ -353,25 +367,74 @@ void main() {
     expect(requestBodies.last['amount'], 200);
     expect(requestBodies.last['requestNo'], isNot(requestBodies.first['requestNo']));
   });
-  test(
-      'business error becomes rejected only after explicit server status confirmation',
-      () async {
+  for (final status in ['거절', '완료']) {
+    test('business error resolves only after GET confirms $status', () async {
+      late TransferAttempt prepared;
+      final methods = <String>[];
+      final api = isolatedApi((r) {
+        methods.add(r.method);
+        if (r.method == 'POST') {
+          return transferJson(
+              {'code': 'INSUFFICIENT_FUNDS', 'message': 'fixture'}, 409);
+        }
+        return transferJson(readReceipt(prepared.original!, status));
+      });
+      prepared = await withdrawal(api);
+      final result = await api.submit(prepared, accountPassword: '1234');
+      expect(methods, ['POST', 'GET']);
+      expect(result.status, status);
+      expect(result.isFinal, isTrue);
+      expect(result.code, status == '거절' ? 'INSUFFICIENT_FUNDS' : '');
+    });
+  }
+
+  test('입금 복구 중 승인 거절을 확인하면 신규 입금 요청을 만들 수 있다', () async {
     late TransferAttempt prepared;
+    final methods = <String>[];
     var posts = 0;
     final api = isolatedApi((r) {
-      if (r.method == 'POST') {
-        posts++;
+      methods.add(r.method);
+      if (r.method == 'GET') {
+        expect(r.url.path, '/api/customer/transfers/${prepared.requestNo}');
         return transferJson(
-            {'code': 'INSUFFICIENT_FUNDS', 'message': 'fixture'}, 409);
+            readReceipt(prepared.original!, posts == 1 ? '처리중' : '거절'));
       }
-      return transferJson(readReceipt(prepared.original!, '거절'));
+      final body = jsonDecode(r.body) as Map<String, dynamic>;
+      expect(body.remove('accountPassword'), '1234');
+      expect(body, jsonDecode(prepared.original!.jsonBody));
+      if (++posts == 1) {
+        return transferJson({'code': 'FDS_PENDING', 'message': 'fixture'}, 503);
+      }
+      return transferJson(
+          {'code': 'DEPOSIT_NOT_APPROVED', 'message': 'fixture'}, 403);
     });
-    prepared = await withdrawal(api);
-    expect((await api.submit(prepared, accountPassword: '1234')).isFinal, isFalse);
-    final result = await api.recover(prepared.requestNo, accountId: 123);
-    expect(result.status, '거절');
-    expect(result.isFinal, isTrue);
-    expect(posts, 1);
+    prepared = await api.prepare(
+        accountId: 123,
+        requestType: '입금',
+        amount: '1000000',
+        depositReference: 'first-reference');
+    final pending = await api.submit(prepared, accountPassword: '1234');
+    expect(pending.isFinal, isFalse);
+    expect(pending.code, 'FDS_PENDING');
+
+    final results = await Future.wait([
+      api.recover(prepared.requestNo, accountId: 123, accountPassword: '1234'),
+      api.recover(prepared.requestNo, accountId: 123, accountPassword: '1234'),
+    ]).timeout(const Duration(seconds: 5));
+    expect(methods, ['POST', 'GET', 'POST', 'GET']);
+    for (final result in results) {
+      expect(result.isFinal, isTrue);
+      expect(result.status, '거절');
+      expect(result.code, 'DEPOSIT_NOT_APPROVED');
+      expect(result.receipt?.processedAt, isNotNull);
+      expect(result.receipt?.resultTxNo, isNull);
+    }
+    final next = await api.prepare(
+        accountId: 123,
+        requestType: '입금',
+        amount: '1000000',
+        depositReference: 'second-reference');
+    expect(next.requestNo, isNot(prepared.requestNo));
   });
   test(
       'malformed success cannot turn an unknown transaction into completed/rejected',

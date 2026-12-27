@@ -1,0 +1,10 @@
+# Candidate Python 3.12 environment, NOT installed or runtime-validated on this PC.
+# Only explicit shared Fink pins are copied; unverified laptop versions are not invented.
+pandas==2.3.3
+lightgbm==4.7.0
+redis>=5,<8
+numpy
+scikit-learn
+optuna
+shap
+joblib

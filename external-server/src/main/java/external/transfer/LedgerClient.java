@@ -12,10 +12,20 @@ import external.transfer.dto.LedgerPosting;
 import external.transfer.dto.HistoryAsk;
 import external.transfer.dto.CopyAsk;
 import external.transfer.dto.PostingAsk;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -25,6 +35,10 @@ import java.util.UUID;
 // 서버2(원장)에 묻고 맡기는 곳. 모두 Redis 스트림 큐(LedgerQueue)로 보내고, 받은 답의 모양을 검사한다.
 @Component                                                          // 스프링이 만들어 둠 (예전 TransferLedgerConfiguration 대신)
 public class LedgerClient {
+    private static final SecureRandom NONCES = new SecureRandom();
+    private final JsonMapper json;
+    private final SecretKeySpec payloadKey;
+    private final Optional<LedgerTransferHttpClient> transferChannel;
     // 받는 사람 찾기: 서버2에 FIND_RECIPIENT 로 묻는다 (계좌번호 형식 틀림 400, 없으면 404, 그 밖의 실패는 "지금 찾을 수 없음")
     public external.transfer.dto.RecipientResponse recipient(Long member,String no) {
         external.transfer.dto.RecipientResponse row;
@@ -87,19 +101,88 @@ public class LedgerClient {
     }
 
     LedgerClient(LedgerQueue queue) {                               // 스프링이 LedgerQueue를 넣어 줌
+        this(queue, JsonMapper.builder().build(), "");
+    }
+
+    LedgerClient(LedgerQueue queue, JsonMapper json,
+                 String encodedKey) {
+        this(queue, json, encodedKey, Optional.empty());
+    }
+
+    @Autowired
+    LedgerClient(LedgerQueue queue, JsonMapper json,
+                 @Value("${fink.ledger.payload-key:}") String encodedKey,
+                 Optional<LedgerTransferHttpClient> transferChannel) {
         this.queue = queue;
+        this.json = json;
+        this.payloadKey = encodedKey.isBlank() ? null : payloadKey(encodedKey);
+        this.transferChannel = transferChannel;
+    }
+
+    void requireTransferChannel() {
+        if (transferChannel.isEmpty()) throw new BusinessException(TransferErrorCode.CORE_NOT_CONNECTED);
+    }
+
+    private SecretKeySpec payloadKey(String encodedKey) {
+        try {
+            byte[] key = Base64.getDecoder().decode(encodedKey);
+            if (key.length == 32) return new SecretKeySpec(key, "AES");
+        } catch (IllegalArgumentException ignored) {
+            // Keep the configured value out of startup errors.
+        }
+        throw new IllegalStateException("원장 메시지 암호화 키 설정을 확인하세요");
+    }
+
+    void requireProtectedPayload() {
+        if (payloadKey == null) throw new IllegalStateException("원장 메시지 암호화 키가 필요합니다");
+    }
+
+    // Redis에 들어가기 전에 요청 전체를 암호화하고 내부 큐 ID와 회원 번호를 인증한다.
+    private String protect(String queueId, Long member, AuthenticatedTransfer transfer) {
+        requireProtectedPayload();
+        try {
+            byte[] nonce = new byte[12];
+            NONCES.nextBytes(nonce);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, payloadKey, new GCMParameterSpec(128, nonce));
+            cipher.updateAAD(("SEND_MONEY:v1:" + queueId + ":" + member).getBytes(StandardCharsets.UTF_8));
+            byte[] encrypted = cipher.doFinal(json.writeValueAsString(transfer).getBytes(StandardCharsets.UTF_8));
+            byte[] packet = Arrays.copyOf(nonce, nonce.length + encrypted.length);
+            System.arraycopy(encrypted, 0, packet, nonce.length, encrypted.length);
+            return Base64.getEncoder().encodeToString(packet);
+        } catch (GeneralSecurityException error) {
+            throw new IllegalStateException("원장 메시지를 암호화하지 못했습니다");
+        }
     }
 
     // 돈 보내기: 서버2에 SEND_MONEY 를 마감 없는 submit 으로 맡긴다 (5초가 지나도 스트림에서 안 지움 → 서버2가 꼭 처리)
     // 5초 안에 결과를 못 받거나 큐가 이상하면 꼭 RESULT_UNCONFIRMED 로 바꾼다.
     // 그래야 TransferExecution 이 "거절"로 적지 않고, 같은 requestNo 로 readPosting 해서 결과를 되찾는다.
     public String post(Long member, TransferCreateRequest request) {
+        boolean transfer = TransferEntity.TRANSFER.equals(request.getRequestType());
+        var payload = new AuthenticatedTransfer(request.getRequestNo(), request.getAccountId(),
+                request.getRequestType(), request.getAmount(), request.getToAccountNo(),
+                request.getToBank(), request.getDepositReference(), request.getAccountPassword());
+        LedgerResult result;
+        if (transfer) {
+            requireTransferChannel();
+            try {
+                result = transferChannel.orElseThrow().post(member, payload);
+            } catch (QueueAnswerException error) {
+                throw toError(error);
+            }
+        } else {
+            result = postQueued(member, payload);
+        }
+        return checkedPosting(request, transfer, result);
+    }
+
+    private LedgerResult postQueued(Long member, AuthenticatedTransfer payload) {
         Optional<LedgerResult> answer;
+        String queueId = UUID.randomUUID().toString();
         try {
-            answer = queue.submit(UUID.randomUUID().toString(), QueueTypes.SEND_MONEY, member, // 큐 번호는 보낼 때마다 새로 (이전 시도의 늦은 답과 안 섞이게)
-                    new AuthenticatedTransfer(request.getRequestNo(), request.getAccountId(),
-                            request.getRequestType(), request.getAmount(), request.getToAccountNo(),
-                            request.getToBank(), request.getDepositReference(), request.getAccountPassword()),
+            answer = queue.submit(queueId, QueueTypes.SEND_MONEY, member, // 이전 전송의 늦은 답과 안 섞이게
+                    protect(queueId, member, payload),
                     LedgerResult.class);                                     // 같은 거래인지는 서버2가 requestNo 로 알아봄
         } catch (QueueAnswerException error) {                               // 서버2가 확실히 거절함 (잔액 부족, 비밀번호 틀림 등)
             throw toError(error);                                            // 서버2 코드 → 서버1 에러 (모르는 코드는 RESULT_UNCONFIRMED)
@@ -109,9 +192,11 @@ public class LedgerClient {
         if (answer.isEmpty()) {                                              // 5초 안에 안 끝남 (서버2가 나중에 처리할 수 있음)
             throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
         }
-        LedgerResult result = answer.get();                                  // 서버2가 기록한 거래
+        return answer.get();
+    }
+
+    private String checkedPosting(TransferCreateRequest request, boolean transfer, LedgerResult result) {
         // 서버2의 처리 결과가 방금 보낸 거래와 일치하는지 검사한다. expected는 비교용 표시 금액이다.
-        boolean transfer = TransferEntity.TRANSFER.equals(request.getRequestType());
         String type = transfer ? "이체출금" : request.getRequestType();
         BigDecimal expected = request.getAmount();
         if (!TransferEntity.DEPOSIT.equals(type)) {

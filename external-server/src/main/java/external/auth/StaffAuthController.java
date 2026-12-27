@@ -5,6 +5,7 @@ import external.auth.dto.StaffLoginResponse;
 import external.auth.dto.StaffOtpRequest;
 import external.auth.dto.StaffOtpResponse;
 import external.auth.dto.StaffOtpResult;
+import external.staff.StaffAccessLog;
 import external.workstation.PcCert;
 import external.workstation.PcCertReader;
 import jakarta.servlet.http.HttpServletRequest;
@@ -29,6 +30,7 @@ public class StaffAuthController {
     private final PcCertReader pcCertReader;
     private final DemoAccount demoAccount;                      // 발표용 체험 계정인지 묻기
     private final DemoLoginService demoLoginService;            // 체험 계정 로그인 (인증서·문자 없이)
+    private final StaffAccessLog staffAccessLog;                // 로그인·로그아웃을 감사 로그에 남기기 (접속 기록 화면)
 
     @Value("${jwt.access-token-time}")                  // 토큰 유효 시간 15분 (쿠키도 같이 사라지게)
     private Duration accessTokenTime;
@@ -48,14 +50,26 @@ public class StaffAuthController {
         }
 
         PcCert cert = pcCertReader.read(request);               // 헤더에서 인증서 읽기 (없으면 null)
-        return ResponseEntity.ok(staffAuthService.checkPassword(cert, body));
+        try {
+            return ResponseEntity.ok(staffAuthService.checkPassword(cert, body));
+        } catch (RuntimeException error) {                      // 등록 안 된 PC·비번 틀림·잠김 → 접속 기록에 실패로 남기고 그대로 던짐
+            staffAccessLog.loginFailed(body.employeeNo(), cert, error, "login");
+            throw error;
+        }
     }
 
     // 2단계: 인증번호 확인 → 토큰은 쿠키로, 이름·직급은 본문으로
     @PostMapping("/otp")
     public ResponseEntity<StaffOtpResponse> otp(@Valid @RequestBody StaffOtpRequest body, HttpServletRequest request) {
         PcCert cert = pcCertReader.read(request);               // 헤더에서 인증서 읽기 (없으면 null)
-        StaffOtpResult result = staffAuthService.checkOtp(cert, body);
+        StaffOtpResult result;
+        try {
+            result = staffAuthService.checkOtp(cert, body);
+        } catch (RuntimeException error) {                      // 인증번호 틀림·만료 → 접속 기록에 실패로 남기고 그대로 던짐
+            staffAccessLog.loginFailed(body.employeeNo(), cert, error, "otp");
+            throw error;
+        }
+        staffAccessLog.loginOk(body.employeeNo(), cert);        // 로그인 끝 → 접속 기록
 
         return ResponseEntity.ok()                                          // ResponseEntity: 상태·헤더·본문을 같이 정해서 답함
                 .header(HttpHeaders.SET_COOKIE, makeCookie(result.accessToken(), accessTokenTime).toString())  // Set-Cookie 헤더로 쿠키 보내기
@@ -75,7 +89,8 @@ public class StaffAuthController {
 
     // 로그아웃: 같은 이름의 빈 쿠키를 0초로 보내서 브라우저가 지우게 함 (204)
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout() {
+    public ResponseEntity<Void> logout(HttpServletRequest request) {
+        staffAccessLog.logout(pcCertReader.read(request));                 // 로그아웃 → 접속 기록 (종료)
         ResponseCookie cookie = makeCookie("", Duration.ZERO);             // 같은 설정 + 빈 값 + 0초 → 브라우저가 바로 지움
 
         return ResponseEntity.noContent()                                   // 204 본문 없음

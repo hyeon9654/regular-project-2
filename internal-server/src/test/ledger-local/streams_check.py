@@ -1,21 +1,32 @@
 """Disposable PostgreSQL/Redis transport regression. No production endpoints or approval issuer."""
 from contextlib import ExitStack
 from pathlib import Path
-import json, os, secrets, socket, subprocess, tempfile, time, uuid
+import base64, json, os, secrets, socket, ssl, subprocess, tempfile, threading, time, uuid
+from http.client import HTTPSConnection, RemoteDisconnected
+from http.server import ThreadingHTTPServer
 from xml.etree import ElementTree
-from run import ROOT, HERE, PG, INTERNAL, EXTERNAL, free_port, http, jwt
+from run import ROOT, HERE, PG, INTERNAL, EXTERNAL, LossProxy, free_port, http, jwt
 from redis_fixture import isolated_redis
 from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
 
 
-def run_streams():
+def run_streams(transfer_preflight=False):
     with tempfile.TemporaryDirectory(prefix='fink-streams-') as directory, ExitStack() as stack:
         folder = Path(directory)
         redis = stack.enter_context(isolated_redis())
         password, app_password = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         env = dict(os.environ, PGPASSWORD=password, PGCLIENTENCODING='UTF8')
-        port, edge = free_port(), free_port()
+        port, edge, core_port = free_port(), free_port(), free_port()
+        certs = folder/'certs'
+        subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','RemoteSigned',
+            '-File',str(ROOT/'scripts/make-dev-certs.ps1'),'-CertDir',str(certs),'-Days','1'],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=45)
+        def bundle(name, cert):
+            prefix = f'--spring.ssl.bundle.pem.{name}'
+            return tuple(f'{prefix}.{key}={(certs/file).as_uri()}' for key, file in (
+                ('keystore.certificate', cert+'.crt'), ('keystore.private-key', cert+'.key'),
+                ('truststore.certificate', 'ca.crt')))
         cluster = folder/'pgdata'
         pwfile = folder/'password'
         pwfile.write_text(password, encoding='ascii')
@@ -68,12 +79,13 @@ def run_streams():
         sql(EXTERNAL,(ROOT/'external-server/src/test/resources/transfer-local-schema.sql').read_text('utf8'))
         sql(EXTERNAL,sql(INTERNAL,"SELECT string_agg(format('INSERT INTO account(account_id,account_no,member_id,created_at) VALUES(%s,%L,%s,%L);',account_id,account_no,member_id,created_at),'') FROM account"))
         key=secrets.token_bytes(32)
+        payload_key=base64.b64encode(secrets.token_bytes(32)).decode()
         def start(cp, main, db, extra=()):
             log=stack.enter_context((folder/(main+'.log')).open('wb'))
             args=folder/(main+'.args')
             args.write_text('-cp\n"'+cp.replace('\\','/')+'"\n'+main,encoding='mbcs')
             process_env={k:v for k,v in os.environ.items() if not k.startswith(('FINK_','SPRING_','PG','JWT_','SMS_'))}
-            process_env.update(SPRING_DATASOURCE_PASSWORD=app_password,
+            process_env.update(SPRING_DATASOURCE_PASSWORD=app_password, FINK_LEDGER_PAYLOAD_KEY=payload_key,
                 JWT_SECRET=__import__('base64').b64encode(key).decode(),JWT_ACCESS_TOKEN_TIME='15m')
             cmd=[str(Path(env['JAVA_HOME'])/'bin/java.exe'),'-Dfile.encoding=UTF-8','@'+str(args),
                 '--spring.config.location=optional:classpath:/ledger-local-empty.properties',
@@ -81,27 +93,37 @@ def run_streams():
                 f'--spring.datasource.url=jdbc:postgresql://127.0.0.1:{port}/{db}',
                 '--spring.datasource.username='+('fink_ledger_app' if db==INTERNAL else 'fink_transfer_app'),
                 '--spring.data.redis.host=127.0.0.1',f'--spring.data.redis.port={redis.port}',
-                '--spring.data.redis.password='+urlsplit(redis.url).password,'--spring.data.redis.timeout=10s',*extra]
+                '--spring.data.redis.password='+urlsplit(redis.url).password,'--spring.data.redis.timeout=10s',
+                '--fink.ledger.payload-key=${FINK_LEDGER_PAYLOAD_KEY}',*extra]
             proc=subprocess.Popen(cmd,env=process_env,cwd=folder,stdout=log,stderr=subprocess.STDOUT,
                 creationflags=subprocess.CREATE_NO_WINDOW)
             def stop():
                 if proc.poll() is None: proc.terminate();proc.wait(timeout=20)
             stack.callback(stop)
             return proc
-        core=start(core_cp,'internal.ledger.LocalStreamsLedgerServer',INTERNAL,
-            ('--spring.main.web-application-type=none','--fink.ledger.store.enabled=true',
-             '--fink.ledger.write.enabled=true','--fink.ledger.account-auth.enabled=true'))
-        for _ in range(200):
+        core_args=('--server.address=127.0.0.1',f'--server.port={core_port}',
+                   '--server.ssl.bundle=server2','--server.ssl.client-auth=need',*bundle('server2','server2'),
+                   '--fink.ledger.store.enabled=true','--fink.ledger.write.enabled=true',
+                   '--fink.ledger.account-auth.enabled=true','--fink.ledger.transfer-mtls.enabled=true')
+        core=start(core_cp,'internal.ledger.LocalStreamsLedgerServer',INTERNAL,core_args)
+        for _ in range(600):
             if core.poll() is not None:
                 print((folder/'internal.ledger.LocalStreamsLedgerServer.log').read_text('utf8',errors='replace')[-3500:],flush=True)
             assert core.poll() is None,'Streams core stopped before readiness'
             if redis.client.exists('stream:ledger'):break
             time.sleep(.1)
-        assert redis.client.exists('stream:ledger'),'Worker did not create group'
+        if not redis.client.exists('stream:ledger'):
+            details=(folder/'internal.ledger.LocalStreamsLedgerServer.log').read_text('utf8',errors='replace')[-3500:]
+            for secret in (password, app_password, urlsplit(redis.url).password, payload_key):
+                details=details.replace(secret,'***')
+            print(details,flush=True)
+            raise AssertionError('Worker did not create group')
         edge_process=start(edge_cp,'external.transfer.LocalStreamsTransferServer',EXTERNAL,
             ('--server.address=127.0.0.1',f'--server.port={edge}',
+             f'--internal.url=https://localhost:{core_port}',*bundle('internal','server1'),
+             '--fink.ledger.transfer-mtls.enabled=true',
              '--fink.ledger.copy-sync.enabled=true','--fink.ledger.copy-sync.page-size=2'))
-        for _ in range(200):
+        for _ in range(600):
             if edge_process.poll() is not None:
                 print((folder/'external.transfer.LocalStreamsTransferServer.log').read_text('utf8',errors='replace')[-3500:],flush=True)
             assert edge_process.poll() is None,'Streams edge stopped before readiness'
@@ -113,16 +135,92 @@ def run_streams():
         checks=0
         def expect(actual,expected,label):
             nonlocal checks
-            assert actual==expected,f'{label}: expected {expected!r}, got {actual!r}'
+            if actual != expected:
+                for main in ('internal.ledger.LocalStreamsLedgerServer','external.transfer.LocalStreamsTransferServer'):
+                    details=(folder/(main+'.log')).read_text('utf8',errors='replace')[-5000:]
+                    for secret in (password, app_password, urlsplit(redis.url).password, payload_key):
+                        details=details.replace(secret,'***')
+                    print(main+'\n'+details,flush=True)
+                raise AssertionError(f'{label}: expected {expected!r}, got {actual!r}')
             checks+=1
         def post(no,kind='출금',amount=10,**extra):
             return http(edge,'POST',path,dict(requestNo=no,accountId=1,requestType=kind,amount=amount,accountPassword='1234',**extra),headers)
         expect(http(edge,'GET','/api/customer/accounts',headers=headers)[1][0]['frozen'],False,'frozen contract')
-        expect(post('ST-DEPOSIT','입금',300,depositReference='APPROVAL-STREAMS')[0],200,'approved fixture deposit')
+        cash_deposit=post('ST-DEPOSIT','입금',300,depositReference='APPROVAL-STREAMS')
+        expect((cash_deposit[0],cash_deposit[1].get('code')),(200,None),'approved fixture deposit')
         expect(post('ST-WITHDRAW')[0],200,'withdrawal')
-        expect(post('ST-TRANSFER','이체',20,toAccountNo='110-2000')[0],200,'paired transfer')
+        original=dict(requestNo='ST-TRANSFER',accountId=1,requestType='이체',amount=20,toAccountNo='110-2000')
+        def preflight(body, auth=headers):
+            return http(edge,'POST',path+'/preflight',body,auth)
+        def pair_count(no):
+            return sql(INTERNAL, "SELECT count(*) FROM ledger l JOIN ledger_request_link r "
+                       f"ON l.tx_no IN (r.tx_no,r.recipient_tx_no) WHERE r.request_no='{no}'")
+        foreign={'Authorization':'Bearer '+jwt(key,8)}
+        expect(preflight(original,foreign)[0],404,'foreign source denied')
+        expect(preflight(dict(original,accountPassword='1234'))[0],400,'preflight refuses password')
+        expect(preflight(original)[1]['code'],'FDS_PENDING','queued preflight')
+        expect(pair_count('ST-TRANSFER'),'0','preflight never records a ledger row')
+        expect(preflight(dict(original,amount=21))[1]['code'],'REQUEST_CONFLICT','immutable original')
+        expect(preflight(original),(200,{'requestNo':'ST-TRANSFER','ready':True}),'ready without password')
+        expect(pair_count('ST-TRANSFER'),'0','ready alone never executes')
+        def paired_totals():
+            totals=sql(INTERNAL,"SELECT count(*) FILTER (WHERE entry_type='이체출금'), "
+                       "count(*) FILTER (WHERE entry_type='이체입금') FROM ledger")
+            return tuple(int(total) for total in totals.split('|'))
+        before=paired_totals()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes=list(pool.map(lambda _:http(edge,'POST',path,original,headers)[0],range(2)))
+        expect(all(status in (200,503) for status in outcomes),True,'concurrent submit stays safe')
         expect(post('ST-TRANSFER','이체',20,toAccountNo='110-2000')[0],200,'idempotent replay')
-        expect(sql(INTERNAL,"SELECT count(*) FROM ledger_request_link WHERE request_no='ST-TRANSFER'"),'1','one transfer link')
+        expect(pair_count('ST-TRANSFER'),'2','one sender debit and one recipient credit')
+        expect(paired_totals(),tuple(total+1 for total in before),'no additional debit or credit')
+        held=dict(original,requestNo='ST-FDS-HELD')
+        expect(preflight(held)[1]['code'],'FDS_HELD','held preflight')
+        expect(pair_count('ST-FDS-HELD'),'0','held transfer records nothing')
+        expired=dict(original,requestNo='ST-FDS-EXPIRED')
+        expect(http(edge,'POST',path,expired,headers)[1]['code'],'FDS_PENDING','expired at dispatch claim')
+        expect(pair_count('ST-FDS-EXPIRED'),'0','expired approval records nothing')
+        lost=dict(original,requestNo='ST-TRANSFER-LOST',amount=2)
+        expect(preflight(lost)[0],200,'next transfer allowed after abandoned and held checks')
+        sql(EXTERNAL,"CREATE FUNCTION transfer_copy_failure() RETURNS trigger LANGUAGE plpgsql AS $$ "
+            "BEGIN RAISE EXCEPTION 'isolated copy failure'; END $$; CREATE TRIGGER transfer_copy_failure "
+            "BEFORE INSERT ON ledger FOR EACH ROW EXECUTE FUNCTION transfer_copy_failure();")
+        expect(http(edge,'POST',path,lost,headers)[1]['code'],'RESULT_UNCONFIRMED','committed with lost completion')
+        expect(pair_count('ST-TRANSFER-LOST'),'2','one committed transfer pair before recovery')
+        sql(EXTERNAL,'DROP TRIGGER transfer_copy_failure ON ledger; DROP FUNCTION transfer_copy_failure();')
+        expect(http(edge,'GET',path+'/ST-TRANSFER-LOST',headers=headers)[1]['status'],'처리중','original receipt first')
+        expect(http(edge,'POST',path,dict(lost,accountPassword=None),headers)[0],200,'same request recovered without password')
+        expect(pair_count('ST-TRANSFER-LOST'),'2','recovery introduces no additional entry')
+        dropped=dict(original,requestNo='RQ-LOST',amount=3)
+        expect(preflight(dropped)[0],200,'preflight for dropped response')
+        with ThreadingHTTPServer(('127.0.0.1',0),LossProxy) as proxy:
+            proxy.core, proxy.posts, proxy.review_responses, proxy.dropped = edge, [], None, False
+            thread=threading.Thread(target=proxy.serve_forever)
+            thread.start()
+            try:
+                try:
+                    http(proxy.server_port,'POST',path,dropped,{**headers,'X-Fink-Member':'7'})
+                except RemoteDisconnected:
+                    expect(proxy.dropped,True,'successful upstream response dropped')
+                else:
+                    raise AssertionError('fixture did not drop the response')
+            finally:
+                proxy.shutdown()
+                thread.join()
+        expect(http(edge,'GET',path+'/RQ-LOST',headers=headers)[1]['status'],'완료','same request lookup after response loss')
+        expect(pair_count('RQ-LOST'),'2','dropped response creates only one transfer pair')
+        tls=ssl.create_default_context(cafile=str(certs/'ca.crt'))
+        connection=HTTPSConnection('localhost',core_port,context=tls,timeout=4)
+        try:
+            connection.request('POST','/internal/ledger/transfers',b'{}',{'Content-Type':'application/json'})
+            expect(connection.getresponse().status,403,'transport without a client certificate denied')
+        except (ssl.SSLError, ConnectionError):
+            expect(True,True,'transport without a client certificate denied by TLS')
+        finally:
+            connection.close()
+        if transfer_preflight:
+            print(f'Internal transfer PostgreSQL/mTLS assertions passed: {checks}',flush=True)
+            return
         # Duplicate delivery uses different queue IDs but the exact same financial original.
         for _ in range(2):
             message_id=str(uuid.uuid4())
@@ -186,8 +284,7 @@ def run_streams():
         print('Security observation: pending credential remains in Redis until consumption; no value printed.',flush=True)
         print('Waiting for the actual 30-second Worker claim lease before restart',flush=True)
         time.sleep(31)
-        core=start(core_cp,'internal.ledger.LocalStreamsLedgerServer',INTERNAL,
-            ('--spring.main.web-application-type=none','--fink.ledger.store.enabled=true','--fink.ledger.write.enabled=true','--fink.ledger.account-auth.enabled=true'))
+        core=start(core_cp,'internal.ledger.LocalStreamsLedgerServer',INTERNAL,core_args)
         for _ in range(250):
             if sql(INTERNAL,"SELECT count(*) FROM ledger_request_link WHERE request_no IN('ST-DELAY','ST-RECLAIM')")=='2':break
             time.sleep(.1)

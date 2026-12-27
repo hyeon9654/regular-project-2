@@ -73,6 +73,8 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe job_worker.py
 ```
 
+`start.py`로 서버3을 켜면 `job_worker.py`도 함께 켜지므로 마지막 줄은 따로 실행하지 않아도 됩니다.
+
 Python 3.15로 만든 가상환경에는 onnxruntime이 설치되지 않습니다(12-14 기준 설치 파일 없음). 3.12로 만듭니다.
 
 ### 임베딩 모델 파일

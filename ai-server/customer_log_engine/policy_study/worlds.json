@@ -1,0 +1,18 @@
+{
+ "status": "frozen before any rule or model result on these worlds",
+ "note": "The time shares are research assumptions. They are not rates observed at a financial company.",
+ "customers": 1500,
+ "days": 120,
+ "anomalies_from_day": 60,
+ "evaluate_from_day": 90,
+ "transfer_anomaly_share": 0.02,
+ "unusual_normal_share": 0.08,
+ "practice_seed": 9001,
+ "rule_evaluation": {"seeds": [31101, 31102, 31103, 31104, 31105],
+  "conditions": {"T00": [0.0, 0.0], "T10": [0.1, 0.0], "T25": [0.25, 0.0], "T50": [0.5, 0.0],
+   "T00_ROUTINE_CHANGE": [0.0, 0.15], "T25_ROUTINE_CHANGE": [0.25, 0.15]}},
+ "decision": {"primary": "V2 + TX05 against V2 with a lower cut-off and as many alerts, transfers only",
+  "interval": "95 percent, 2000 bootstrap draws of customers, lower end above 0",
+  "keep_as_review_candidate": ["T25", "T25_ROUTINE_CHANGE"], "reference_only_if": "T50",
+  "otherwise": "withdraw"}
+}

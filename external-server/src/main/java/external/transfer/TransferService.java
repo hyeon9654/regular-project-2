@@ -28,6 +28,18 @@ public class TransferService {
     // 생성 경로는 회원 ID, 본문 존재 여부, 거래 유형별 규칙 순서로 검사한다.
     // 입력 오류는 각 오류 코드로 응답하고, 실행 어댑터가 등록된 환경에서만 원장에 전달한다.
     public TransferCreateResponse create(Long memberId, TransferCreateRequest request) {
+        return validateCreate(memberId, request).submit(memberId, request);
+    }
+
+    public void preflight(Long memberId, TransferCreateRequest request) {
+        TransferExecution writer = validateCreate(memberId, request);
+        if (!TransferEntity.TRANSFER.equals(request.getRequestType()) || request.getAccountPassword() != null) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        }
+        writer.preflight(memberId, request);
+    }
+
+    private TransferExecution validateCreate(Long memberId, TransferCreateRequest request) {
         validateMemberId(memberId);
         if (request == null) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT);
@@ -49,7 +61,7 @@ public class TransferService {
         } else if (reference != null) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT);
         }
-        return execution.get().submit(memberId, request);
+        return execution.get();
     }
 
     // 읽기 전용 트랜잭션에서 요청번호와 회원 ID를 함께 전달해 조회 범위를 정한다.

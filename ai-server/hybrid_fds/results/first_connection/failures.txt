@@ -1,0 +1,30 @@
+ok   전용 Redis: 이체 완료
+ok   전용 Redis: FDS Redis에는 Shadow 키 없음
+ok   Shadow Redis 메모리 70% 초과: 이체 완료
+ok   Shadow Redis 메모리 70% 초과: Shadow 등록만 멈춤
+ok   Shadow Redis 중단: 응답 지연 없음 (31 ms)
+ok   Shadow Redis 중단: 이체 완료
+ok   Shadow Redis 복구 뒤 이체 완료
+ok   Shadow Redis 복구 뒤 검사 자동 재개
+ok   대기열 포화·동시 8건씩 30건: 응답은 모두 같음
+ok   대기열 포화: 새 Shadow 작업만 버림
+ok   이력 조회 지연: 이체 응답은 기다리지 않음 (32 ms)
+ok   이력 조회 지연: 2초 제한으로 중단
+ok   이력 조회 실패: 응답은 그대로
+ok   이력 조회 실패 뒤에도 같은 이체 완료
+ok   Shadow Worker 강제 종료 직후: 이체 완료
+ok   Shadow Worker 자동 재시작 뒤 검사 재개
+ok   FDS Worker 자동 재시작 뒤 이체 완료
+ok   잘못된 입력(broken): INVALID로 기록하고 계속
+ok   잘못된 입력(future): INVALID로 기록하고 계속
+ok   start.py를 두 번 실행해도 작업자는 하나만 일함
+ok   두 번 실행한 상태에서 이체 완료
+ok   start.py가 강제 종료되면 Shadow Worker도 스스로 종료
+ok   대기하던 쪽이 이어받아 검사 계속
+ok   start.py가 강제 종료되면 기존 job_worker.py는 남아서 계속 일함 (알려진 제한)
+ok   남은 job_worker.py를 끝내면 대기하던 start.py가 새로 시작
+ok   uvicorn 다중 Worker로 켜도 Shadow Worker가 늘지 않음
+ok   FDS Redis 중단: 기존과 같이 FDS_UNAVAILABLE
+ok   FDS Redis 중단: FastAPI는 계속 동작
+ok   FDS Redis 복구 뒤 같은 이체 완료
+failures: 29 checks passed in 116 s

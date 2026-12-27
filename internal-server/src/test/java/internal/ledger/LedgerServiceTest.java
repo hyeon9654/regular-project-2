@@ -92,6 +92,36 @@ class LedgerServiceTest {
     }
 
     @Test
+    void pairedTransferWritesOneDebitAndCreditAndReplayOnlyReads() {
+        when(repository.ownsAccount(1L, 7L)).thenReturn(true);
+        when(repository.findAccountIdByNumber("110-2000")).thenReturn(2L);
+        when(repository.findAccountNumber(1L)).thenReturn("110-1000");
+        when(repository.findLatest(1L)).thenReturn(entry("1000"));
+        when(store.supportsPairedTransfers()).thenReturn(true);
+        LedgerTransferRequest request = request("이체", "20");
+        request.setToAccountNo("110-2000");
+
+        LedgerEntryResponse first = service.create(7L, request);
+        ArgumentCaptor<LedgerEntry> entries = ArgumentCaptor.forClass(LedgerEntry.class);
+        ArgumentCaptor<LedgerRequestStore.Link> link = ArgumentCaptor.forClass(LedgerRequestStore.Link.class);
+        verify(repository, times(2)).insert(entries.capture());
+        verify(store).insert(link.capture());
+        LedgerEntry debit = entries.getAllValues().get(0);
+        LedgerEntry credit = entries.getAllValues().get(1);
+        assertEquals("이체출금", debit.getEntryType());
+        assertEquals("이체입금", credit.getEntryType());
+        when(store.findByRequestNo(request.getRequestNo())).thenReturn(link.getValue());
+        when(repository.findEntry(first.getTxNo(), 1L)).thenReturn(debit);
+        when(repository.findEntry(first.getRecipientTxNo(), 2L)).thenReturn(credit);
+
+        request.setAccountPassword(null);
+        assertEquals(first.getTxNo(), service.create(7L, request).getTxNo());
+        verify(repository, times(2)).insert(any());
+        verify(store).insert(any());
+        verify(authentication).verify(7L, 1L, "1234");
+    }
+
+    @Test
     void transferDoesNotAcceptFractionDepositApprovalReferenceOrBank() {
         LedgerTransferRequest fractional = request("이체", "10.01");
         fractional.setToAccountNo("110-2000");

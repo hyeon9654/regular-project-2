@@ -1,0 +1,10 @@
+credit:
+  infrastructure-enabled: false
+  migrations:
+    enabled: false
+spring:
+  flyway:
+    enabled: false
+  sql:
+    init:
+      mode: never

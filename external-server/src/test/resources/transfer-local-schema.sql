@@ -36,6 +36,16 @@ CREATE TABLE transfer_intent(
     fds_failure varchar(40) CHECK (fds_failure IN ('FDS_PENDING', 'FDS_UNAVAILABLE', 'FDS_HELD')),
     CHECK (fds_failure IS NULL OR dispatch_stage IS NOT DISTINCT FROM 'NOT_SENT')
 );
+-- 전송 권한 확인에서 읽는 소명 사건과 진행 상태의 최소 사본.
+CREATE TABLE incident (
+    case_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    request_id bigint NOT NULL REFERENCES transfer(request_id)
+);
+CREATE TABLE progress (
+    event_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    case_id bigint NOT NULL REFERENCES incident(case_id),
+    stage varchar(30) NOT NULL, created_at timestamp NOT NULL
+);
 CREATE TABLE request_log(
     log_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, request_id varchar(36) NOT NULL UNIQUE,
     source_ip varchar(45), http_method varchar(10) NOT NULL, path varchar(200) NOT NULL,
@@ -43,6 +53,7 @@ CREATE TABLE request_log(
     created_at timestamp NOT NULL
 );
 GRANT SELECT ON account, ledger, transfer, transfer_intent TO fink_transfer_app;
+GRANT SELECT ON incident, progress TO fink_transfer_app;
 GRANT INSERT ON account, ledger, transfer, transfer_intent, request_log TO fink_transfer_app;
 GRANT SELECT (log_id) ON request_log TO fink_transfer_app;
 -- 인증 실패 시 전송 세대 CAS 증가를 위한 격리 테스트 권한. 팀 초기화 SQL/실제 DB는 변경하지 않는다.

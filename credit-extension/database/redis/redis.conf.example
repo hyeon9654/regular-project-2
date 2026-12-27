@@ -1,0 +1,10 @@
+# DRAFT ONLY. Requires an approved, separate Redis installation and a local secret.
+bind 127.0.0.1
+port 16380
+protected-mode yes
+requirepass REPLACE_WITH_LOCAL_SECRET_BEFORE_START
+appendonly yes
+appendfsync always
+maxmemory-policy noeviction
+# Set an approved absolute directory inside credit-extension/database/redis-data.
+# Never point dir / appenddirname to an existing Redis instance's storage.

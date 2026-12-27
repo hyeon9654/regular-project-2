@@ -11,6 +11,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 
@@ -102,17 +105,31 @@ public class TransferJournal {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean claimDispatch(String requestNo, long dispatchAttempt) {
+        return claimDispatch(requestNo, dispatchAttempt, null);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean claimDispatch(String requestNo, long dispatchAttempt, Instant expiresAt) {
+        OffsetDateTime deadline = expiresAt == null ? null : expiresAt.atOffset(ZoneOffset.UTC);
         // 경쟁 요청 중 한 건만 미전송 단계를 바꾼다. 이 트랜잭션의 커밋 이후에만 원장 POST를 시작한다.
         int claimed = jdbc.update("""
                 UPDATE transfer_intent SET dispatch_stage = 'POSSIBLY_SENT', fds_failure = NULL
                 WHERE request_no = ? AND dispatch_stage = 'NOT_SENT' AND attempts = ? AND rejection IS NULL
+                  AND (CAST(? AS timestamptz) IS NULL OR clock_timestamp() < CAST(? AS timestamptz))
                   AND (fds_failure IS DISTINCT FROM 'FDS_HELD' OR
-                """ + FDS_RELEASED + ")", requestNo, dispatchAttempt, requestNo);
+                """ + FDS_RELEASED + ")", requestNo, dispatchAttempt, deadline, deadline, requestNo);
         if (claimed == 0 && Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM transfer_intent
                                WHERE request_no = ? AND dispatch_stage = 'NOT_SENT' AND fds_failure = 'FDS_HELD')
                 """, Boolean.class, requestNo))) {
             throw new BusinessException(TransferErrorCode.FDS_HELD);
+        }
+        if (claimed == 0 && deadline != null && Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM transfer_intent WHERE request_no = ?
+                    AND dispatch_stage = 'NOT_SENT' AND attempts = ? AND rejection IS NULL
+                    AND clock_timestamp() >= CAST(? AS timestamptz))
+                """, Boolean.class, requestNo, dispatchAttempt, deadline))) {
+            throw new BusinessException(TransferErrorCode.FDS_PENDING);
         }
         return claimed == 1;
     }

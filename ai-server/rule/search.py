@@ -8,8 +8,8 @@ MAX_RULES = 8
 # 가이드북 이름 (guide_book.txt의 첫 줄과 똑같아야 함)
 GUIDE_NAME = "신입 직원 가이드북 예시"
 
-# 1) 질문과 가까운 조항을 8개까지 찾기 (guide가 True면 가이드북에서, False면 법령에서)
-def search_chunks(question, guide=False):
+# limit = 돌려줄 조항의 최대 개수 (안 주면 8개)
+def search_chunks(question, guide=False, limit=MAX_RULES):
     # 질문을 숫자 384개로 바꾸고 글자로 만들기
     vector = str(get_embedding("query: " + question))
     # DB에 연결하기
@@ -36,8 +36,8 @@ def search_chunks(question, guide=False):
     used = set()
     # 찾은 줄을 하나씩 보기 (점수가 높은 순서)
     for row in rows:
-        # 점수가 기준보다 낮거나 8개를 다 채웠으면 그만 보기
-        if row[5] < MIN_SCORE or len(chunks) == MAX_RULES:
+        # 점수가 기준보다 낮거나 정한 개수를 다 채웠으면 그만 보기
+        if row[5] < MIN_SCORE or len(chunks) == limit:
             break
         # 이미 담은 조항이면 건너뛰기 (법 이름과 조항 번호로 구별)
         if (row[0], row[1]) in used:

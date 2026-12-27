@@ -1,0 +1,22 @@
+ok   Shadow Worker 강제 종료 직후: 이체 완료
+ok   Shadow Worker 자동 재시작 뒤 그동안 탐지된 거래도 검사 완료
+ok   FDS Worker 자동 재시작 뒤 이체 완료
+ok   FDS Worker 자동 재시작 뒤 이상 거래 검사
+ok   잘못된 입력(broken): INVALID로 기록하고 계속
+ok   잘못된 입력(future): INVALID로 기록하고 계속
+ok   start.py를 두 번 실행해도 작업자는 하나만 일함
+ok   두 번 실행한 상태에서 이체 완료
+ok   두 번 실행한 상태에서 검사도 완료
+ok   start.py가 강제 종료되면 Shadow Worker도 스스로 종료
+ok   대기하던 쪽이 이어받아 검사 계속
+ok   start.py가 강제 종료되면 기존 job_worker.py는 남아서 계속 일함 (알려진 제한)
+ok   남은 job_worker.py를 끝내면 대기하던 start.py가 새로 시작
+ok   uvicorn 다중 Worker로 켜면 작업자가 하나도 늘지 않음
+ok   FDS Redis 중단: 기존과 같이 FDS_UNAVAILABLE
+ok   FDS Redis 중단: 결과 확인은 쉬었다가 계속
+ok   FDS Redis가 작업을 잃으면 기다리던 검사도 버림
+ok   FDS Redis 복구 뒤 같은 이체 완료
+ok   FDS Redis 복구 뒤 결과 확인과 검사 재개
+ok   FDS Redis 중단: FastAPI는 계속 동작
+ok   FDS Redis를 다시 켜면 FDS Worker도 스스로 다시 연결
+restarts: 21 checks passed in 140 s

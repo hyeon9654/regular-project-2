@@ -105,13 +105,17 @@ const paths = {
     submits : "[경로 미정]" ,        // S8 상신 알림
     approval : "[경로 미정]" ,       // S9 결재할 보고서
     freeze : "[경로 미정]" ,         // S10 동결 요청할 사건
-    ledger : "[경로 미정]" ,         // S11 거래내역 사본
-    security : "[경로 미정]"         // S12 접속 기록 · 감사 로그 ( PC 목록은 위 findPcs )
+    ledger : "/api/staff/ledger" ,   // S11 거래내역 사본 ( 12-25 연결 )
+    security : "/api/staff/security" // S12 접속 기록 · 감사 로그 ( 12-25 연결 , PC 목록은 위 findPcs )
 };
+
+// 예시 상태에서도 서버 스위치( VITE_SERVER_LOGIN )를 켜면 서버1 에서 받는 이름
+export const SERVER_READS = [ "ledger" , "security" ];
+export const fromServer = ( name ) => { return !EXAMPLE || ( SERVER_LOGIN && SERVER_READS.includes( name ) ); }
 
 // name : 위 이름 , params : 조회 조건 ( 예 : { caseNo : "CA-..." } )
 export const read = async ( name , params ) => {
-    if( EXAMPLE ){ return data[name]; }
+    if( !fromServer( name ) ){ return data[name]; }
     const response = await client.get( paths[name] , { params } );
     return response.data;
 }
@@ -132,10 +136,27 @@ export const send = async ( what , body ) => {
 
 // 규정 묻기 ( 서버1 이 서버3 에 물어 답한다 , 보통 3~10초 · 최대 50초 )
 //   kind : "AUTO" 자동 · "LAW" 법률 · "GUIDE" 은행 업무 ( 서버1 RuleKind 와 같다 )
+//   caseNo : 지금 보는 사건 번호 ( 사건 화면이 아니면 null )
 //   성공 : { answer : "답 글" , laws : [ { lawName , articleNo , title , text , lawDate , score } , ... ] }
 //   예시 상태면 서버에 보내지 않고 에러를 던진다 ( 가짜 답은 만들지 않는다 )
-export const askRule = async ( question , kind ) => {
+export const askRule = async ( question , kind , caseNo ) => {
     if( !SERVER_LOGIN ){ throw new Error( EXAMPLE_TEXT ); }
-    const response = await client.post( "/api/staff/rules/ask" , { question , kind } );
+    const response = await client.post( "/api/staff/rules/ask" , { question , kind , caseNo } );
+    return response.data;
+}
+
+// 저장된 대화 불러오기 ( 대화방은 직원마다 , 사건마다 따로 )
+//   caseNo : 지금 보는 사건 번호 ( null 이면 axios 가 주소에서 빼고 보낸다 → 사건 없는 방 )
+//   성공 : { talks : [ { role : "user" | "assistant" , text , laws } , ... ] } ( 오래된 것부터 , 없으면 빈 목록 )
+export const readTalks = async ( caseNo ) => {
+    if( !SERVER_LOGIN ){ return { talks : [ ] }; }
+    const response = await client.get( "/api/staff/rules/talks" , { params : { caseNo } } );
+    return response.data;
+}
+
+// 저장된 대화 지우기 ( 이 대화방만 , 되돌릴 수 없다 )
+export const deleteTalks = async ( caseNo ) => {
+    if( !SERVER_LOGIN ){ return { talks : [ ] }; }
+    const response = await client.delete( "/api/staff/rules/talks" , { params : { caseNo } } );
     return response.data;
 }

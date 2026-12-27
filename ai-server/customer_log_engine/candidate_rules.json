@@ -1,0 +1,13 @@
+{
+  "stage": "candidate",
+  "rules": {
+    "CD01": {"enabled": true, "level": "MEDIUM", "params": {"min_count": 10, "ratio": 1.5}},
+    "CD02": {"enabled": true, "level": "MEDIUM", "params": {"min_active_days": 5, "ratio": 3}},
+    "CD03": {"enabled": true, "level": "LOW", "params": {"window_s": 3600, "min_count": 3}},
+    "CD04": {"enabled": true, "level": "LOW", "params": {"min_gap_s": 1209600, "ratio": 5}},
+    "CD05": {"enabled": true, "level": "MEDIUM", "params": {"min_count": 10, "ratio": 2}},
+    "CD06": {"enabled": true, "level": "LOW", "params": {"window_s": 3600, "min_share": 0.8}},
+    "CD07": {"enabled": true, "level": "MEDIUM", "params": {"window_s": 1800, "min_accounts": 3}},
+    "CD08": {"enabled": true, "level": "LOW", "params": {"min_count": 10}}
+  }
+}
