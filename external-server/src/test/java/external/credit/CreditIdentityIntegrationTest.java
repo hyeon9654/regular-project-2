@@ -36,7 +36,11 @@ class CreditIdentityIntegrationTest {
         @Bean RoleRepository roles(){return mock(RoleRepository.class);}
         @Bean CreditIdentityController controller(CreditIdentityClient c,RoleRepository r){return new CreditIdentityController(c,r);}
     }
-    @BeforeEach void start(){context=new AnnotationConfigWebApplicationContext();context.setServletContext(new MockServletContext());context.register(Fixture.class,SecurityConfig.class);context.refresh();mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();client=context.getBean(CreditIdentityClient.class);roles=context.getBean(RoleRepository.class);when(client.resolve(any())).thenReturn(Map.of("identityId",UUID.randomUUID().toString()));}
+    @Configuration static class FinancialFixture {
+        @Bean CreditPlatformSnapshotService platform(){return mock(CreditPlatformSnapshotService.class);}
+        @Bean CreditPlatformSnapshotController platformController(CreditIdentityController identities,CreditIdentityClient client,CreditPlatformSnapshotService platform){return new CreditPlatformSnapshotController(identities,client,platform);}
+    }
+    @BeforeEach void start(){context=new AnnotationConfigWebApplicationContext();context.setServletContext(new MockServletContext());context.register(Fixture.class,FinancialFixture.class,SecurityConfig.class);context.refresh();mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();client=context.getBean(CreditIdentityClient.class);roles=context.getBean(RoleRepository.class);when(client.resolve(any())).thenReturn(Map.of("identityId",UUID.randomUUID().toString()));}
     @AfterEach void close(){context.close();}
     String jwt(String role,long id,boolean expired){
         var encoder=new NimbusJwtEncoder(new com.nimbusds.jose.jwk.source.ImmutableSecret<>(new SecretKeySpec(KEY,"HmacSHA256")));
@@ -69,6 +73,55 @@ class CreditIdentityIntegrationTest {
     @Test void optionalClientConstructsWithoutSettingsAndFailsOnlyCreditRequest(){
         var empty=new org.springframework.beans.factory.support.DefaultListableBeanFactory();var actual=new CreditIdentityClient(new MockEnvironment(),empty.getBeanProvider(org.springframework.boot.ssl.SslBundles.class),JsonMapper.builder().build());
         assertEquals(503,assertThrows(CreditIdentityClient.Failure.class,()->actual.resolve(new CreditIdentityClient.Subject(7,"CUSTOMER",null,Instant.now().plusSeconds(30)))).status);
+    }
+    @Test void financialProxyIsAnExplicitAllowlistWithVerifiedIdentity()throws Exception{
+        when(client.finance(any(),any(),any(),any())).thenReturn(List.of());
+        mvc.perform(get("/api/customer/credit/contracts").header("Authorization","Bearer "+jwt("CUSTOMER",7,false)).header("X-Fink-Subject","999"))
+          .andExpect(status().isOk());verify(client).finance(argThat(s->s.id()==7),eq(CreditIdentityClient.Operation.CONTRACTS),isNull(),isNull());
+        reset(client);mvc.perform(get("/api/customer/credit/contracts/"+UUID.randomUUID()+"/arbitrary-url").header("Authorization","Bearer "+jwt("CUSTOMER",7,false))).andExpect(status().isNotFound());verifyNoInteractions(client);
+        var actual=new CreditIdentityClient(new MockEnvironment(),new org.springframework.beans.factory.support.DefaultListableBeanFactory().getBeanProvider(org.springframework.boot.ssl.SslBundles.class),JsonMapper.builder().build());
+        var customer=new CreditIdentityClient.Subject(7,"CUSTOMER",null,Instant.now().plusSeconds(20));
+        assertEquals(403,assertThrows(CreditIdentityClient.Failure.class,()->actual.finance(customer,CreditIdentityClient.Operation.STAFF_CONTRACTS,null,null)).status);
+        assertEquals(400,assertThrows(CreditIdentityClient.Failure.class,()->actual.finance(customer,CreditIdentityClient.Operation.CONTRACT,null,null)).status);
+    }
+    @Test void decisionsRequireExistingCookieCsrfAndCurrentTeamLeader()throws Exception{
+        var role=mock(RoleEntity.class);when(role.getRole()).thenReturn("사원");when(roles.findNowRole(eq(8L),any())).thenReturn(Optional.of(role));
+        var cookie=new Cookie("accessToken",jwt("STAFF",8,false));String path="/api/staff/credit/applications/"+UUID.randomUUID()+"/decision";
+        mvc.perform(post(path).cookie(cookie).contentType("application/json").content("{\"approve\":false,\"reason\":\"fixture\"}")).andExpect(status().isForbidden());
+        mvc.perform(post(path).cookie(cookie).with(csrf()).contentType("application/json").content("{\"approve\":false,\"reason\":\"fixture\"}")).andExpect(status().isForbidden());verifyNoInteractions(client);
+        when(role.getRole()).thenReturn("팀장");when(role.isLeader()).thenReturn(true);when(client.finance(any(),eq(CreditIdentityClient.Operation.DECISION),any(),any())).thenReturn(Map.of("status","REJECTED"));
+        mvc.perform(post(path).cookie(cookie).with(csrf()).contentType("application/json").content("{\"approve\":false,\"reason\":\"fixture\"}")).andExpect(status().isOk());
+        verify(client).finance(argThat(s->s.grade().equals("TEAM_LEADER")),eq(CreditIdentityClient.Operation.DECISION),any(),argThat(b->!b.containsKey("snapshot")));
+    }
+    @Test void realFinancialProxyOverMtlsWhenFixtureProvided()throws Exception{
+        String url=System.getenv("CREDIT_TEST_BRIDGE_URL");Assumptions.assumeTrue(url!=null&&"true".equals(System.getenv("CREDIT_TEST_FULL_SCHEMA")),"Full isolated bridge fixture not provided");
+        var uri=java.net.URI.create(url);assertEquals("127.0.0.1",uri.getHost());assertEquals(18082,uri.getPort());
+        var directory=java.nio.file.Path.of(System.getenv("CREDIT_TEST_CERT_DIR")).toRealPath();assertTrue(directory.startsWith(java.nio.file.Path.of("../credit-extension/.local").toRealPath()));
+        char[] password=System.getenv("CREDIT_TEST_P12_PASSWORD").toCharArray();var keys=java.security.KeyStore.getInstance("PKCS12");try(var in=java.nio.file.Files.newInputStream(directory.resolve("client.p12"))){keys.load(in,password);}
+        var km=javax.net.ssl.KeyManagerFactory.getInstance(javax.net.ssl.KeyManagerFactory.getDefaultAlgorithm());km.init(keys,password);
+        var trust=java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());trust.load(null,null);try(var in=java.nio.file.Files.newInputStream(directory.resolve("ca.crt"))){trust.setCertificateEntry("isolated-ca",java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(in));}
+        var tm=javax.net.ssl.TrustManagerFactory.getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm());tm.init(trust);var tls=javax.net.ssl.SSLContext.getInstance("TLS");tls.init(km.getKeyManagers(),tm.getTrustManagers(),null);
+        var bundle=mock(org.springframework.boot.ssl.SslBundle.class);when(bundle.createSslContext()).thenReturn(tls);var bundles=mock(org.springframework.boot.ssl.SslBundles.class);when(bundles.getBundle("internal")).thenReturn(bundle);var beans=new org.springframework.beans.factory.support.DefaultListableBeanFactory();beans.registerSingleton("fixture",bundles);
+        var actual=new CreditIdentityClient(new MockEnvironment().withProperty("credit.identity.enabled","true").withProperty("credit.identity.url",url),beans.getBeanProvider(org.springframework.boot.ssl.SslBundles.class),JsonMapper.builder().build());
+        when(client.finance(any(),any(),any(),any())).thenAnswer(i->actual.finance(i.getArgument(0),i.getArgument(1),i.getArgument(2),i.getArgument(3)));
+        long subject=Long.parseLong(System.getenv("CREDIT_TEST_SUBJECT"));var platform=context.getBean(CreditPlatformSnapshotService.class);
+        // Complete lifecycle evidence is an explicit fixture, NOT something the current real AccountSummary supplies.
+        when(platform.read(subject)).thenAnswer(i->new CreditPlatformSnapshotService.Snapshot(subject,true,"FINK_LIVE",Instant.now(),"CLEAR","CLEAR",List.of(new CreditPlatformSnapshotService.Account(77,"ACTIVE","CLEAR","ISOLATED_FIXTURE"))));
+        String bearer="Bearer "+jwt("CUSTOMER",subject,false);
+        var response=mvc.perform(post("/api/customer/credit/applications").header("Authorization",bearer).header("X-Fink-Subject","999").contentType("application/json").content("{\"requestedLimit\":5000000,\"paymentDay\":10,\"accountId\":77}"))
+          .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SUBMITTED")).andReturn().getResponse().getContentAsString();
+        var app=JsonMapper.builder().build().readValue(response,Map.class);String id=app.get("application_id").toString();
+        var grade=mock(RoleEntity.class);when(grade.getRole()).thenReturn("팀장");when(grade.isLeader()).thenReturn(true);when(roles.findNowRole(eq(subject+100),any())).thenReturn(Optional.of(grade));var staffCookie=new Cookie("accessToken",jwt("STAFF",subject+100,false));
+        mvc.perform(post("/api/staff/credit/applications/"+id+"/decision").cookie(staffCookie).with(csrf()).contentType("application/json").content("{\"approve\":true,\"approvedLimit\":5000000,\"approvedRate\":0.08,\"reason\":\"isolated integration\"}"))
+          .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
+        var contracts=mvc.perform(get("/api/customer/credit/contracts").header("Authorization",bearer)).andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("AGREEMENT_PENDING")).andExpect(jsonPath("$[0].used_principal").value(0)).andExpect(jsonPath("$[0].dates_provisional").value(true)).andReturn().getResponse().getContentAsString();
+        String contract=((Map<?,?>)JsonMapper.builder().build().readValue(contracts,List.class).get(0)).get("contract_id").toString();
+        mvc.perform(get("/api/customer/credit/contracts/"+contract).header("Authorization","Bearer "+jwt("CUSTOMER",subject+1,false))).andExpect(status().isNotFound());
+        mvc.perform(post("/api/customer/credit/contracts/"+contract+"/activate").header("Authorization",bearer)).andExpect(status().isServiceUnavailable());
+        mvc.perform(get("/api/customer/credit/applications/"+id+"/reviews").header("Authorization",bearer)).andExpect(status().isOk()).andExpect(jsonPath("$[0].decision").value("APPROVED"));
+        when(grade.getRole()).thenReturn("사원");when(grade.isLeader()).thenReturn(false);
+        mvc.perform(post("/api/staff/credit/applications/"+id+"/decision").cookie(staffCookie).with(csrf()).contentType("application/json").content("{\"approve\":false,\"reason\":\"fixture\"}")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/customer/credit/contracts/"+contract).header("Authorization",bearer)).andExpect(status().isOk());
     }
     @Test void realIsolatedMtlsClientWhenFixtureProvided()throws Exception{
         String url=System.getenv("CREDIT_TEST_BRIDGE_URL");org.junit.jupiter.api.Assumptions.assumeTrue(url!=null,"Isolated mTLS fixture not provided");

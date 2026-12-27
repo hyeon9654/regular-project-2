@@ -1,7 +1,7 @@
 package external.credit;
 
 import java.time.*;
-import java.util.Map;
+import java.util.*;
 import external.employee.RoleRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -15,7 +15,25 @@ public class CreditIdentityController {
     public CreditIdentityController(CreditIdentityClient client,RoleRepository roles){this.client=client;this.roles=roles;}
     @PostMapping("/api/customer/credit/identity") public Map<String,Object> customer(Authentication auth){return client.resolve(identity(auth,"CUSTOMER"));}
     @PostMapping("/api/staff/credit/identity") public Map<String,Object> staff(Authentication auth){return client.resolve(identity(auth,"STAFF"));}
-    private CreditIdentityClient.Subject identity(Authentication auth,String expected){
+    @GetMapping("/api/customer/credit/contracts") public Object contracts(Authentication a){return client.finance(identity(a,"CUSTOMER"),CreditIdentityClient.Operation.CONTRACTS,null,null);}
+    @PostMapping("/api/customer/credit/party") public Object party(Authentication a){return client.finance(identity(a,"CUSTOMER"),CreditIdentityClient.Operation.PARTY,null,null);}
+    @GetMapping("/api/customer/credit/applications") public Object applications(Authentication a){return client.finance(identity(a,"CUSTOMER"),CreditIdentityClient.Operation.APPLICATIONS,null,null);}
+    @GetMapping("/api/customer/credit/applications/{id}") public Object application(Authentication a,@PathVariable UUID id){return client.finance(identity(a,"CUSTOMER"),CreditIdentityClient.Operation.APPLICATION,id,null);}
+    @GetMapping("/api/customer/credit/applications/{id}/reviews") public Object reviews(Authentication a,@PathVariable UUID id){return client.finance(identity(a,"CUSTOMER"),CreditIdentityClient.Operation.REVIEWS,id,null);}
+    @GetMapping("/api/customer/credit/contracts/{id}") public Object contract(Authentication a,@PathVariable UUID id){return client.finance(identity(a,"CUSTOMER"),CreditIdentityClient.Operation.CONTRACT,id,null);}
+    @GetMapping("/api/customer/credit/contracts/{id}/{section}") public Object contractSection(Authentication a,@PathVariable UUID id,@PathVariable String section){
+        var op=switch(section){case "invoices"->CreditIdentityClient.Operation.INVOICES;case "payments"->CreditIdentityClient.Operation.PAYMENTS;case "rates"->CreditIdentityClient.Operation.RATES;case "daily-interest"->CreditIdentityClient.Operation.DAILY_INTEREST;case "analyses"->CreditIdentityClient.Operation.ANALYSES;default->throw new CreditIdentityClient.Failure(404,"NOT_FOUND");};
+        return client.finance(identity(a,"CUSTOMER"),op,id,null);
+    }
+    @GetMapping("/api/staff/credit/contracts") public Object staffContracts(Authentication a){return client.finance(identity(a,"STAFF"),CreditIdentityClient.Operation.STAFF_CONTRACTS,null,null);}
+    @GetMapping("/api/staff/credit/applications") public Object staffApplications(Authentication a){return client.finance(identity(a,"STAFF"),CreditIdentityClient.Operation.STAFF_APPLICATIONS,null,null);}
+    @GetMapping("/api/staff/credit/applications/{id}") public Object staffApplication(Authentication a,@PathVariable UUID id){return client.finance(identity(a,"STAFF"),CreditIdentityClient.Operation.STAFF_APPLICATION,id,null);}
+    @GetMapping("/api/staff/credit/applications/{id}/reviews") public Object staffReviews(Authentication a,@PathVariable UUID id){return client.finance(identity(a,"STAFF"),CreditIdentityClient.Operation.STAFF_REVIEWS,id,null);}
+    @PostMapping("/api/customer/credit/contracts/{id}/{action}") public Object unavailableAction(Authentication a,@PathVariable UUID id,@PathVariable String action){
+        var op=switch(action){case "drawdowns"->CreditIdentityClient.Operation.DRAW;case "payments"->CreditIdentityClient.Operation.PAYMENT;case "activate"->CreditIdentityClient.Operation.ACTIVATE;case "otp"->CreditIdentityClient.Operation.OTP;default->throw new CreditIdentityClient.Failure(404,"NOT_FOUND");};
+        return client.finance(identity(a,"CUSTOMER"),op,id,null);
+    }
+    CreditIdentityClient.Subject identity(Authentication auth,String expected){
         if(!(auth instanceof JwtAuthenticationToken token)||!auth.isAuthenticated())throw new CreditIdentityClient.Failure(401,"UNAUTHORIZED");
         var jwt=token.getToken();
         if(!expected.equals(jwt.getClaimAsString("role"))||auth.getAuthorities().stream().noneMatch(a->a.getAuthority().equals("ROLE_"+expected)))throw new CreditIdentityClient.Failure(403,"FORBIDDEN");
