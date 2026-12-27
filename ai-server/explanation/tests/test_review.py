@@ -56,6 +56,30 @@ def test_review(client):
     }
 
 
+@pytest.mark.parametrize(("configured", "expected_timeout"), [(None, 180), ("220", 220), ("999", 180)])
+def test_review_llm_timeout(client, monkeypatch, configured, expected_timeout):
+    if configured is None:
+        monkeypatch.delenv("EXPLANATION_LLM_TIMEOUT_SECONDS", raising=False)
+    else:
+        monkeypatch.setenv("EXPLANATION_LLM_TIMEOUT_SECONDS", configured)
+    with patch("explanation.review.httpx.post", return_value=reply([FINDING])) as post:
+        assert client.post(PATH, json=REQUEST).status_code == 200
+    timeout = post.call_args.kwargs["timeout"]
+    assert timeout.read == expected_timeout
+    assert timeout.connect == 10
+
+
+def test_quote_preserves_original_ocr_whitespace(client):
+    request = json.loads(json.dumps(REQUEST))
+    original = "금액\n100,000원"
+    request["documents"][0]["pages"][0]["text"] = original
+    finding = FINDING | {"evidence": [CITE | {"quote": "금액 100,000원"}]}
+    with patch("explanation.review.httpx.post", return_value=reply([finding])):
+        result = client.post(PATH, json=request)
+    assert result.status_code == 200
+    assert result.json()["findings"][0]["evidence"][0]["quote"] == original
+
+
 def test_analysis_returns_summary_and_model_metadata(client, monkeypatch):
     from explanation.schemas import OcrResult
 

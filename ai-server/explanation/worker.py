@@ -22,7 +22,7 @@ if status == 'QUEUED' then
     local payload = redis.call('HGET', job, 'payload')
     if payload then
         redis.call('HSET', job, 'status', 'RUNNING', 'token', ARGV[2])
-        redis.call('ZADD', KEYS[1], now + 300, id)
+        redis.call('ZADD', KEYS[1], now + 600, id)
         return {id, payload}
     end
     -- Give Spring time to backfill submissions queued by the previous version.
