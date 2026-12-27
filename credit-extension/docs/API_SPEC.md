@@ -1,5 +1,60 @@
 # API 명세 — 독립 여신 서비스
 
+## PHASE 09-4G-2/G-3/H 최신 금융 연결 (아래 과거 기록보다 우선)
+
+현재 FINK 경로는 서버1의 기존 고객 JWT/직원 쿠키·CSRF → 서버1 고정 허용 목록 → 실제 mTLS credit API → 영속 승인/예약 → 서버1 → 은행 mTLS 경로다. local-demo의 Basic·테스트 예금·TEST_FIXTURE로 실제 고객을 대체하지 않는다. 새 개발 DB migration과 은행 SQL의 실제 DB2 적용은 별도 승인 전이며, 기본 설정은 비활성이다. 아래 이전 단계의 “활성화/Bank/Booking/자동 납부 미구현” 문장은 당시 이력이다.
+
+고객 경로의 접두사는 `/api/customer/credit`, 직원은 `/api/staff/credit`다. 고객이 회원·계좌·직급을 임의 지정하는 인증 API는 없다. 아래 UUID는 서버 응답에서 받은 본인 식별자다.
+
+| Method·경로 | 요청/결과와 보호 |
+|---|---|
+| POST `/contracts/{id}/activate` | `{challengeId,conditionsVersion}`. 실제 회원/소유 계좌/ACTIVE lifecycle/credential/최신 제한·연락처 proof/직원 승인/약관/목적 OTP를 검사하고 실제 시작일·금융 계정을 같은 credit 트랜잭션으로 확정 |
+| POST `/contracts/{id}/drawdowns` | `{amount,requestKey}`. 정수 원화·최신 자격·남은 한도 예약. 즉시 지급 성공이 아니라 `intent`, 서명된 `command`, `bankStatus`, `booking`을 반환 |
+| POST `/contracts/{id}/payments` | `{amount,requestKey,mode:"GENERAL"}`. 연체이자→일반이자→원금의 영속 충당 예약. PRINCIPAL 등 다른 mode/kind는422 `GENERAL_REPAYMENT_CONSENT_REQUIRED`. 원금 충당만 한도 복원 |
+| POST `/contracts/{id}/funding-authorizations` | `{request: 반환된 command,password: 계좌 비밀번호}`. 실제 은행의 기존 PIN 검증에 요청 전체/credential/5분 이내 위임을 결합. 성공 후 credit auth_ready 확인. 비밀번호 저장·재생 없음 |
+| GET `/funding/{operationId}` | 소유권 확인 후 영속 상태·원 요청번호·은행 상태·확정 충당/분개 조회. HTTP200/은행 성공만으로 금융 완료를 판단하지 않음 |
+| GET `/contracts/{id}/transactions`, `/payments`, `/invoices`, `/rates`, `/daily-interest` | 실제 FINK intent/booking/청구 잔액/금리/일별 이자. TEST 거래 표나 독립 예금 잔액을 실제 계좌로 표시하지 않음 |
+| POST `/contracts/{id}/mandates` | `{mandateId,ceiling,password}`. 계약 이자만의 출금 약정. 계약 기간/고객 상한/조건 버전/credential 및 실제 은행 계좌 인증에 결합 |
+| POST `/contracts/{id}/mandates/{mandateId}/revoke` | credit에서 신규 실행을 먼저 차단하고 서명된 은행 철회 요청. 이미 확정된 결과의 조회·복구는 유지 |
+| POST `/contracts/{id}/interest-credit-consent` | `{agree:true 또는 false}`. 출금 약정과 별개인 INTEREST_CREDIT_V1 추가 차입 동의 이력 |
+| GET·POST `/contracts/{id}/extensions`, GET `/extensions/{id}` | 실제 소유 계약의 연장 조회/신청/상세. 기존 채무·만기·제한·진행 중 금융 예약 확인 |
+| POST `/extensions/{id}/consents` | `{conditionsVersion,agree:true}`. 승인 금리/기존·새 만기/CV 고정 |
+| POST `/extensions/{id}/otp/challenges`, `/otp/verify` | 발급 body 없음, 검증 `{challengeId,code}`. FINK_CREDIT_EXTENSION 목적/현재 연락처/5분/실패5회/재발송30초/일회성. 실제 SMS 미구성 시503, 번호를 응답·로그에 노출하지 않음 |
+| POST `/extensions/{id}/apply` | `{conditionsVersion,challengeId}`. 기존 이력을 보존하고 미래 적용 금리/연장 이력 추가. 기존 출금 약정을 해제하므로 새 기간·조건에 재동의/계좌 인증 필요 |
+| POST `/contracts/{id}/closure` | 종료 요청. 원금0만으로 종료하지 않고 최종 업무일 이자·청구·모든 채무 및 미확정 금융 의무를 정산한 뒤 CLOSED |
+| POST 직원 `/extensions/{id}/decision` | `{approve,annualRate,reason}`. 서버1 현재 DB의 팀장 권한·체험 계정 차단 유지 |
+| POST 직원 `/funding/{operationId}/recover` | `{reason}`. 팀장만 은행 결과를 **조회**하여 확인된 성공의 로컬 복구·대사. 고객 전달 proof/새 은행 POST/예약 강제 해제 없음. 미확정은503 유지 |
+
+은행 `/lookup`은 NOT_FOUND(미등록), NOT_EXECUTED(승인/인증만 등록·실행 없음), UNKNOWN(실행 중 또는 미확정), SUCCEEDED를 구분한다. PREPARED만 NOT_FOUND/NOT_EXECUTED 확인 후 REMOTE_UNKNOWN을 먼저 커밋하고 최초 POST할 수 있다. REMOTE_UNKNOWN은 NOT_EXECUTED라도 맹목 재전송하지 않는다. 은행 실행 응답의 proof=null은 미커밋 결과이므로 commit 이후 lookup의 BANK_RESULT 서명 증거만 Booking에 사용한다. CREDIT_APPROVAL/BANK_AUTH/BANK_RESULT 키를 분리하며 서버1 mTLS 자체를 지급 승인 원본으로 취급하지 않는다.
+
+V024~V027은 immutable command·충당 snapshot·원장/예약 연결·내부 fencing·정확한 OLD/NEW transaction context·완료 분개 제약을 추가한다. Booking은 서명/approvalHash/소유권/금액/입출금 leg/current lease를 재확인한 **한 credit 트랜잭션**에서 영수증·별도 대출/납부 분개·원금·청구 충당·예약 소비·CREDIT_COMMITTED를 확정한다. 후속 은행 조회/대사로 RECONCILED가 된다. DB2와 credit commit은 분리되며 응답 유실/로컬 rollback 시 영속 요청번호와 HELD 예약을 유지한다. 3회 처리·대사 상한을 넘으면 REVIEW_REQUIRED이며, 확인된 은행 성공만 팀장 복구할 수 있다.
+
+FinanceJobs는 TEST 경로를 보존하고 FINK는 실제 은행 어댑터로 분기한다. 누락 날짜를 순서대로 복구한 뒤00:10 청구·09:00 현금 우선 납부/매일 재시도·미납/만기·금리 재검토 알림을 처리한다. 동일 계약의 수동/자동 납부는 공통 채무 예약을 사용한다. 이전 UNKNOWN/HELD가 있으면 새 출금 및 과거 일 마감을 보류한다. 부분 납부와 기술적 미확정은 구분한다. 추가 차입에는 별도 동의·최신 인출 자격·한도 예약이 필요하다. 동결 자금·기한이 지난 약정은 사용하지 않는다.
+
+기동 조건: credit의 `fink-bridge`, `credit.funding.enabled`, `credit.platform.enabled` 및 실제 mTLS bundle/고정 서버1 URL. 자동 worker/job은 별도 `credit.funding.worker-enabled=true`다. 은행은 `fink.ledger.credit.enabled`와 별도 BANK_AUTH 키 설정, credit/은행 DB에는 제한된 승인·결과 검증 키 provisioning이 필요하다. 연락처 HMAC·OTP pepper는 별도 비밀이다. 키·비밀번호는 코드/명령 예시/Git에 넣지 않는다. 실제 SMS는 여전히 별도 승인 전 비활성이다.
+
+검증 상태와 한계의 최신 수치는 [PROGRESS.md](PROGRESS.md)를 따른다. 실제 세 Spring/mTLS/양쪽 임시 DB와 JVM 재시작 검증은 실제 운영 회원 로그인·직원 DB·FDS 원본·Redis/PIN·SMS·운영 인증서 검증과 다르다. DB1 제한 관측→DB2 실행 사이 분산 경쟁은 남으며60초/mTLS만으로 해결됐다고 보지 않는다.
+
+## PHASE 09-4G 초기 부분 구현 경계 — 과거 기록
+
+서버1의 기존 회원·직원 인증/계약 조회·약정 및 SMS 중계는 이미 구현돼 있다. 이번 변경은 은행 자금 전용 경로를 추가한다. 기본 설정은 비활성이며 기존 Fink 서비스 기동에 필수 의존성을 추가하지 않는다. 다음 경로의 격리 검증 성공은 실제 고객 계약의 전체 자금 통합 완료를 뜻하지 않는다.
+
+| 경계 | Method·URL | 검증 및 현재 상태 |
+|---|---|---|
+| 고객 → 서버1 | POST `/api/customer/credit/contracts/{id}/funding-authorizations` | 기존 고객 JWT, credit identity·계약 소유권, 서명된 요청, 계좌 비밀번호 검증 위임. Body `request`와 `password`; 비밀번호는 저장·로그 출력하지 않음 |
+| credit → 서버1 | POST `/internal/credit-platform/funding/execute`, `/lookup` | 기존 credit 전용 X509/mTLS 경계. 범용 URL 프록시 아님 |
+| 서버1 → 은행 | POST `/internal/ledger/credit/execute`, `/lookup`, `/authorizations` | 기존 서버1 인증서와 서버 신원 검증, 별도 credit 승인 HMAC·은행 인증 위임. 설정 `fink.ledger.credit.enabled=true`가 필요 |
+| 서버1 → 은행 | GET `/internal/ledger/credit/accounts/{member}/{account}/state` | 소유자·현재 회원 상태 확인. lifecycle/credential UUID 조회이며 계좌 존재로 ACTIVE 추정하지 않음 |
+| 서버1 → 은행 | POST `/internal/ledger/credit/mandates`, `/mandates/revoke` | 계약 이자만의 출금 약정·원본 서명·계좌 인증 및 철회. **서버1 고객용 약정/철회 경로는 아직 미구현** |
+
+자금 승인 wire body는 `payload`(문자열 필드 Map), `signatureBase64`, `keyId`다. canonical 순서는 operationId/contractId/partyId/memberId/accountId/requestNo/kind/amount/overdue/normal/principal/borrowLimit/expiresEpoch/conditionsVersion/reservationVersion/observedEpoch/mandateId이며 `FINK-FUNDING-V1` 접두사와 `|` 구분자를 사용한다. 신뢰 키는 별도 provisioning 대상이며 브라우저가 임의 승인 본문을 만들 수 있다는 뜻이 아니다. 실제 credit 예약을 원본으로 하는 명령 생성은 아직 연결 전이다.
+
+은행 결과는 operationId/contractId/partyId/memberId/accountId/requestNo/kind/status/cashUsed/borrowed/paid/balanceAfter/occurredAt/legs와 proof다. legs는 CREDIT/DEBIT별 영속 request_no·tx_no·amount다. `occurredAt`은 결과 기록 시각이며 양 DB의 분산 commit 시각이 아니다. `/lookup`은 NOT_FOUND, UNKNOWN, SUCCEEDED와 result를 반환한다. 확정 거래가 없는 업무 오류/통신 오류를 성공으로 반환하지 않는다.
+
+proof는 원본 payload 문자열·signatureBase64·keyId이며 은행의 **별도 BANK_RESULT 키**로 서명한다. 원본 결과 INSERT와 같은 트랜잭션에는 proof=null, commit 이후 재조회에서만 발급된다. 실행 응답만으로 credit 기장을 확정해서는 안 된다. 신규 V023은 서명·회원/계좌/금액/방향/하위 원장 참조·현재 lease를 검증해 증거만 불변 보관하고 HELD 예약을 유지한다. V023 자체는 금융 기장·채무 충당·성공 처리를 하지 않는다. 현재 V021의 DRAW/원금 전용 REPAY만 수신 가능하며, 은행의 AUTO_INTEREST/이자 포함 일반 상환을 기존 REPAY로 오용하지 않는다. 승인 원본 예약/충당과 receipt.approvalHash의 결합은 후속 Booking 구현에 남아 있다.
+
+V022 연락처 바인딩과 V023 결과 보관은 새 임시 PostgreSQL에서만 검증했고 개발 DB에는 적용하지 않았다. 실제 FINK ACTIVE 전환, credit Bank/Booking, 일반 상환의 이자 우선 충당, FinanceJobs FINK 자동 출금 및 양쪽 원장 대사는 아직 미완료이므로 기존 차단을 유지한다. TEST 재원과 테스트 OTP를 실제 고객에 연결하지 않는다.
+
 ## PHASE 09-4C 내부 약정 경계와 미구성 기능
 
 새 fink-bridge 내부 약정 API는 `/internal/fink/credit/customer/applications/{id}` 아래 GET `/terms`, POST `/consents` (conditionsVersion/termsVersion/agree), POST `/otp/challenges`, POST `/otp/verify` (challengeId/code)다. 기존 mTLS·인증 문맥·본인 소유권을 유지한다. 인증번호는 응답하지 않는다. 검증 실패는 422, 소유권 거절은 403, 전송/설정 미구성은 503이며 오류는 `{code,message}`다. 서버1의 현재 허용 목록에는 새 경로를 아직 추가하지 않았으므로 기존 배포에서 호출 가능하다고 표현하지 않는다.

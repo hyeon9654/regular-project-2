@@ -1,5 +1,67 @@
 # 파일 관리와 최초 커밋 이력
 
+## PHASE 09-4G-2/G-3/H 승인 후 현재 작업 목록
+
+기준 `hyunmin/1a4fb385003f402ccf89ad01d8bf7582556910cd`. 중단 전35개 변경을 보존했다. 아래는 현재 전체 **신규25·수정26·삭제0, 총51개**이며 Git 스테이징/커밋/푸시는 하지 않았다. 아래 과거 단계 목록과 합산하지 않는다. 테스트 DB/인증서/키/로그/Gradle 캐시는 기존 Git 제외 경로에만 존재한다.
+
+은행 자금 경계·계좌 lifecycle/credential·별도 자동 출금 약정에 이어 실제 FINK 활성화·영속 승인/충당·Bank/Booking·FinanceJobs·연장/종료·팀장 확인 복구를 연결했다. V022~V027과 은행 SQL은 새 임시 DB에서만 검증했다. 실제 개발/팀 DB 적용 및 운영 회원·Redis/PIN·FDS·SMS 검증까지 완료됐다는 뜻은 아니다.
+
+```text
+M credit-extension/credit-api/src/main/java/credit/config/FinkFundingConfiguration.java
+M credit-extension/credit-api/src/main/java/credit/config/FinkPlatformConfiguration.java
+M credit-extension/credit-api/src/main/java/credit/integration/FinkAgreementService.java
+A credit-extension/credit-api/src/main/java/credit/integration/FinkBankBooking.java
+M credit-extension/credit-api/src/main/java/credit/integration/FinkFinanceController.java
+A credit-extension/credit-api/src/main/java/credit/integration/FinkFundingController.java
+M credit-extension/credit-api/src/main/java/credit/integration/FinkFundingRepository.java
+M credit-extension/credit-api/src/main/java/credit/integration/FinkFundingWorker.java
+A credit-extension/credit-api/src/main/java/credit/integration/FinkLifecycleController.java
+A credit-extension/credit-api/src/main/java/credit/integration/FinkLiveFinanceService.java
+M credit-extension/credit-api/src/main/java/credit/integration/FinkPlatformClient.java
+M credit-extension/credit-api/src/main/java/credit/workflow/FinanceJobs.java
+M credit-extension/credit-api/src/test/java/credit/integration/FinkContinuationTest.java
+A credit-extension/credit-api/src/test/java/credit/integration/FinkLiveEndToEndTest.java
+A credit-extension/database/migrations/V022__fink_contact_bound_agreement.sql
+A credit-extension/database/migrations/V023__fink_committed_bank_receipts.sql
+A credit-extension/database/migrations/V024__live_funding_and_booking.sql
+A credit-extension/database/migrations/V025__live_finance_recovery_and_mandates.sql
+A credit-extension/database/migrations/V026__live_contract_lifecycle.sql
+A credit-extension/database/migrations/V027__confirmed_funding_review_recovery.sql
+M credit-extension/database/phase094b_full_check.py
+M credit-extension/database/phase094cd_check.py
+A credit-extension/database/tests/live_funding_cases.py
+A credit-extension/database/tests/test_bank_boundary.py
+M credit-extension/docs/API_SPEC.md
+M credit-extension/docs/FILES.md
+M credit-extension/docs/PROGRESS.md
+M external-server/src/main/java/external/credit/CreditAgreementSmsService.java
+A external-server/src/main/java/external/credit/CreditFundingClient.java
+A external-server/src/main/java/external/credit/CreditFundingController.java
+A external-server/src/main/java/external/credit/CreditFundingService.java
+M external-server/src/main/java/external/credit/CreditIdentityClient.java
+M external-server/src/main/java/external/credit/CreditIdentityController.java
+M external-server/src/main/java/external/credit/CreditPlatformSnapshotService.java
+M external-server/src/main/java/external/member/dto/MyInfoResponse.java
+M external-server/src/main/java/external/security/SecurityConfig.java
+A external-server/src/test/java/external/credit/CreditFundingIntegrationTest.java
+M external-server/src/test/java/external/credit/CreditIdentityIntegrationTest.java
+M external-server/src/test/java/external/credit/CreditPlatformInternalIntegrationTest.java
+A internal-server/src/main/java/internal/account/CreditAccountStateRepository.java
+A internal-server/src/main/java/internal/ledger/CreditFundingApprovalRepository.java
+A internal-server/src/main/java/internal/ledger/CreditFundingController.java
+A internal-server/src/main/java/internal/ledger/CreditFundingService.java
+M internal-server/src/main/java/internal/ledger/LedgerService.java
+A internal-server/src/main/java/internal/ledger/dto/CreditFundingRequest.java
+A internal-server/src/main/java/internal/ledger/dto/CreditFundingResult.java
+M internal-server/src/main/java/internal/member/MemberService.java
+M internal-server/src/main/java/internal/member/dto/ProfileResponse.java
+M internal-server/src/main/java/internal/security/SecurityConfig.java
+A internal-server/src/main/resources/db/credit-funding.sql
+A internal-server/src/test/java/internal/ledger/CreditFundingIntegrationTest.java
+```
+
+역할별 변경: 은행 SQL/Java/테스트는 승인 서명·계좌 위임·부모/하위 원장과 결과를 같은 은행 트랜잭션으로 연결한다. 서버1은 고정 경로 중계·현재 직원/체험 계정·계좌 상태·연락처 증거·고객 약정/철회를 연결한다. credit의 FinkBankBooking은 HTTP 바깥에서 금융 잠금을 보유하지 않고, DB 제한 함수 안에서 현재 fencing·불변 결과·분개·원금·청구 충당·예약 소비·CREDIT_COMMITTED를 원자 확정한다. FinkLiveFinanceService와 FinanceJobs의 FINK 분기는 기존 TEST 엔진과 이자/청구 정책을 재사용하고 재시작·미확정·채무 예약을 관리한다. V026은 기존 연장 표를 공통 party와 결합하며 V027은 검증된 은행 성공만의 팀장 복구 경계를 추가한다. V001~V021 원본·Flutter/React·배포·AI 소스는 변경하지 않았다. 전체 결과와 환경 제약은 PROGRESS.md 최신 항목을 따른다.
+
 ## PHASE 09-4G-1 승인안 변경 목록
 
 사용자 추가 요구의 실제 은행 이자 자동 납부/FinanceJobs 보존 범위는 PHASE094G_LEDGER_PLAN.md 9절에 반영했다. 현재 변경 파일 수는 아래3개 그대로이며 새 코드·DDL·실행기는 추가하지 않았다.
