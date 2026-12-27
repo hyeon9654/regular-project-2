@@ -158,6 +158,7 @@ def initialize() -> None:
     run_script(db2, bank2 / "ledger-transfer-write.sql")
     run_script(db2, bank2 / "credit-funding.sql")
     run_script(db2, bank2 / "credit-funding-recovery.sql")
+    run_script(db2, bank2 / "credit-funding-draw-window.sql")
     run_script(DB1, bank1 / "transfer-write.sql")
     print("Initialized isolated bank databases")
 

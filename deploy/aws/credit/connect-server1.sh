@@ -22,6 +22,7 @@ sql)
   C="SELECT count(*)||'/'||md5(string_agg(md5(l::text),'' ORDER BY entry_id)) FROM ledger l"; before=$(db2 -tAc "$C")
   db2 -f $W/ledger-transfer-write.sql
   for f in credit-funding.aws.sql credit-funding-recovery.aws.sql; do PGOPTIONS="-c fink.credit_deploy_approval=FINK_AWS_LEDGER_CREDIT_APPROVED" db2 -f $W/$f; echo "$f 적용"; done
+  db2 -f $W/credit-funding-draw-window.sql; echo "인출 비밀번호 입력 시간 180초"
   db2 >/dev/null <<S
 INSERT INTO credit_bank_guard.signing_key(key_id,purpose,secret) VALUES('credit-aws','CREDIT_APPROVAL',decode('$K_APPROVAL','base64')),('bank-auth-aws','BANK_AUTH',decode('$K_BANK_AUTH','base64')),('bank-result-aws','BANK_RESULT',decode('$K_BANK_RESULT','base64')) ON CONFLICT DO NOTHING;
 S

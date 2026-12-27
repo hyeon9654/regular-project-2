@@ -22,6 +22,7 @@ class BankBoundary(unittest.TestCase):
   with cls.connect(autocommit=True) as c:
    c.execute((pg.ROOT.parent/'internal-server/src/main/resources/db/credit-funding.sql').read_text(encoding='utf-8'))
    c.execute((pg.ROOT.parent/'internal-server/src/main/resources/db/credit-funding-recovery.sql').read_text(encoding='utf-8'))
+   c.execute((pg.ROOT.parent/'internal-server/src/main/resources/db/credit-funding-draw-window.sql').read_text(encoding='utf-8'))
   with cls.connect() as c:
    c.execute(sql.SQL('ALTER ROLE fink_ledger_app LOGIN PASSWORD {}').format(sql.Literal(cls.password)))
    c.execute("INSERT INTO credit_bank_guard.signing_key VALUES('credit-test','CREDIT_APPROVAL',%s,true),('auth-test','BANK_AUTH',%s,true),('result-test','BANK_RESULT',%s,true)",(cls.key,cls.authkey,cls.resultkey))
@@ -88,6 +89,20 @@ class BankBoundary(unittest.TestCase):
   with self.connect(app=True) as c:c.execute(q,(op,version,expiry,sig,'auth-test'))
   with self.connect() as c:c.execute("UPDATE public.account SET password_hash='new-credential' WHERE account_id=%s",(self.account,))
   self.denied(q,(op,version,expiry,sig,'auth-test'))
+ def test_draw_waits_up_to_180_seconds_for_account_password(self):
+  with self.connect() as c:version=c.execute('SELECT credential_version FROM public.credit_account_lifecycle WHERE account_id=%s',(self.account,)).fetchone()[0]
+  def lock(op):
+   with self.connect(app=True) as c:
+    c.isolation_level=psycopg.IsolationLevel.SERIALIZABLE
+    return c.execute('SELECT operation_id FROM public.credit_lock_funding(%s)',(op,)).fetchone()[0]
+  for age,allowed in [(100,True),(170,True),(181,False)]:
+   with self.subTest(age=age):
+    p=self.payload(observedEpoch=str(int(time.time())-age));op=self.register(p);expiry=int(p['expiresEpoch'])-1
+    sig=hmac.digest(self.authkey,f'FINK-AUTH-V1|{op}|{version}|{expiry}'.encode(),'sha256')
+    with self.connect(app=True) as c:c.execute('SELECT public.credit_register_delegation(%s,%s,%s,%s,%s)',(op,version,expiry,sig,'auth-test'))
+    if allowed:self.assertEqual(lock(op),op)
+    else:
+     with self.assertRaisesRegex(psycopg.Error,'CREDIT_RESTRICTION_STALE'):lock(op)
  def test_real_java_bank_transaction(self):
   import os,subprocess,base64
   self.prepare_live_credit();self.prepare_live_db1()
