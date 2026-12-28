@@ -1,7 +1,8 @@
 import { useEffect , useState } from "react";
 import { useLocation , useNavigate } from "react-router-dom";
-import { findPc , login } from "../../api/staffApi";
+import { demoLogin , findDemos , findPc , login } from "../../api/staffApi";
 import { errorText } from "../../api/client";
+import AppDownload from "../../components/staff/AppDownload";
 import LoginFrame from "../../components/staff/LoginFrame";
 import PcState from "../../components/staff/PcState";
 
@@ -16,6 +17,7 @@ export default function Login( props ){
     const [ sending , setSending ] = useState( false );                         // 서버에 묻는 중 ( 버튼 연타 막기 )
 
     const [ pc , setPc ] = useState( { name : null , state : "확인 중" } );    // 이 PC 이름과 상태
+    const [ demos , setDemos ] = useState( [ ] );                               // 체험 버튼 목록 ( 서버1 이 꺼 두었으면 빈 목록 )
 
     // 화면을 열 때 한 번 : 이 PC 상태 묻기 ( 보여 주기만 하고 , 로그인을 막는 일은 서버1 이 한다 )
     useEffect( ( ) => {
@@ -25,6 +27,28 @@ export default function Login( props ){
         };
         조회( );
     } , [ ] );
+
+    // 화면을 열 때 한 번 : 체험 계정 버튼 목록 묻기 ( 못 받으면 버튼 없이 일반 로그인만 )
+    useEffect( ( ) => {
+        const 조회 = async ( ) => {
+            try { setDemos( await findDemos( ) ); }
+            catch { setDemos( [ ] ); }
+        };
+        조회( );
+    } , [ ] );
+
+    // 체험 계정으로 바로 로그인 ( 사번 · 비밀번호 · 문자 인증 없이 )
+    const onDemo = async ( employeeNo ) => {
+        setError( "" );
+        setSending( true );
+        try {
+            const staff = await demoLogin( employeeNo );   // { name , role } , 토큰은 쿠키에 이미 있다
+            props.onLogin( { employeeNo , ...staff } );
+        } catch( err ){
+            setError( errorText( err ) );
+            setSending( false );
+        }
+    }
 
     // 다음 · 문자 인증
     const onSubmit = async ( e ) => {
@@ -53,7 +77,7 @@ export default function Login( props ){
     }
 
     return (
-        <LoginFrame note={ <>등록된 회사 PC에서만 로그인할 수 있습니다.<br />로그인할 때마다 문자 본인인증을 하고, 접속 기록을 남깁니다.</> } onSubmit={onSubmit}>
+        <LoginFrame note={ <>등록된 회사 PC에서만 로그인할 수 있습니다.<br />로그인할 때마다 문자 본인인증을 하고, 접속 기록을 남깁니다.</> } onSubmit={onSubmit} side={ <AppDownload></AppDownload> }>
             <h1 className="first">직원 로그인</h1>
             <PcState pc={pc}></PcState>
             <label className="field"><span>사번</span>
@@ -64,6 +88,18 @@ export default function Login( props ){
                     onChange={ ( e ) => { setPassword( e.target.value ); } } /></label>
             { error ? <p className="error">{error}</p> : null }
             <button type="submit" className="btn next" disabled={sending}>{ sending ? "확인 중…" : "다음 · 문자 인증" }</button>
+            { demos.length > 0 ? (
+                <div className="demo">
+                    <b>체험 로그인</b>
+                    <p>기업 담당자용입니다. 사번과 문자 인증 없이 바로 들어갑니다.</p>
+                    <div className="two-btn same">
+                        { demos.map( ( demo ) => (
+                            <button type="button" className="btn" key={demo.employeeNo} disabled={sending}
+                                onClick={ ( ) => { onDemo( demo.employeeNo ); } }>{demo.role}으로 로그인</button>
+                        ) ) }
+                    </div>
+                </div>
+            ) : null }
         </LoginFrame>
     );
 }

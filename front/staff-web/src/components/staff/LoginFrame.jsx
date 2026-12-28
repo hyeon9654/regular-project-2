@@ -1,6 +1,6 @@
 import Wave from "../Wave";
 
-// 로그인 화면 두 개( S1 , S2 )가 함께 쓰는 바탕 ( children : 가운데 상자 안 내용 )
+// 로그인 화면 두 개( S1 , S2 )가 함께 쓰는 바탕 ( children : 가운데 상자 안 내용 , side : 옆 여백에 둘 것 , 없어도 된다 )
 export default function LoginFrame( props ){
     return (
         <div className="login">
@@ -12,6 +12,7 @@ export default function LoginFrame( props ){
             </div>
             <form onSubmit={props.onSubmit}>{props.children}</form>
             <p className="guide">{props.note}</p>
+            {props.side}
         </div>
     );
 }

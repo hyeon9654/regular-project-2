@@ -58,6 +58,19 @@ export const checkOtp = async ( employeeNo , code ) => {
     return response.data;
 }
 
+// 1-2-B. 체험 계정 버튼 ( 비밀번호와 문자 인증 없이 바로 로그인 )
+//   목록 : [ { employeeNo : "MASTER-001" , role : "사원" } ] , 서버1 이 체험 로그인을 꺼 두었으면 빈 목록 → 버튼이 안 보인다
+export const findDemos = async ( ) => {
+    if( !SERVER_LOGIN ){ return [ ]; }
+    const response = await client.get( "/api/auth/staff/demo" );
+    return response.data;
+}
+//   성공 : { name : "김하늘" , role : "사원" } ( 토큰은 쿠키로 )   실패 : 에러를 던진다
+export const demoLogin = async ( employeeNo ) => {
+    const response = await client.post( "/api/auth/staff/demo" , { employeeNo } );
+    return response.data;
+}
+
 // 1-3. 로그인한 직원 기억하기 ( 새로고침해도 남게 브라우저 탭에 넣어 둔다 , 비밀 값은 넣지 않는다 )
 export const saveUser = ( user ) => {
     sessionStorage.setItem( "user" , JSON.stringify( user ) );
