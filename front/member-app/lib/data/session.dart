@@ -44,6 +44,9 @@ class Session {
   static const String joinedKey = "joined";         // 휴대폰 저장소에서 가입 표시를 찾는 이름
   // 확인용 마스터 앱을 빌드할 때만 넣는 기기 번호 ( --dart-define=DEVICE_UUID=... , 보통 앱은 빈칸 ) : 값은 저장소에 적지 않는다
   static const String masterDevice = String.fromEnvironment( "DEVICE_UUID" );
+  // 체험 앱을 빌드할 때만 넣는 간편비밀번호 ( --dart-define=DEMO_PIN=... ) : 있으면 로그인 화면에 체험 버튼이 보인다 , 값은 저장소에 적지 않는다
+  static const String demoPin = String.fromEnvironment( "DEMO_PIN" );
+  static bool get isDemo => masterDevice.isNotEmpty && demoPin.isNotEmpty;
 
   // 기기 번호와 가입 표시 불러오기 : 앱을 켤 때 한 번 부른다. 처음 켰으면 기기 번호를 새로 만들어 저장한다 ( 앱을 지우면 같이 지워진다 )
   static Future<void> loadDevice() async {

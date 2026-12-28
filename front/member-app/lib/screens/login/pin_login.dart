@@ -39,7 +39,20 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
       pin += number;
       error = "";
     } );
-    if( pin.length == 6 ){ login(); }
+    if( pin.length < 6 ){ return; }
+    // 체험 앱은 여러 사람이 한 계정을 같이 쓴다 : 틀린 번호를 서버에 보내면 5번 만에 모두 잠기므로 앱에서 먼저 막는다
+    if( Session.isDemo && pin != Session.demoPin ){
+      setState( () { pin = ""; error = "체험 앱이에요. 아래 체험 버튼을 눌러 로그인해 주세요."; } );
+      return;
+    }
+    login();
+  }
+
+  // 1-2. 체험 버튼 : 간편비밀번호를 채우고 바로 로그인
+  void onDemo() {
+    if( loggingIn ){ return; }
+    setState( () { pin = Session.demoPin; error = ""; } );
+    login();
   }
 
   // 2. 지우기
@@ -96,7 +109,7 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
           // 위 물결 무늬
           const Positioned( left: 0, right: 0, top: 0, height: 250, child: Wave( color: Color( 0x1FD6006F ) ) ),
           SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB( 24, 88, 24, 0 ),
+            padding: EdgeInsets.fromLTRB( 24, Session.isDemo ? 48 : 88, 24, 0 ),      // 체험 버튼 자리만큼 위를 줄인다
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -109,6 +122,8 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
                 // 오류가 있으면 안내 대신 보여 준다
                 if( loggingIn )
                   noteText( "로그인 확인 중이에요.", align: TextAlign.center )
+                else if( Session.isDemo )
+                  noteText( "체험 버튼을 누르면 비밀번호 없이 들어가요.", align: TextAlign.center )
                 else if( error.isNotEmpty )
                   errorText( error, align: TextAlign.center )
                 else if( widget.deviceEnrollmentCompleted )
@@ -135,7 +150,24 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
           ),
         ],
       ),
-      footer: Keypad( big: true, onNumber: onNumber, onDelete: onDelete ),
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 체험 앱에서만 보이는 버튼 ( 오류 글도 버튼 위에 둔다 : 작은 휴대폰에서 숫자판에 가려지지 않게 )
+          if( Session.isDemo && error.isNotEmpty )
+            Padding(
+              padding: const EdgeInsets.symmetric( horizontal: 20 ),
+              child: errorText( error, align: TextAlign.center ),
+            ),
+          if( Session.isDemo )
+            Padding(
+              padding: const EdgeInsets.fromLTRB( 20, 8, 20, 8 ),
+              child: AppButton( "체험 계정으로 바로 로그인", onTap: loggingIn ? null : onDemo ),
+            ),
+          Keypad( big: true, onNumber: onNumber, onDelete: onDelete ),
+        ],
+      ),
     );
   }
 
