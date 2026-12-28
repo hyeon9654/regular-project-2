@@ -70,9 +70,9 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
             account: account,
             at: api.balanceAt(account),
             onRefresh: load,
-            onDeposit: () { Go.to( context, DepositAmountScreen(account: account) ); },
-            onWithdraw: () { Go.withdraw( context, account: account ); },
-            onTransfer: () { Go.transfer( context, account: account ); },
+            onDeposit: () { Go.to( context, DepositAmountScreen(account: account, queries: widget.api) ); },
+            onWithdraw: () { Go.withdraw( context, account: account, queries: widget.api ); },
+            onTransfer: () { Go.transfer( context, account: account, queries: widget.api ); },
           ),
           // 2. 계좌 상태
           WhiteBox(

@@ -275,7 +275,7 @@ class AccountApi {
       Sample.accounts.add( Account( id: next, no: no, name: "입출금 통장", balance: 0 ) );
       return no;
     }
-    final dynamic data = await client.post( "/api/customer/accounts", { "pin": form.pin, "accountPassword": form.password } );
+    final dynamic data = await connection.post( "/api/customer/accounts", { "pin": form.pin, "accountPassword": form.password } );
     return data["accountNo"]?.toString();             // 202 면 계좌번호 칸이 비어 있다
   }
 

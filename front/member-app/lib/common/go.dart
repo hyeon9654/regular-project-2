@@ -1,4 +1,5 @@
 import "../data/models.dart";
+import "../api/account_api.dart";
 import "../api/auth_api.dart";
 import "../api/explain_api.dart";
 import "../data/session.dart";
@@ -69,15 +70,15 @@ class Go {
   }
 
   // 8. 출금 ( 동결이면 제한 안내 M39 )
-  static void withdraw( BuildContext context, {Account? account} ) {
+  static void withdraw( BuildContext context, {Account? account, AccountApi? queries} ) {
     if( Session.frozen ){ to( context, const BlockedScreen() ); return; }
-    to( context, WithdrawAmountScreen(account: account) );
+    to( context, WithdrawAmountScreen(account: account, queries: queries) );
   }
 
   // 9. 이체 ( 동결이면 제한 안내 M39 )
-  static void transfer( BuildContext context, {Account? account} ) {
+  static void transfer( BuildContext context, {Account? account, AccountApi? queries} ) {
     if( Session.frozen ){ to( context, const BlockedScreen() ); return; }
-    to( context, TransferFromScreen(account: account) );
+    to( context, TransferFromScreen(account: account, queries: queries) );
   }
 
   // 10. 서류 ( 소명서류를 냈으면 절차 확인 , 아니면 계좌 상태 확인 )

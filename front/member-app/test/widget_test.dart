@@ -53,6 +53,8 @@ import "package:fink_app/screens/transfer/transfer_result.dart";
 import "package:fink_app/screens/transfer/transfer_to.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
+import "fake_bank.dart";
+import "transfer_recovery_test.dart" show testCustomerToken;
 
 // 50화면을 하나씩 열어 오류가 나거나 글자가 칸을 넘치지 않는지 확인한다 ( 실행 : flutter test )
 
@@ -122,6 +124,13 @@ void main() {
   void freeze() {
     Sample.toFrozen();
     Session.frozen = true;
+  }
+
+  // 가짜 은행에 로그인한 상태로 바꾸기 ( 실제 자료 방식의 거래 요청은 로그인한 회원만 보낼 수 있다 )
+  FakeBank login() {
+    Session.accessToken = testCustomerToken();
+    addTearDown( Session.clear );
+    return FakeBank();
   }
 
   // 결과 화면에 넣어 볼 거래 ( status 만 다르게 )
@@ -227,8 +236,12 @@ void main() {
     } );
   } );
   testWidgets( "개설하면 홈에 새 통장이 한 줄 더 보인다", ( tester ) async {
-    final String no = ( await accountApi.openAccount( openForm ) )!;      // 예시 상태는 항상 바로 만들어진다
-    await open( tester, () { return const HomeScreen(); }, () async {
+    final FakeBank bank = login();
+    joinExample = isExample;                                             // 실제 자료 방식이면 개설도 ( 가짜 ) 서버에 요청한다
+    addTearDown( () { joinExample = true; } );
+    final String no = ( await ( bank.queries ?? accountApi ).openAccount( openForm ) )!;
+    await open( tester, () { return HomeScreen( api: bank.queries ); }, () async {
+      await tester.pumpAndSettle();
       expect( find.text( no ), findsOneWidget );
     } );
   } );
@@ -246,7 +259,8 @@ void main() {
     await open( tester, () { return PasswordCheckScreen( title: "입금", account: Sample.accounts[0], onDone: (_) async { } ); } );
   } );
   testWidgets( "M24 입금하기 다음 계좌 비밀번호를 넣으면 M25 입금 완료", ( tester ) async {
-    await open( tester, () { return DepositCheckScreen( account: Sample.accounts[0], amount: 100000 ); }, () async {
+    final FakeBank bank = login();
+    await open( tester, () { return DepositCheckScreen( account: Sample.accounts[0], amount: 100000, queries: bank.queries, api: bank.api, depositReference: bank.depositReference ); }, () async {
       await tester.tap( find.text( "입금하기" ) );
       await tester.pump();
       await tester.pump( const Duration( milliseconds: 500 ) );        // 비밀번호 화면으로 넘어가는 동안 기다린다
@@ -262,13 +276,28 @@ void main() {
     await open( tester, () { return PasswordCheckScreen( title: "출금", account: Sample.accounts[0], onDone: (_) async { } ); } );
   } );
   testWidgets( "M27-1 계좌 비밀번호가 틀리면 이 화면에서 다시 입력", ( tester ) async {
-    await open( tester, () { return PasswordCheckScreen( title: "출금", account: Sample.accounts[0], onDone: (_) async { } ); }, () async {
+    login();
+    FakeBank bank = FakeBank();
+    // 실제 자료 방식은 비밀번호를 따로 묻지 않고 출금 요청과 같이 보내므로 , 서버1 이 돌려준 오류 글이 보인다
+    Future<void> send( String password ) async {
+      if( isExample ){ return; }
+      await bank.transfers.send( account: Sample.accounts[0], type: "출금", amount: 10000, accountPassword: password );
+    }
+    await open( tester, () {
+      bank = FakeBank();                                                 // 화면 폭마다 새로 시작 ( 앞에서 틀린 요청이 남지 않게 )
+      return PasswordCheckScreen( title: "출금", account: Sample.accounts[0], onDone: send );
+    }, () async {
       await press( tester, "0000" );
-      expect( word( "계좌 비밀번호가 맞지 않아요. 다시 입력해 주세요." ), findsOneWidget );
+      await tester.pumpAndSettle();
+      expect( word( isExample ? "계좌 비밀번호가 맞지 않아요. 다시 입력해 주세요." : "계좌 비밀번호가 맞지 않습니다" ), findsOneWidget );
+      expect( find.byType( PasswordCheckScreen ), findsOneWidget );
+      expect( bank.sent, isEmpty );                                      // 틀리면 거래가 되지 않는다
     } );
   } );
   testWidgets( "M27 출금하기 다음 계좌 비밀번호를 넣으면 M28 출금 완료", ( tester ) async {
-    await open( tester, () { return const WithdrawAmountScreen(); }, () async {
+    final FakeBank bank = login();
+    await open( tester, () { return WithdrawAmountScreen( queries: bank.queries, api: bank.api ); }, () async {
+      await tester.pumpAndSettle();                                      // 통장 목록과 잔액을 다 받을 때까지
       await tester.tap( find.text( "+1만" ) );
       await tester.pump();
       await tester.tap( find.text( "출금하기" ) );
@@ -291,7 +320,8 @@ void main() {
     await open( tester, () { return PasswordCheckScreen( title: "이체", account: Sample.accounts[0], onDone: (_) async { } ); } );
   } );
   testWidgets( "M33 이체하기 다음 계좌 비밀번호를 넣으면 M34 이체 완료", ( tester ) async {
-    await open( tester, () { return TransferCheckScreen( from: Sample.accounts[0], to: Sample.receivers[0], amount: 50000 ); }, () async {
+    final FakeBank bank = login();
+    await open( tester, () { return TransferCheckScreen( from: Sample.accounts[0], to: Sample.receivers[0], amount: 50000, queries: bank.queries, api: bank.api ); }, () async {
       await tester.tap( find.text( "이체하기" ) );
       await tester.pump();
       await tester.pump( const Duration( milliseconds: 500 ) );
@@ -313,11 +343,12 @@ void main() {
     } );
   } );
   testWidgets( "M37 없는 계좌번호", ( tester ) async {
-    await open( tester, () { return TransferToScreen( from: Sample.accounts[0] ); }, () async {
+    final FakeBank bank = login();
+    await open( tester, () { return TransferToScreen( from: Sample.accounts[0], queries: bank.queries ); }, () async {
       await tester.enterText( find.byType( TextField ), "110-999-000000" );
       await tester.pump();
       await tester.tap( find.text( "다음" ) );
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect( word( "없는 계좌번호예요. 다시 확인해 주세요." ), findsOneWidget );
     } );
   } );

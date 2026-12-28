@@ -14,6 +14,7 @@ import "package:fink_app/screens/money/deposit_amount.dart";
 import "package:fink_app/screens/money/withdraw_amount.dart";
 import "package:fink_app/screens/transfer/transfer_from.dart";
 import "package:flutter_test/flutter_test.dart";
+import "fake_bank.dart";
 import "account_reads_test.dart" show mockApi, jsonResponse, copyJson, historyJson, remoteAccount;
 import "widget_test.dart" show loadFont, word;
 
@@ -175,7 +176,7 @@ void main() {
 
   for (final action in ["입금", "출금", "이체"]) {
     testWidgets("M20 $action keeps second selected account", (tester) async {
-      await showScreen(tester, AccountDetailScreen(account: Sample.accounts[1]));
+      await showScreen(tester, AccountDetailScreen(account: Sample.accounts[1], api: FakeBank().queries));
       final card = tester.widget<WalletCard>(find.byType(WalletCard));
       if (action == "입금") { card.onDeposit(); }
       if (action == "출금") { card.onWithdraw(); }
