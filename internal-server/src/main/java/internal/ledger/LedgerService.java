@@ -79,7 +79,7 @@ public class LedgerService {
             LedgerEntry existingEntry = findLinkedEntry(existingLink, memberId, accountId);
             boolean matchesOriginalRequest = existingEntry.getEntryType().equals(entryType)
                     && existingEntry.getAmount().compareTo(requestedAmount) == 0
-                    && Objects.equals(existingLink.getDepositReference(), request.getDepositReference())
+                    && matchesReference(isDeposit, existingLink.getDepositReference(), request.getDepositReference())
                     && Objects.equals(existingLink.getRecipientAccountNo(), request.getToAccountNo());
             if (!matchesOriginalRequest) {
                 throw new LedgerException(LedgerErrorCode.REQUEST_CONFLICT);
@@ -96,8 +96,9 @@ public class LedgerService {
             return createPairedTransfer(store, memberId, request, requestedAmount);
         }
 
+        String depositReference = null;
         if (isDeposit) {
-            verifyDeposit(store, memberId, request, requestedAmount);
+            depositReference = verifyDeposit(store, memberId, request, requestedAmount);
         } else if (repository.hasUnreleasedFreeze(accountId)) {
             throw new LedgerException(LedgerErrorCode.WITHDRAWAL_RESTRICTED);
         }
@@ -121,7 +122,7 @@ public class LedgerService {
         LedgerEntry newEntry = new LedgerEntry(txNo, accountId, entryType, requestedAmount, nextBalance, null);
         repository.insert(newEntry);
         store.insert(new LedgerRequestStore.Link(request.getRequestNo(), memberId, accountId, txNo,
-                request.getDepositReference()));
+                depositReference));
         return new LedgerEntryResponse(request.getRequestNo(), newEntry);
     }
 
@@ -300,13 +301,30 @@ public class LedgerService {
         return incoming;
     }
 
-    private void verifyDeposit(LedgerRequestStore store, Long memberId, LedgerTransferRequest request,
-                               BigDecimal amount) {
+    // 같은 요청번호로 다시 온 입금인지 볼 때, 승인번호를 내지 않은 요청은 서버2가 만든 승인번호와만 짝이 된다.
+    private boolean matchesReference(boolean isDeposit, String recorded, String requested) {
+        if (isDeposit && requested == null) {
+            return recorded != null && recorded.startsWith(LedgerDepositVerifier.SERVER_ISSUED);
+        }
+        return Objects.equals(recorded, requested);
+    }
+
+    // 입금 승인을 확인하고 원장에 연결할 승인번호를 돌려준다.
+    private String verifyDeposit(LedgerRequestStore store, Long memberId, LedgerTransferRequest request,
+                                 BigDecimal amount) {
         if (depositVerifier.isEmpty()) {
             throw new LedgerException(LedgerErrorCode.LEDGER_NOT_READY);
         }
         LedgerDepositVerifier verifier = depositVerifier.get();
         String reference = request.getDepositReference();
+        if (reference == null) {
+            // 고객이 승인번호를 내지 않은 교육용 입금: 이 트랜잭션에서 만든 승인 기록이 곧 승인 근거다.
+            String issued = verifier.issueReference(memberId, request.getAccountId(), amount);
+            if (!validText(issued, 100) || !issued.startsWith(LedgerDepositVerifier.SERVER_ISSUED)) {
+                throw new LedgerException(LedgerErrorCode.DEPOSIT_NOT_APPROVED);
+            }
+            return issued;
+        }
         String channel = verifier.findApprovedChannel(reference, memberId, request.getAccountId(), amount);
         if (!validText(channel, 20)) {
             throw new LedgerException(LedgerErrorCode.DEPOSIT_NOT_APPROVED);
@@ -314,6 +332,7 @@ public class LedgerService {
         if (store.hasDepositReference(reference)) {
             throw new LedgerException(LedgerErrorCode.REQUEST_CONFLICT);
         }
+        return reference;
     }
 
     private void requireOwnedAccount(Long memberId, Long accountId) {
@@ -375,7 +394,10 @@ public class LedgerService {
 
         String depositReference = request.getDepositReference();
         if (isDeposit) {
-            if (!validText(depositReference, 100)) {
+            // 승인번호가 없는 입금은 서버2가 승인 기록을 만드는 설정에서만 받는다.
+            boolean serverIssues = depositReference == null
+                    && depositVerifier.map(LedgerDepositVerifier::issuesReference).orElse(false);
+            if (!serverIssues && !validText(depositReference, 100)) {
                 throw new LedgerException(LedgerErrorCode.INVALID_INPUT);
             }
         } else if (depositReference != null) {

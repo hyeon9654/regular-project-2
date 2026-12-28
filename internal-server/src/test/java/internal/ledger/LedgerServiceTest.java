@@ -80,7 +80,58 @@ class LedgerServiceTest {
         LedgerTransferRequest missingReference = request("입금", "10");
         missingReference.setDepositReference(null);
         assertCode(LedgerErrorCode.INVALID_INPUT, () -> service.create(7L, missingReference));
-        verifyNoInteractions(repository, store, verifier);
+        verifyNoInteractions(repository, store);
+        // 승인 기록을 만드는 설정인지만 물어보고 , 승인 원본은 찾거나 만들지 않는다
+        verify(verifier, never()).findApprovedChannel(any(), any(), any(), any());
+        verify(verifier, never()).issueReference(any(), any(), any());
+    }
+
+    // 고객이 승인번호를 내지 않으면 비밀번호를 확인한 뒤 서버2 가 승인 기록을 만들고 , 그 번호를 원장 요청에 잇는다
+    @Test
+    void depositWithoutReferenceIsLinkedToTheServerIssuedApproval() {
+        when(verifier.issuesReference()).thenReturn(true);
+        when(verifier.issueReference(7L, 1L, new BigDecimal("500"))).thenReturn("srv-1");
+        when(repository.ownsAccount(1L, 7L)).thenReturn(true);
+        when(repository.findLatest(1L)).thenReturn(entry("1000"));
+        LedgerTransferRequest deposit = request("입금", "500");
+        deposit.setDepositReference(null);
+
+        service.create(7L, deposit);
+        ArgumentCaptor<LedgerRequestStore.Link> link = ArgumentCaptor.forClass(LedgerRequestStore.Link.class);
+        verify(store).insert(link.capture());
+        assertEquals("srv-1", link.getValue().getDepositReference());
+        var order = inOrder(authentication, verifier, repository);
+        order.verify(authentication).verify(7L, 1L, "1234");
+        order.verify(verifier).issueReference(7L, 1L, new BigDecimal("500"));
+        order.verify(repository).insert(any());
+    }
+
+    // 비밀번호가 틀리거나 남의 계좌면 승인 기록을 만들지 않는다
+    @Test
+    void approvalIsNotIssuedBeforeOwnershipAndPassword() {
+        when(verifier.issuesReference()).thenReturn(true);
+        LedgerTransferRequest deposit = request("입금", "500");
+        deposit.setDepositReference(null);
+        assertCode(LedgerErrorCode.NOT_FOUND, () -> service.create(8L, deposit));
+        when(repository.ownsAccount(1L, 7L)).thenReturn(true);
+        doThrow(new LedgerException(LedgerErrorCode.ACCOUNT_PASSWORD_MISMATCH)).when(authentication).verify(7L, 1L, "1234");
+        assertCode(LedgerErrorCode.ACCOUNT_PASSWORD_MISMATCH, () -> service.create(7L, deposit));
+        verify(verifier, never()).issueReference(any(), any(), any());
+        verify(repository, never()).insert(any());
+    }
+
+    // 승인 기록을 만들지 못하면 입금하지 않는다
+    @Test
+    void depositStopsWhenNoApprovalWasIssued() {
+        when(verifier.issuesReference()).thenReturn(true);
+        when(repository.ownsAccount(1L, 7L)).thenReturn(true);
+        LedgerTransferRequest deposit = request("입금", "500");
+        deposit.setDepositReference(null);
+        assertCode(LedgerErrorCode.DEPOSIT_NOT_APPROVED, () -> service.create(7L, deposit));
+        when(verifier.issueReference(any(), any(), any())).thenReturn("not-server-issued");
+        assertCode(LedgerErrorCode.DEPOSIT_NOT_APPROVED, () -> service.create(7L, deposit));
+        verify(repository, never()).insert(any());
+        verify(store, never()).insert(any());
     }
 
     @Test
