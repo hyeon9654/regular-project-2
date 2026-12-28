@@ -154,6 +154,92 @@ public class TransferJournal {
         if (updated != 1) throw new BusinessException(TransferErrorCode.RESULT_UNCONFIRMED);
     }
 
+    // 비밀번호 확인만 남은 요청 : 은행에 보낸 적이 없고 , 확정된 거절도 이상거래 보류도 사건도 없다.
+    private static final String WAITING_FOR_PASSWORD = """
+             i.dispatch_stage = 'NOT_SENT' AND i.rejection IS NULL AND i.fds_failure IS DISTINCT FROM 'FDS_HELD'
+             AND NOT EXISTS (SELECT 1 FROM public.incident c WHERE c.request_id = t.request_id)
+            """;
+
+    // 처리중 요청에 고객이 할 수 있는 일 : PASSWORD 비밀번호 확인·취소 , RESUME 이상거래가 해제돼 이어서 진행 , REVIEW 이상거래 확인 대기 , CHECK 은행 결과 조회
+    @Transactional(readOnly = true)
+    public String nextAction(Long member, String requestNo) {
+        return jdbc.queryForList("""
+                SELECT CASE WHEN
+                """ + WAITING_FOR_PASSWORD + """
+                    THEN 'PASSWORD'
+                    WHEN i.dispatch_stage = 'NOT_SENT' AND i.rejection IS NULL AND
+                """ + FDS_RELEASED + """
+                    THEN 'RESUME'
+                    WHEN i.dispatch_stage = 'NOT_SENT' AND i.rejection IS NULL THEN 'REVIEW' ELSE 'CHECK' END
+                FROM public.transfer t JOIN public.account a USING (account_id) LEFT JOIN public.transfer_intent i USING (request_no)
+                WHERE t.request_no = ? AND a.member_id = ? AND t.status = '처리중'
+                """, String.class, requestNo, requestNo, member).stream().findFirst().orElse(null);
+    }
+
+    // 접수할 때 저장한 원래 요청이다. 비밀번호는 저장하지 않으므로 비어 있다.
+    @Transactional(readOnly = true)
+    public TransferCreateRequest original(Long member, String requestNo) {
+        return jdbc.query("""
+                SELECT t.account_id, t.request_type, t.amount, t.to_account_no, i.deposit_reference
+                FROM public.transfer t JOIN public.account a USING (account_id) JOIN public.transfer_intent i USING (request_no)
+                WHERE t.request_no = ? AND a.member_id = ? AND i.member_id = a.member_id
+                """, (row, index) -> {
+            TransferCreateRequest request = new TransferCreateRequest();
+            request.setRequestNo(requestNo);
+            request.setAccountId(row.getLong("account_id"));
+            request.setRequestType(row.getString("request_type"));
+            request.setAmount(row.getBigDecimal("amount"));
+            request.setToAccountNo(row.getString("to_account_no"));
+            request.setDepositReference(row.getString("deposit_reference"));
+            return request;
+        }, requestNo, member).stream().findFirst()
+                .orElseThrow(() -> new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND));
+    }
+
+    // 은행에 보내지 않은 것이 확실한 요청만 거절로 끝낸다. 하나라도 어긋나면 예외로 되돌린다.
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void closeWaiting(String requestNo, TransferErrorCode reason) {
+        // 1. 전송 권한을 얻는 claimDispatch와 같은 행을 바꾼다. 둘 중 하나만 성공한다.
+        int marked = jdbc.update("""
+                UPDATE public.transfer_intent SET rejection = ?
+                WHERE request_no = ? AND dispatch_stage = 'NOT_SENT' AND rejection IS NULL
+                  AND fds_failure IS DISTINCT FROM 'FDS_HELD'
+                """, reason.name(), requestNo);
+        if (marked != 1) throw new BusinessException(TransferErrorCode.CANCEL_NOT_ALLOWED);
+        // 2. 이상거래 사건 등록과 같은 행을 잠근 뒤 새 조회로 사건이 없는지 확인한다.
+        int locked = jdbc.queryForList("SELECT request_id FROM public.transfer WHERE request_no = ? AND status = '처리중' "
+                + "AND result_tx_no IS NULL FOR UPDATE", Long.class, requestNo).size();
+        int closed = locked != 1 ? 0 : jdbc.update("""
+                UPDATE public.transfer t SET status = '거절',
+                    processed_at = GREATEST(statement_timestamp()::timestamp, created_at)
+                WHERE t.request_no = ? AND t.status = '처리중' AND t.result_tx_no IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM public.incident c WHERE c.request_id = t.request_id)
+                """, requestNo);
+        if (closed != 1) throw new BusinessException(TransferErrorCode.CANCEL_NOT_ALLOWED);
+    }
+
+    // 비밀번호 확인을 기다린 지 정해진 시간이 지난 요청번호
+    @Transactional(readOnly = true)
+    public List<String> waitingLongerThan(long minutes, int limit) {
+        return jdbc.queryForList("""
+                SELECT t.request_no FROM public.transfer_intent i JOIN public.transfer t USING (request_no)
+                WHERE t.status = '처리중' AND t.result_tx_no IS NULL
+                  AND t.created_at < LOCALTIMESTAMP - make_interval(mins => CAST(? AS integer)) AND
+                """ + WAITING_FOR_PASSWORD + " ORDER BY t.created_at LIMIT ?", String.class, minutes, limit);
+    }
+
+    // 아직 끝나지 않은 요청 수. 비밀번호가 틀려 은행이 실행 전에 돌려보낸 요청( attempts > 1 )은 돈이 움직일 수 없어 세지 않는다.
+    @Transactional(readOnly = true)
+    public long countUnsettled(Long member) {
+        Long count = jdbc.queryForObject("""
+                SELECT count(*) FROM public.transfer t JOIN public.account a USING (account_id)
+                LEFT JOIN public.transfer_intent i USING (request_no)
+                WHERE a.member_id = ? AND t.status = '처리중'
+                  AND NOT COALESCE(i.attempts > 1 AND i.fds_failure IS NULL AND
+                """ + WAITING_FOR_PASSWORD + ", false)", Long.class, member);
+        return count == null ? 0 : count;
+    }
+
     // claimDispatch의 유일한 승자가 DB2의 명시적인 '원장 쓰기 전 인증 실패'를 받은 경우에만 호출한다.
     // 네트워크 오류·응답 유실·기존 POSSIBLY_SENT 복구 경로에서는 절대로 호출하지 않는다.
     @Transactional(propagation = Propagation.REQUIRES_NEW)

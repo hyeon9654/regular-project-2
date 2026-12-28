@@ -146,6 +146,29 @@ class TransferServiceTest {
         verifyNoInteractions(repository, client);
     }
 
+    // 승인번호 없는 입금은 교육용 입금 설정을 켠 서버에서만 원장으로 보낸다 , 빈 번호는 언제나 막는다
+    @Test
+    void depositWithoutReferenceNeedsTheEducationalSetting() {
+        TransferExecution execution = mock(TransferExecution.class);
+        TransferService writes = new TransferService(repository, Optional.of(execution), Optional.empty());
+        TransferCreateRequest deposit = request();
+        assertEquals(CommonErrorCode.INVALID_INPUT,
+                assertThrows(BusinessException.class, () -> writes.create(7L, deposit)).getErrorCode());
+        verifyNoInteractions(execution);
+
+        org.springframework.test.util.ReflectionTestUtils.setField(writes, "educationalDeposit", true);
+        writes.create(7L, deposit);
+        verify(execution).submit(7L, deposit);
+        TransferCreateRequest blank = request();
+        blank.setDepositReference(" ");
+        assertThrows(BusinessException.class, () -> writes.create(7L, blank));
+        TransferCreateRequest withdrawal = request();
+        withdrawal.setRequestType("출금");
+        withdrawal.setDepositReference("REFERENCE");
+        assertThrows(BusinessException.class, () -> writes.create(7L, withdrawal));
+        verifyNoMoreInteractions(execution);
+    }
+
     private TransferCreateRequest request() {
         TransferCreateRequest request = new TransferCreateRequest();
         request.setRequestNo("RQ-TEST-1");

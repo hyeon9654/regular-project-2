@@ -9,6 +9,7 @@ import external.transfer.dto.TransferReadResponse;
 import lombok.RequiredArgsConstructor;
 import external.transfer.dto.LedgerResult;
 import external.transfer.dto.BalanceCopyResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,9 @@ public class TransferService {
 
     private final Optional<TransferExecution> execution;
     private final Optional<LedgerClient> ledgerClient;
+
+    @Value("${fink.transfer.deposit.educational.enabled:false}")
+    private boolean educationalDeposit;
 
     // 생성 경로는 회원 ID, 본문 존재 여부, 거래 유형별 규칙 순서로 검사한다.
     // 입력 오류는 각 오류 코드로 응답하고, 실행 어댑터가 등록된 환경에서만 원장에 전달한다.
@@ -49,35 +53,65 @@ public class TransferService {
         if (request.getToBank() != null) {
             throw new BusinessException(TransferErrorCode.INVALID_REQUEST_TYPE);
         }
-        if (execution.isEmpty()) {
-            throw new BusinessException(ledgerClient.isPresent()
-                    ? TransferErrorCode.TRANSFER_STORE_NOT_READY : TransferErrorCode.CORE_NOT_CONNECTED);
-        }
+        TransferExecution writer = requireExecution();
         String reference = request.getDepositReference();
         if (TransferEntity.DEPOSIT.equals(request.getRequestType())) {
-            if (reference == null || reference.isBlank() || reference.length() > 100 || !reference.equals(reference.strip())) {
+            // 승인번호가 없는 입금은 교육용 입금 설정을 켠 서버에서만 원장으로 보낸다. 승인 기록은 서버2가 만든다.
+            if (reference == null ? !educationalDeposit : reference.isBlank() || reference.length() > 100 || !reference.equals(reference.strip())) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT);
             }
         } else if (reference != null) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT);
         }
-        return execution.get();
+        return writer;
+    }
+
+    // 처리중 요청을 같은 요청번호로 이어 간다. 비밀번호가 없으면 은행 결과만 다시 확인한다.
+    public TransferCreateResponse resume(Long memberId, String requestNo, String accountPassword) {
+        validateRequestNo(memberId, requestNo);
+        if (accountPassword != null && !accountPassword.matches("[0-9]{4}")) {
+            throw new BusinessException(TransferErrorCode.ACCOUNT_PASSWORD_REQUIRED);
+        }
+        return requireExecution().resume(memberId, requestNo, accountPassword);
+    }
+
+    // 은행에 보내기 전인 본인 요청만 취소한다. 이미 끝난 요청이면 저장된 결과를 그대로 돌려준다.
+    public TransferReadResponse cancel(Long memberId, String requestNo) {
+        validateRequestNo(memberId, requestNo);
+        TransferExecution writer = requireExecution();
+        requireRequestOwnershipSource();
+        TransferEntity entity = transferRepository.findOwnedRequest(requestNo, memberId);
+        if (entity == null) throw new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
+        if (!"처리중".equals(entity.getStatus())) return new TransferReadResponse(entity, null);
+        writer.cancel(requestNo);
+        return new TransferReadResponse(transferRepository.findOwnedRequest(requestNo, memberId), null);
+    }
+
+    private void validateRequestNo(Long memberId, String requestNo) {
+        validateMemberId(memberId);
+        if (requestNo == null || requestNo.isBlank() || requestNo.length() > 30) {
+            throw new BusinessException(TransferErrorCode.INVALID_REQUEST_NO);
+        }
+    }
+
+    private TransferExecution requireExecution() {
+        return execution.orElseThrow(() -> new BusinessException(ledgerClient.isPresent()
+                ? TransferErrorCode.TRANSFER_STORE_NOT_READY : TransferErrorCode.CORE_NOT_CONNECTED));
     }
 
     // 읽기 전용 트랜잭션에서 요청번호와 회원 ID를 함께 전달해 조회 범위를 정한다.
     @Transactional(readOnly = true)
     public TransferReadResponse read(Long memberId, String requestNo) {
-        validateMemberId(memberId);
-        if (requestNo == null || requestNo.isBlank() || requestNo.length() > 30) {
-            throw new BusinessException(TransferErrorCode.INVALID_REQUEST_NO);
-        }
+        validateRequestNo(memberId, requestNo);
         requireRequestOwnershipSource();
         TransferEntity entity = transferRepository.findOwnedRequest(requestNo, memberId);
         // 요청이 없거나 조회 조건에 맞는 본인 요청이 없으면 동일하게 404를 반환한다.
         if (entity == null) {
             throw new BusinessException(TransferErrorCode.RESOURCE_NOT_FOUND);
         }
-        return new TransferReadResponse(entity);
+        String next = "처리중".equals(entity.getStatus())
+                ? execution.map(writer -> writer.nextAction(memberId, requestNo)).orElse(null) : null;
+        return new TransferReadResponse(entity, next);
     }
 
     // 계좌 ID와 페이지 범위를 먼저 검사하고, 계좌 소유 확인을 통과하면 요청 목록을 읽는다.

@@ -95,6 +95,13 @@ public class TransferWriteConfiguration {
         return new TransferExecution(journal, client, riskCheck);
     }
 
+    // 비밀번호를 확인하지 않은 채 남은 요청을 끝내는 예약 작업 ( 0 이면 자동으로 끝내지 않는다 )
+    @Bean
+    TransferWaitExpiry transferWaitExpiry(TransferJournal journal,
+                                          @Value("${fink.transfer.auth-wait.expire-minutes:30}") long minutes) {
+        return new TransferWaitExpiry(journal, minutes);
+    }
+
     private void requireSecureRedis(StringRedisTemplate redis) {
         if (!(redis.getConnectionFactory() instanceof LettuceConnectionFactory lettuce)
                 || !lettuce.getClientConfiguration().isUseSsl()

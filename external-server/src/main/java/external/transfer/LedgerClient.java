@@ -215,6 +215,14 @@ public class LedgerClient {
         return result.getTxNo();
     }
 
+    // 승인번호를 내지 않은 입금은 서버2가 만든 승인번호( srv- 로 시작 )와만 짝이 된다.
+    private boolean matchesReference(TransferCreateRequest request, String recorded) {
+        if (TransferEntity.DEPOSIT.equals(request.getRequestType()) && request.getDepositReference() == null) {
+            return recorded != null && recorded.startsWith("srv-");
+        }
+        return Objects.equals(request.getDepositReference(), recorded);
+    }
+
     private boolean validNumber(String value) {
         return value != null && !value.isBlank() && value.length() <= 30;
     }
@@ -231,7 +239,7 @@ public class LedgerClient {
         boolean transfer = TransferEntity.TRANSFER.equals(request.getRequestType());
         String expectedType = transfer ? "이체출금" : request.getRequestType();
         if (result == null || !request.getRequestNo().equals(result.requestNo())
-                || !Objects.equals(request.getDepositReference(), result.depositReference())
+                || !matchesReference(request, result.depositReference())
                 || !validPostingEntry(result.primary()) || !request.getAccountId().equals(result.primary().account().accountId())
                 || !member.equals(result.primary().account().memberId()) || !expectedType.equals(result.primary().entryType())
                 || request.getAmount().compareTo(result.primary().amount()) != 0

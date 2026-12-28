@@ -24,8 +24,17 @@ public class TransferReadResponse {
     // 처리중에는 null이다. DB2 원장 거래의 occurredAt과 별개의 시각이다.
     private final LocalDateTime processedAt;
 
-    // 조회한 행에서 API에 공개할 필드만 복사한다. resultTxNo가 비어 있으면 그대로 전달한다.
+    // 처리중일 때 고객이 할 일이다. PASSWORD 비밀번호 확인·취소 , RESUME 이어서 진행 , REVIEW 이상거래 확인 대기 , CHECK 은행 결과 확인
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private final String nextAction;
+
     public TransferReadResponse(TransferEntity entity) {
+        this(entity, null);
+    }
+
+    // 조회한 행에서 API에 공개할 필드만 복사한다. resultTxNo가 비어 있으면 그대로 전달한다.
+    public TransferReadResponse(TransferEntity entity, String nextAction) {
+        this.nextAction = nextAction;
         this.requestId = entity.getRequestId();
         this.requestNo = entity.getRequestNo();
         this.accountId = entity.getAccountId();

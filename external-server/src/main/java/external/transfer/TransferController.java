@@ -7,6 +7,7 @@ import external.transfer.dto.TransferCreateRequest;
 import external.transfer.dto.TransferCreateResponse;
 import external.transfer.dto.TransferHistoryResponse;
 import external.transfer.dto.TransferReadResponse;
+import external.transfer.dto.TransferResumeRequest;
 import jakarta.validation.Valid;
 import external.transfer.dto.LedgerResult;
 import external.transfer.dto.BalanceCopyResponse;
@@ -51,6 +52,20 @@ public class TransferController {
                                          @Valid @RequestBody TransferCreateRequest request) {
         transferService.preflight(getMemberId(authentication), request);
         return Map.of("requestNo", request.getRequestNo(), "ready", true);
+    }
+
+    // 처리중으로 남은 요청을 이어 간다. 새 요청번호를 만들지 않는다.
+    @PostMapping("/{requestNo}/resume")
+    public TransferCreateResponse resume(Authentication authentication, @PathVariable("requestNo") String requestNo,
+                                         @RequestBody(required = false) TransferResumeRequest request) {
+        return transferService.resume(getMemberId(authentication), requestNo,
+                request == null ? null : request.getAccountPassword());
+    }
+
+    // 은행에 보내기 전인 요청을 고객이 취소한다.
+    @PostMapping("/{requestNo}/cancel")
+    public TransferReadResponse cancel(Authentication authentication, @PathVariable("requestNo") String requestNo) {
+        return transferService.cancel(getMemberId(authentication), requestNo);
     }
 
     // 주소에서 요청번호를 읽고, 로그인한 고객의 입금·출금·이체 요청 한 건을 조회한다.

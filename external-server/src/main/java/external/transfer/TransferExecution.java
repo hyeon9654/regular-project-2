@@ -36,6 +36,26 @@ public class TransferExecution {
         }
     }
 
+    // 앱을 껐다 켜서 원본이 없어도 , 서버에 접수된 원래 요청을 같은 요청번호로 이어 간다.
+    // 은행에 보내지 않은 요청은 비밀번호와 이상거래 검사를 다시 거치고 , 보냈을 수 있는 요청은 결과만 조회한다.
+    public TransferCreateResponse resume(Long member, String requestNo, String accountPassword) {
+        TransferCreateRequest original = journal.original(member, requestNo);
+        original.setAccountPassword(accountPassword);
+        return submit(member, original);
+    }
+
+    public void cancel(String requestNo) {
+        journal.closeWaiting(requestNo, TransferErrorCode.AUTH_WAIT_CANCELLED);
+    }
+
+    public String nextAction(Long member, String requestNo) {
+        return journal.nextAction(member, requestNo);
+    }
+
+    public long countUnsettled(Long member) {
+        return journal.countUnsettled(member);
+    }
+
     // DB1 접수 커밋 → 이체 FDS 검사 → 전송 권한 커밋 → 원장 HTTP 요청 → DB1 사본 커밋 순서다.
     public TransferCreateResponse submit(Long member, TransferCreateRequest request) {
         TransferJournal.Reservation reservation = journal.reserve(member, request);
