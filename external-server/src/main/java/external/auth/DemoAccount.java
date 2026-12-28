@@ -32,6 +32,11 @@ public class DemoAccount {
         return LocalDateTime.now().isBefore(endTime);       // 끝나는 시각 전일 때만 체험 계정
     }
 
+    // 지금 쓸 수 있는 체험 계정 사번들 (끝나는 시각이 지났으면 빈 목록, 로그인 화면 버튼을 만들 때 씀)
+    public List<String> activeNos() {
+        return employeeNos.stream().filter(this::isDemo).toList();
+    }
+
     // 설정에 적힌 체험 계정 사번인지 (끝나는 시각은 안 봄, 끝난 뒤에도 남은 토큰으로 PC를 못 바꾸게 할 때 씀)
     public boolean isListed(String no) {
         return no != null && employeeNos.contains(no);

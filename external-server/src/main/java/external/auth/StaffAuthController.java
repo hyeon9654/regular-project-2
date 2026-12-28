@@ -1,10 +1,13 @@
 package external.auth;
 
+import external.auth.dto.DemoLoginRequest;
+import external.auth.dto.DemoStaffResponse;
 import external.auth.dto.StaffLoginRequest;
 import external.auth.dto.StaffLoginResponse;
 import external.auth.dto.StaffOtpRequest;
 import external.auth.dto.StaffOtpResponse;
 import external.auth.dto.StaffOtpResult;
+import external.common.exception.BusinessException;
 import external.staff.StaffAccessLog;
 import external.workstation.PcCert;
 import external.workstation.PcCertReader;
@@ -15,12 +18,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
+import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -37,6 +42,9 @@ public class StaffAuthController {
 
     @Value("${jwt.cookie-secure}")                // HTTPS에서만 보낼지 (로컬 false, 배포 true)
     private boolean cookieSecure;
+
+    @Value("${demo.quick-login:false}")           // 로그인 화면에 체험 버튼을 보일지 (안 적으면 꺼짐)
+    private boolean quickLogin;
 
     // 1단계: 사번·비번 확인 → 인증번호 문자 (체험 계정이면 문자 없이 바로 로그인 끝)
     @PostMapping("/login")
@@ -56,6 +64,24 @@ public class StaffAuthController {
             staffAccessLog.loginFailed(body.employeeNo(), cert, error, "login");
             throw error;
         }
+    }
+
+    // 로그인 화면의 체험 버튼 목록 (스위치가 꺼졌거나 기간이 지났으면 빈 목록 → 웹이 버튼을 안 보여 줌)
+    @GetMapping("/demo")
+    public List<DemoStaffResponse> demoList() {
+        return quickLogin ? demoLoginService.list(demoAccount.activeNos()) : List.of();
+    }
+
+    // 체험 버튼: 사번·비번 입력 없이 바로 로그인 (설정에 적힌 체험 계정만)
+    @PostMapping("/demo")
+    public ResponseEntity<StaffOtpResponse> demoLogin(@Valid @RequestBody DemoLoginRequest body) {
+        if (!quickLogin || !demoAccount.isDemo(body.employeeNo())) {
+            throw new BusinessException(StaffAuthErrorCode.DEMO_CLOSED);   // 403
+        }
+        StaffOtpResult result = demoLoginService.quickLogin(body.employeeNo());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, makeCookie(result.accessToken(), accessTokenTime).toString())  // 토큰 쿠키
+                .body(result.body());                                                                          // 이름·직급
     }
 
     // 2단계: 인증번호 확인 → 토큰은 쿠키로, 이름·직급은 본문으로

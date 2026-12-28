@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -50,6 +51,7 @@ class StaffDemoLoginControllerTest {
     private WorkstationService workstationService;
     private PcCertReader pcCertReader;
     private StaffAuthService staffAuthService;
+    private StaffAuthController controller;
     private MockMvc mockMvc;
 
     private EmployeeEntity employee;
@@ -72,7 +74,7 @@ class StaffDemoLoginControllerTest {
         DemoAccount demoAccount = new DemoAccount(DEMO_NO,
                 LocalDateTime.now().plusDays(1).withNano(0).toString());
 
-        StaffAuthController controller = new StaffAuthController(staffAuthService, pcCertReader,
+        controller = new StaffAuthController(staffAuthService, pcCertReader,
                 demoAccount, demoLoginService, mock(StaffAccessLog.class));
         ReflectionTestUtils.setField(controller, "accessTokenTime", Duration.ofMinutes(15));
         ReflectionTestUtils.setField(controller, "cookieSecure", false);
@@ -255,6 +257,56 @@ class StaffDemoLoginControllerTest {
 
         verify(tokenService, never()).createAccessToken(any(), any());
         assertThat(result.getResponse().getHeader(HttpHeaders.SET_COOKIE)).isNull();
+    }
+
+    // ---- 로그인 화면 체험 버튼 ----
+    @Test
+    void 체험_버튼_스위치가_꺼져_있으면_목록은_비고_로그인은_막힌다() throws Exception {
+        비번_맞는_직원(DEMO_NO);
+
+        mockMvc.perform(get("/api/auth/staff/demo"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(post("/api/auth/staff/demo").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"employeeNo\":\"" + DEMO_NO + "\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("DEMO_CLOSED"));
+
+        verify(tokenService, never()).createAccessToken(any(), any());
+    }
+
+    @Test
+    void 체험_버튼은_비번이_잠겨_있어도_바로_로그인되고_토큰_쿠키를_받는다() throws Exception {
+        비번_맞는_직원(DEMO_NO);
+        when(store.isLocked(DEMO_NO)).thenReturn(true);             // 누가 비번을 5번 틀려도 버튼은 계속 됨
+        ReflectionTestUtils.setField(controller, "quickLogin", true);
+
+        mockMvc.perform(get("/api/auth/staff/demo"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].employeeNo").value(DEMO_NO))
+                .andExpect(jsonPath("$[0].role").value("사원"));
+        MvcResult result = mockMvc.perform(post("/api/auth/staff/demo").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"employeeNo\":\"" + DEMO_NO + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("김체험"))
+                .andExpect(jsonPath("$.role").value("사원"))
+                .andReturn();
+
+        assertThat(result.getResponse().getHeader(HttpHeaders.SET_COOKIE)).startsWith("accessToken=TOKEN-XYZ").contains("HttpOnly");
+        verify(smsSender, never()).send(anyString(), anyString());
+    }
+
+    @Test
+    void 체험_버튼으로는_일반_직원으로_로그인할_수_없다() throws Exception {
+        비번_맞는_직원(NORMAL_NO);
+        ReflectionTestUtils.setField(controller, "quickLogin", true);
+
+        mockMvc.perform(post("/api/auth/staff/demo").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"employeeNo\":\"" + NORMAL_NO + "\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("DEMO_CLOSED"));
+
+        verify(tokenService, never()).createAccessToken(any(), any());
     }
 
     // ---- 완료 조건 7 ----

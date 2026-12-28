@@ -156,15 +156,27 @@ public class StaffAuthService {
         Long employeeId = employee.getEmployeeId();
 
         // 6. 토큰을 만드는 지금 기준으로 직급 다시 찾기
-        RoleEntity role = roleRepository.findNowRole(employeeId, LocalDateTime.now())
-                .orElseThrow(() -> new BusinessException(StaffAuthErrorCode.NO_ROLE));    // 403
+        String role = findNowRole(employee);
 
         // 7. 토큰 만들기 (sub = 직원 번호, role = STAFF)
         String token = tokenService.createAccessToken(employeeId, "STAFF");
 
         // 8. 토큰(쿠키용)과 이름·직급(본문용)을 같이 돌려줌
         return new StaffOtpResult(token,
-                new StaffOtpResponse(employee.getName(), role.getRole()));                // "김하늘", "사원"
+                new StaffOtpResponse(employee.getName(), role));                          // "김하늘", "사원"
+    }
+
+    // 사번으로 직원 찾기 (체험 계정 버튼이 씀)
+    public EmployeeEntity findEmployee(String employeeNo) {
+        return employeeRepository.findByEmployeeNo(employeeNo)
+                .orElseThrow(() -> new BusinessException(StaffAuthErrorCode.LOGIN_FAIL)); // 401
+    }
+
+    // 지금 직급 ("사원" 또는 "팀장", 없으면 거절)
+    public String findNowRole(EmployeeEntity employee) {
+        return roleRepository.findNowRole(employee.getEmployeeId(), LocalDateTime.now())
+                .map(RoleEntity::getRole)
+                .orElseThrow(() -> new BusinessException(StaffAuthErrorCode.NO_ROLE));    // 403
     }
 
 
