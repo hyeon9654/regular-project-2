@@ -226,6 +226,7 @@
 .login .app-down img{ width: 160px; height: 160px; display: block; }
 .login .app-down p{ font-size: 12px; line-height: 1.6; color: #4B5563; }
 .login .app-down a{ min-height: 36px; display: flex; align-items: center; font-size: 13px; font-weight: 600; color: #0C6B5E; text-decoration: underline; }
+.login .app-down .app-num{ width: 100%; border-top: 1px solid #E5E7EB; padding-top: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 @media (min-width: 1000px){
     .login .app-down{ position: absolute; left: calc(50% + 242px); top: 50%; transform: translateY(-50%); width: 220px; }
 }

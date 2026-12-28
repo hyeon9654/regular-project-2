@@ -31,7 +31,7 @@
 kit/
   bootstrap/    ← 이 폴더의 bootstrap/*.sh
   server1/      ← external-server.jar ( gradlew bootJar ) , application.properties ( = server1/server1.properties ) , nginx-fink.conf ,
-                   staff-web/ ( VITE_SERVER_LOGIN=true · VITE_SERVER_MARKET=true 로 빌드 ) ,
+                   staff-web/ ( VITE_SERVER_LOGIN=true · VITE_SERVER_MARKET=true 로 빌드 , QR 아래 체험용 번호는 VITE_APP_PIN · VITE_APP_ACCOUNT_PASSWORD ) ,
                    rule-account.sql ( deploy/ ) , rule_chunk.sql ( external-server/.../db/ )
   server2/      ← internal-server.jar , application.properties ( = server2/server2.properties )
   server3/      ← ai-server.tar.gz ( .venv · .env 빼고 모델 파일 포함 , git 에 없는 market/model · rule/model ) , requirements-lock.txt
