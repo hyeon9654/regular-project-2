@@ -12,6 +12,15 @@ String creditWon(dynamic value) {
   if (n == null) return '확인 필요';
   return '${n.truncate().toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]},')}원';
 }
+// 금융 분석 숫자에 단위를 붙인다 : 비율은 % , 횟수는 회 , 기간은 일 , 나머지는 금액이라 원
+String creditFeature(String key, dynamic value) {
+  final n = num.tryParse(value.toString());
+  if (n == null || !n.isFinite) return '확인 필요';
+  if (const ['utilization','mean_util30'].contains(key)) return '${(n * 100).toStringAsFixed(1)}%';
+  if (const ['draw_count','repay_count','redraw_count'].contains(key)) return '${n.round()}회';
+  if (const ['days_to_maturity','high_util_days'].contains(key)) return '${n.round()}일';
+  return creditWon(n);
+}
 String creditDate(dynamic value) {
  if(value==null)return '미확정';
  final raw=value.toString();

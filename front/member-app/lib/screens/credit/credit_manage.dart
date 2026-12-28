@@ -8,12 +8,12 @@ import '../../api/credit_api.dart';
 import '../../data/session.dart';
 import 'credit_widgets.dart';
 
-const _labels={'normal_due':'청구 일반이자','overdue_due':'청구 연체이자','normal_unpaid':'미납 일반이자','overdue_unpaid':'미납 연체이자','normal_paid':'일반이자 납부','overdue_paid':'연체이자 납부','principal_paid':'원금 상환','borrowed':'추가 이용 원금','principal_after':'거래 후 원금','amount':'계산 이자','requested':'요청 금액','used_principal':'이용 원금','agreed_limit':'약정 한도','closing_principal':'일 마감 원금','ceiling':'회당 출금 상한'};
+const _labels={'normal_due':'청구 일반이자','overdue_due':'청구 연체이자','normal_unpaid':'미납 일반이자','overdue_unpaid':'미납 연체이자','normal_paid':'일반이자 납부','overdue_paid':'연체이자 납부','principal_paid':'원금 상환','borrowed':'추가 이용 원금','principal_after':'거래 후 원금','amount':'거래 금액','requested':'요청 금액','used_principal':'이용 원금','agreed_limit':'약정 한도','closing_principal':'일 마감 원금','ceiling':'회당 출금 상한'};
 Widget creditRecord(CreditRow row)=>creditBox([
  if(row['business_date']!=null||row['due_date']!=null||row['created_at']!=null||row['booked_at']!=null)creditNote(creditDate(row['business_date']??row['due_date']??row['booked_at']??row['created_at'])),
  if(row['kind']!=null)Text(const {'DRAW':'인출','GENERAL_REPAY':'일반 상환','AUTO_INTEREST':'자동 이자 납부'}[row['kind']]??'금융 내역',style:font(16,weight:600)),
  if(row['state']!=null||row['status']!=null)creditLine('처리 상태',creditStatus(row['state']??row['status'])),
- for(final entry in _labels.entries)if(row.containsKey(entry.key)&&row[entry.key]!=null)creditLine(entry.value,entry.key=='amount'&&row['business_date']!=null?'${row[entry.key]}원':creditWon(row[entry.key])),
+ for(final entry in _labels.entries)if(row.containsKey(entry.key)&&row[entry.key]!=null)entry.key=='amount'&&row['business_date']!=null?creditLine('계산 이자','${row[entry.key]}원'):creditLine(entry.value,creditWon(row[entry.key])),
  if(row['annual_rate']!=null)creditLine('적용 연이율','${(num.parse('${row['annual_rate']}')*100).toStringAsFixed(2)}%'),
  if(row['effective_date']!=null)creditLine('금리 적용일',creditDate(row['effective_date'])),
  if(row['maturity_date']!=null)creditLine('만기일',creditDate(row['maturity_date'])),
@@ -121,7 +121,7 @@ class _AnalysisState extends State<CreditAnalysisScreen>{
    if(result!=null)...[
     creditBox([Text(result['band']=='CURRENT_OVERDUE'?'현재 연체 상태':result['band']=='INSUFFICIENT'||score==null?'금융 이력이 부족합니다':const {'LOW':'낮음','MEDIUM':'보통','HIGH':'높음'}[result['band']]??'분석 상태 확인',style:font(24,weight:700)),if(result['band']=='INSUFFICIENT'||score==null)creditNote('최소 60일의 관측 이력 등 데이터 조건이 충족되지 않아 위험 점수를 제공하지 않습니다.'),if(score!=null)creditLine('향후 30일 교육용 위험 점수','${(num.parse('$score')*100).toStringAsFixed(1)}%'),creditLine('분석 기준일',creditDate(result['as_of'])),creditLine('관측 기간','${result['observed_days']??0}일'),creditLine('모델 버전','${result['model_version']??'확인 필요'}')]),
     creditTitle('이용 원금 추이'),CreditTrend(daily.map((r)=>num.tryParse('${r['principal']}')).whereType<num>().toList()),
-    if(result['features'] is Map)creditBox([for(final entry in featureNames.entries)if((result['features'] as Map)[entry.key]!=null)creditLine(entry.value,'${(result['features'] as Map)[entry.key]}')]),
+    if(result['features'] is Map)creditBox([for(final entry in featureNames.entries)if((result['features'] as Map)[entry.key]!=null)creditLine(entry.value,creditFeature(entry.key,(result['features'] as Map)[entry.key]))]),
     creditTitle('금융 관리 참고'),if(summary['guidance'] is List)for(final g in creditRows(summary['guidance']))creditNote('${g['message']}'),
     if(factors.isNotEmpty)...[creditTitle('모델의 주요 기여 요인'),creditNote('개별 모델 점수에 대한 기여이며 인과관계 또는 SHAP 결과가 아닙니다.'),for(final f in factors)creditLine(featureNames[f['feature']]??'금융 이용 특징',f['direction']=='INCREASES_MODEL_SCORE'?'점수 증가 방향':'점수 감소 방향')],
     creditNote('확인할 수 없는 외부 현금흐름은 결측값으로 처리합니다. 소비 카테고리나 소득을 추정해 표시하지 않습니다.'),

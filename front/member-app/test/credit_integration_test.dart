@@ -25,7 +25,32 @@ void main(){
   expect(creditDate('2027-12-27'),'2027-12-27');
   expect(creditDate(null),'미확정');
  });
+ test('analysis numbers are shown with units instead of raw decimals',(){
+  expect(creditFeature('utilization',0.17333333333333334),'17.3%');
+  expect(creditFeature('mean_util30','0.17333333333333334'),'17.3%');
+  expect(creditFeature('draw_count',3),'3회');
+  expect(creditFeature('days_to_maturity',731.0),'731일');
+  expect(creditFeature('principal',520000.0),'520,000원');
+  expect(creditFeature('principal_trend',-1234.5),'-1,234원');
+  expect(creditFeature('cash_in','x'),'확인 필요');
+ });
+ testWidgets('transaction amounts and calculated interest have different labels',(tester)async{
+  await tester.pumpWidget(MaterialApp(home:Scaffold(body:creditRecord({'kind':'DRAW','state':'RECONCILED','amount':10000,'created_at':'2026-12-27T19:32:38Z'}))));
+  expect(find.text('거래 금액'),findsOneWidget);expect(find.text('10,000원'),findsOneWidget);expect(find.text('계산 이자'),findsNothing);
+  await tester.pumpWidget(MaterialApp(home:Scaffold(body:creditRecord({'business_date':'2026-12-28','amount':'85.47'}))));
+  expect(find.text('계산 이자'),findsOneWidget);expect(find.text('85.47원'),findsOneWidget);expect(find.text('거래 금액'),findsNothing);
+ });
  setUp((){SharedPreferences.setMockInitialValues({});Session.clear();Session.accessToken=token('7');});
+ test('definitively refused draw can be cleared and entered again',()async{
+  final api=fixture((_)=>response({'code':'FUNDING_CAPACITY_EXCEEDED','message':'한도를 넘었습니다.'},422));
+  await expectLater(api.begin(cid,'DRAW',9000000),throwsA(isA<ApiError>()));
+  expect((await api.saved())!['rejected'],true);await api.pending.clearRejected('7');expect(await api.saved(),isNull);
+ });
+ test('unknown refusal keeps the original request',()async{
+  final api=fixture((_)=>response({'code':'CREDIT_UPSTREAM_REJECTED','message':'확인 필요'},503));
+  await expectLater(api.begin(cid,'DRAW',1000),throwsA(isA<ApiError>()));
+  await expectLater(api.pending.clearRejected('7'),throwsA(isA<ApiError>()));expect(await api.saved(),isNotNull);
+ });
  tearDown(Session.clear);
  test('durable request survives response loss and reuses key after reload',()async{
   final bodies=<Map>[];bool first=true;
