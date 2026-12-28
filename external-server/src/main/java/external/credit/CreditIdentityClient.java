@@ -46,7 +46,10 @@ public class CreditIdentityClient {
     }
     public static final class Failure extends RuntimeException {
         final int status;final String code;
-        public Failure(int status,String code){super("Credit identity unavailable");this.status=status;this.code=code;}
+        /** 같은 이유 코드라도 확인한 사실에 맞게 서버1이 고른 안내 글 ( 없으면 코드의 기본 안내 ) */
+        final String detail;
+        public Failure(int status,String code){this(status,code,null);}
+        public Failure(int status,String code,String detail){super("Credit identity unavailable");this.status=status;this.code=code;this.detail=detail;}
     }
     private final Environment env;private final ObjectProvider<SslBundles> bundles;private final JsonMapper json;
     public CreditIdentityClient(Environment env,ObjectProvider<SslBundles> bundles,JsonMapper json){this.env=env;this.bundles=bundles;this.json=json;}
@@ -70,7 +73,19 @@ public class CreditIdentityClient {
     public Object finance(Subject subject,Operation operation,UUID id,Map<String,Object> body){
         if(operation==null||!operation.kind.equals(subject.kind()))throw new Failure(403,"FORBIDDEN");
         if((operation==Operation.DECISION||operation==Operation.EXTENSION_DECISION||operation==Operation.FUNDING_RECOVER)&&!"TEAM_LEADER".equals(subject.grade()))throw new Failure(403,"FORBIDDEN");
-        return exchange(subject,operation.method,operation.path(id),body);
+        try{return exchange(subject,operation.method,operation.path(id),body);}
+        catch(Failure failure){throw explain(subject,body,failure);}
+    }
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private CreditPlatformSnapshotService platform;
+    /** 이용 제한으로 거절됐으면 어떤 제한인지 서버1이 확인한 사실로 안내한다. 코드와 상태는 바꾸지 않는다. */
+    private Failure explain(Subject subject,Map<String,Object> body,Failure failure){
+        if(!"PLATFORM_RESTRICTED".equals(failure.code)||platform==null)return failure;
+        try{
+            boolean customer=subject.kind().equals("CUSTOMER");
+            var used=body!=null&&body.get("snapshot") instanceof CreditPlatformSnapshotService.Snapshot sent?sent:customer?platform.read(subject.id()):null;
+            return new Failure(failure.status,failure.code,CreditFailureMessages.restriction(used,customer));
+        }catch(RuntimeException unknown){return failure;}
     }
     private Object exchange(Subject subject,String method,String path,Map<String,Object> body){
         if(!"true".equals(env.getProperty("credit.identity.enabled","false")))throw new Failure(503,"CREDIT_IDENTITY_UNAVAILABLE");
@@ -88,7 +103,7 @@ public class CreditIdentityClient {
                 .header("X-Fink-Kind",subject.kind()).header("X-Fink-Verified-At",Long.toString(now.getEpochSecond())).header("X-Fink-Expires-At",Long.toString(expires.getEpochSecond()))
                 .header("X-Fink-Capability",leader?"CREDIT_APPROVE":"NONE");
             if(staff)request.header("X-Fink-Staff-Grade",subject.grade());
-            request.header("Content-Type","application/json");
+            request.header("Content-Type","application/json").header(external.common.log.RequestInfo.TRACE_HEADER,external.common.log.RequestInfo.traceForCall());
             var publisher=body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body));
             var response=http.send(request.method(method,publisher).build(),info->new LimitedBody());
             final byte[] bytes=response.body();

@@ -28,5 +28,5 @@ public class CreditFundingController {
  @PostMapping("/api/staff/credit/funding/{id}/recover") public Object recover(Authentication a,@PathVariable UUID id,@RequestBody Map<String,Object> body){return funding.staffRecovery(a,id,body);}
  @PostMapping("/internal/credit-platform/funding/execute") public Map<String,Object> execute(@RequestBody Map<String,Object> body){return funding.execute(body);}
  @PostMapping("/internal/credit-platform/funding/lookup") public Map<String,Object> lookup(@RequestBody Map<String,Object> body){return funding.lookup(body);}
- @ExceptionHandler(CreditIdentityClient.Failure.class) public ResponseEntity<Map<String,String>> failure(CreditIdentityClient.Failure e){return ResponseEntity.status(e.status).body(Map.of("code",e.code,"message",CreditFailureMessages.message(e.code)));}
+ @ExceptionHandler(CreditIdentityClient.Failure.class) public ResponseEntity<Map<String,String>> failure(CreditIdentityClient.Failure e){return CreditFailureMessages.response(e);}
 }

@@ -34,6 +34,13 @@ class CreditPlatformInternalIntegrationTest {
   mvc.perform(post("/internal/credit-platform/funding/lookup").secure(true).contentType("application/json").content("{}").header("X-Fink-Subject","7")).andExpect(status().isUnauthorized());verifyNoInteractions(service);
   mvc.perform(post("/internal/credit-platform/funding/lookup").secure(true).contentType("application/json").content("{}").requestAttr("jakarta.servlet.request.X509Certificate",new X509Certificate[]{cert("fink-credit")})).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("UNKNOWN"));
  }
+ // 여신 서비스가 넘긴 추적번호만 이어 쓰고 , TLS 가 아니거나 모양이 다르면 새로 만든다
+ @Test void traceNumberIsContinuedOnlyOverTheCreditConnection()throws Exception{
+  String trace="0a1b2c3d-0000-4000-8000-000000000002";var certificate=new X509Certificate[]{cert("fink-credit")};
+  org.junit.jupiter.api.Assertions.assertEquals(trace,mvc.perform(get("/internal/credit-platform/customers/7").secure(true).header("X-Fink-Trace-Id",trace).requestAttr("jakarta.servlet.request.X509Certificate",certificate)).andExpect(status().isOk()).andReturn().getResponse().getHeader("X-Request-Id"));
+  org.junit.jupiter.api.Assertions.assertNotEquals(trace,mvc.perform(get("/internal/credit-platform/customers/7").header("X-Fink-Trace-Id",trace)).andExpect(status().isUnauthorized()).andReturn().getResponse().getHeader("X-Request-Id"));
+  org.junit.jupiter.api.Assertions.assertNotEquals("x y",mvc.perform(get("/internal/credit-platform/customers/7").secure(true).header("X-Fink-Trace-Id","x y").requestAttr("jakarta.servlet.request.X509Certificate",certificate)).andReturn().getResponse().getHeader("X-Request-Id"));
+ }
  @Test void plainHttpRejectsEvenCertificateAttributes()throws Exception{mvc.perform(get("/internal/credit-platform/customers/7").requestAttr("jakarta.servlet.request.X509Certificate",new X509Certificate[]{cert("fink-credit")})).andExpect(status().isUnauthorized());}
 
 }

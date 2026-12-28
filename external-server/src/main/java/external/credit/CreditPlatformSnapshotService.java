@@ -28,6 +28,9 @@ public class CreditPlatformSnapshotService {
     void environment(org.springframework.core.env.Environment env){this.environment=env;}
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     void funding(CreditFundingClient client){this.funding=client;}
+    private external.transfer.TransferExecution transfers;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void transfers(external.transfer.TransferExecution value){this.transfers=value;}
     public CreditPlatformSnapshotService(Optional<LedgerClient> ledger,Optional<LedgerQueue> queue,Optional<IncidentRepository> incidents){
         this.ledger=ledger;this.queue=queue;this.incidents=incidents;
     }
@@ -61,10 +64,12 @@ public class CreditPlatformSnapshotService {
             var summary=incidents.orElseThrow().creditRestrictions(member);
             if(summary==null||summary.getOwnedAccountCount()==null||summary.getMissingStageCount()==null||summary.getUnresolvedCount()==null||summary.getPendingCount()==null)throw new IllegalStateException();
             String expected=ids.stream().map(Object::toString).collect(java.util.stream.Collectors.joining(","));
+            // 이체 저장소가 있으면 은행에 보내기 전 비밀번호 확인만 남은 요청은 빼고 센다 ( 돈이 움직일 수 없다 )
+            long pending=transfers==null?summary.getPendingCount():transfers.countUnsettled(member);
             boolean complete=summary.getOwnedAccountCount()==ids.size()&&expected.equals(Objects.toString(summary.getOwnedAccountIds(),""))
                 &&summary.getMissingStageCount()==0&&summary.getUnresolvedCount()>=0&&summary.getPendingCount()>=0;
             String explanation=!complete?"UNKNOWN":summary.getUnresolvedCount()>0?"RESTRICTED":"CLEAR";
-            String fds=!complete?"UNKNOWN":summary.getUnresolvedCount()>0||summary.getPendingCount()>0?"RESTRICTED":"CLEAR";
+            String fds=!complete?"UNKNOWN":summary.getUnresolvedCount()>0||pending>0?"RESTRICTED":"CLEAR";
             String contact=null;
             if(environment!=null&&profile.profileVersion()!=null&&profile.profileVersion()>0&&profile.phone()!=null&&!profile.phone().isBlank()){
                 String configured=environment.getProperty("credit.platform.contact-key-base64","");

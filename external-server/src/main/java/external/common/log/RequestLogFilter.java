@@ -31,7 +31,10 @@ public class RequestLogFilter extends OncePerRequestFilter { // OncePerRequestFi
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
-        String requestId = UUID.randomUUID().toString();
+        // 여신 서비스가 mTLS 로 서버1 내부 주소를 부를 때만 넘겨받은 추적번호를 이어 쓴다 ( 브라우저가 보낸 값은 쓰지 않는다 )
+        boolean fromCredit = request.isSecure() && request.getRequestURI().startsWith("/internal/credit-platform/");
+        String handed = fromCredit ? request.getHeader(RequestInfo.TRACE_HEADER) : null;
+        String requestId = RequestInfo.isTrace(handed) ? handed : UUID.randomUUID().toString();
         String sourceIp = request.getRemoteAddr();
 
         MDC.put(RequestInfo.REQUEST_ID, requestId); // 메모장에 requestId: a1b2c3d4-... 라고 적기

@@ -1,5 +1,6 @@
 package external.common.exception;
 
+import external.common.log.RequestInfo;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -38,7 +39,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleAll(Exception e) {
         log.error("처리하지 못한 예외", e);
-        return ErrorResponse.of(CommonErrorCode.INTERNAL_ERROR);
+        // 원인은 로그에만 남기고 , 화면에는 로그를 찾을 수 있는 추적번호만 붙인다
+        CommonErrorCode code = CommonErrorCode.INTERNAL_ERROR;
+        String trace = RequestInfo.shortTrace();
+        return ResponseEntity.status(code.getStatus()).body(new ErrorResponse(code.name(),
+                trace.isEmpty() ? code.getMessage() : code.getMessage() + " (추적번호 " + trace + ")"));
     }
 
     // [B-2] JSON 모양이 깨짐 -> 400

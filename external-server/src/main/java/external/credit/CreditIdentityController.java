@@ -75,6 +75,6 @@ public class CreditIdentityController {
         return new CreditIdentityClient.Subject(id,expected,grade,jwt.getExpiresAt());
     }
     @ExceptionHandler(CreditIdentityClient.Failure.class) ResponseEntity<Map<String,String>> failure(CreditIdentityClient.Failure error){
-        return ResponseEntity.status(error.status).body(Map.of("code",error.code,"message",CreditFailureMessages.message(error.code)));
+        return CreditFailureMessages.response(error);
     }
 }

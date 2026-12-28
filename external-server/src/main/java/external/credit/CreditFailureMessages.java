@@ -1,7 +1,14 @@
 package external.credit;
 
+import external.common.log.RequestInfo;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.ResponseEntity;
 
 /** 여신 요청이 거절됐을 때 고객 앱과 직원 웹에 보여 줄 한국어 안내를 한곳에 모은다. */
 final class CreditFailureMessages {
@@ -51,28 +58,72 @@ final class CreditFailureMessages {
             Map.entry( "CREDIT_COPY_UNCONFIRMED", "은행 거래의 원장 사본 반영을 확인하지 못했습니다. 새 거래를 만들지 말고 기존 거래 결과를 다시 조회해 주세요." ),
             Map.entry( "CREDIT_SMS_DISABLED", "지금은 인증 문자를 보낼 수 없습니다. 잠시 뒤 다시 시도해 주세요." ),
             Map.entry( "CREDIT_SMS_UNCONFIRMED", "인증 문자가 보내졌는지 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요." ),
+            Map.entry( "ACCOUNT_NOT_FOUND", "선택한 계좌를 찾을 수 없습니다. 연결 계좌를 다시 선택해 주세요." ),
+            Map.entry( "CREDIT_PLATFORM_UNAVAILABLE", "지금은 고객과 계좌 상태를 확인할 수 없어 처리하지 않았습니다. 잠시 뒤 다시 시도해 주세요." ),
             Map.entry( "UNAUTHORIZED", "로그인이 필요합니다. 다시 로그인해 주세요." ),
-            Map.entry( "FORBIDDEN", "이 업무를 처리할 권한이 없습니다." ),
+            Map.entry( "FORBIDDEN", "이 업무를 처리할 권한이 없습니다. 로그인한 계정을 확인해 주세요." ),
             Map.entry( "NOT_FOUND", "요청한 내용을 찾을 수 없습니다." )
     );
 
     private static final String DEFAULT = "여신 요청을 처리하지 못했습니다. 현재 처리 상태를 확인해 주세요. 금융 거래는 새 요청을 만들지 말고 기존 거래 결과를 확인해 주세요.";
 
     // 3. 여신 서비스의 확정된 거절( 400 , 409 , 422 )과 문자 발송 실패만 이유를 전달한다
-    //    로그인·권한·접속 오류( 401 , 403 , 404 , 503 )는 지금까지처럼 하나로 묶는다
+    //    권한( 403 ) , 없는 자료( 404 ) , 통신 장애( 503 )는 정해 둔 코드만 전달하고 나머지는 하나로 묶는다
     private static final Set<Integer> REFUSED = Set.of( 400, 409, 422 );
 
     static boolean canRelay( int status, String code ) {
-        if( code == null || !UPSTREAM.containsKey( code ) ){ return false; }
-        return REFUSED.contains( status ) || status == 503 && code.equals( "OTP_DELIVERY_UNCONFIRMED" );
+        if( code == null ){ return false; }
+        if( status == 503 ){ return code.equals( "OTP_DELIVERY_UNCONFIRMED" ) || UNAVAILABLE.containsKey( code ); }
+        if( status == 403 ){ return code.equals( "FORBIDDEN" ); }
+        if( status == 404 ){ return MISSING.contains( code ); }
+        return UPSTREAM.containsKey( code ) && REFUSED.contains( status );
     }
+
+    // 3-1. 없는 자료와 통신 장애 : 확정된 거절이 아니므로 503 은 그대로 503 이다
+    private static final Set<String> MISSING = Set.of( "NOT_FOUND", "APPLICATION_NOT_FOUND", "CONTRACT_NOT_FOUND" );
+    private static final Map<String, String> UNAVAILABLE = Map.of(
+            "PLATFORM_STATE_UNKNOWN", "고객과 계좌의 이용 제한 상태를 확인하지 못해 처리하지 않았습니다. 잠시 뒤 다시 시도해 주세요.",
+            "PLATFORM_BACKCHANNEL_UNAVAILABLE", "은행 서버와 연결하지 못해 처리하지 않았습니다. 잠시 뒤 다시 시도해 주세요.",
+            "FUNDING_UNCONFIRMED", "금융 거래의 결과를 아직 확인하지 못했습니다. 새 요청을 만들지 말고 기존 거래 결과를 확인해 주세요."
+    );
 
     // 4. 이유에 맞는 안내를 돌려준다
     static String message( String code ) {
         if( code == null ){ return DEFAULT; }
         if( UPSTREAM.containsKey( code ) ){ return UPSTREAM.get( code ); }
+        if( UNAVAILABLE.containsKey( code ) ){ return UNAVAILABLE.get( code ); }
+        if( MISSING.contains( code ) ){ return LOCAL.get( "NOT_FOUND" ); }
         return LOCAL.getOrDefault( code, DEFAULT );
     }
+
+    // 5. 이용 제한 거절 : 서버1 이 확인한 사실만 말한다 ( 확인한 것이 없으면 null , 기본 안내가 나온다 )
+    static String restriction( CreditPlatformSnapshotService.Snapshot used, boolean customer ) {
+        if( used == null ){ return null; }
+        List<String> reasons = new ArrayList<>();
+        if( "RESTRICTED".equals( used.explanation() ) ){ reasons.add( "확인이 끝나지 않은 이상거래가" ); }
+        else if( "RESTRICTED".equals( used.fds() ) ){ reasons.add( "결과가 확정되지 않은 입금·출금·이체 요청이" ); }
+        if( used.accounts() != null && used.accounts().stream().anyMatch( account -> "RESTRICTED".equals( account.frozen() ) ) ){ reasons.add( "동결된 계좌가" ); }
+        if( reasons.isEmpty() ){ return null; }
+        String found = String.join( " 있고 ", reasons );
+        if( !customer ){ return "신청 고객에게 " + found + " 있어 승인할 수 없습니다. 먼저 정리됐는지 확인해 주세요."; }
+        return found + " 있어 지금은 처리할 수 없습니다. "
+                + ( "RESTRICTED".equals( used.explanation() ) ? "이상거래 확인이 끝난 뒤 다시 이용해 주세요." : "거래 내역에서 처리 상태를 확인한 뒤 다시 이용해 주세요." );
+    }
+
+    // 6. 화면에 보낼 오류 응답 : 이유 코드와 상태는 그대로 두고 , 원인을 확정하지 못한 오류에는 추적번호를 붙인다
+    static ResponseEntity<Map<String, String>> response( CreditIdentityClient.Failure failure ) {
+        String message = failure.detail == null ? message( failure.code ) : failure.detail;
+        String trace = RequestInfo.shortTrace();
+        if( !trace.isEmpty() && ( failure.status >= 500 || message.equals( DEFAULT ) ) ){ message += " (추적번호 " + trace + ")"; }
+        LOG.info( "credit_response status={} code={} requestId={}", failure.status, failure.code, RequestInfo.getRequestId() );
+        Map<String, String> body = new LinkedHashMap<>();
+        body.put( "code", failure.code );
+        body.put( "message", message );
+        if( !trace.isEmpty() ){ body.put( "traceId", RequestInfo.getRequestId() ); }
+        return ResponseEntity.status( failure.status ).body( body );
+    }
+
+    private static final Logger LOG = LoggerFactory.getLogger( CreditFailureMessages.class );
 
     private CreditFailureMessages() { }
 }

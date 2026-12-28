@@ -30,7 +30,13 @@ public final class FinkFundingWorker {
     private final Repository repository;private final Bank bank;private final Booking booking;private final Policy policy;
     public FinkFundingWorker(Repository repository,Bank bank,Booking booking,Policy policy){this.repository=repository;this.bank=bank;this.booking=booking;this.policy=policy;}
     public int runOnce(){UUID token=UUID.randomUUID();var jobs=repository.claim(token);for(var i:jobs)process(token,i);return jobs.size();}
+    /** One trace per attempt; the operation id links the attempts of one funding request in the logs. */
     void process(UUID token,Intent intent){
+        String previous=org.slf4j.MDC.get("requestId"),trace=UUID.randomUUID().toString();org.slf4j.MDC.put("requestId",trace);
+        try{LOG.info("credit_funding outcome=started operation={} state={} requestId={}",intent.id(),intent.state(),trace);advance(token,intent);}
+        finally{if(previous==null)org.slf4j.MDC.remove("requestId");else org.slf4j.MDC.put("requestId",previous);}
+    }
+    private void advance(UUID token,Intent intent){
         String state=intent.state();String reference=null;
         try{
             Posting remote=bank.lookup(intent);
@@ -64,7 +70,7 @@ public final class FinkFundingWorker {
             // A separate lookup pass performs reconciliation; never label a bank response a complete local payment.
             repository.record(token,intent,"CREDIT_COMMITTED",reference,journal,"RECONCILIATION_PENDING");
         }catch(Exception failure){
-            String code=failureCode(failure);LOG.warn("credit_funding outcome=unconfirmed operation={} code={}",intent.id(),code);
+            String code=failureCode(failure);LOG.warn("credit_funding outcome=unconfirmed operation={} code={} requestId={}",intent.id(),code,org.slf4j.MDC.get("requestId"));
             // Includes lease loss: never resend with a new request number or invent a successful result.
             try{retry(token,intent,state,code);}catch(Exception fenced){/* successor owns recovery */}
         }

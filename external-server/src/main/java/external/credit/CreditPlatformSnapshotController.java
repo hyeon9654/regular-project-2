@@ -33,5 +33,5 @@ public class CreditPlatformSnapshotController {
         }
         return client.finance(actor,CreditIdentityClient.Operation.DECISION,id,payload);
     }
-    @ExceptionHandler(CreditIdentityClient.Failure.class) ResponseEntity<Map<String,String>> failure(CreditIdentityClient.Failure e){return ResponseEntity.status(e.status).body(Map.of("code",e.code,"message","Credit platform request could not be completed"));}
+    @ExceptionHandler(CreditIdentityClient.Failure.class) ResponseEntity<Map<String,String>> failure(CreditIdentityClient.Failure e){return CreditFailureMessages.response(e);}
 }

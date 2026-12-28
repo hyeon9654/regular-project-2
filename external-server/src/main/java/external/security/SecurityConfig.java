@@ -50,7 +50,9 @@ public class SecurityConfig {
                 .requestMatchers(org.springframework.http.HttpMethod.POST,"/internal/credit-platform/agreements/sms","/internal/credit-platform/funding/execute","/internal/credit-platform/funding/lookup").hasRole("CREDIT_PLATFORM")
                 .anyRequest().denyAll())
             .exceptionHandling(e -> e.authenticationEntryPoint(securityErrorHandler)
-                .accessDeniedHandler(securityErrorHandler));
+                .accessDeniedHandler(securityErrorHandler))
+            // 여신 서비스가 부른 내부 요청도 같은 추적번호로 로그에 남긴다 ( 인증·권한 규칙은 위 그대로 )
+            .addFilterAfter(new RequestLogFilter(), SecurityContextHolderFilter.class);
         return http.build();
     }
 

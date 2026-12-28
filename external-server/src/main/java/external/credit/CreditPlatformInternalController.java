@@ -11,5 +11,5 @@ public class CreditPlatformInternalController {
     @GetMapping("/internal/credit-platform/customers/{member}")
     public CreditPlatformSnapshotService.Snapshot read(@PathVariable long member){return snapshots.read(member);}
     @ExceptionHandler(CreditIdentityClient.Failure.class)
-    public ResponseEntity<Map<String,String>> failure(CreditIdentityClient.Failure e){return ResponseEntity.status(e.status).body(Map.of("code",e.code,"message","Platform evidence unavailable"));}
+    public ResponseEntity<Map<String,String>> failure(CreditIdentityClient.Failure e){return CreditFailureMessages.response(e);}
 }

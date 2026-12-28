@@ -28,7 +28,7 @@ public class CreditFundingClient {
    var ssl=bundles.getIfAvailable();if(ssl==null)throw failure();
    var http=HttpClient.newBuilder().sslContext(ssl.getBundle("internal").createSslContext()).connectTimeout(Duration.ofSeconds(2)).followRedirects(HttpClient.Redirect.NEVER).build();
    var publisher=body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body));
-   var reply=http.send(HttpRequest.newBuilder(base.resolve(path)).timeout(Duration.ofSeconds(5)).header("Content-Type","application/json").method(method,publisher).build(),info->new Limited());
+   var reply=http.send(HttpRequest.newBuilder(base.resolve(path)).timeout(Duration.ofSeconds(5)).header("Content-Type","application/json").header(external.common.log.RequestInfo.TRACE_HEADER,external.common.log.RequestInfo.traceForCall()).method(method,publisher).build(),info->new Limited());
    if(reply.statusCode()!=200){
     if(Set.of(400,403,409,423).contains(reply.statusCode())){
      var error=json.readValue(reply.body(),Map.class);String code=Objects.toString(error.get("code"),"");

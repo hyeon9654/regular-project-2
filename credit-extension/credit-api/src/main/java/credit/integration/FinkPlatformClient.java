@@ -39,7 +39,7 @@ public final class FinkPlatformClient {
             var http=client();URI base=URI.create(env.getProperty("credit.platform.url",""));
             if(!"https".equals(base.getScheme())||base.getHost()==null||base.getUserInfo()!=null||base.getQuery()!=null||base.getFragment()!=null||!(base.getPath().isEmpty()||base.getPath().equals("/")))throw unavailable();
             var publisher=body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body));
-            var r=http.send(HttpRequest.newBuilder(base.resolve(path)).timeout(Duration.ofSeconds(5)).header("Content-Type","application/json").method(method,publisher).build(),info->new LimitedBody());
+            var r=http.send(HttpRequest.newBuilder(base.resolve(path)).timeout(Duration.ofSeconds(5)).header("Content-Type","application/json").header(credit.common.log.RequestLogFilter.TRACE_HEADER,credit.common.log.RequestLogFilter.traceForCall()).method(method,publisher).build(),info->new LimitedBody());
             if(r.statusCode()!=200)throw unavailable();return json.readValue(r.body(),Map.class);
         }catch(InterruptedException e){Thread.currentThread().interrupt();throw unavailable();}catch(Exception ignored){throw unavailable();}
     }
