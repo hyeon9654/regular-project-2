@@ -75,15 +75,6 @@ public class CreditIdentityController {
         return new CreditIdentityClient.Subject(id,expected,grade,jwt.getExpiresAt());
     }
     @ExceptionHandler(CreditIdentityClient.Failure.class) ResponseEntity<Map<String,String>> failure(CreditIdentityClient.Failure error){
-        String message=switch(error.code){
-            case "ACCOUNT_PASSWORD_REQUIRED" -> "계좌 비밀번호를 입력해 주세요.";
-            case "ACCOUNT_PASSWORD_MISMATCH" -> "계좌 비밀번호가 일치하지 않습니다. 반복 오류 시 계좌 인증이 잠길 수 있습니다.";
-            case "ACCOUNT_PASSWORD_LOCKED" -> "계좌 비밀번호 인증이 잠겨 있습니다. 잠금 정책에 따른 해제 후 이용해 주세요.";
-            case "INSUFFICIENT_FUNDS" -> "연결 계좌의 잔액이 부족합니다.";
-            case "CREDIT_BANK_UNCONFIRMED" -> "은행 인증 또는 거래 결과를 확인하지 못했습니다. 기존 거래 결과를 확인해 주세요.";
-            case "CREDIT_COPY_UNCONFIRMED" -> "은행 거래의 원장 사본 반영을 확인하지 못했습니다. 새 거래를 만들지 말고 기존 거래 결과를 다시 조회해 주세요.";
-            default -> "여신 요청을 처리하지 못했습니다. 현재 처리 상태를 확인해 주세요. 금융 거래는 새 요청을 만들지 말고 기존 거래 결과를 확인해 주세요.";
-        };
-        return ResponseEntity.status(error.status).body(Map.of("code",error.code,"message",message));
+        return ResponseEntity.status(error.status).body(Map.of("code",error.code,"message",CreditFailureMessages.message(error.code)));
     }
 }

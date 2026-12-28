@@ -94,11 +94,19 @@ public class CreditIdentityClient {
             final byte[] bytes=response.body();
             if(response.statusCode()!=200){
                 int status=Set.of(400,401,403,404,409,422,503).contains(response.statusCode())?response.statusCode():503;
-                throw new Failure(status,"CREDIT_UPSTREAM_REJECTED"); // Never relay raw SQL/provider errors.
+                // 미리 정한 거절 이유만 전달하고 , 그 밖의 원문( SQL , 외부 서비스 )은 전달하지 않는다
+                throw new Failure(status,refusalCode(response.statusCode(),bytes));
             }
             return json.readValue(bytes,Object.class);
         }catch(Failure e){throw e;}catch(InterruptedException e){Thread.currentThread().interrupt();throw new Failure(503,"CREDIT_IDENTITY_UNAVAILABLE");}
         catch(Exception e){throw new Failure(503,"CREDIT_IDENTITY_UNAVAILABLE");}
+    }
+    /** 여신 서비스 오류 응답 { code , message } 에서 이유( code )만 읽고 , 전달해도 되는 이유가 아니면 하나로 묶는다 */
+    String refusalCode(int status,byte[] body){
+        String reason="";
+        try{if(json.readValue(body,Object.class) instanceof Map<?,?> error)reason=Objects.toString(error.get("code"),"");}
+        catch(Exception ignored){/* 읽을 수 없는 응답은 이유를 전달하지 않는다 */}
+        return CreditFailureMessages.canRelay(status,reason)?reason:"CREDIT_UPSTREAM_REJECTED";
     }
     /** Bounded body with send() waiting for completion, so the request timeout covers body receipt too. */
     private static final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
