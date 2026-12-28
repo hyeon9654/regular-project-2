@@ -27,11 +27,11 @@ void main(){
     return transferJson(receiptJson(original.requestNo,'완료'));
    }));
    final api=TransferApi(connection:connection,store:MemoryTransferRecoveryStore(),enableWrites:serverTransfers);
-   original=await api.prepare(accountId:123,requestType:type,amount:'100',toAccountNo:type=='이체'?'110-456':null,depositReference:type=='입금'?'0123456789abcdef0123456789abcdef':null);
+   original=await api.prepare(accountId:123,requestType:type,amount:'100',toAccountNo:type=='이체'?'110-456':null);
    if(type=='이체')await api.preflight(original);
    final result=await api.submit(original,accountPassword:'1234');expect(result.status,'완료');
    expect(posts.single['accountId'],123);expect(posts.single['requestNo'],original.requestNo);expect(posts.single['requestType'],type);
-   if(type=='입금')expect(posts.single['depositReference'],original.original!.depositReference);
+   expect(posts.single.containsKey('depositReference'),false);
    final restored=await api.lookup(original.requestNo,accountId:123);expect(restored.status,'완료');expect(posts.length,1);
    if(type=='이체')expect(paths,contains('/api/customer/transfers/preflight'));
   });

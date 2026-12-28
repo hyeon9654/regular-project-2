@@ -16,7 +16,7 @@ class DepositAmountScreen extends StatefulWidget {
   final Account? account;
   final AccountApi? queries;
   final TransferApi? api;
-  // 기존 호출부가 승인번호를 이미 받은 경우 확인 화면에 전달한다.
+  // 승인번호를 준 경우에만 확인 화면에 전달한다 ( 격리 시험용 ).
   final String? depositReference;
   const DepositAmountScreen( { super.key, this.queries, this.api, this.depositReference, this.account } );
 
@@ -100,7 +100,7 @@ class _DepositAmountScreenState extends State<DepositAmountScreen> {
             child: AmountArea(
               label: "입금할 금액",
               amount: amount,
-              error: error.isNotEmpty ? error : !canSend ? "조회 전용입니다. 운영 입금 승인은 아직 연결하지 않았습니다" : "",
+              error: error.isNotEmpty ? error : !canSend ? "조회 전용입니다. 지금은 입금할 수 없습니다" : "",
               chips: [
                 AmountChip( "+1만", onTap: () { change( plus( amount, 10000 ) ); } ),
                 AmountChip( "+5만", onTap: () { change( plus( amount, 50000 ) ); } ),

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fink_app/api/transfer_api.dart';
 import 'package:fink_app/common/buttons.dart';
 import 'package:fink_app/common/ui.dart';
+import 'package:fink_app/data/models.dart';
 import 'package:fink_app/data/sample.dart';
 import 'package:fink_app/data/session.dart';
 import 'package:fink_app/screens/status/pending.dart';
@@ -36,6 +37,81 @@ void main() {
   setUp(() {
     Session.accessToken = testCustomerToken();
     Sample.reset();
+  });
+
+  // 앱을 다시 켜서 원본이 없는 처리중 요청 : 서버가 알려 준 할 일에 맞는 버튼만 나온다
+  Map<String, Object?> waiting(String next, [String status = '처리중']) => {
+        ...receiptJson('RQ-LEFT', status),
+        'accountId': 123,
+        'requestType': '출금',
+        'amount': 100,
+        if (status == '처리중') 'nextAction': next,
+      };
+  Deal leftDeal() => Deal(
+      accountId: 123,
+      ownerId: '7',
+      accountNo: '110-123',
+      type: '출금',
+      name: '출금',
+      amount: -100,
+      status: '처리중',
+      requestNo: 'RQ-LEFT',
+      at: DateTime(2026, 12, 1, 9));
+
+  testWidgets('M40 left request without its original can be cancelled', (tester) async {
+    final calls = <String>[];
+    final api = isolatedApi((r) {
+      calls.add('${r.method} ${r.url.path}');
+      return transferJson(r.method == 'GET' ? waiting('PASSWORD') : waiting('', '거절'));
+    });
+    await openPending(tester, PendingScreen(deal: leftDeal(), canBack: true, api: api));
+    expect(find.text('비밀번호 입력하고 계속'), findsOneWidget);
+    expect(find.text('동일 요청 복구'), findsNothing);
+    await tester.tap(find.text('요청 취소'));
+    await tester.pumpAndSettle();
+    expect(calls, ['GET /api/customer/transfers/RQ-LEFT', 'POST /api/customer/transfers/RQ-LEFT/cancel']);
+    expect(find.byType(WithdrawFailScreen), findsOneWidget);
+    expect(word('취소한 요청입니다. 돈은 움직이지 않았습니다'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('M40 left request resumes with the same number and password', (tester) async {
+    final bodies = <String>[];
+    final api = isolatedApi((r) {
+      if (r.method == 'GET') return transferJson(waiting('PASSWORD'));
+      expect(r.url.path, '/api/customer/transfers/RQ-LEFT/resume');
+      bodies.add(r.body);
+      return bodies.length == 1
+          ? transferJson({'code': 'ACCOUNT_PASSWORD_MISMATCH', 'message': '계좌 비밀번호가 맞지 않습니다'}, 403)
+          : transferJson(receiptJson('RQ-LEFT', '완료'));
+    }, queries: RefreshQueries());
+    await openPending(tester, PendingScreen(deal: leftDeal(), canBack: true, api: api));
+    await tester.tap(find.text('비밀번호 입력하고 계속'));
+    await tester.pumpAndSettle();
+    final screen = tester.widget<PasswordCheckScreen>(find.byType(PasswordCheckScreen));
+    await expectLater(screen.onDone('9999'), throwsA(isA<Object>()));
+    await screen.onDone('1234');
+    await tester.pumpAndSettle();
+    expect(bodies, ['{"accountPassword":"9999"}', '{"accountPassword":"1234"}']);
+    expect(find.byType(WithdrawDoneScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('M40 sent request only asks for the bank result and shows no cancel', (tester) async {
+    final bodies = <String>[];
+    final api = isolatedApi((r) {
+      if (r.method == 'GET') return transferJson(waiting('CHECK'));
+      bodies.add('${r.url.path} ${r.body}');
+      return transferJson({'code': 'RESULT_UNCONFIRMED', 'message': '결과 확인 중'}, 503);
+    });
+    await openPending(tester, PendingScreen(deal: leftDeal(), canBack: true, api: api));
+    expect(find.text('요청 취소'), findsNothing);
+    expect(find.text('비밀번호 입력하고 계속'), findsNothing);
+    await tester.tap(find.text('은행 결과 확인'));
+    await tester.pumpAndSettle();
+    expect(bodies, ['/api/customer/transfers/RQ-LEFT/resume {}']);
+    expect(find.byType(PendingScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

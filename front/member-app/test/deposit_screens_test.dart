@@ -1,12 +1,14 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fink_app/api/account_api.dart';
 import 'package:fink_app/data/models.dart';
 import 'package:fink_app/data/session.dart';
 import 'package:fink_app/screens/money/deposit_amount.dart';
 import 'package:fink_app/screens/money/deposit_check.dart';
+import 'package:fink_app/screens/money/deposit_result.dart';
 import 'package:fink_app/screens/money/password_check.dart';
 import 'transfer_pending_test.dart' show openPending;
-import 'transfer_recovery_test.dart' show testCustomerToken, isolatedApi, transferJson;
+import 'transfer_recovery_test.dart' show testCustomerToken, isolatedApi, receiptJson, transferJson;
 import 'widget_test.dart' show loadFont;
 
 class DepositQueries extends AccountApi {
@@ -27,13 +29,20 @@ void main() {
     await state.onSend(); await state.send('1234', null); await tester.pumpAndSettle();
     expect(find.byType(PasswordCheckScreen),findsNothing);
   });
-  testWidgets('missing approval prevents even isolated POST and preserves no transaction original', (tester) async {
+  testWidgets('deposit asks only the account password and sends no approval number', (tester) async {
     var calls=0;
     final queries=DepositQueries();
-    final api=isolatedApi((_) { calls++; return transferJson(null); },queries:queries);
+    final api=isolatedApi((request) {
+      calls++; final body=jsonDecode(request.body) as Map<String,dynamic>;
+      expect(body.containsKey('depositReference'),false); expect(body['accountPassword'],'1234');
+      return transferJson(receiptJson(body['requestNo'] as String,'완료'));
+    },queries:queries);
     await openPending(tester,DepositCheckScreen(account:queries.accounts.first,amount:300,queries:queries,api:api));
-    final dynamic state=tester.state(find.byType(DepositCheckScreen)); await state.onSend();
-    expect(state.error,contains('승인번호')); expect(calls,0); expect(await api.pending(),isEmpty);
+    expect(find.textContaining('승인'),findsNothing);
+    final dynamic state=tester.state(find.byType(DepositCheckScreen)); state.onSend(); await tester.pumpAndSettle();
+    expect(find.byType(PasswordCheckScreen),findsOneWidget); expect(calls,0);
+    final dynamic check=tester.state(find.byType(PasswordCheckScreen)); check.pin='1234'; await check.onFull(); await tester.pumpAndSettle();
+    expect(find.byType(DepositDoneScreen),findsOneWidget); expect(calls,1);
   });
   testWidgets('M23 keeps actual selected account and passes approval only as context to M24', (tester) async {
     final queries=DepositQueries(); final api=isolatedApi((_)=>throw StateError('no POST'),queries:queries);

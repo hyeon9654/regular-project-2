@@ -13,7 +13,6 @@ import "transfer_recovery_test.dart" show isolatedApi, receiptJson, transferJson
 class FakeBank {
 
   static const String password = "2580";                                     // 맞는 계좌 비밀번호
-  static const String approval = "0123456789abcdef0123456789abcdef";         // 발급받았다고 보는 입금 승인번호
 
   // 내 통장 목록 ( 서버1 이 주는 모양 )
   final List<Map<String, Object?>> accounts = [
@@ -28,7 +27,6 @@ class FakeBank {
   // 화면에 넘길 값 : 예시 방식이면 null
   AccountApi? get queries => isExample ? null : server;
   TransferApi? get api => isExample ? null : transfers;
-  String? get depositReference => isExample ? null : approval;
 
   // 서버1 대신 답하기
   Future<http.Response> answer( http.Request request ) async {

@@ -254,13 +254,14 @@ void main() {
 
   // 입금과 출금
   testWidgets( "M23 입금 금액 입력", ( tester ) async { await open( tester, () { return const DepositAmountScreen(); } ); } );
-  testWidgets( "M24 입금 승인 확인", ( tester ) async { await open( tester, () { return DepositCheckScreen( account: Sample.accounts[0], amount: 100000 ); } ); } );
+  testWidgets( "M24 입금 확인", ( tester ) async { await open( tester, () { return DepositCheckScreen( account: Sample.accounts[0], amount: 100000 ); } ); } );
   testWidgets( "M24-1 입금 계좌 비밀번호", ( tester ) async {
     await open( tester, () { return PasswordCheckScreen( title: "입금", account: Sample.accounts[0], onDone: (_) async { } ); } );
   } );
   testWidgets( "M24 입금하기 다음 계좌 비밀번호를 넣으면 M25 입금 완료", ( tester ) async {
     final FakeBank bank = login();
-    await open( tester, () { return DepositCheckScreen( account: Sample.accounts[0], amount: 100000, queries: bank.queries, api: bank.api, depositReference: bank.depositReference ); }, () async {
+    await open( tester, () { return DepositCheckScreen( account: Sample.accounts[0], amount: 100000, queries: bank.queries, api: bank.api ); }, () async {
+      expect( find.textContaining( "승인" ), findsNothing );            // 승인번호를 묻지 않는다
       await tester.tap( find.text( "입금하기" ) );
       await tester.pump();
       await tester.pump( const Duration( milliseconds: 500 ) );        // 비밀번호 화면으로 넘어가는 동안 기다린다

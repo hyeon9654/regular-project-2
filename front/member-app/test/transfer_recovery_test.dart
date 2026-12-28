@@ -187,12 +187,15 @@ void main() {
       await expectLater(withdrawal(api, amount), throwsA(isA<ApiError>()));
     }
     await expectLater(
-        api.prepare(accountId: 123, requestType: '입금', amount: '1'),
+        api.prepare(accountId: 123, requestType: '입금', amount: '1', depositReference: ' '),
         throwsA(isA<ApiError>()));
     await expectLater(
         api.prepare(accountId: 123, requestType: '이체', amount: '1'),
         throwsA(isA<ApiError>()));
     expect(await api.pending(), isEmpty);
+    // 승인번호 없는 입금은 되고 , 요청에도 승인번호를 만들어 넣지 않는다
+    final deposit = await api.prepare(accountId: 123, requestType: '입금', amount: '1');
+    expect(deposit.original!.jsonBody.contains('depositReference'), false);
   });
   test(
       'prepare duplicate click/reentry reuses original; different intent cannot replace it',

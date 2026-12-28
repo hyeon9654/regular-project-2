@@ -33,10 +33,10 @@ class TransferOriginal {
       throw ApiError('INVALID_TO_ACCOUNT_NO', '이체의 수신 계좌를 확인해 주세요');
     }
     if (requestType == '입금'
-        ? depositReference == null ||
-            depositReference!.isEmpty ||
-            depositReference!.length > 100 ||
-            depositReference != depositReference!.trim()
+        ? depositReference != null &&
+            (depositReference!.isEmpty ||
+                depositReference!.length > 100 ||
+                depositReference != depositReference!.trim())
         : depositReference != null) {
       throw ApiError('INVALID_INPUT', '입금 승인 참조 계약을 확인해 주세요');
     }
@@ -93,8 +93,10 @@ class TransferReceipt {
   final String? resultTxNo;
   final DateTime createdAt;
   final DateTime? processedAt;
+  // 처리중일 때 서버가 알려 주는 할 일 : PASSWORD 비밀번호·취소 , RESUME 이어서 진행 , REVIEW 확인 대기 , CHECK 은행 결과 확인
+  final String nextAction;
   TransferReceipt._(this.requestNo, this.status, this.resultTxNo,
-      this.createdAt, this.processedAt);
+      this.createdAt, this.processedAt, this.nextAction);
 
   factory TransferReceipt.fromApi(dynamic data, String expectedRequestNo) {
     final row = apiMap(data);
@@ -113,7 +115,8 @@ class TransferReceipt {
       throw ApiError('INVALID_RESPONSE', '거래 결과 응답을 확인할 수 없습니다');
     }
     return TransferReceipt._(
-        request, status, tx.isEmpty ? null : tx, created, processed);
+        request, status, tx.isEmpty ? null : tx, created, processed,
+        status == '처리중' ? optionalText(row['nextAction']) : '');
   }
   bool get isFinal => status == '완료' || status == '거절';
 }

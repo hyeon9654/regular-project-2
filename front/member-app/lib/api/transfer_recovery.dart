@@ -219,15 +219,7 @@ class TransferRecovery {
 
   Future<TransferAttempt> _lookup(
       String requestNo, int accountId, String scope, int epoch) async {
-    final row = await stored(requestNo) ??
-        TransferAttempt(
-            owner: scope,
-            requestNo: requestNo,
-            accountId: accountId,
-            attempted: true);
-    _sameSession(scope, epoch);
-    if (row.accountId != accountId)
-      throw ApiError('REQUEST_CONFLICT', '원래 계좌 ID와 다릅니다');
+    final row = await _known(requestNo, accountId, scope, epoch);
     if (row.isFinal) return row;
     return _exchange(row, post: false, expectedEpoch: epoch);
   }
@@ -266,8 +258,69 @@ class TransferRecovery {
     });
   }
 
+  // 앱을 다시 켜서 원본이 없어도 서버에 접수된 요청을 같은 요청번호로 이어 간다.
+  // 비밀번호가 없으면 서버는 은행 결과만 조회한다. 사전 검사가 진행 중이면 잠시 뒤 같은 요청으로 다시 묻는다.
+  Future<TransferAttempt> resume(String requestNo,
+      {required int accountId, String? accountPassword}) {
+    final scope = owner;
+    final epoch = Session.authEpoch;
+    return _locked(scope, requestNo, () async {
+      if (!writesAllowed)
+        throw ApiError('READ_ONLY', '실제 금융 거래와 POST 복구는 비활성 상태입니다');
+      var row = await _known(requestNo, accountId, scope, epoch);
+      for (var turn = 0; turn < 8 && !row.isFinal; turn++) {
+        if (turn > 0) await Future<void>.delayed(const Duration(seconds: 1));
+        row = await _exchange(row, post: true, resume: true,
+            expectedEpoch: epoch, accountPassword: accountPassword);
+        if (accountPassword == null || row.code != 'FDS_PENDING') break;
+      }
+      return row;
+    });
+  }
+
+  // 은행에 보내기 전인 요청을 취소한다. 취소할 수 없으면 서버의 이유를 그대로 던진다.
+  Future<TransferAttempt> cancel(String requestNo, {required int accountId}) {
+    final scope = owner;
+    final epoch = Session.authEpoch;
+    return _locked(scope, requestNo, () async {
+      final row = await _known(requestNo, accountId, scope, epoch);
+      if (row.isFinal) return row;
+      final data = await connection.postJson(
+          '/api/customer/transfers/${Uri.encodeComponent(requestNo)}/cancel', null);
+      _sameSession(scope, epoch);
+      _verifyRead(data, row);
+      final receipt = TransferReceipt.fromApi(data, requestNo);
+      final closed = row.update(
+          receipt: receipt,
+          attempted: true,
+          passwordRequired: false,
+          recoveryBlocked: false,
+          issue: TransferIssue.none,
+          code: '',
+          message: receipt.status == '거절' ? '취소한 요청입니다. 돈은 움직이지 않았습니다' : '');
+      await _save(closed);
+      _sameSession(scope, epoch);
+      return closed;
+    });
+  }
+
+  Future<TransferAttempt> _known(
+      String requestNo, int accountId, String scope, int epoch) async {
+    final row = await stored(requestNo) ??
+        TransferAttempt(
+            owner: scope,
+            requestNo: requestNo,
+            accountId: accountId,
+            attempted: true);
+    _sameSession(scope, epoch);
+    if (row.accountId != accountId)
+      throw ApiError('REQUEST_CONFLICT', '원래 계좌 ID와 다릅니다');
+    return row;
+  }
+
   Future<TransferAttempt> _exchange(TransferAttempt base,
       {required bool post,
+      bool resume = false,
       required int expectedEpoch,
       String? accountPassword}) async {
     final epoch = expectedEpoch;
@@ -277,9 +330,9 @@ class TransferRecovery {
     if (post) {
       if (!writesAllowed)
         throw ApiError('READ_ONLY', '실제 금융 거래와 POST 복구는 비활성 상태입니다');
-      if (row.original == null)
+      if (!resume && row.original == null)
         throw ApiError('MISSING_ORIGINAL', '최초 거래 원본이 없습니다');
-      if (!row.attempted || row.passwordRequired) {
+      if (resume ? accountPassword != null : !row.attempted || row.passwordRequired) {
         if (accountPassword == null ||
             !RegExp(r'^[0-9]{4}$').hasMatch(accountPassword)) {
           throw ApiError(
@@ -297,8 +350,12 @@ class TransferRecovery {
     }
     try {
       final data = post
-          ? await connection.postJson('/api/customer/transfers',
-              _requestBody(row.original!, transientPassword))
+          ? resume
+              ? await connection.postJson(
+                  '/api/customer/transfers/${Uri.encodeComponent(row.requestNo)}/resume',
+                  jsonEncode({if (transientPassword != null) 'accountPassword': transientPassword}))
+              : await connection.postJson('/api/customer/transfers',
+                  _requestBody(row.original!, transientPassword))
           : await connection.get(
               '/api/customer/transfers/${Uri.encodeComponent(row.requestNo)}');
       _sameSession(row.owner, epoch);
@@ -356,6 +413,7 @@ class TransferRecovery {
     await _save(row);
     _sameSession(row.owner, epoch); // 회원 전환/로그아웃 뒤 늦게 온 응답을 화면에 전달하지 않는다.
     if (post && (row.issue == TransferIssue.business ||
+        resume && (row.issue == TransferIssue.uncertain || row.code == 'FDS_HELD') ||
         row.original?.requestType == '이체' && row.issue == TransferIssue.uncertain)) {
       // 동일 요청의 잠금을 유지한 상태에서 서버에 저장된 거래 상태를 조회한다.
       return _lookup(row.requestNo, row.accountId, row.owner, epoch);
@@ -432,7 +490,9 @@ class TransferRecovery {
       'WITHDRAWAL_RESTRICTED',
       'TRANSFER_RESTRICTED',
       'INVALID_BALANCE',
-      'DEPOSIT_NOT_APPROVED'
+      'DEPOSIT_NOT_APPROVED',
+      'AUTH_WAIT_CANCELLED',
+      'AUTH_WAIT_EXPIRED'
     ].contains(error.code)) return TransferIssue.business;
     if (error.code == 'INVALID_RESPONSE' || error.code == 'UNSAFE_NUMBER')
       return TransferIssue.uncertain;

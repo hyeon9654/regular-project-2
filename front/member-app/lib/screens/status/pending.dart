@@ -45,7 +45,10 @@ class _PendingScreenState extends State<PendingScreen> {
     current = widget.deal;
     boundMember = widget.deal.ownerId ?? Session.customerId;
     Session.authenticationChanges.addListener(authenticationChanged);
-    if (!example && canView) loadOriginal();
+    if (!example && canView) loadOriginal().then((_) {
+      // 거래 내역에서 열었으면 서버에 물어 지금 할 수 있는 일을 보여 준다.
+      if (mounted && widget.canBack && attempt?.receipt == null) onCheck();
+    });
   }
 
   void authenticationChanged() {
@@ -128,9 +131,42 @@ class _PendingScreenState extends State<PendingScreen> {
     }
   }
 
+  // 서버가 알려 준 할 일 ( 알려 주지 않는 서버면 빈칸이라 예전 버튼이 나온다 )
+  String get next => example || !api.writesAllowed || attempt?.isFinal == true
+      ? "" : attempt?.receipt?.nextAction ?? "";
+
+  // 은행 결과 확인 , 요청 취소
+  Future<void> onFinish({required bool cancel}) async {
+    if (checking || !canView) return;
+    setState(() {
+      checking = true;
+      error = "";
+    });
+    try {
+      final result = cancel
+          ? await api.cancel(current.requestNo, accountId: current.accountId!)
+          : await api.resume(current.requestNo, accountId: current.accountId!);
+      if (!mounted || !canView) return;
+      final deal = result.status == "완료"
+          ? await api.refreshCompleted(result, current)
+          : api.view(result, current);
+      if (!mounted || !canView) return;
+      setState(() {
+        attempt = result;
+        current = deal;
+      });
+      if (result.isFinal) Go.only(context, resultOf(deal));
+    } on ApiError catch (e) {
+      if (mounted) setState(() { error = e.message; });
+    } finally {
+      if (mounted) setState(() { checking = false; });
+    }
+  }
+
   Future<void> requestPassword() async {
     if (!mounted || !canView || !api.writesAllowed) return;
-    if (current.type == '이체출금') {
+    final resuming = next.isNotEmpty;
+    if (!resuming && current.type == '이체출금') {
       try {
         final original = await api.stored(current.requestNo);
         if (original == null) return;
@@ -154,8 +190,11 @@ class _PendingScreenState extends State<PendingScreen> {
             account: account,
             exampleMode: false,
             onDone: (password) async {
-              final result = await api.recover(current.requestNo,
-                  accountId: current.accountId!, accountPassword: password);
+              final result = resuming
+                  ? await api.resume(current.requestNo,
+                      accountId: current.accountId!, accountPassword: password)
+                  : await api.recover(current.requestNo,
+                      accountId: current.accountId!, accountPassword: password);
               if (!mounted || !canView) return;
               if (result.accountAuthenticationFailed)
                 throw ApiError(result.code, result.message);
@@ -232,10 +271,20 @@ class _PendingScreenState extends State<PendingScreen> {
         if (error.isNotEmpty) InfoRow("조회 오류", error),
       ],
       footer: Column(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
-        if (!example && attempt?.original == null)
+        if (!example && next.isEmpty && attempt?.original == null)
           const Text("최초 원본이 없어 상태 조회만 가능합니다"),
         if (!example && !api.writesAllowed) const Text("거래 재전송은 비활성 상태입니다"),
-        if (!example)
+        if (next == "PASSWORD")
+          const Text("계좌 비밀번호 확인만 남았어요. 아직 돈은 움직이지 않았어요"),
+        if (next == "REVIEW")
+          const Text("이상거래 확인이 끝나면 이어서 진행할 수 있어요"),
+        if (next == "PASSWORD" || next == "RESUME")
+          AppButton("비밀번호 입력하고 계속", onTap: checking ? null : () { requestPassword(); }),
+        if (next == "PASSWORD")
+          AppButton("요청 취소", kind: "line", onTap: checking ? null : () { onFinish(cancel: true); }),
+        if (next == "CHECK")
+          AppButton("은행 결과 확인", kind: "line", onTap: checking ? null : () { onFinish(cancel: false); }),
+        if (!example && next.isEmpty)
           AppButton("동일 요청 복구",
               kind: "line",
               onTap: checking || !api.canRecover(attempt)

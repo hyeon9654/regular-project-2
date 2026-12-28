@@ -99,13 +99,11 @@ void main() {
       expect(amount.account.copyBalance.balanceAfter,1300);
       expect(pending.original!.jsonBody.contains('accountPassword'),false);
     });
-    testWidgets('missing approval: M24 blocks and direct API creates no ledger', (tester) async {
-      await checkScreen(tester,null); await start(tester);
-      final dynamic state=tester.state(find.byType(DepositCheckScreen));
-      expect(state.error,contains('승인번호')); expect(connection.passwordPresent,isEmpty);
+    // 이 격리 서버는 승인번호를 확인하는 설정이라 , 번호 없는 입금은 서버2 가 거절하고 원장을 만들지 않는다
+    testWidgets('missing approval: server that requires approval creates no ledger', (tester) async {
       await network(tester,() async {
         final no=api.makeRequestNo();
-        await expectLater(connection.post('/api/customer/transfers',{'requestNo':no,'accountId':1,'requestType':'입금','amount':300,'accountPassword':'1234'}),throwsA(isA<ApiError>().having((e)=>e.statusCode,'status',400)));
+        await expectLater(connection.post('/api/customer/transfers',{'requestNo':no,'accountId':1,'requestType':'입금','amount':300,'accountPassword':'1234'}),throwsA(isA<ApiError>()));
         await counts(no,0);
       });
     });
