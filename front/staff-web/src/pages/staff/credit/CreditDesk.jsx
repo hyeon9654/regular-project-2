@@ -11,6 +11,8 @@ const date = (v) => {
   const time = new Date(raw).getTime();
   return Number.isNaN(time) ? '확인 필요' : new Date(time + 9 * 60 * 60 * 1000).toISOString().split('T')[0];
 };
+// 로그인이 풀리면( 401 ) 서버가 아무것도 저장하지 않으므로 그 사실과 할 일을 함께 알린다
+const failText = (e) => e.response?.status === 401 ? '로그인 시간이 지나 요청이 처리되지 않았습니다. 로그아웃한 뒤 다시 로그인해 주세요.' : errorText(e);
 const rate = (v) => v == null ? '미확정' : `${(Number(v) * 100).toFixed(2)}%`;
 export default function CreditDesk({ user }) {
   const [applications, setApplications] = useState([]), [contracts, setContracts] = useState([]);
@@ -24,11 +26,11 @@ export default function CreditDesk({ user }) {
     Promise.all([creditRead('/applications'), creditRead('/contracts'), creditWrite('/identity')]).then(([a,c,identity]) => {
       if (!live || generation.current !== ticket) return;
       setApplications(a); setContracts(c); setApprover(identity.authorities?.includes('CREDIT_APPROVER') === true);
-    }).catch(e => { if (live && generation.current === ticket) setError(errorText(e)); }).finally(() => { if (live && generation.current === ticket) setBusy(false); });
+    }).catch(e => { if (live && generation.current === ticket) setError(failText(e)); }).finally(() => { if (live && generation.current === ticket) setBusy(false); });
     return () => { live = false; generation.current++; };
   }, [user]);
   async function action(work) { if (busy) return; const ticket = ++generation.current; setBusy(true); setError(''); setNotice('');
-    try { await work(ticket); } catch(e) { if (ticket === generation.current) setError(errorText(e)); }
+    try { await work(ticket); } catch(e) { if (ticket === generation.current) setError(failText(e)); }
     finally { if (ticket === generation.current) setBusy(false); }
   }
   async function refresh(ticket) {
