@@ -7,6 +7,7 @@ import '../../common/ui.dart';
 import '../../common/colors.dart';
 import '../../common/font.dart';
 import '../../common/buttons.dart';
+import '../../common/icons.dart';
 import '../../common/go.dart';
 import '../account/open_product.dart';
 import 'credit_widgets.dart';
@@ -98,7 +99,7 @@ class _ApplicationState extends State<CreditApplicationScreen>{
  @override Widget build(BuildContext context)=>creditPage(context,'한도 알아보기',[
   creditTitle('연결 계좌와 희망 조건을\n확인해 주세요.'),creditNote('승인 한도와 금리는 심사 후 안내됩니다.'),
   if(widget.accounts.isEmpty)...[creditNote('보유 계좌가 없습니다. 기존 Fink 계좌를 먼저 개설해 주세요.'),AppButton('계좌 개설하기',onTap:()=>Go.to(context,const OpenProductScreen()))]
-  else DropdownButtonFormField<int>(initialValue:selected,isExpanded:true,decoration:const InputDecoration(labelText:'내 연결 계좌'),items:[for(final a in widget.accounts)DropdownMenuItem(value:a.id,child:Text(a.no))],onChanged:busy?null:(v)=>setState(()=>selected=v)),
+  else DropdownButtonFormField<int>(initialValue:selected,isExpanded:true,icon:const AppIcon('down',size:18,stroke:2,color:AppColors.sub),decoration:const InputDecoration(labelText:'내 연결 계좌'),items:[for(final a in widget.accounts)DropdownMenuItem(value:a.id,child:Text(a.no))],onChanged:busy?null:(v)=>setState(()=>selected=v)),
   TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'희망 한도 (원)',hintText:'500,000 ~ 30,000,000',helperText:'10만원 단위')),
   TextField(controller:day,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'매월 이자 납부일',helperText:'1일 ~ 28일')),
   if(error.isNotEmpty)Text(error,style:font(14,color:AppColors.orange)),if(busy)const Center(child:CircularProgressIndicator()),AppButton('자격 확인 및 신청',onTap:busy||widget.accounts.isEmpty?null:submit),
