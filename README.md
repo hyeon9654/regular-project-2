@@ -2,24 +2,23 @@
 
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:A8005A,100:1E3A5F&height=220&section=header&text=Fink!&fontSize=80&fontColor=ffffff&fontAlignY=38&desc=AI%EC%99%80%20%EC%97%85%EB%AC%B4%20%EC%9E%90%EB%8F%99%ED%99%94%EB%A1%9C%20%EC%9E%87%EB%8A%94%20%EC%9D%80%ED%96%89%20%ED%86%B5%ED%95%A9%20%EC%97%85%EB%AC%B4%20%ED%94%8C%EB%9E%AB%ED%8F%BC&descAlignY=60&descSize=20&animation=fadeIn" width="100%" alt="Fink!" />
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:D5006D,100:3D0026&height=220&section=header&text=Fink!&fontSize=80&fontColor=ffffff&fontAlignY=38&desc=%EC%9D%B4%EC%83%81%EA%B1%B0%EB%9E%98%20%ED%83%90%EC%A7%80%EB%B6%80%ED%84%B0%20%EC%86%8C%EB%AA%85%2C%20%EA%B2%B0%EC%9E%AC%EA%B9%8C%EC%A7%80%20AI%EB%A1%9C%20%EC%9E%87%EB%8A%94%20%EC%9D%80%ED%96%89%20%ED%86%B5%ED%95%A9%20%EC%97%85%EB%AC%B4%20%ED%94%8C%EB%9E%AB%ED%8F%BC&descAlignY=60&descSize=20&animation=fadeIn" width="100%" alt="Fink!, 이상거래 탐지부터 소명, 결재까지 AI로 잇는 은행 통합 업무 플랫폼" />
 
-**이상거래 탐지부터 계좌 동결, 소명 대조, 결재까지 AI와 업무 자동화로 잇고,<br />직원이 장 전에 낸 시황 예측을 실제 시장 결과로 자동 채점하는 트레이닝까지 담은 은행 통합 업무 플랫폼**
+**이상거래 탐지부터 소명 대조, 결재, 계좌 동결과 해제까지 AI와 업무 자동화로 잇고,<br />직원이 장 전에 낸 시황 예측을 실제 시장 결과로 자동 채점하는 트레이닝까지 담은 은행 통합 업무 플랫폼**
 
-![상태](https://img.shields.io/badge/상태-개발_중-F59E0B?style=flat-square)
-![기간](https://img.shields.io/badge/기간-2026.11_~_진행_중-0F172A?style=flat-square)
+![기간](https://img.shields.io/badge/기간-2026.11.24_~_12.28-0F172A?style=flat-square)
 ![팀](https://img.shields.io/badge/팀-5명-2563EB?style=flat-square)
 ![Last commit](https://img.shields.io/github/last-commit/hyeon9654/regular-project-2?style=flat-square&label=마지막%20커밋)
-![Commit activity](https://img.shields.io/github/commit-activity/w/hyeon9654/regular-project-2?style=flat-square&label=주간%20커밋)
+![커밋](https://img.shields.io/badge/커밋-923개-D5006D?style=flat-square)
 
-<img src="https://skillicons.dev/icons?i=java,spring,postgres,redis,python,fastapi,flutter,react,aws,figma&perline=10" alt="기술 아이콘" />
+<img src="https://skillicons.dev/icons?i=java,spring,postgres,redis,python,fastapi,sklearn,flutter,react,vite,aws,nginx,grafana,figma&perline=7" alt="기술 아이콘" />
 
 </div>
 
 <br />
 
 > [!IMPORTANT]
-> Fink!는 금융회사의 내부망과 외부망 분리, 접근 통제를 AWS 위에서 **흉내 내 보는 교육용 프로젝트**입니다. 실제 물리적 망 분리가 아니라 VPC와 서브넷, 보안 그룹으로 나눈 논리적 분리입니다.
+> Fink!는 금융회사의 내부망과 외부망 분리, 접근 통제를 AWS 위에서 **흉내 내 보는 교육용 프로젝트**입니다. 실제 물리적 망 분리가 아니라 VPC와 서브넷, 보안 그룹으로 나눈 논리적 분리입니다. 고객, 계좌, 거래는 모두 가상 데이터입니다.
 
 <details open>
 <summary><b>📌 목차</b></summary>
@@ -32,15 +31,17 @@
 5. [아키텍처 결정 기록](#-아키텍처-결정-기록)
 6. [이체는 이렇게 원장에 남습니다](#-이체는-이렇게-원장에-남습니다)
 7. [이상거래 대응 흐름](#-이상거래-대응-흐름)
-8. [시황 분석과 예측 트레이닝](#-시황-분석과-예측-트레이닝)
-9. [트러블슈팅](#-트러블슈팅)
-10. [데이터베이스](#-데이터베이스)
-11. [기술 스택](#-기술-스택)
-12. [진행 상황](#-진행-상황)
-13. [실행 방법](#%EF%B8%8F-실행-방법)
-14. [폴더 구조](#-폴더-구조)
-15. [협업 규칙](#-협업-규칙)
-16. [팀](#-팀)
+8. [직원 업무 AI 도우미](#-직원-업무-ai-도우미)
+9. [마이너스통장](#-마이너스통장)
+10. [시황 분석과 예측 트레이닝](#-시황-분석과-예측-트레이닝)
+11. [트러블슈팅](#-트러블슈팅)
+12. [데이터베이스](#-데이터베이스)
+13. [기술 스택](#-기술-스택)
+14. [진행 상황](#-진행-상황)
+15. [실행 방법](#%EF%B8%8F-실행-방법)
+16. [폴더 구조](#-폴더-구조)
+17. [협업 규칙](#-협업-규칙)
+18. [팀](#-팀)
 
 </details>
 
@@ -50,18 +51,18 @@
 
 <table>
 <tr>
-<td align="center" width="25%"><h3>서버 3대</h3>관문, 원장, 분석(시황 포함)으로<br />역할과 망을 나눔</td>
-<td align="center" width="25%"><h3>인터넷 1곳</h3>바깥과 이어지는 서버는<br />서버1 하나</td>
-<td align="center" width="25%"><h3>DB 3개, 표 44개</h3>서비스 25, 원장 5, 시황 14</td>
-<td align="center" width="25%"><h3>화면 70개</h3>회원 앱 50, 직원 웹 12,<br />시황 터미널 8</td>
+<td align="center" width="25%"><h3>서버 3대</h3>관문, 원장, AI 분석으로<br />역할과 망을 나눔</td>
+<td align="center" width="25%"><h3>들어오는 문 1곳</h3>인터넷에서 들어오는 요청은<br />서버1만 받음</td>
+<td align="center" width="25%"><h3>DB 표 51개</h3>서비스 23, 원장 14, 시황 14<br />(여신 전용 DB는 따로)</td>
+<td align="center" width="25%"><h3>화면 81개</h3>회원 앱 60, 직원 웹 13,<br />시황 터미널 8</td>
 </tr>
 </table>
 
 | 사용자 | 하는 일 |
 |---|---|
-| 👤 회원 (Flutter 앱) | 가입과 본인인증, 신분증 확인으로 계좌 개설, 입출금과 이체, 동결 알림을 받으면 소명 서류 제출 |
-| 🧑‍💼 직원 (등록된 PC의 웹) | 이상거래 사건 확인, 소명 서류와 거래 대조, 보고서 작성과 결재 상신, 계좌 동결과 해제 요청 |
-| 👔 팀장 | 보고서 결재 (마우스 서명), 동결과 해제 최종 승인 |
+| 👤 회원 (Flutter 앱) | 문자 인증으로 가입, 신분증과 얼굴 확인으로 계좌 개설, 입출금과 이체, 새 기기 등록, 내 정보 수정, 이상거래 알림과 소명 서류 제출, 마이너스통장 신청과 이용 |
+| 🧑‍💼 사원 (등록된 PC의 웹) | 이상거래 사건 맡기, 소명 요청, 소명 서류와 거래 대조, 보고서 작성과 결재 상신, 업무 AI 도우미에게 묻기 |
+| 👔 팀장 | 보고서 승인과 반려(마우스 서명), 직원 PC 등록과 해지, 접속 기록과 감사 로그 확인 |
 | 📈 초대받은 직원 (시황 터미널) | 오늘의 이슈 Top 20 확인, 장 시작 전 시황 예측 제출, 자동 채점과 AI 피드백, AI 도우미에게 묻기 |
 
 <p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
@@ -69,7 +70,8 @@
 ## 📸 화면
 
 > [!NOTE]
-> 직원 웹은 `front/staff-web`의 React 코드를 예시 데이터로 띄워 찍은 화면입니다(서버 API 연결 전). 회원 앱은 Flutter 앱의 바탕이 된 화면 시안(HTML)입니다.
+> 최신 `main` 코드(12월 28일)를 예시 데이터로 띄워 찍은 화면입니다. 이름, 계좌, 금액은 모두 가상입니다.
+> 서버에 연결하면 소명 검토와 결재 화면은 다른 모습으로 나옵니다. 직원 웹은 설정으로 예시 모드와 서버 연결 모드를 고릅니다([실행 방법](#%EF%B8%8F-실행-방법)).
 
 ### 👤 회원 앱
 
@@ -78,7 +80,7 @@
 <td width="25%" valign="top" align="center">
 <img src="front/screenshots/app-home.png" width="100%" alt="홈 화면" />
 <br /><b>홈</b><br />
-<sub>잔액과 최근 거래, 입금, 출금, 이체</sub>
+<sub>잔액과 최근 거래, 입출금과 이체, 마이너스통장</sub>
 </td>
 <td width="25%" valign="top" align="center">
 <img src="front/screenshots/app-transfer.png" width="100%" alt="이체 최종 확인 화면" />
@@ -105,7 +107,7 @@
 <td width="50%" valign="top" align="center">
 <img src="front/screenshots/web-dashboard.png" width="100%" alt="내 업무 화면" />
 <br /><b>내 업무</b><br />
-<sub>처리할 사건과 자동화 작업 상태</sub>
+<sub>처리할 사건과 처리 현황, 업무 도우미</sub>
 </td>
 <td width="50%" valign="top" align="center">
 <img src="front/screenshots/web-alert-detail.png" width="100%" alt="이상거래 상세 보고 화면" />
@@ -115,9 +117,9 @@
 </tr>
 <tr>
 <td width="50%" valign="top" align="center">
-<img src="front/screenshots/web-freeze.png" width="100%" alt="계좌 동결, 해제 요청 화면" />
-<br /><b>계좌 동결, 해제 요청</b><br />
-<sub>사원이 요청하고 팀장이 승인하면 원장(DB2)에 동결 기록 추가</sub>
+<img src="front/screenshots/web-evidence.png" width="100%" alt="소명서류 확인 화면" />
+<br /><b>소명서류 확인</b><br />
+<sub>회원이 낸 서류와 거래를 항목별로 대조</sub>
 </td>
 <td width="50%" valign="top" align="center">
 <img src="front/screenshots/web-approval.png" width="100%" alt="팀장 최종 결재 화면" />
@@ -139,9 +141,21 @@
 <sub>원장의 DB1 사본을 기간과 계좌로 조회</sub>
 </td>
 <td width="50%" valign="top" align="center">
-<img src="front/screenshots/web-evidence.png" width="100%" alt="소명서류 확인 화면" />
-<br /><b>소명서류 확인</b><br />
-<sub>회원이 낸 서류와 거래를 항목별로 대조</sub>
+<img src="front/screenshots/web-pcs.png" width="100%" alt="등록 PC와 접속 기록 화면" />
+<br /><b>등록 PC와 접속 기록 (팀장)</b><br />
+<sub>새 PC 인증서 발급과 해지, 접속 기록, 감사 로그</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top" align="center">
+<img src="front/screenshots/web-market.png" width="100%" alt="시황 터미널 오늘 화면" />
+<br /><b>시황 터미널, 오늘</b><br />
+<sub>시장 값, 이슈 요약, 내 예측과 최근 점수</sub>
+</td>
+<td width="50%" valign="top" align="center">
+<img src="front/screenshots/web-market-review.png" width="100%" alt="시황 터미널 채점과 AI 피드백 화면" />
+<br /><b>시황 터미널, 채점과 AI 피드백</b><br />
+<sub>예측 점수와 출처가 달린 AI 피드백</sub>
 </td>
 </tr>
 </table>
@@ -156,34 +170,39 @@
 mindmap
   root((Fink!))
     회원 앱
-      가입과 본인인증
-      신분증 OCR로 계좌 개설
+      가입과 문자 인증
+      신분증과 얼굴로 계좌 개설
       입출금과 이체
-      동결 알림과 소명 제출
+      알림과 소명 제출
+      마이너스통장
     직원 웹
       이상거래 사건
-      소명 대조
-      보고서와 결재
-      동결과 해제
-      원장 조회와 PC 관리
+      소명 대조와 결재
+      업무 AI 도우미
+      거래내역 조회
+      PC 등록과 감사 로그
+      여신 심사
     시황 터미널
       오늘의 이슈 Top 20
       장 전 예측 09시 잠금
       자동 채점과 복기
       AI 피드백과 AI 도우미
     보안
-      망 분리와 VPC 피어링
-      mTLS
+      망 분리
+      PC 인증서와 문자 인증
+      서버 사이 mTLS와 Redis 큐
       감사 로그
       원장은 추가만
 ```
 
-| 디렉터리 | 서버 | 하는 일 | 포트 |
+| 디렉터리 | 서버 | 하는 일 | 로컬 포트 |
 |---|---|---|---|
-| `external-server` | **서버1, 관문** (Spring Boot) | 회원과 직원 API, 인터넷과 이어지는 유일한 서버. 바깥 API 키도 여기만 가짐 | 8080 |
-| `internal-server` | **서버2, 원장** (Spring Boot) | 입출금과 이체 처리, 동결과 해제 등록. 서버1의 요청만 mTLS로 받음 | 8081 |
-| `ai-server` | **서버3, 분석** (FastAPI) | 신분증 OCR, 셀카 비교, 이상거래 위험 점수, 09시 일일 리포트. `market/`은 시황 이슈 묶기, AI 피드백, AI 도우미 | 8000 |
-| `infra` | AWS | VPC, 서브넷, 라우팅, 피어링 문서 | |
+| `external-server` | **서버1, 관문** (Spring Boot) | 회원과 직원 API, 인터넷 요청을 받는 유일한 서버. 신분증 읽기(Google Vision), 얼굴 비교(AWS Rekognition), 문자, 시황 수집 | 8080 |
+| `internal-server` | **서버2, 원장** (Spring Boot) | 회원, 계좌, 거래, 동결과 해제 기록. Redis 큐에서 일을 꺼내 처리하고, 이체와 여신 자금은 mTLS로 서버1에서만 받음 | 8081 |
+| `ai-server` | **서버3, AI** (FastAPI + Redis 일꾼) | 이상거래 판정(LightGBM), 소명 서류 OCR과 대조, 직원 업무 도우미, 시황 이슈 묶기와 AI 피드백 | 8000 |
+| `credit-extension` | **여신** (Spring Boot + Python) | 마이너스통장 신청, 심사, 약정, 이자, 분석. 전용 DB를 따로 씀 | 18080 |
+| `front` | 화면 | 회원 앱(`member-app`, Flutter), 직원 웹과 시황 터미널(`staff-web`, React) | 4000, 5173 |
+| `deploy` | AWS 배포 | CloudFormation 템플릿, 서버 설치와 업데이트 스크립트, Nginx, 로그 수집 설정 | |
 
 <p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
 
@@ -191,92 +210,79 @@ mindmap
 
 > [!NOTE]
 > **원칙 세 가지**
-> 1. 인터넷과 이어지는 서버는 **서버1 하나**입니다. 바깥 통신과 API 키도 서버1에만 둡니다.
-> 2. 원장(서버2, DB2)은 **인터넷 게이트웨이가 없는 별도 VPC**에 두고, 서버1의 요청만 VPC 피어링과 mTLS로 받습니다.
-> 3. 분석 서버(서버3, 시황 포함)는 **DB 계정도 인터넷 길도 없이** 서버1과 Redis 큐로만 주고받습니다.
+> 1. 인터넷에서 들어오는 요청은 **서버1 하나**만 받습니다. 직원도 원장 서버나 원장 DB에 바로 붙지 않습니다.
+> 2. 원장(서버2, DB2)은 **인터넷 길이 없는 프라이빗 서브넷**에 둡니다. 서버2는 Redis 큐에서 일을 꺼내 가고, 비밀번호가 필요한 이체와 여신 자금만 서버1의 인증서를 확인한 mTLS로 받습니다.
+> 3. AI 서버(서버3)는 **들어오는 문이 없습니다.** 서버1과 Redis 큐로만 주고받습니다. 업무 도우미와 소명 OCR이 Gemini와 Google Vision을 부르려고 나가는 인터넷은 씁니다.
+
+아래는 `deploy/aws/fink-stack.yaml`의 배포 구조입니다.
 
 ```mermaid
 flowchart LR
-    subgraph USERS[사용자]
-        APP[회원 앱<br/>Flutter]
-        WEB[직원 웹<br/>React]
-        TERM[시황 터미널<br/>초대받은 직원]
-    end
+    APP[회원 앱<br/>Flutter]
+    WEB[직원 웹, 시황 터미널<br/>등록된 PC의 React]
+    CDN[CloudFront<br/>고객 API만 통과]
 
-    subgraph SVC[서비스 VPC]
-        subgraph PUB[공개 서브넷]
-            S1[서버1 관문<br/>Nginx 443<br/>Spring Boot]
+    subgraph VPC[AWS VPC]
+        subgraph PUB[퍼블릭 서브넷]
+            S1[서버1 관문<br/>Nginx + Spring Boot<br/>여신 서버와 여신 DB]
+            S3[서버3 AI<br/>Redis 일꾼, Ollama<br/>들어오는 문 없음]
         end
-        subgraph PRI[사설 서브넷, 인터넷 길 없음]
-            S3[서버3 분석<br/>FastAPI<br/>OCR, 이상거래 탐지,<br/>시황 이슈 묶기와 AI]
-            DB1[(DB1 서비스 25개<br/>시황 DB 14개)]
+        subgraph PRI[프라이빗 서브넷, 인터넷 길 없음]
+            RD[(Redis<br/>ElastiCache)]
+            S2[서버2 원장<br/>Spring Boot]
+            DB1[(DB1 서비스, 시황)]
+            DB2[(DB2 원장)]
         end
     end
 
-    subgraph LED[원장 VPC, 인터넷 게이트웨이 없음]
-        S2[서버2 원장<br/>Spring Boot]
-        DB2[(DB2 원장 5개<br/>조회와 추가만)]
-    end
+    EXT1[문자, Google Vision,<br/>Rekognition, S3,<br/>텔레그램, ECOS, KRX, Gemini]
+    EXT2[Gemini,<br/>Google Vision]
 
-    EXT[바깥 API<br/>문자, 텔레그램,<br/>ECOS, KRX, LLM]
-
-    APP -->|HTTPS| S1
-    WEB -->|HTTPS| S1
-    TERM -->|HTTPS| S1
-    S1 <-->|바깥 통신과 키는 여기만| EXT
+    APP -->|HTTPS| CDN --> S1
+    WEB -->|HTTPS + PC 인증서| S1
+    S1 --> EXT1
     S1 --> DB1
-    S1 -->|OCR, 탐지 요청| S3
-    S1 -->|시황 묶기, 피드백, 도우미 요청| S3
-    S3 -->|시황 AI 요청, 결과 등록| S1
-    S1 ==>|VPC 피어링 + mTLS| S2
+    S1 <-->|원장 큐, AI 작업 큐| RD
+    RD <-->|원장 큐| S2
+    RD <-->|AI 작업 큐| S3
+    S1 ==>|이체, 여신 자금 mTLS| S2
     S2 --> DB2
-    S2 -. 1분마다 새 거래 사본, 00시 대사 .-> S1
+    S3 -->|업무 도우미 전용 계정| DB1
+    S3 --> EXT2
 ```
+
+### 서버1과 서버2는 두 길로 이야기합니다
+
+| 길 | 쓰는 일 | 이유 |
+|---|---|---|
+| **Redis 스트림 큐** (`stream:ledger`) | 가입, 계좌 개설, 내 정보, 잔액과 거래 조회, 입금과 출금, 동결과 해제 | 서버2가 요청을 직접 받지 않고 꺼내 갑니다. 서버2가 처리하다 꺼져도 30초 뒤 다른 일꾼이 이어받습니다 |
+| **mTLS HTTP** | 이체 실행(`POST /internal/ledger/transfers`), 여신 자금 | 이체 계좌 비밀번호를 Redis에 남기지 않습니다. 인증서 CN이 `external-server`인 요청만 받고, 나머지 HTTP는 모두 막습니다 |
+
+- 조회처럼 다시 눌러도 되는 일은 5초 안에 답이 없으면 503으로 끝냅니다(`ask`). 계좌 개설과 입출금처럼 꼭 처리돼야 하는 일은 큐에 남겨 두고 나중에 결과를 확인합니다(`submit`).
+- 큐로 보내는 입출금 요청은 계좌 비밀번호까지 통째로 AES-GCM으로 암호화합니다.
+- 자세한 설명은 [Redis 스트림 큐](docs/redis-queue.md)와 [AI 작업 큐](docs/ai-job-queue.md)에 있습니다.
 
 <p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
 
 ## 🧭 아키텍처 결정 기록
 
-**서버 한 대에 역할 하나**, 그리고 11월 27일 검토에서 나온 **직원이 원장 DB를 바로 건드리면 안 된다**는 의견에서 출발했습니다. 그 뒤의 결정은 모두 이 두 원칙을 지키는 쪽으로 골랐습니다.
+**서버 한 대에 역할 하나**, 그리고 11월 27일 검토에서 나온 **직원이 원장 DB를 바로 건드리면 안 된다**는 의견에서 출발했습니다. 만들면서 바뀐 결정은 바뀐 내용까지 적었습니다.
 
-| 고민 | 후보 | 고른 것 | 이유 |
+| 고민 | 후보 | 고른 것 | 이유와 바뀐 점 |
 |---|---|---|---|
-| 원장을 어떻게 떼어 놓을까 | A안 VPC 하나에 서브넷 나누기, B안 VPC 두 개와 피어링 | **B안** | A안은 VPC 안 기본 경로를 지울 수 없어 서버1과 원장 DB 사이가 보안 그룹 하나뿐입니다. B안은 서버1 서브넷에서 서버2 서브넷으로 가는 길만 열어, 원장 DB 서브넷으로는 길 자체가 없습니다 |
-| 서버1과 서버2는 어떻게 주고받을까 | 메시지 큐, 중계 서버, 내부 API | **피어링 위 내부 API + mTLS** | 잔액과 오늘 거래 조회처럼 바로 답이 필요한 요청이 중심입니다. 큐는 알림처럼 보내고 끝나는 일에 맞습니다 |
-| 인터넷은 어디서 쓸까 | 서버4도 공개 서브넷, 서버1만 | **서버1만** | 서버4가 DB 계정 없이 서버1 API로만 저장하게 되면서 서버4 혼자 수집하는 장점이 사라졌습니다. 지킬 문이 하나가 되고 NAT 게이트웨이 비용(월 32달러 이상)도 들지 않습니다 |
-| 원장 기록 방식 | 고치기, 더하기만 | **더하기만 (INSERT, SELECT)** | 동결과 해제, 회원 정보 변경도 새 줄로 남깁니다. 계좌의 지금 상태는 가장 최근 기록입니다 |
-| 신분증 확인 | 바깥 OCR API, 서버 안 모델 | **서버3 안에서** | 신분증을 밖으로 보내면 개인정보 처리를 맡기는 셈이라, 서버3에는 나가는 길을 두지 않습니다 |
-| 앞단 | ALB, Nginx | **Nginx + Let's Encrypt** | 학습 프로젝트라 비용을 줄였습니다 |
+| 원장을 어떻게 떼어 놓을까 | VPC 하나에 서브넷 나누기, VPC 두 개와 피어링 | **VPC 하나, 원장은 프라이빗 서브넷** | 설계 때는 VPC 두 개와 피어링을 골랐지만(11-30), 배포 템플릿(12-26)은 VPC 하나에 서브넷과 보안 그룹으로 나눕니다 |
+| 서버1과 서버2는 어떻게 주고받을까 | 내부 API + mTLS, 메시지 큐 | **Redis 스트림 큐, 이체와 여신 자금만 mTLS** | 처음에는 모두 mTLS API였습니다(12-03). 원장 서버가 요청을 직접 받지 않도록 큐로 옮겼고(12-10 ~ 18), 비밀번호를 Redis에 두지 않으려고 이체만 mTLS로 보냅니다 |
+| 인터넷은 어디서 쓸까 | 서버1만, 서버3도 | **들어오는 문은 서버1만, 나가는 길은 서버1과 서버3** | 업무 도우미(Gemini)와 소명 OCR(Google Vision)을 서버3에서 부르게 되면서 나가는 길을 열었습니다. 서버3 보안 그룹은 들어오는 연결을 하나도 받지 않습니다 |
+| 원장 기록 방식 | 고치기, 더하기만 | **더하기만 (INSERT, SELECT)** | 동결과 해제, 회원 정보 변경도 새 줄로 남깁니다. 계좌의 지금 상태는 가장 최근 기록으로 봅니다 |
+| 신분증과 얼굴 확인 | 서버 안 모델, 바깥 API | **Google Vision + AWS Rekognition** | 서버1에서 부릅니다. 주민등록번호 뒷자리는 가리고 사본은 S3에 저장합니다 |
+| 직원 확인 | OTP, PC 인증서 | **둘 다** | 등록된 PC의 인증서를 Nginx가 확인하고, 사번과 비밀번호 뒤에 문자 인증번호를 한 번 더 묻습니다 |
+| 이상거래 판정 | 규칙, 모델 | **LightGBM 모델(V2)** | 고객 로그 규칙 검사는 근거를 기록만 하고 판정을 바꾸지 않습니다 |
+| 소명 대조 LLM | 바깥 API, 서버 안 모델 | **서버3 안의 Ollama** | 배포에서는 `qwen3:4b-instruct`를 씁니다. 주소와 모델은 환경변수로 바꿉니다 |
+| 앞단 | ALB, Nginx | **Nginx + Let's Encrypt, 회원 앱은 CloudFront** | Nginx가 직원 PC 인증서를 직접 확인합니다. CloudFront는 고객 API만 넘깁니다 |
 | DB | MySQL, PostgreSQL | **PostgreSQL 17** | 팀 결정, 로컬도 AWS RDS가 지원하는 버전에 맞췄습니다 |
 
-<details>
-<summary><b>A안과 B안을 그림으로 비교하기</b></summary>
-<br />
-
-```mermaid
-flowchart LR
-    subgraph A[A안, VPC 하나]
-        direction TB
-        a1[서버1] --> a2[서버2] --> a3[(원장 DB)]
-        a1 -.->|보안 그룹 하나로만 막음| a3
-    end
-    subgraph B[B안, VPC 두 개 + 피어링]
-        direction TB
-        b1[서버1] ==>|피어링, 서버2 서브넷만| b2[서버2] --> b3[(원장 DB)]
-        b1 ~~~ x[원장 DB로 가는<br/>경로 자체가 없음]
-    end
-```
-
-| 비교 | A안 | B안 (채택) |
-|---|---|---|
-| 서버1에서 원장 DB까지 막는 겹 | 보안 그룹 1겹 | 라우팅 + 보안 그룹 2겹, 두 군데를 다 틀려야 뚫림 |
-| 원장 VPC의 인터넷 게이트웨이 | 함께 씀 | 없음 |
-| 비용 | | 피어링 자체는 무료 |
-| 나중에 바꾸려면 | B안으로 옮길 때 RDS를 새 VPC에 다시 만들어야 함 | |
-
-11월 검토 때 나온 메시지 큐와 중계 서버(Nginx 허용 목록 + mTLS) 안은 기록으로 남기고, 서버1에서 서버2로의 내부 API 호출을 채택했습니다. 서버1과 서버2 사이 mTLS는 팀 자체 인증 기관으로 만든 인증서로 12월 3일 구현했습니다.
-
-</details>
+> [!NOTE]
+> 배포 템플릿에서 DB2의 보안 그룹은 서버2와 함께 서버1도 허용합니다. 처음 한 번 서버1이 DB 묶음을 RDS로 되살리기 때문입니다.
 
 <p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
 
@@ -287,26 +293,37 @@ sequenceDiagram
     autonumber
     participant A as 회원 앱
     participant S1 as 서버1 관문
+    participant S3 as 서버3 AI
     participant S2 as 서버2 원장
     participant D as DB2 원장
     A->>S1: POST /api/customer/transfers (JWT)
-    S1->>S1: 회원 확인, 요청 번호(requestNo) 기록
-    Note over S1,S2: 회원 JWT는 넘기지 않고<br/>서비스 신원 + 회원 정보 헤더로 요청
-    S1->>S2: POST /internal/ledger/transfers (mTLS)
-    S2->>D: SERIALIZABLE 트랜잭션
-    S2->>D: 출금 계좌가 동결 중인지, 잔액이 충분한지 확인
-    S2->>D: 출금 줄과 입금 줄을 새로 추가
-    S2-->>S1: 결과 (같은 requestNo로 다시 와도 같은 결과)
-    S1-->>A: 이체 결과
+    S1->>S1: 요청 번호(requestNo)로 DB1에 접수 기록
+    S1->>S3: 이상거래 검사 (Redis 작업 큐)
+    S3-->>S1: 정상, 저위험, 고위험
+    alt 이상거래로 판정
+        S1->>S1: 사건 만들기, 회원에게 알림
+        S1-->>A: 이체 보류
+    else 정상
+        S1->>S2: POST /internal/ledger/transfers (mTLS)
+        S2->>D: SERIALIZABLE 트랜잭션
+        S2->>D: 계좌 비밀번호, 동결 여부, 잔액 확인
+        S2->>D: 출금 줄과 입금 줄을 새로 추가
+        S2-->>S1: 결과 (같은 requestNo로 다시 와도 같은 결과)
+        S1->>S1: DB1 사본에 반영
+        S1-->>A: 이체 결과
+    end
 ```
 
 | 지키는 것 | 방법 |
 |---|---|
 | 두 번 이체되지 않게 | 요청 번호(`requestNo`)로 같은 요청은 같은 결과를 돌려줌 |
+| 응답이 끊겨도 결과를 알 수 있게 | "거절"로 적지 않고 "확인 중"으로 두었다가 같은 요청 번호로 원장 결과를 다시 확인 |
 | 동시에 같은 계좌를 건드려도 맞게 | `SERIALIZABLE` 격리 수준 |
 | 기록을 고칠 수 없게 | 원장은 `UPDATE`, `DELETE` 없이 **새 줄을 더하기만** 함 |
 | 동결된 계좌에서 돈이 나가지 않게 | 해제되지 않은 동결이 있으면 출금과 이체를 막음 |
 | 아무 서버나 원장을 부르지 못하게 | mTLS로 인증서 CN이 `external-server`인 요청만 받음 |
+
+입금과 출금은 이상거래 검사 없이 Redis 큐로 서버2에 보냅니다. 입금은 실제 은행 연동이 아닌 교육용입니다.
 
 <p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
 
@@ -315,22 +332,97 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
     direction LR
-    [*] --> 탐지: 서버3 위험 점수
-    탐지 --> 보고: 직원이 사건 확인, 보고서 작성
-    보고 --> 동결: 팀장 결재 (마우스 서명)
-    동결 --> 소명: 회원이 앱으로 서류 제출
-    소명 --> 재소명: 증빙 부족
-    재소명 --> 소명
-    소명 --> 해제: 거래와 증빙 대조 뒤 승인
+    [*] --> 탐지: 서버3 V2 모델, 이체 보류
+    탐지 --> 소명요청: 고위험은 바로, 저위험은 직원이 요청
+    탐지 --> 오탐종결: 저위험을 직원이 확인
+    소명요청 --> 소명도착: 회원이 앱으로 제출
+    소명요청 --> 동결: 72시간 안에 내지 않음
+    동결 --> 소명요청: 직원이 다시 요청
+    소명도착 --> 소명요청: 증빙이 부족해 다시 요청
+    소명도착 --> 상신: 직원이 서류 대조, 보고서 작성
+    상신 --> 해제: 팀장이 해제 승인
+    상신 --> 유지: 팀장이 유지 승인 또는 반려
+    유지 --> 소명요청: 직원이 다시 요청
+    유지 --> 상신: 반려된 보고서를 고쳐 다시 올림
+    오탐종결 --> [*]
     해제 --> [*]
 ```
 
-- **위험 등급은 서버3의 V2 모델이 정합니다.** 고객 로그 검사를 켜면 V2가 이상으로 판정한 이체만 고객의 과거 거래와 비교해 근거를 따로 기록합니다. 기본은 꺼짐이고 등급과 거래 판정을 바꾸지 않습니다.
-- **만든 사람과 승인한 사람은 달라야 합니다.** 동결과 해제 기록에 `registered_by <> approved_by` 제약을 DB에 걸었습니다 (maker-checker).
-- **해제도 기록을 고치지 않습니다.** 해제는 새 줄로 남기고, 어떤 동결을 푸는지 `releases_id`로 가리킵니다.
+1. **탐지**: 이체를 접수하면 서버3의 V2 모델(LightGBM)이 정상, 저위험, 고위험으로 나눕니다. 이상이면 원장에 보내지 않고 사건을 만듭니다.
+2. **소명**: 고위험은 72시간 기한으로 바로 소명을 요청합니다. 회원은 앱에서 거래 경위와 사진이나 PDF를 냅니다.
+3. **AI 대조**: 서버3이 서류 글자를 읽고(Google Vision) 소명, 서류, 거래를 LLM으로 견줘 항목마다 일치, 불일치, 확인불가를 원문 인용과 함께 보여 줍니다. 판단은 직원이 합니다.
+4. **결재**: 사원이 보고서에 서명해 올리면 팀장이 승인하거나 이유를 적어 반려합니다.
+5. **원장 반영**: 기한이 지나면 출금 계좌를 자동으로 동결하고, 동결된 계좌의 해제가 승인되면 원장에 해제 줄을 더합니다. 동결 전에 해제가 승인되면 거래 보류만 풉니다.
 
-> [!NOTE]
-> [소명 검토와 결재](ai-server/explanation/README.md)는 직원 웹의 서버 연동 모드에서 사용할 수 있습니다. 팀장의 해제 승인 후 원장 처리 연동은 남아 있습니다. 승인만으로 계좌 상태가 변경되지는 않습니다.
+- **만든 사람과 승인한 사람은 달라야 합니다.** 동결과 해제 기록에 `registered_by <> approved_by` 제약을 DB에 걸었습니다 (maker-checker). 자동 동결은 시스템 번호 두 개로 남깁니다.
+- **해제도 기록을 고치지 않습니다.** 해제는 새 줄로 남기고, 어떤 동결을 푸는지 `releases_id`로 가리킵니다.
+- **고객 로그 검사**를 켜면 V2가 이상으로 판정한 이체만 고객의 과거 거래와 비교해 근거를 따로 기록합니다. 기본은 꺼짐이고 등급과 거래 판정을 바꾸지 않습니다. 자세한 내용은 [FDS 실행 가이드](docs/fds-shadow-guide.md)에 있습니다.
+
+> [!IMPORTANT]
+> 두 기능은 기본으로 꺼져 있습니다.
+> - 판정을 이체에 반영하기: `fink.fds.demo-policy.enabled=true`. 끄면 이체가 "검사 중"에서 넘어가지 않습니다. 배포 설정에서는 켜져 있습니다.
+> - 원장 동결과 해제 자동 반영: `fink.ledger.restrictions.start-at`에 시작 시각을 적습니다. 비워 두면 기한이 지나거나 해제가 승인돼도 원장은 바뀌지 않습니다. 저장소의 배포 설정에는 아직 이 값이 없습니다.
+
+<p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
+
+## 🤖 직원 업무 AI 도우미
+
+직원 웹 어느 화면에서나 옆 창으로 열어 법령, 은행 업무, 지금 보는 사건을 물을 수 있습니다. 답에는 찾은 조항을 붙이고, 대화는 이어집니다.
+
+```mermaid
+flowchart LR
+    Q[직원 질문] --> S1[서버1<br/>내 사건인지 확인,<br/>숫자와 거래는 SQL로]
+    S1 -->|Redis 작업 큐| AG[서버3 에이전트<br/>LangGraph + Gemini]
+    AG --> T1[법령, 가이드북 검색<br/>pgvector]
+    AG --> T2[사건 도구<br/>거래 비교, 소명 읽기,<br/>거래 찾기, 급한 사건]
+    T1 --> AG
+    T2 --> AG
+    AG --> A[답과 근거 조항]
+```
+
+| 버튼 | 하는 일 |
+|---|---|
+| 자동 | Gemini가 아래 도구 7개 중 필요한 것을 골라 씀 (에이전트) |
+| 법률 | 통신사기피해환급법에서 조항을 찾아 답함 (RAG) |
+| 은행 업무 | 은행 업무 가이드북에서 찾아 답함 (RAG). 가이드북은 가상 은행의 예시 문서 |
+
+| 도구 | 찾는 것 |
+|---|---|
+| `search_rule`, `search_guide` | 법령 조항, 은행 업무 가이드북 |
+| `check_case` | 이 거래가 같은 계좌의 지난 거래와 얼마나 다른지 |
+| `read_reason` | 고객이 낸 소명 글 |
+| `find_sent`, `find_day` | 같은 받는 계좌로 보낸 기록, 거래 직전 24시간의 입출금 |
+| `find_cases` | 내가 맡은 사건 중 급한 것 |
+
+- **숫자는 코드가 셉니다.** 거래 비교는 서버1이 SQL로 계산하고 Gemini는 말로 설명만 합니다.
+- **사건은 맡은 직원에게만** 보여 줍니다. 서버1이 먼저 확인하고 개인정보를 가린 뒤 보냅니다.
+- **DB 권한을 좁혔습니다.** 서버3은 도우미 전용 계정으로만 DB1에 붙습니다.
+- **고칠 때마다 채점합니다.** 점수와 틀린 질문은 [도우미 채점 기록](docs/agent-eval.md)과 [규정 검색 채점 기록](docs/rule-search-eval.md)에 남깁니다. 틀린 답이 나올 수 있어 결정은 직원이 합니다.
+
+<p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
+
+## 💳 마이너스통장
+
+회원이 앱에서 마이너스통장을 신청하고 쓰며, 직원이 웹에서 심사합니다. 여신 기능은 `credit-extension`의 별도 서버와 전용 DB에서 돌고, 고객과 직원은 서버1을 거쳐서만 씁니다.
+
+```mermaid
+flowchart LR
+    APP[회원 앱] --> S1[서버1<br/>로그인 확인]
+    WEB[직원 웹<br/>여신 심사] --> S1
+    S1 <-->|mTLS| CR[여신 서버<br/>신청, 심사, 약정, 이자]
+    CR --> CDB[(여신 DB)]
+    S1 ==>|자금 실행 mTLS| S2[서버2 원장]
+```
+
+| 단계 | 내용 |
+|---|---|
+| 신청과 심사 | 회원이 신청하면 직원이 승인하거나 거절. 거절 이유는 한국어로 나눠 안내 |
+| 약정 | 약관 동의와 문자 인증 뒤 한도 열림 |
+| 이용 | 인출과 상환. 계좌 비밀번호를 확인하고 원장에 기록 |
+| 관리 | 이자 청구, 이자 자동 출금 약정, 기간 연장, 계약 종료, 금융 분석 |
+
+- 기본은 꺼져 있고 `credit.identity.enabled`, `credit.funding.enabled`, `fink.ledger.credit.enabled`로 켭니다.
+- 실행과 설계 문서는 [credit-extension](credit-extension/README.md)에 있습니다.
 
 <p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
 
@@ -530,6 +622,8 @@ $w$는 범위 폭(%p)입니다. 폭이 1%p 이하면 만점, 6%p 이상이면 0�
 | Gemini 임베딩은 한도 때문에 기다리는 시간이 길고 바깥 API에 기댐 | ko-sroberta를 코랩에서 ONNX로 내보내 서버3 안에서 돌림 | 글 144개 임베딩 약 25초, 키와 인터넷 없이 돎 |
 | 이슈 30개 중 종목 태그가 6개에만 붙음 | 종목 태그 프롬프트 문구를 다시 씀 | 19개에 붙음 |
 | 국고채 3년 금리는 소수 셋째 자리까지 있음 | `indicator.value`를 `decimal(14,3)`으로 넓힘 | 값이 잘리지 않음 |
+| 서버2가 처리하다 꺼지면 Redis 리스트에서 꺼낸 요청이 사라짐 | 리스트를 스트림으로 바꾸고, 30초 넘게 끝나지 않은 요청은 다른 일꾼이 이어받음 | 처리 중에 꺼져도 요청이 남음 |
+| 도우미가 "왜 고위험이야?"에 이유를 지어냄 | 소명을 읽는 도구를 더하고 지침을 고친 뒤 화면에 고정 안내를 넣음 | 근거가 없으면 모른다고 답하게 함, 남은 오답은 채점 기록에 적음 |
 | 로컬 PostgreSQL 19는 AWS RDS가 아직 지원하지 않음 | 팀 모두 17.12로 맞춤 | 배포할 때 버전 차이 없음 |
 
 > [!WARNING]
@@ -539,13 +633,19 @@ $w$는 범위 폭(%p)입니다. 폭이 1%p 이하면 만점, 6%p 이상이면 0�
 
 ## 🗄 데이터베이스
 
-PostgreSQL DB 3개, 표 44개입니다. DB 번호는 서버 번호와 같습니다.
+PostgreSQL을 씁니다. 저장소의 SQL 기준으로 표 51개이고, DB 번호는 서버 번호와 같습니다.
 
 | DB | 쓰는 서버 | 표 | 담는 것 |
 |---|---|---:|---|
-| DB1 서비스 | 서버1 | 25 | 회원 앱, 직원 업무(사건, 소명, 보고서, 결재), 직원과 보안, DB2 사본 |
-| DB2 원장 | 서버2 | 5 | 회원, 회원 정보 이력, 계좌, 거래, 동결과 해제 |
+| DB1 서비스 | 서버1 (서버3은 업무 도우미 표만) | 23 | 로그인과 기기, 신분증, 이체 접수, 사건, 소명, 보고서, 결재, 알림, 직원과 PC, 감사 로그, 도우미 문서 조각, DB2 사본 |
+| DB2 원장 | 서버2 | 14 | 핵심 5개(회원, 회원 정보 이력, 계좌, 거래, 동결과 해제), 이체 요청과 교육용 입금 승인 2개, 여신 자금 7개 |
 | 시황 DB | 서버1 | 14 | 채널, 원문, 이슈, 시장 값, 예측, 채점, AI 피드백 평가와 출처, 검사 기록 |
+
+- 시황 DB는 DB1과 같은 PostgreSQL 안의 `market` 스키마입니다.
+- 여신 전용 DB는 따로 있고 `credit-extension/database/migrations`가 만듭니다.
+- **DB2에서 DB1로 사본 맞추기**: 매일 00시에 계좌와 거래를 비교해 빠진 것을 채우고 다른 것을 셉니다. 기본은 꺼짐입니다(`fink.ledger.copy-sync.enabled`).
+
+**DB2 원장의 핵심 표 5개**
 
 ```mermaid
 erDiagram
@@ -618,11 +718,11 @@ erDiagram
 | 분야 | 사용 기술 |
 |---|---|
 | 서버1, 서버2 | ![Java](https://img.shields.io/badge/Java_17-007396?style=flat-square&logo=openjdk&logoColor=white) ![Spring Boot](https://img.shields.io/badge/Spring_Boot_4.2-6DB33F?style=flat-square&logo=springboot&logoColor=white) ![Spring Security](https://img.shields.io/badge/Spring_Security-6DB33F?style=flat-square&logo=springsecurity&logoColor=white) ![JPA](https://img.shields.io/badge/Spring_Data_JPA-59666C?style=flat-square&logo=hibernate&logoColor=white) ![JWT](https://img.shields.io/badge/JWT-000000?style=flat-square&logo=jsonwebtokens&logoColor=white) ![mTLS](https://img.shields.io/badge/mTLS-4B5563?style=flat-square) |
-| 서버3 | ![Python](https://img.shields.io/badge/Python_3.12-3776AB?style=flat-square&logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white) ![scikit-learn](https://img.shields.io/badge/scikit--learn_HDBSCAN-F7931E?style=flat-square&logo=scikitlearn&logoColor=white) ![ONNX Runtime](https://img.shields.io/badge/ONNX_Runtime-005CED?style=flat-square&logo=onnx&logoColor=white) ![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?style=flat-square&logo=langchain&logoColor=white) ![Gemini](https://img.shields.io/badge/Gemini-8E75B2?style=flat-square&logo=googlegemini&logoColor=white) |
-| 데이터 | ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white) ![Redis](https://img.shields.io/badge/Redis-DC382D?style=flat-square&logo=redis&logoColor=white) |
+| 서버3 | ![Python](https://img.shields.io/badge/Python_3.12-3776AB?style=flat-square&logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white) ![LightGBM](https://img.shields.io/badge/LightGBM-2E7D32?style=flat-square) ![scikit-learn](https://img.shields.io/badge/scikit--learn_HDBSCAN-F7931E?style=flat-square&logo=scikitlearn&logoColor=white) ![ONNX Runtime](https://img.shields.io/badge/ONNX_Runtime-005CED?style=flat-square&logo=onnx&logoColor=white) ![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?style=flat-square&logo=langchain&logoColor=white) ![Gemini](https://img.shields.io/badge/Gemini-8E75B2?style=flat-square&logo=googlegemini&logoColor=white) ![Ollama](https://img.shields.io/badge/Ollama-000000?style=flat-square&logo=ollama&logoColor=white) |
+| 데이터 | ![PostgreSQL](https://img.shields.io/badge/PostgreSQL_17-4169E1?style=flat-square&logo=postgresql&logoColor=white) ![pgvector](https://img.shields.io/badge/pgvector-4169E1?style=flat-square) ![Redis](https://img.shields.io/badge/Redis_Streams-DC382D?style=flat-square&logo=redis&logoColor=white) |
 | 앱과 웹 | ![Flutter](https://img.shields.io/badge/Flutter-02569B?style=flat-square&logo=flutter&logoColor=white) ![React](https://img.shields.io/badge/React_19-61DAFB?style=flat-square&logo=react&logoColor=black) ![Vite](https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white) |
-| 인프라 | ![AWS](https://img.shields.io/badge/AWS_VPC_EC2_RDS_S3-FF9900?style=flat-square) ![Nginx](https://img.shields.io/badge/Nginx-009639?style=flat-square&logo=nginx&logoColor=white) |
-| 외부 연동 | ![Solapi](https://img.shields.io/badge/Solapi_문자-4B5563?style=flat-square) ![ECOS](https://img.shields.io/badge/한국은행_ECOS-4B5563?style=flat-square) ![KRX](https://img.shields.io/badge/KRX_Open_API-4B5563?style=flat-square) |
+| 인프라 | ![AWS](https://img.shields.io/badge/AWS_VPC_EC2_RDS_S3-FF9900?style=flat-square) ![AWS](https://img.shields.io/badge/ElastiCache_EFS_CloudFront-FF9900?style=flat-square) ![CloudFormation](https://img.shields.io/badge/CloudFormation-FF9900?style=flat-square) ![Nginx](https://img.shields.io/badge/Nginx-009639?style=flat-square&logo=nginx&logoColor=white) ![Grafana](https://img.shields.io/badge/Grafana_Loki_Alloy-F46800?style=flat-square&logo=grafana&logoColor=white) |
+| 외부 연동 | ![Google Vision](https://img.shields.io/badge/Google_Vision-4B5563?style=flat-square) ![Rekognition](https://img.shields.io/badge/AWS_Rekognition-4B5563?style=flat-square) ![Solapi](https://img.shields.io/badge/Solapi_문자-4B5563?style=flat-square) ![ECOS](https://img.shields.io/badge/한국은행_ECOS-4B5563?style=flat-square) ![KRX](https://img.shields.io/badge/KRX_Open_API-4B5563?style=flat-square) |
 | 설계와 협업 | ![Figma](https://img.shields.io/badge/Figma-F24E1E?style=flat-square&logo=figma&logoColor=white) ![GitHub](https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white) |
 
 <p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
@@ -633,40 +733,46 @@ erDiagram
 timeline
     title Fink! 진행 기록 (2026)
     11-25 : 아키텍처 설계 시작
-    11-26 : Figma 화면 33개 : 첫 ERD
-    11-27 : 백엔드 로직 먼저로 계획 다시 세움 : 원장은 서버2만 만지기로
-    11-30 : B안 VPC 두 개 확정 : ALB 대신 Nginx
-    12-01 : 서버4 시황 추가 : PostgreSQL 결정, 표 45개 : ECOS, KRX, 텔레그램 수집 시험
-    12-02 : 시황 모듈 첫 커밋
-    12-03 : 인터넷은 서버1만 : 서버1과 서버2 mTLS : 임베딩 모델 비교
-    12-04 : 실제 폰에서 앱 시험 : 계좌 개설 8단계 : 화면 70개
-    12-05 : 회원 앱 50개 화면과 직원 웹 코드
+    11-28 : 고객 로그인
+    12-01 : 문자 인증과 감사 로그 : PostgreSQL 결정
+    12-03 : 서버1과 서버2 mTLS : 임베딩 모델 비교
+    12-05 : 회원 앱과 직원 웹 코드
+    12-09 : 가입부터 계좌 개설까지 실제 API 연결
+    12-13 : 서버1과 서버2를 Redis 스트림 큐로
+    12-16 : V2 모델 연결 : 소명 대조 LLM : 직원 PC 등록
+    12-17 : 소명 결재
+    12-21 : 직원 업무 도우미
+    12-24 : 기한이 지나면 동결 : 도우미 대화 이어 하기
+    12-26 : AWS 배포 템플릿과 설치 스크립트
+    12-27 : 마이너스통장 연동
+    12-28 : 체험 로그인
 ```
 
-<details>
-<summary><b>기능별 상태 펼쳐 보기</b></summary>
+<details open>
+<summary><b>기능별 상태</b></summary>
 <br />
 
-**main에 합쳐진 것**
-- [x] 회원 로그인 (기기 + 간편 비밀번호, 5번 틀리면 잠금), JWT
-- [x] 가입용 문자 인증 (Redis에 3분 보관, 30초 재전송 대기)
-- [x] 감사 로그 AOP, 요청 기록 필터 (`X-Request-Id`)
-- [x] 입출금과 이체 API, 서버2 원장 API (SERIALIZABLE, 요청 번호로 중복 방지, 추가만 하는 원장, 동결 계좌 출금 차단)
-- [x] 서버1과 서버2 사이 mTLS, 개발용 인증서 만드는 스크립트
-- [x] 시황 수집(서버1)과 이슈 묶기(서버3 시황)
-- [x] 시황 예측과 자동 채점, AI 피드백, AI 도우미
-- [x] Flutter 회원 앱 50개 화면, React 직원 웹 12개 화면과 시황 8개 화면
-- [x] AWS VPC, 서브넷 6개, 라우팅 표 3개, 인터넷 게이트웨이
+**코드가 main에 있는 것**
+- [x] 회원 로그인(기기 + 간편 비밀번호, 5번 틀리면 잠금), 가입, 새 기기 등록, 내 정보 수정
+- [x] 계좌 개설: 신분증 읽기, 얼굴 비교, 신분증 사본 보관
+- [x] 직원 로그인: PC 인증서, 사번과 비밀번호, 문자 인증번호. 팀장의 PC 등록과 해지
+- [x] 입출금과 이체, 처리 중인 이체 이어 하기와 취소
+- [x] 이상거래 판정, 사건 만들기, 이체 보류, 회원 알림
+- [x] 소명 제출과 재제출, AI 대조, 보고서 상신, 팀장 승인과 반려
+- [x] 직원 업무 AI 도우미
+- [x] 마이너스통장 신청, 심사, 약정, 인출과 상환
+- [x] 시황 수집, 이슈 Top 20, 예측과 자동 채점, AI 피드백, AI 도우미
+- [x] 감사 로그, 요청 기록(`X-Request-Id`), Grafana 로그 화면 설정
+- [x] AWS 배포 템플릿과 서버 설치, 업데이트 스크립트
 
-**각자 브랜치에서 진행 중**
-- [ ] 회원가입 완료, 계좌 개설, 신분증 OCR
+**코드는 있지만 기본으로 꺼 둔 것**
+- 원장 동결과 해제 자동 반영 (`fink.ledger.restrictions.start-at`)
+- 매일 00시 DB2에서 DB1로 사본 맞추기 (`fink.ledger.copy-sync.enabled`)
+- 고객 로그 검사 (`FDS_SHADOW_ENABLED`)
 
-**앞으로**
-- [ ] 서버3 이상거래 탐지와 OCR 모델
-- [x] 소명 요청·재제출, 직원 검토, 보고서 상신, 팀장 승인·반려 API
-- [ ] 동결·해제 원장 실행 연동
-- [ ] EC2, VPC 피어링, RDS, S3
-- [ ] DB2에서 DB1로 1분마다 사본, 00시 대사 (계좌별 건수와 금액 합계)
+**남은 것**
+- [ ] 직원 웹 예시 모드에만 있는 화면 정리 (계좌 동결과 해제 요청 등)
+- [ ] 소명 서류 저장을 EFS에서 S3로 옮기기
 
 </details>
 
@@ -677,59 +783,128 @@ timeline
 > [!CAUTION]
 > 비밀값(DB 비밀번호, JWT 키, 문자와 외부 API 키)은 저장소에 올리지 않습니다. `application.properties`와 `.env`는 예시 파일을 복사해 각자 채웁니다.
 
-**준비물**: JDK 17, PostgreSQL, Redis, OpenSSL, Python 3.12 (앱과 웹은 Node 22.13 이상, Flutter 3.47 이상)
+**준비물**: JDK 17, PostgreSQL 17, Redis, Python 3.12, OpenSSL (앱과 웹은 Node 22.13 이상, Flutter 3.47 이상). 업무 도우미를 쓰려면 PostgreSQL에 pgvector도 설치합니다.
 
-**1. 개발용 인증서 만들기** (서버1과 서버2는 인증서가 없으면 켜지지 않습니다)
+### 1. DB 만들기
 
-```powershell
-powershell -File scripts\make-dev-certs.ps1    # 기본 위치 C:\fink-certs, 경로는 영문만
+서버1과 서버2는 서로 다른 DB를 씁니다. 두 파일은 표와 샘플 데이터를 넣습니다. **새 DB에서만 실행합니다.**
+
+```bash
+psql -d db1 -f external-server/src/main/resources/db/init2.sql    # DB1 서비스 + 시황 (약 85MB)
+psql -d db2 -f internal-server/src/main/resources/db/init.sql     # DB2 원장
 ```
 
-**2. 서버 설정**
+이체, 업무 도우미, 여신에 필요한 표는 같은 `db` 폴더의 나머지 SQL에 있습니다.
+
+| 기능 | DB1 | DB2 |
+|---|---|---|
+| 이체 | `transfer-write.sql`, `transfer-intent-fds-held.sql` | `ledger-transfer-write.sql` |
+| 업무 도우미 | `rule_chunk.sql` (전용 계정은 `deploy/rule-account.sql`) | |
+| 여신 자금 | | `credit-funding.sql`, `credit-funding-*.sql` |
+
+### 2. 서버 설정
 
 ```bash
 cp external-server/src/main/resources/application.properties.example external-server/src/main/resources/application.properties
 cp internal-server/src/main/resources/application.properties.example internal-server/src/main/resources/application.properties
+cp ai-server/.env.example ai-server/.env
 ```
 
 <details>
-<summary><b>채워야 하는 키 펼쳐 보기</b></summary>
+<summary><b>채워야 하는 값 펼쳐 보기</b></summary>
 <br />
 
-| 서버 | 키 |
+| 어디 | 값 |
 |---|---|
-| 서버1 | `spring.datasource.*`, `spring.data.redis.host/port`, `jwt.secret`, `sms.api-key`, `sms.api-secret`, `sms.from`, `spring.ssl.bundle.pem.internal.*`, `internal.url` |
-| 서버2 | `spring.datasource.*` (PostgreSQL, 서버1과 다른 DB), `server.ssl.bundle`, `server.ssl.client-auth=need`, `spring.ssl.bundle.pem.server2.*` |
-| 이체 기능 | `fink.ledger.client.enabled`, `fink.ledger.client.base-url`, `fink.ledger.client.service-secret`, `fink.ledger.store.enabled` |
-| 서버1 시황 | `market.ecos.api-key`, `market.krx.api-key`, `market.telegram.enabled`, `market.gemini.api-key`, `ai.jobs.redis.url` |
-| 서버3 `ai-server/.env` | `AI_JOBS_REDIS_URL` (서버1 `ai.jobs.redis.url` 과 같은 Redis). 틀은 `ai-server/.env.example` |
-| 고객 로그 검사 (선택, 기본 꺼짐, V2 이상 탐지 거래만) | 서버1과 서버3 모두 `FDS_SHADOW_ENABLED=true` |
+| 서버1 기본 | `spring.datasource.*`, `spring.data.redis.*`, `jwt.secret`, `sms.api-key`, `sms.api-secret`, `sms.from` |
+| 서버1 계좌 개설 | `google.vision.api-key`, `idcard.bucket`과 AWS 키. AWS 키가 없는 개발 PC는 `face.check-on=false`, `idcard.copy-on=false` |
+| 서버1 직원 PC | `pc.ca.key-file`, `pc.ca.cert-file`. PC 인증서가 없는 개발 PC는 `pc.check-on=false` |
+| 서버1 시황 | `market.ecos.api-key`, `market.krx.api-key`, `market.telegram.enabled`, `market.gemini.api-key` |
+| 서버1과 서버3 | 같은 Redis 주소. 서버1은 `ai.jobs.redis.url`(환경변수 `AI_JOBS_REDIS_URL`), 서버3은 `.env`의 `AI_JOBS_REDIS_URL` |
+| 서버2 기본 | `spring.datasource.*`(서버1과 다른 DB), `spring.data.redis.*`(서버1과 같은 Redis) |
+| 서버3 업무 도우미 | `GEMINI_API_KEY`, `RULE_DB_HOST`, `RULE_DB_PORT`, `RULE_DB_NAME`, `RULE_DB_USER`, `RULE_DB_PASSWORD` |
+| 서버3 소명 대조 | `GOOGLE_VISION_API_KEY`, `EXPLANATION_STORAGE_DIR`, `EXPLANATION_LLM_URL`, `EXPLANATION_LLM_MODEL` ([소명 대조 안내](ai-server/explanation/README.md)) |
+| 고객 로그 검사 (선택) | 서버1과 서버3 모두 `FDS_SHADOW_ENABLED=true` |
+
+**이체를 켤 때** (기본은 꺼짐)
+
+| 어디 | 값 |
+|---|---|
+| 서버1 | `fink.transfer.write.enabled`, `fink.transfer.write.prerequisites-verified`, `fink.ledger.transfer-mtls.enabled`, `internal.url`, `spring.ssl.bundle.pem.internal.*`, `fink.fds.demo-policy.enabled` |
+| 서버2 | `fink.ledger.store.enabled`, `fink.ledger.write.enabled`, `fink.ledger.account-auth.enabled`, `fink.ledger.transfer-mtls.enabled`, `server.ssl.bundle`, `server.ssl.client-auth=need` |
+| 두 서버 | `fink.ledger.payload-key` (같은 Base64 32바이트 키). 원장 Redis는 TLS가 필요함 |
+
+켠 상태의 전체 예는 `deploy/aws/server1/server1.properties`와 `deploy/aws/server2/server2.properties`에 있습니다.
 
 </details>
 
-**3. 서버 켜기**
+서버 사이 mTLS와 직원 PC 인증서는 기능을 켤 때만 만듭니다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\make-dev-certs.ps1    # 서버1과 서버2, 기본 위치 C:\fink-certs
+powershell -ExecutionPolicy Bypass -File scripts\make-pc-cert.ps1      # 직원 PC, TPM 2.0 필요
+```
+
+### 3. 서버 켜기
+
+Redis를 먼저 켜고, 서버마다 터미널을 따로 엽니다.
 
 ```bash
-# Redis를 켠 뒤
-cd internal-server && ./gradlew bootRun    # 서버2 https://localhost:8081
-cd external-server && ./gradlew bootRun    # 서버1 http://localhost:8080
+cd internal-server && ./gradlew bootRun    # 서버2, 8081
+cd external-server && ./gradlew bootRun    # 서버1, http://localhost:8080
 ```
 
 ```powershell
-# 서버3 분석 (시황 포함) http://127.0.0.1:8000
+# 서버3 http://127.0.0.1:8000
 cd ai-server
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe start.py
 ```
 
-`start.py`는 `AI_JOBS_REDIS_URL`이 있으면 `job_worker.py`도 함께 켭니다. 고객 로그 검사는 V2가 이상으로 판정한 이체만 고객의 과거 거래와 비교해 근거를 남기며, 켜도 거래 판정은 바뀌지 않습니다. 켜고 확인하는 방법은 [FDS 실행 가이드](docs/fds-shadow-guide.md)에 있습니다.
-
-**4. 원장 통합 시험** (임시 PostgreSQL을 띄워 두 서버의 테스트를 돌리고 서버까지 켜 봄)
+`start.py`는 이상거래, 소명, 시황을 맡는 `job_worker.py`도 함께 켭니다. **업무 도우미 일꾼은 따로 켭니다.**
 
 ```powershell
-py -3.12 -u internal-server/src/test/ledger-local/run.py
+cd ai-server
+.\.venv\Scripts\python.exe -c "from rule.save import save_doc; print(save_doc('refund_law.txt'), save_doc('guide_book.txt'))"    # 처음 한 번, 문서 저장
+.\.venv\Scripts\python.exe -m rule.rule_worker
 ```
+
+임베딩 모델 파일은 커서 저장소에 없습니다. 업무 도우미는 `ai-server/rule/model/`에 `model.onnx`와 `tokenizer.json`을, 시황은 `ai-server/market/model/`에 [시황 안내](ai-server/market/README.md)의 파일을 넣습니다.
+
+### 4. 화면 켜기
+
+```powershell
+# 직원 웹과 시황 터미널 http://localhost:5173
+cd front/staff-web
+npm install
+npm run dev
+```
+
+직원 웹은 처음에 예시 데이터로 뜹니다. 서버에 연결하려면 `front/staff-web/.env.local`에 아래 두 줄을 적고 다시 켭니다.
+
+```properties
+VITE_SERVER_LOGIN=true
+VITE_SERVER_MARKET=true
+```
+
+```powershell
+# 회원 앱 http://localhost:4000
+cd front/member-app
+flutter pub get
+flutter run -d chrome
+```
+
+회원 앱은 서버1에 연결합니다. `--dart-define=IS_EXAMPLE=true`를 붙이면 홈과 거래 화면이 예시 데이터로 바뀌지만, 가입과 로그인에는 서버1이 필요합니다. 휴대폰에서 켜는 법은 [회원 앱 안내](front/member-app/README.md)에 있습니다.
+
+### 5. 시험과 배포
+
+```bash
+cd external-server && ./gradlew test
+cd internal-server && ./gradlew test
+```
+
+AWS 배포 순서는 [AWS 배포 안내](deploy/aws/README.md)에 있습니다.
 
 <p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
 
@@ -738,19 +913,35 @@ py -3.12 -u internal-server/src/test/ledger-local/run.py
 ```
 regular-project-2/
 ├─ external-server/      서버1 관문 (Spring Boot)
-│  └─ src/main/java/external/
-│     ├─ auth/  otp/  sms/     로그인, 문자 인증
-│     ├─ security/             JWT, Spring Security
-│     ├─ transfer/             입출금과 이체, 원장 호출
-│     ├─ config/               서버2로 가는 mTLS 클라이언트
-│     ├─ market/               시황 수집, 예측과 채점, 서버3 시황 연결
-│     └─ common/               감사 로그, 요청 기록, 오류 코드
+│  ├─ src/main/java/external/
+│  │  ├─ auth/  otp/  sms/  security/     회원과 직원 로그인, 문자 인증, JWT
+│  │  ├─ member/  account/  idcard/       내 정보, 계좌 개설, 신분증과 얼굴 확인
+│  │  ├─ queue/                           서버2로 보내는 Redis 스트림 큐
+│  │  ├─ transfer/                        입출금과 이체, 이상거래 검사, 원장 사본
+│  │  ├─ incident/  notification/         사건, 소명, 결재, 동결 연동, 회원 알림
+│  │  ├─ staff/  employee/  workstation/  직원 조회 화면, 직원, 등록 PC
+│  │  ├─ rule/  ai/                       업무 도우미, 서버3 작업 큐
+│  │  ├─ credit/                          마이너스통장 연동
+│  │  ├─ market/                          시황 수집, 예측과 채점, 서버3 시황 연결
+│  │  └─ common/  config/                 감사 로그, 요청 기록, 오류 코드, 바깥 API 설정
+│  └─ src/main/resources/db/              DB1 표와 샘플 데이터
 ├─ internal-server/      서버2 원장 (Spring Boot)
-│  ├─ src/main/java/internal/{ledger,member,security}
-│  ├─ src/main/resources/db/init.sql    원장 DB 표와 샘플 데이터
-│  └─ LEDGER-API.md                      원장 API 설계와 실행 안내
-├─ ai-server/            서버3 분석 (FastAPI, market/ 은 시황 분석)
-├─ infra/                AWS 망 문서
+│  ├─ src/main/java/internal/{queue,member,account,ledger,security,common}
+│  ├─ src/main/resources/db/              DB2 표와 샘플 데이터
+│  └─ LEDGER-API.md                       원장 API 설계 기록
+├─ ai-server/            서버3 AI (FastAPI + Redis 일꾼)
+│  ├─ fds/  models/                       이상거래 판정과 V2 모델
+│  ├─ fds_model/                          모델 학습
+│  ├─ customer_log_engine/  hybrid_fds/   고객 로그 검사와 연구 기록
+│  ├─ explanation/                        소명 서류 OCR과 대조
+│  ├─ rule/                               직원 업무 도우미
+│  └─ market/                             시황 분석
+├─ credit-extension/     마이너스통장 (여신 API, 분석, 전용 DB)
+├─ front/                member-app (Flutter), staff-web (React), screenshots
+├─ deploy/               AWS 템플릿, Nginx, Grafana와 Loki, 배포 설정
+├─ docs/                 큐 설명, FDS 가이드, 도우미 채점 기록
+├─ infra/                AWS 망 초기 설계 문서
+├─ research/             이상거래 모델 연구 기록
 └─ scripts/              개발용 인증서 만드는 스크립트
 ```
 
@@ -763,16 +954,18 @@ regular-project-2/
 | 브랜치 | 사람마다 자기 브랜치, 정리되면 `main`으로 합침 |
 | 커밋 | `feat(대상): 내용`, `fix`, `refactor`, `docs`, `chore` 머리말과 고친 클래스나 파일 이름 |
 | 작업 번호 | 인프라 `INFRA-00 ~ 07`, 원장 API `API-01 ~ 08`, 화면 회원 M, 직원 S, 시황 T |
-| 비밀값 | 키는 서버1의 환경 변수에만, 저장소에는 예시 파일만 |
+| 비밀값 | 각 서버의 설정 파일과 환경변수에만, 저장소에는 예시 파일만 |
 
 ```mermaid
 pie showData
-    title main 커밋 종류 (합치기 커밋 제외)
-    "feat" : 63
-    "chore" : 11
-    "docs" : 9
-    "refactor" : 8
-    "fix" : 8
+    title main 커밋 종류 (합치기 커밋 제외, 12월 28일 기준 923개)
+    "feat" : 542
+    "docs" : 122
+    "fix" : 67
+    "chore" : 59
+    "refactor" : 49
+    "test" : 23
+    "그 밖" : 61
 ```
 
 <p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
@@ -781,10 +974,10 @@ pie showData
 
 | 이름 | 맡은 일 |
 |---|---|
-| [박현민](https://github.com/hyeon9654) | 저장소 관리, AWS 인프라와 배포, 서버1 이체와 서버2 원장 API |
-| seokam36 | 서버1 인증(JWT)과 문자 인증, 감사 로그, 서버1과 서버2 mTLS, 회원가입, 계좌 개설 |
-| [안병준](https://github.com/abjsky1) | 서버 4대 분리 아키텍처와 DB 설계(표 45개), 서버4 시황 분석(수집, 이슈 묶기, 채점 설계), Figma 화면 설계, 회원 앱과 직원 웹 화면 |
-| hsyonii | 원장 DB 표와 샘플 데이터 |
-| 팀원 | 서버3 이상거래 탐지 |
+| [박현민](https://github.com/hyeon9654) | 저장소 관리, AWS 망 설계, 서버1 이체와 서버2 원장, 마이너스통장(여신) |
+| [seokam36](https://github.com/seokam36) | 회원 가입과 로그인, 계좌 개설(신분증, 얼굴), 직원 로그인과 PC 인증서 등록, 감사 로그, 서버1과 서버2 사이 mTLS와 Redis 스트림 큐, 직원 업무 AI 도우미 |
+| [안병준](https://github.com/abjsky1) | 아키텍처와 DB 설계, 시황 분석(수집, 이슈 묶기, 채점, AI 피드백), Figma 화면 설계, 회원 앱과 직원 웹 화면, AWS 배포 템플릿 |
+| hsyonii | 원장 DB 표와 샘플 데이터, 소명 제출과 AI 대조, 결재 |
+| yoohyuniverse | 이상거래 탐지 모델(V2)과 서버1 연결, 고객 로그 검사와 연구 |
 
 <p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
