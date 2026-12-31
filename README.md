@@ -20,6 +20,9 @@
 > [!IMPORTANT]
 > Fink!는 금융회사의 내부망과 외부망 분리, 접근 통제를 AWS 위에서 **흉내 내 보는 교육용 프로젝트**입니다. 실제 물리적 망 분리가 아니라 VPC와 서브넷, 보안 그룹으로 나눈 논리적 분리입니다. 고객, 계좌, 거래는 모두 가상 데이터입니다.
 
+> [!NOTE]
+> **AWS 배포는 2026-12-29에 종료했습니다.** 12-26부터 발표일인 12-28까지 운영했고, 지금은 서버와 DB를 모두 지워 직원 웹 주소, 회원 앱 연결, 앱 내려받기 QR이 열리지 않습니다. 화면은 [화면](#-화면)에서 볼 수 있고, 직접 켜 보려면 [실행 방법](#%EF%B8%8F-실행-방법)을 따라 주세요.
+
 <details open>
 <summary><b>📌 목차</b></summary>
 <br />
@@ -746,6 +749,7 @@ timeline
     12-26 : AWS 배포 템플릿과 설치 스크립트
     12-27 : 마이너스통장 연동
     12-28 : 체험 로그인
+    12-29 : AWS 배포 종료
 ```
 
 <details open>
@@ -904,7 +908,7 @@ cd external-server && ./gradlew test
 cd internal-server && ./gradlew test
 ```
 
-AWS 배포 순서는 [AWS 배포 안내](deploy/aws/README.md)에 있습니다.
+AWS 배포 순서는 [AWS 배포 안내](deploy/aws/README.md)에 있습니다. 배포는 2026-12-29에 종료해 지금 켜져 있는 서버는 없습니다.
 
 <p align="right"><a href="#readme-top">⬆️ 맨 위로</a></p>
 
